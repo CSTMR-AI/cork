@@ -1,0 +1,93 @@
+name: Pages
+
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Locate Chromium
+        run: |
+          set -euo pipefail
+          CHROME="$(which google-chrome || which chromium-browser || which chromium || true)"
+          if [ -z "$CHROME" ]; then
+            sudo apt-get update
+            sudo apt-get install -y chromium || sudo apt-get install -y chromium-browser
+            CHROME="$(which google-chrome || which chromium-browser || which chromium)"
+          fi
+          echo "Using $CHROME"
+          "$CHROME" --version
+          echo "CHROMIUM=$CHROME" >> "$GITHUB_ENV"
+
+      - name: Build local VS Code extension (no marketplace publish)
+        working-directory: lang/editor/vscode
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts
+          npm test
+          npx --yes @vscode/vsce@3.6.2 package --allow-missing-repository
+
+      - name: Export CORK_VSIX and verify clean tree
+        run: |
+          set -euo pipefail
+          VSIX="$(ls "$GITHUB_WORKSPACE"/lang/editor/vscode/cork-language-*.vsix)"
+          test -f "$VSIX"
+          echo "CORK_VSIX=$VSIX" >> "$GITHUB_ENV"
+          git status --porcelain --untracked-files=normal
+          if [ -n "$(git status --porcelain --untracked-files=normal)" ]; then
+            echo "Working tree is dirty; release:pack would refuse to run."
+            exit 1
+          fi
+
+      - name: Install, test and pack the website
+        env:
+          CORK_SITE_URL: https://corklang.dev
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts
+          npm run test:all
+          npm run test:browser
+          npm run test:offline
+          npm run release:pack
+
+      - name: List dist contents
+        run: ls -la dist dist/downloads
+
+      - uses: actions/configure-pages@v5
+        if: github.event_name != 'pull_request'
+
+      - uses: actions/upload-pages-artifact@v3
+        if: github.event_name != 'pull_request'
+        with:
+          path: dist
+
+  deploy:
+    needs: build-and-test
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
