@@ -528,3 +528,9 @@ Write the human guides in Markdown and render them as static pages. Include the 
 Keep the deliberately broken printer call in a teaching exercise derived from the passing example. Check the rejection and the repaired program. Adding a requirement would change the contract. Removing the call preserves it. Track both outcomes separately from example assertions about the returned text.
 
 Use a local, versioned archive for preview adoption. Exercise both executables, all project starters, a clean offline install and the generated clients. Validate links and examples in the source guides and the generated site. Keep prebuilt downloads, user-specific hosting settings and editor state outside the source tree.
+
+## 47. Highlight Cork source on GitHub while Linguist lacks a Cork entry
+
+Use `*.crk linguist-language=Nim -linguist-detectable` in this repository and in new projects. GitHub’s Nim highlighter separates calls, Unicode escapes, decimal amounts and block boundaries in [the workflow examples](evaluation/Workflows.crk). The second attribute excludes Cork from Nim’s statistics. Some tokens still receive approximate colours.
+
+Create `.gitattributes` only when absent, as with `.gitignore`. Keep the editor grammar, Markdown language tag and file extension unchanged. When GitHub supports Cork directly, remove this override from the repository and starters and tell existing projects to remove it too.

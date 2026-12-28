@@ -31,7 +31,7 @@ The first run prints `42`. A JavaScript client can import `main` from `generated
 Use the [packaged compiler](../docs/getting-started.md#install-in-an-application). From the root of a trusted Cork checkout run `npm pack --ignore-scripts`. Copy the resulting archive into `vendor` in your application and run these commands from the application root.
 
 ```sh
-npm install --save-dev ./vendor/dgroch-cork-0.1.0-preview.1.tgz
+npm install --save-dev ./vendor/dgroch-cork-0.1.0-preview.2.tgz
 npx --no-install cork --version
 npx --no-install cork init demo --template host --agent
 npx --no-install cork build demo
@@ -48,7 +48,7 @@ Commit the archive, package.json and the lockfile together. A fresh install can 
 | `cork init tags --template library` | `node report.mjs` calls a Cork library from JavaScript |
 | `cork init shop --template host` | `node shop.mts` on Node.js 24 supplies a typed callback and overrides it for one call |
 
-Add `--agent` to create a short AGENTS.md with the local development workflow. Init checks for collisions with existing files before writing the starter. An existing .gitignore is left alone.
+Add `--agent` to create a short AGENTS.md with the local development workflow. Init checks for collisions with existing files before writing the starter. It creates `.gitattributes` for [GitHub highlighting](../docs/tooling.md#highlight-cork-on-github) and `.gitignore` for local output. Existing copies of either file stay untouched.
 
 Use `cork --version` to identify the compiler by its source digest and find the active Node.js version. `cork doctor` reports paths, checks the project, lists foreign callbacks and compares output with the last inventory without executing JavaScript. Run `cork build --check` to compare current compiler output with disk. It returns status 1 for stale output. This command can load adapters like a normal build. Use `--json` to read `current`, `pending.write`, `pending.remove` and `pending.inventory`.
 

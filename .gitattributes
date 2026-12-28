@@ -3,3 +3,7 @@
 *.woff2 binary
 *.vsix binary
 *.tgz binary
+
+# Use GitHub's Nim grammar until Linguist supports Cork.
+# Exclude .crk files from Nim's language statistics.
+*.crk linguist-language=Nim -linguist-detectable

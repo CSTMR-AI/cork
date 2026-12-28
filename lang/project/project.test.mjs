@@ -288,6 +288,23 @@ test('explicit files and unsaved buffers inherit the nearest manifest import pat
   assert.ok(JSON.parse(readFileSync(file('stdout'),'utf8')).ok)
 })
 
+test('starters include GitHub highlighting and respect existing Git attributes',async t=>{
+  for (const template of ['main','library','host']) {
+    const {root,file} = fixture(t)
+    const result = await run('init',root,'--template',template)
+    const attributes = file('.gitattributes')
+    assert.ok(result.files.includes(attributes))
+    const rules = readFileSync(attributes,'utf8').split('\n').filter(s=>s && !s.startsWith('#'))
+    assert.deepEqual(rules,['*.crk linguist-language=Nim -linguist-detectable'])
+  }
+  const {root,file,write} = fixture(t)
+  const existing = '*.crk text eol=lf\n*.png binary\n'
+  write('.gitattributes',existing)
+  const result = await run('init',root)
+  assert.ok(!result.files.includes(file('.gitattributes')))
+  assert.equal(readFileSync(file('.gitattributes'),'utf8'),existing)
+})
+
 test('starter instructions reflect a single module and keep installed dependencies out of git',async t=>{
   const {file,root} = fixture(t)
   init(root)

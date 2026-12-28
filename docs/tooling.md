@@ -8,6 +8,18 @@ The [VS Code extension](../lang/editor/vscode/README.md) provides highlighting, 
 
 Other editors can start `cork lsp --stdio`. Associate `*.crk` with language ID `crk` and use the directory containing `crk.json` as the project root. The [editor reference](../lang/editor/README.md) includes a Neovim example. Avoid a shell wrapper that writes extra output to stdout.
 
+## Highlight Cork on GitHub
+
+Commit the `.gitattributes` file that `cork init` creates. If your project already has that file, the starter leaves it untouched. For an existing project, add this line to `.gitattributes` in the directory containing your Cork sources or at the repository root.
+
+~~~gitattributes
+*.crk linguist-language=Nim -linguist-detectable
+~~~
+
+[GitHub Linguist](https://github.com/github-linguist/linguist/blob/main/docs/overrides.md) uses Nim’s colouring for `.crk` files until Cork has its own entry. The second attribute keeps those files out of Nim’s language statistics. Some Cork keywords, such as `expect`, look like function names. No Nim installation is needed.
+
+The rule applies to source files. Markdown code fences and your editor choose their own highlighting. Use the [Cork extension](../lang/editor/vscode/README.md) for the language’s own grammar. If the GitHub app displays plain text, try opening the file in your browser.
+
 ## Find a function by intent
 
 Run these in a checkout with `node lang/cork` or use your installed command.

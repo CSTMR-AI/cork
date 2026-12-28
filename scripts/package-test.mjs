@@ -70,6 +70,12 @@ try {
   for (const script of ['cork:check','cork:test','cork:build']) npm(cwd,['run','--silent',script],env)
   assert.match(cork('context','Tags.counts','tags','--max-bytes','4096','--json'),/Tags\.counts/)
   cork('init','shop','--template','host')
+  const rule = snippet('tooling','gitattributes').trim()
+  assert(readFileSync(new URL('../.gitattributes',import.meta.url),'utf8').split(/\r?\n/).includes(rule))
+  for (const project of ['hello','tags','shop']) {
+    const attributes = readFileSync(join(cwd,project,'.gitattributes'),'utf8')
+    assert(attributes.split('\n').includes(rule),project+' GitHub highlighting')
+  }
   assert.match(cork('interop','shop'),/lookup/)
   assert.match(cork('interop','shop/src/Prices.crk','--stub','host:shop'),/lookup/)
   cork('build','shop')

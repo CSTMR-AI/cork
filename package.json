@@ -1,6 +1,6 @@
 {
   "name": "@dgroch/cork",
-  "version": "0.1.0-preview.1",
+  "version": "0.1.0-preview.2",
   "description": "A typed language for JavaScript applications with checked effects, typed failures and executable laws.",
   "license": "ISC",
   "keywords": [

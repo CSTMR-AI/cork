@@ -119,6 +119,7 @@ Cork emits ES modules, TypeScript declarations and a shared runtime. `Int` arriv
 ## Keep your editor and your agent
 
 - **In your editor** · [VS Code](lang/editor/vscode/README.md) and [stdio LSP](lang/editor/README.md) provide live diagnostics and navigation. Write `?calculate` where an expression belongs to see the expected type and possible matches.
+- **On GitHub** · Commit the `.gitattributes` from `cork init` to [highlight `.crk` files in code review](docs/tooling.md#highlight-cork-on-github).
 - **At the terminal** · Run `node lang/cork find "round money"` to get a library operation and a runnable test. Ask `node lang/cork help verify` which checks actually ran.
 - **With a coding agent** · `init --agent` writes a short project guide. [Inspect callers, check unsaved changes across modules and get structured repairs](docs/tooling.md) over the CLI or a read-only MCP server.
 

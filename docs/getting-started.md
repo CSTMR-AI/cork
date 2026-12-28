@@ -49,10 +49,10 @@ This preview is distributed as a versioned npm archive. Use a trusted copy of th
 npm pack --ignore-scripts
 ~~~
 
-If you have the complete kit, you can use the ready-made archive in `cork-docs/dist/downloads`. Copy `dgroch-cork-0.1.0-preview.1.tgz` into a `vendor` directory inside your application. From the application directory containing `package.json`, run the following commands.
+If you have the complete kit, you can use the ready-made archive in `cork-docs/dist/downloads`. Copy `dgroch-cork-0.1.0-preview.2.tgz` into a `vendor` directory inside your application. From the application directory containing `package.json`, run the following commands.
 
 ~~~sh
-npm install --save-dev ./vendor/dgroch-cork-0.1.0-preview.1.tgz
+npm install --save-dev ./vendor/dgroch-cork-0.1.0-preview.2.tgz
 npx --no-install cork --version
 npx --no-install cork init rules --template library
 npx --no-install cork build rules
@@ -71,7 +71,7 @@ You should see `pie 1` and `tea 2`. Commit the archive, `package.json` and `pack
 | A function used by JavaScript | `cork init tags --template library` | `node tags/report.mjs` |
 | TypeScript supplies a service | `cork init shop --template host` | `node shop/shop.mts` |
 
-Add `--agent` to generate a local guide for your coding agent. A starter checks for file collisions before writing. For an existing project, [adopt one rule](adoption.md) in a subdirectory first.
+Add `--agent` to generate a local guide for your coding agent. A starter checks for file collisions before writing. Commit its `.gitattributes` for [GitHub highlighting](tooling.md#highlight-cork-on-github). For an existing project, [adopt one rule](adoption.md) in a subdirectory first.
 
 ## Where next
 

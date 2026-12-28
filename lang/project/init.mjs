@@ -41,6 +41,11 @@ export function init(dir = '.',{template = 'main',agent = false} = {}) {
   files.set(manifest,JSON.stringify(config,null,2)+'\n')
   const ignore = join(root,'.gitignore')
   if (!present(ignore)) files.set(ignore,'/'+config.out+'/\n.crk-cache/\nnode_modules/\n')
+  const attributes = join(root,'.gitattributes')
+  if (!present(attributes)) files.set(attributes,`# Use GitHub's Nim grammar until Linguist supports Cork.
+# Exclude .crk files from Nim's language statistics.
+*.crk linguist-language=Nim -linguist-detectable
+`)
   // Check all paths before we create even the source directory.
   const existing = present(src)
   if (existing && !existing.isDirectory()) throw new Error('expected a source directory at '+src)

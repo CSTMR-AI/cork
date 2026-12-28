@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.0-preview.2
+
+- GitHub now highlights `.crk` source files using Nim’s grammar as a temporary fallback. The files stay out of Nim’s language statistics.
+- All three `cork init` starters include the rule and preserve existing Git settings. [Add highlighting to an existing repository](docs/tooling.md#highlight-cork-on-github).
+
 ## 0.1.0-preview.1
 
 First standalone Cork developer preview. This is a preview package for testing and evaluation. It targets Node.js 24 and draft 3 of the language specification.
