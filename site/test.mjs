@@ -137,6 +137,9 @@ test('each runnable guide fence opens the exact source in a fresh compiler and y
 })
 
 test('standalone downloads are checksummed and the offline compiler is the same build',()=>{
+  const files = pages.get('downloads.html').all.filter(n=>n.tagName==='a' && attr(n,'download')!==undefined)
+  const expected = html('downloads/SHA256SUMS.txt').trim().split('\n').map(line=>'downloads/'+line.split('  ')[1])
+  assert.deepEqual(files.map(n=>attr(n,'href')),expected)
   for (const line of html('downloads/SHA256SUMS.txt').trimEnd().split('\n')) {
     const [digest,filename] = line.split('  ')
     assert.equal(createHash('sha256').update(readFileSync(join(out,'downloads',filename))).digest('hex'),digest)

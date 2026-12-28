@@ -396,3 +396,20 @@ dialog::backdrop{background:#18161482}
   .snippet,tr{break-inside:avoid}
   .frame{width:100%}
 }
+
+.downloads-page{max-width:880px;padding-block:clamp(48px,6vw,90px)}
+.downloads-page h1{font-size:clamp(44px,6vw,82px);margin:0 0 19px;letter-spacing:-.055em}
+.downloads-page>p{font-size:20px;max-width:55ch}
+.downloads-page .under{font-size:inherit;text-decoration:underline;text-decoration-color:var(--sketch);text-underline-offset:4px;font-weight:650}
+.artifacts{padding:0;list-style:none;border-top:1px solid var(--rule);margin:40px 0 28px}
+.artifacts li{display:flex;align-items:center;justify-content:space-between;gap:20px 52px;border-bottom:1px solid var(--rule);padding:28px 0}
+.artifacts h2{font-size:27px;letter-spacing:-.035em}
+.artifacts p{margin:7px 0 10px;max-width:60ch}
+.artifacts code{display:block;background:none;font-size:13px;color:var(--sub);padding:0}
+.artifacts .button{min-width:133px;padding-inline:13px;min-height:46px;flex-shrink:0;font-size:15px}
+.artifacts li:first-child .button{background:var(--orange);color:#191916;border-color:#1c1c1c;box-shadow:0 3px 0 #1c1c1c}
+@media(max-width:590px){
+  .artifacts li{align-items:flex-start;flex-direction:column}
+  .downloads-page>p,.artifacts p{font-size:17px}
+  .downloads-page .choices{gap:18px;align-items:flex-start;flex-direction:column}
+}

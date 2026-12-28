@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync, mkdirSync, globSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { unzipSync, zipSync, strToU8 } from 'fflate'
-import { buildSite, out } from '../site/build.mjs'
+import { buildSite, out, addBundles } from '../site/build.mjs'
 import { root } from './pack.mjs'
 import pkg from '../package.json' with {type:'json'}
 
@@ -15,7 +15,6 @@ if (git('status','--porcelain','--untracked-files=normal').length)
 const label = 'cork-'+pkg.version
 const target = join(root,'release',label)
 mkdirSync(target,{recursive:true})
-const {download} = await buildSite()
 const output = new Map()
 const read = (...parts)=>readFileSync(join(...parts))
 function save(name,bytes) {
@@ -27,6 +26,7 @@ function save(name,bytes) {
 // Each output has one enclosing directory. Preserve executable modes on
 // Unix, and keep the portable site server independent of npm dependencies.
 const archive = git('archive','--format=zip','--prefix=cork/',head)
+const {download} = await buildSite({sourceArchive:archive})
 save(label+'-source.zip',archive)
 const source = unzipSync(archive)
 const stamp = new Date(Number(git('show','-s','--format=%ct',head))*1000)
@@ -62,6 +62,7 @@ const intro = [
   'Source commit '+head+'. See [the license](cork/LICENSE) and [attribution](cork/NOTICE.md).',''
 ].join('\n')
 save(label+'.zip',zip({[label]:{...snapshot,'cork-docs':site,'START-HERE.md':strToU8(intro)}}))
+addBundles(download,target)
 save('REVISION.txt',head+'\n')
 const checks = [...output].map(([name,digest])=>digest+'  '+name).join('\n')+'\n'
 writeFileSync(join(target,'SHA256SUMS.txt'),checks)

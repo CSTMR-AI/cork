@@ -96,7 +96,7 @@ Apart from the breaks above, an item stays on one line when that line has at mos
 
 A line with nothing left to break, such as a long Text literal or a long chain of operators, stays long. The layout of a file therefore depends only on its tokens and comments.
 
-~~~elixir
+~~~crk
 charge_all : (List(Cart), do Cart -> Receipt) -> List(Text)
 charge_all(carts, charge) = each(carts, cart -> do
   receipt = charge(cart)
@@ -345,7 +345,7 @@ Matching `f(a)` against a type `C(t1, t2, …, tn)` therefore has one answer. `f
 
 An interface has one parameter. The checker infers kinds from applications and requires consistent arity. Ordinary functions can quantify over constructors too. Here is the prelude definition of Functor.
 
-~~~elixir
+~~~crk
 interface Functor(f) do
   map : (f(a), a -> b) -> f(b)
   law "identity" for u: f(a) do
@@ -454,7 +454,7 @@ Four more prelude interfaces serve printing, interchange and law checking. Each 
 
 A parser is the usual example of a type that holds a function.
 
-~~~elixir
+~~~crk
 opaque type Parser(a) do
   Parser(Text -> Maybe((a, Text)))
 end
@@ -647,7 +647,7 @@ For `choose : (Bool, a, a) -> a`, `choose(flag, A, B)` infers `Errors(A, B)` in 
 
 `attempt do … end` catches the typed failures that escape its body and preserves service requirements. It returns `Result(a, Errors(S))`, where S is the `fails` set of the body. The checker rejects an `attempt` whose body cannot fail, so an empty union is never written.
 
-~~~elixir
+~~~crk
 receipt_or_none : Cart -> Receipt needs Payments fails CardDeclined, PaymentsUnavailable
 receipt_or_none(cart) = do
   result = attempt do
@@ -671,7 +671,7 @@ Only a direct call to a resolved declaration uses its `do` markers, including af
 
 A function that needs services or can fail can be passed in one way: as a **block**, to a parameter that the callee marks with `do`.
 
-~~~elixir
+~~~crk
 service Db do
   begin : () -> Unit
   commit : () -> Unit
@@ -746,7 +746,7 @@ In a test, `snapshot(S)` takes a literal service name and reads the state value 
 
 An ordinary law uses typed binders. A service law is an effectful contract test using its qualified methods. For example, put this law inside a Store service with methods `put : (Text, Int) -> Unit` and `get : Text -> Maybe(Int)`.
 
-~~~elixir
+~~~crk
 law "writes preserve other keys" for k: Text, j: Text, a: Int, b: Int when k != j and a != b do
   Store.put(k, a)
   Store.put(j, b)
@@ -759,7 +759,7 @@ end
 
 A `contract` item runs the laws of one service against one supply. Its header is that of a test.
 
-~~~elixir
+~~~crk
 contract Store with Store = in_memory
 ~~~
 
@@ -791,7 +791,7 @@ The runtime masks cancellation during cleanup, joins any children created there 
 
 `ensure name = acquire do … cleanup status do … end` evaluates the acquiring expression first and binds its result for both the body and the cleanup. The example assumes a Files service with `open`, `count_lines` and `close`.
 
-~~~elixir
+~~~crk
 count_lines : Text -> Int needs Files fails FileMissing
 count_lines(path) = ensure file = Files.open(path) do
   Files.count_lines(file)
@@ -1005,7 +1005,7 @@ A `foreign` block names a JavaScript module or a host callback group and declare
 
 For example, suppose an installed package provides a named function that parses text into milliseconds as a JavaScript number.
 
-~~~elixir
+~~~crk
 foreign "@shop/dates/parse" do
   parseDate : Text -> Float needs Js fails JsError, BadData
 end

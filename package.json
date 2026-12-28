@@ -3,14 +3,6 @@
   "version": "0.1.0-preview.1",
   "description": "A typed language for JavaScript applications with checked effects, typed failures and executable laws.",
   "license": "ISC",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/dgroch/cork.git"
-  },
-  "bugs": {
-    "url": "https://github.com/dgroch/cork/issues"
-  },
-  "homepage": "https://github.com/dgroch/cork#readme",
   "keywords": [
     "cork",
     "compiler",

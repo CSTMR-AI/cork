@@ -7,7 +7,7 @@ import { printChecked } from './print.mjs'
 import { check } from './check.mjs'
 
 const samples = readFileSync(new URL('../SAMPLES.md',import.meta.url),'utf8')
-const programs = [...samples.matchAll(/~~~elixir\n([\s\S]*?)~~~/g)].map(m => m[1])
+const programs = [...samples.matchAll(/~~~crk\n([\s\S]*?)~~~/g)].map(m => m[1])
 assert.equal(programs.length,10)
 const checked = source => check(source,{tree:true}).tree
 
@@ -120,7 +120,9 @@ test('cycles, divisors and on-disk prelude', () => {
 
 test('all spec examples are lossless and format twice identically', () => {
   const spec = readFileSync(new URL('../SPEC.md',import.meta.url),'utf8')
-  for (const [,source] of spec.matchAll(/~~~elixir\n([\s\S]*?)~~~/g)) {
+  const blocks = [...spec.matchAll(/~~~crk\n([\s\S]*?)~~~/g)]
+  assert.equal(blocks.length,9)
+  for (const [,source] of blocks) {
     const tree = sourceTree(source)
     assert.equal(tree.diagnostic,undefined)
     assert.equal(printSource(tree),source)

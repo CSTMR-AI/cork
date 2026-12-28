@@ -9,7 +9,7 @@ import { mutate } from './mutate.mjs'
 import { cli } from '../compiler/cli.mjs'
 
 const programs = [...readFileSync(new URL('../SAMPLES.md',import.meta.url),'utf8')
-  .matchAll(/~~~elixir\n([\s\S]*?)~~~/g)].map(m => m[1])
+  .matchAll(/~~~crk\n([\s\S]*?)~~~/g)].map(m => m[1])
 const quick = {cases:6,draws:60,seed:3}
 function file(t,source) {
   const dir = mkdtempSync(join(tmpdir(),'crk-suite-'))

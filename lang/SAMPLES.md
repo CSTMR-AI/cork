@@ -8,7 +8,7 @@ Each fixture identifies one expression before any surrounding test supplies or c
 
 Run the [example](examples/first.crk) from the repository root with `./lang/cork run lang/examples/first.crk`. It prints `42`. No imports, test runner or service host are needed.
 
-~~~elixir
+~~~crk
 double : Int -> Int
 double(value) = value + value
 
@@ -24,7 +24,7 @@ The body of `main` calls double with one Int literal and returns `42`.
 
 A program in this little language is an Expr. The two interpreters below differentiate it and evaluate it at an integer point.
 
-~~~elixir
+~~~crk
 type Expr do
   Num(Int)
   Variable
@@ -67,7 +67,7 @@ Both functions are pure. The last claim compares two calls with swapped Add chil
 
 Prices are integer minor units. Money and Quantity are distinct types. Construction here permits signed values, so the addition law also covers returns.
 
-~~~elixir
+~~~crk
 module Shopping export (Money(..), Quantity(..), Item(..), Cart(..), cost, total, sample_cart)
 
 type Money do
@@ -117,7 +117,7 @@ Run `./lang/cork verify lang/examples/shop/Orders.crk` from the repository root.
 
 A failed payment still leaves evidence of the attempted charge. Inspect the fake's cell inside the test supply.
 
-~~~elixir
+~~~crk
 module Orders export (Receipt(..), EmptyCart, CardDeclined, PaymentsUnavailable, Payments, checkout)
 import Shopping (Cart(..), Money(..), total, sample_cart)
 
@@ -175,7 +175,7 @@ The first checkout head matches exactly the empty list. The fallback covers only
 
 The test observes cancellation in the primary's cleanup. The Clock in the signature pays for the deadline even when neither server needs a timer.
 
-~~~elixir
+~~~crk
 type Quote do
   Quote(Int)
 end
@@ -248,7 +248,7 @@ For separate timing fixtures on the first provider, change both waits to one sec
 
 Use integer minor units throughout. A negative fixed discount saves nothing. Both applies each rule to the original price, while Best chooses the larger saving.
 
-~~~elixir
+~~~crk
 type Discount do
   Percent(Int)
   AmountOff(Int)
@@ -301,7 +301,7 @@ Run `./lang/cork check lang/examples/shop/StripeAdapter.crk` to check all three 
 
 Use a controlled Stripe test account and a host-supplied adapter. This integration fixture requires `./stripe.js` and credentials outside these examples.
 
-~~~elixir
+~~~crk
 module StripeAdapter export (stripe)
 import Shopping (Money(..), sample_cart)
 import Orders (Receipt(..), CardDeclined, PaymentsUnavailable, Payments, checkout)
@@ -344,7 +344,7 @@ Run the [example](examples/box.crk) from the repository root with `./lang/cork v
 
 Box holds one value. Supply the operations in the parent interfaces, then declare Monad to request its additional laws. The compiler derives Eq for Box given Eq for its contents.
 
-~~~elixir
+~~~crk
 type Box(a) do
   Box(a)
 end
@@ -390,7 +390,7 @@ The derived implementations bring their own laws: three for `Eq(Box(a))` and the
 
 Build the [example](examples/todos/) with `./lang/cork build lang/examples/todos/Todos.crk` from the repository root. Serve `lang/examples/todos` over HTTP and open its index page. The database is simulated by a provider, and its contents must survive from one call to the next.
 
-~~~elixir
+~~~crk
 module Todos export (
   Todo(..),
   TitleEmpty,
@@ -571,7 +571,7 @@ The page passes `1` and `9` as JavaScript numbers. Both are safe integers and ar
 
 The same error can come from the callee, a wrapper or the original block. Each test changes its origin while keeping the error value identical.
 
-~~~elixir
+~~~crk
 error A
 
 error B

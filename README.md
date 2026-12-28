@@ -48,7 +48,7 @@ The test for `"Dear Ada"` could pass while the printer is humming. **The type ca
 
 **Developer preview** · Node.js 24 · ISC · Zero npm dependencies to run the compiler
 
-From the root of a source checkout, run these commands. You can skip `npm install`.
+Use the `cork` directory in the preview ZIP or the root of a source checkout. You can skip `npm install`.
 
 ~~~sh
 node lang/cork init hello

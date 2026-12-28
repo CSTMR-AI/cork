@@ -25,7 +25,7 @@ function project(t,files = {}) {
 
 test('Samples 2, 3 and 6 form one checked project and Orders runs with its dependency',async () => {
   const programs = [...readFileSync(new URL('../SAMPLES.md',import.meta.url),'utf8')
-    .matchAll(/~~~elixir\n([\s\S]*?)~~~/g)].map(m => m[1])
+    .matchAll(/~~~crk\n([\s\S]*?)~~~/g)].map(m => m[1])
   const path = name => fileURLToPath(new URL('../examples/shop/'+name+'.crk',import.meta.url))
   for (const [i,name] of [[2,'Shopping'],[3,'Orders'],[6,'StripeAdapter']]) {
     assert.equal(readFileSync(path(name),'utf8'),programs[i])

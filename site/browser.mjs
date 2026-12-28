@@ -138,6 +138,9 @@ try {
     await $('.search-trigger').click()
     await page.keyboard.press('Escape')
     assert(!(await $('#finder').isVisible()))
+    await go('downloads.html')
+    if (full) await inspect(page,'Downloads')
+    assert.equal(await $('.artifacts a[download]').count(),download.extension?3:2)
     if (width===1360) {
       await go('docs/getting-started.html#install-in-an-application')
       const pending = page.waitForEvent('download')
@@ -153,6 +156,7 @@ try {
       await go('library/index.html')
     }
     if (width===390) {
+      await go('docs/cli.html')
       await $('.mobile-nav summary').click()
       await $('.mobile-nav nav a').first().click()
       await page.waitForURL('**/docs/getting-started.html')

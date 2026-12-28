@@ -8,7 +8,7 @@ import { build } from './build.mjs'
 import { cli } from './cli.mjs'
 
 const samples = [...readFileSync(new URL('../SAMPLES.md',import.meta.url),'utf8')
-  .matchAll(/~~~elixir\n([\s\S]*?)~~~/g)].map(m => m[1])
+  .matchAll(/~~~crk\n([\s\S]*?)~~~/g)].map(m => m[1])
 
 function fixture(t,source,name = 'example') {
   const dir = mkdtempSync(join(tmpdir(),'crk-test-'))

@@ -7,7 +7,6 @@
   "publisher": "dgroch",
   "private": true,
   "license": "ISC",
-  "repository": { "type": "git", "url": "https://github.com/dgroch/cork.git", "directory": "lang/editor/vscode" },
   "engines": { "vscode": "^1.85.0" },
   "categories": ["Programming Languages"],
   "capabilities": { "untrustedWorkspaces": { "supported": false }, "virtualWorkspaces": { "supported": false } },

@@ -1,6 +1,6 @@
 # Cork for VS Code
 
-The extension adds syntax highlighting, on-save and live diagnostics, quick fixes, hover, signature help, typed-hole completion, definitions, references, symbols and formatting. It runs the [Cork language server](../README.md) over stdio with Node.js 24. The editor sends the current buffers to the local compiler. Checking does not load project adapters.
+The extension adds syntax highlighting, on-save and live diagnostics, quick fixes, hover, signature help, typed-hole completion, definitions, references, symbols and formatting. It runs the Cork language server over stdio with Node.js 24. The editor sends the current buffers to the local compiler. Checking does not load project adapters.
 
 ## Install locally
 
@@ -9,7 +9,7 @@ Build a VSIX in this directory with Node 24.
 ```sh
 npm ci --ignore-scripts
 npm test
-npx --yes @vscode/vsce@3.6.2 package --githubBranch main
+npx --yes @vscode/vsce@3.6.2 package --allow-missing-repository
 code --install-extension cork-language-0.1.0.vsix
 ```
 

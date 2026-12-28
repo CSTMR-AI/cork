@@ -64,7 +64,7 @@ function header(active,base,repo) {
   const nav = (key,text,path)=>'<a href="'+base+path+'"'+(key===active?' aria-current="page"':'')+'>'+text+'</a>'
   return '<a class="skip" href="#main">Skip to content</a><header class="mast"><div class="frame nav">'+
     '<a class="logo" href="'+base+'index.html" aria-label="Cork home"><img src="'+base+'assets/mark.svg" width="42" height="42" alt="">cork</a>'+
-    '<nav class="navlinks" id="navigation" aria-label="Main">'+nav('docs','Docs',guideStart)+nav('library','Library',libraryStart)+nav('playground','Playground',playground)+
+    '<nav class="navlinks" id="navigation" aria-label="Main">'+nav('docs','Docs',guideStart)+nav('library','Library',libraryStart)+nav('playground','Playground',playground)+nav('downloads','Downloads','downloads.html')+
     (repo?'<a href="'+escape(repo)+'">GitHub</a>':'')+'</nav>'+
     '<div class="actions"><button class="search-trigger" aria-label="Search documentation" aria-haspopup="dialog">'+icon('search')+'<span>Search</span><kbd>Ctrl K</kbd></button>'+
     '<button class="icon-button theme" aria-label="Toggle dark mode" title="Toggle dark mode">'+icon('moon')+icon('sun')+'</button>'+
@@ -72,7 +72,7 @@ function header(active,base,repo) {
 }
 function footer(base,repo) {
   return '<footer><div class="frame footer"><a class="logo" href="'+base+'index.html"><img alt="" width="34" height="34" src="'+base+'assets/mark.svg">cork</a>'+
-    '<nav aria-label="Footer"><a href="'+base+guideStart+'">Get started</a><a href="'+base+'docs/contributing.html">Contribute</a>'+
+    '<nav aria-label="Footer"><a href="'+base+guideStart+'">Get started</a><a href="'+base+'downloads.html">Downloads</a><a href="'+base+'docs/contributing.html">Contribute</a>'+
     '<a href="'+base+'docs/changes.html">Changelog</a><a href="'+base+'docs/security.html">Security</a>'+
     (repo?'<a href="'+escape(repo)+'">GitHub</a>':'')+'<a href="'+base+'docs/license.html">ISC license</a></nav></div></footer>'
 }

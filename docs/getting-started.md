@@ -49,7 +49,7 @@ This preview is distributed as a versioned npm archive. Use a trusted copy of th
 npm pack --ignore-scripts
 ~~~
 
-Copy `dgroch-cork-0.1.0-preview.1.tgz` into a `vendor` directory inside your application. From the application directory containing `package.json`, run the following commands.
+If you have the complete kit, you can use the ready-made archive in `cork-docs/dist/downloads`. Copy `dgroch-cork-0.1.0-preview.1.tgz` into a `vendor` directory inside your application. From the application directory containing `package.json`, run the following commands.
 
 ~~~sh
 npm install --save-dev ./vendor/dgroch-cork-0.1.0-preview.1.tgz

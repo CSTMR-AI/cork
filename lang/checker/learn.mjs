@@ -15,7 +15,7 @@ const aliases = new Map(Object.entries({
 }))
 
 function samples() {
-  return [...doc('SAMPLES.md').matchAll(/^## (\d+)\. (.+?)\n[\s\S]*?^~~~elixir\n([\s\S]*?)^~~~$/gm)]
+  return [...doc('SAMPLES.md').matchAll(/^## (\d+)\. (.+?)\n[\s\S]*?^~~~crk\n([\s\S]*?)^~~~$/gm)]
     .map(([,id,title,source])=>({id:Number(id),title,source}))
 }
 

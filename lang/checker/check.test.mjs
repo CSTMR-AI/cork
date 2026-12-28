@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { check } from './check.mjs'
 
 const samples = readFileSync(new URL('../SAMPLES.md',import.meta.url),'utf8')
-const sample = n => samples.split('## ' + n + '.')[1].split('~~~elixir\n')[1].split('~~~')[0]
+const sample = n => samples.split('## ' + n + '.')[1].split('~~~crk\n')[1].split('~~~')[0]
 const blocks = sample(9)
 const errors = 'error A\nerror B\n'
 const run = errors + `run : (do () -> Int) -> Int

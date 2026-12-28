@@ -95,6 +95,9 @@ export function fromMarkdown(page,{search,files,lessons,download}) {
   let html = md.renderer.render(tokens,md.options,env)
   const base = rootFor(page.path)
   if (page.key==='getting-started') {
+    if (download.source) html = html.replace(/(<h2 id="from-a-checkout">.*?<\/h2>)/,match=>match+
+      '<div class="download"><a class="button plain" download href="'+base+'downloads/'+download.source+'">'+icon('download')+'Download source ZIP</a>'+
+      '<a href="'+base+'downloads.html">Other downloads</a></div><p>Unzip the archive and open the <code>cork</code> folder.</p>')
     html = html.replace(/(<h2 id="install-in-an-application">.*?<\/h2>)/,match=>match+
       '<div class="download"><a class="button primary" download href="'+base+'downloads/'+download.filename+'">'+icon('download')+'Download Cork '+escape(download.version)+'</a>'+
       '<a href="'+base+'downloads/SHA256SUMS.txt">SHA-256</a></div>')

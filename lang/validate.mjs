@@ -18,7 +18,7 @@ function fixtures(doc, language, count) {
   const blocks = [...source.matchAll(new RegExp('^~~~' + language + '\\n([\\s\\S]*?)^~~~$', 'gm'))]
   assert.equal(blocks.length, count, doc)
   return blocks.map(([, code], i) => {
-    const name = /^module (\w+)/m.exec(code)?.[1] ?? language + i
+    const name = /^module (\w+)/m.exec(code)?.[1] ?? doc.split('.')[0] + i
     const file = join(dir, name + '.crk')
     writeFileSync(file, code, { flag: 'wx' })
     return file
@@ -39,7 +39,7 @@ async function verify(file, ...args) {
 }
 
 try {
-  const samples = fixtures('SAMPLES.md', 'elixir', 10)
+  const samples = fixtures('SAMPLES.md', 'crk', 10)
   const guide = fixtures('SKILL.md', 'crk', 6)
   writeFileSync(join(dir, 'stripe.js'), `export async function create_charge(amount, signal) {
     if (amount !== 12n || !(signal instanceof AbortSignal)) throw Error('Unexpected adapter arguments')

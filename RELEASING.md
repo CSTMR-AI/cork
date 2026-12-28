@@ -15,7 +15,7 @@ Set `CHROMIUM` to the absolute path of a local Chromium binary, then run `npm ru
 
 ## Build downloads
 
-Run `npm run release:pack` from the repository root. The command uses the committed source for the ZIP and npm’s file selection for the compiler package. It writes versioned files under `release/`. Check `SHA256SUMS.txt` and `REVISION.txt` alongside them.
+Run `npm run release:pack` from the repository root. The command uses the committed source for the ZIP and npm’s file selection for the compiler package. It writes versioned files under `release/`. Check `SHA256SUMS.txt` and `REVISION.txt` alongside them. The build also adds the source ZIP to the portable documentation. The final `dist/downloads.html` lists the complete kit and docs ZIP for hosting. Those two ZIPs stay outside the portable downloads to avoid an archive containing itself.
 
 | Output | Intended use |
 | --- | --- |
@@ -40,6 +40,6 @@ Extract the complete ZIP outside the checkout. Open `START-HERE.md`, use `node s
 
 ## Before distributing publicly
 
-Check that the repository, package metadata, issue tracker and documentation links point to reachable destinations. Configure private vulnerability reporting or a private maintainer contact. Keep the ISC notice, attribution and font licenses with the relevant materials. Review the release diff, package contents and generated site for private data. Publish only the selected versioned files for that release.
+Once the new repository is accessible, set `repository`, `bugs.url` and `homepage` in the root package.json. Set the VS Code package’s `repository` with `directory` set to `lang/editor/vscode`, then remove `--allow-missing-repository` from the extension packaging command. Check the source, issue tracker and documentation links before sharing them. Configure private vulnerability reporting or a private maintainer contact. Keep the ISC notice, attribution and font licenses with the relevant materials. Review the release diff, package contents and generated site for private data. Publish only the selected versioned files for that release.
 
 The repository preview image is [assets/social-preview.png](assets/social-preview.png). The static site output is `dist/`. A static host must support nested paths, local JavaScript, Blob workers and downloads. The site needs no API credentials or application server.
