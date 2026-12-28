@@ -3,11 +3,13 @@ name: cork-language
 description: Write, check, run and verify .crk source modules with the Cork compiler for Node.js.
 ---
 
-# Cork agent guide · version 7
+# Cork agent guide · version 8
 
 This guide targets draft 3 of [the specification](SPEC.md). Use `cork` or the compatible `crk` command. Work from the repository root using Node.js 24. The compiler needs no npm install. Only projects importing external packages need those packages available to Node.
 
 ## Start with the shortest feedback loop
+
+Use `cork learn prompts` to list [starter prompts](../docs/prompts.md) or `cork learn prompt first` for the first task. The npm package named `cork` is unrelated. Use the local compiler or the `@cstmr-ai/cork` archive.
 
 Run `cork learn` for a short introduction or `cork learn effects` for a focused section. Before guessing a command, use `cork help --json` for the index and `cork help build --json` for one command's usage, options, examples and execution scope. In this repository use `./lang/cork`. In an installed project use the local npm binary. Start with `cork init DIR` for a standalone program, `--template library` for a JS client or `--template host` for a TypeScript client. `--agent` adds a short AGENTS.md. Check the local compiler, configured paths and previous build with `cork doctor`. Find reusable operations with `cork library`, `cork library Text`, `cork show Text.words --library` or `cork search "Text -> Bool" --library`. Inside a project, `cork explore` lists its modules, entry points, services, exports and declared checks. Use `cork explore --json` for signatures and static callers.
 

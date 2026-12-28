@@ -42,8 +42,8 @@ Use a disposable starter and profile in a local VS Code installation. This exerc
 ```sh
 trial=$(mktemp -d)
 ./lang/cork init "$trial/project"
-mkdir -p "$trial/project/node_modules/@dgroch"
-ln -s "$PWD" "$trial/project/node_modules/@dgroch/cork"
+mkdir -p "$trial/project/node_modules/@cstmr-ai"
+ln -s "$PWD" "$trial/project/node_modules/@cstmr-ai/cork"
 code --user-data-dir="$trial/profile" --extensions-dir="$trial/extensions" \
   --disable-extensions --disable-workspace-trust \
   --extensionDevelopmentPath="$PWD/lang/editor/vscode" \

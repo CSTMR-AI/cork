@@ -60,11 +60,29 @@ export function codeBox(source,{lang='text',title,run=false,edit,condensed=false
     (run?'<output class="results" aria-live="polite" hidden></output>':'')+'</div>'
 }
 
+// Keep prompts editable without sending any text to a server or compiler.
+export function promptBox(source,id,title) {
+  // Reflow only the guide’s soft line breaks. Keep command lines and examples intact.
+  const isProse = line=>line && !/^(?:node lang\/cork |npx )/.test(line)
+  const text = source.trimEnd().split('\n').map((line,i,lines)=>{
+    if (!i) return line
+    const join = isProse(line) && isProse(lines[i-1]) ? ' ' : '\n'
+    return join+line
+  }).join('')
+  const name = 'prompt-'+escape(id)
+  return '<div class="prompt-box" role="group" aria-label="'+escape(title)+'">'+
+    '<div class="prompt-actions"><label for="'+name+'">'+icon('edit')+'Edit prompt</label>'+
+    '<button type="button" class="prompt-reset" hidden>Reset</button>'+
+    '<button type="button" class="prompt-copy">'+icon('copy')+icon('ok')+'Copy prompt</button></div>'+
+    '<textarea id="'+name+'" rows="'+text.split('\n').length+'" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off">'+
+    escape(text)+'</textarea></div>'
+}
+
 function header(active,base,repo) {
   const nav = (key,text,path)=>'<a href="'+base+path+'"'+(key===active?' aria-current="page"':'')+'>'+text+'</a>'
   return '<a class="skip" href="#main">Skip to content</a><header class="mast"><div class="frame nav">'+
     '<a class="logo" href="'+base+'index.html" aria-label="Cork home"><img src="'+base+'assets/mark.svg" width="42" height="42" alt="">cork</a>'+
-    '<nav class="navlinks" id="navigation" aria-label="Main">'+nav('docs','Docs',guideStart)+nav('library','Library',libraryStart)+nav('playground','Playground',playground)+nav('downloads','Downloads','downloads.html')+
+    '<nav class="navlinks" id="navigation" aria-label="Main">'+nav('docs','Docs',guideStart)+nav('prompts','Prompts','docs/prompts.html')+nav('library','Library',libraryStart)+nav('playground','Playground',playground)+nav('downloads','Downloads','downloads.html')+
     (repo?'<a href="'+escape(repo)+'">GitHub</a>':'')+'</nav>'+
     '<div class="actions"><button class="search-trigger" aria-label="Search documentation" aria-haspopup="dialog">'+icon('search')+'<span>Search</span><kbd>Ctrl K</kbd></button>'+
     '<button class="icon-button theme" aria-label="Toggle dark mode" title="Toggle dark mode">'+icon('moon')+icon('sun')+'</button>'+

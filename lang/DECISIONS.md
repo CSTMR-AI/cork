@@ -534,3 +534,15 @@ Use a local, versioned archive for preview adoption. Exercise both executables, 
 Use `*.crk linguist-language=Nim -linguist-detectable` in this repository and in new projects. GitHub’s Nim highlighter separates calls, Unicode escapes, decimal amounts and block boundaries in [the workflow examples](evaluation/Workflows.crk). The second attribute excludes Cork from Nim’s statistics. Some tokens still receive approximate colours.
 
 Create `.gitattributes` only when absent, as with `.gitignore`. Keep the editor grammar, Markdown language tag and file extension unchanged. When GitHub supports Cork directly, remove this override from the repository and starters and tell existing projects to remove it too.
+
+## 48. Start with a task for a coding agent
+
+Maintain the named prompts in [the human guide](../docs/prompts.md). Use those blocks to render editable, local-only prompts on the website and supply the CLI and read-only MCP tools. `cork learn prompts` lists the choices. `cork learn prompt rewrite` prints one task. A prompt selects a bundled entry by name. It never names a file to read or a command to execute.
+
+Check that the first prompt in the README stays aligned with the guide. Exercise its reference answer with the browser compiler and an offline install, including the explicit checks for the three names. The whole-app rewrite prompt asks for evidence across all user journeys and a reason for each remaining host adapter. A smaller trial is a separate choice.
+
+## 49. Use CSTMR as Cork’s project home
+
+Use [CSTMR-AI/cork](https://github.com/CSTMR-AI/cork) for the source and the `@cstmr-ai/cork` package name for the preview archive. Keep the original ISC notice and history. Continue to support earlier compiler locations in the editor. The executable is `cork`. The unscoped npm package named `cork` is unrelated.
+
+Publishing rights for the npm scope and VS Code Marketplace publisher are independent of GitHub. Distribute local archives until a release is published and verified. Keep previews on the `next` npm tag.

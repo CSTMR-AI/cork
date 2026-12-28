@@ -7,7 +7,7 @@ Use `cork mcp /absolute/path/to/project` as a local [Model Context Protocol](htt
 With Cork installed as a project dependency, run this command **from the project root** to register the local server in Codex. Choose an appropriate project for the client. Tools can return its source and comments to the client.
 
 ```sh
-codex mcp add cork -- node "$PWD/node_modules/@dgroch/cork/lang/cork" mcp "$PWD"
+codex mcp add cork -- node "$PWD/node_modules/@cstmr-ai/cork/lang/cork" mcp "$PWD"
 ```
 
 Alternatively, put this entry in a client that accepts an `mcpServers` object. Replace both paths. If using a compiler checkout, the first path ends in `cork/lang/cork`.
@@ -17,7 +17,7 @@ Alternatively, put this entry in a client that accepts an `mcpServers` object. R
   "mcpServers": {
     "crk": {
       "command": "node",
-      "args": ["/project/node_modules/@dgroch/cork/lang/cork", "mcp", "/project"]
+      "args": ["/project/node_modules/@cstmr-ai/cork/lang/cork", "mcp", "/project"]
     }
   }
 }
@@ -29,7 +29,7 @@ The project argument can also be a crk.json path. Omit it when the client starts
 
 | Tool | Input | Result |
 |---|---|---|
-| `crk_learn` | optional `topic` like `effects`, `"3"`, `commands` or `help build` | Short guide, focused section, runnable sample or CLI reference |
+| `crk_learn` | optional `topic` like `effects`, `"3"`, `commands`, `help build`, `prompts` or `prompt review` | Short guide, focused section, runnable sample, CLI reference or [agent prompt](../../docs/prompts.md) |
 | `crk_examples` | optional `term` | Numbered samples matching source or title |
 | `crk_library` | optional `module` | Installed modules or exported signatures |
 | `crk_find` | `term` such as `"round money"`, optional `limit`, `offset` | Bundled signatures, summaries and complete test source by task or name |

@@ -2,6 +2,8 @@
 
 Run a program, break it on purpose and see which check catches the change. All you need for the local compiler is **Node.js 24**. The compiler runs straight from a source checkout.
 
+**Using a coding agent?** [Copy the first prompt](prompts.md) to build a greeting-card preview. It includes examples you can check yourself.
+
 ## Try a program
 
 You can run the example below in the [playground](../lang/playground/README.md). Change `21`, then press **Run** again. Keep an eye on both the result and the test.
@@ -22,7 +24,14 @@ A signature describes the input and result. The equation below it says how to ge
 
 ## From a checkout
 
-Open a terminal at the root of this repository. Use a fresh directory name for `hello`.
+Open the extracted `cork` directory, or clone the repository if you have access.
+
+~~~sh
+git clone https://github.com/CSTMR-AI/cork.git
+cd cork
+~~~
+
+From that directory, run the following commands. Choose another project name if `hello` already exists.
 
 ~~~sh
 node --version
@@ -43,16 +52,16 @@ Expect `v24.x`, a compiler version, a project with `hello/src/Main.crk` and a re
 
 ## Install in an application
 
-This preview is distributed as a versioned npm archive. Use a trusted copy of the archive or create it from the root of this checkout.
+The npm package named `cork` belongs to an unrelated project. This preview ships as a versioned `@cstmr-ai/cork` archive. Use a trusted copy of the archive or create it from the root of this checkout.
 
 ~~~sh
 npm pack --ignore-scripts
 ~~~
 
-If you have the complete kit, you can use the ready-made archive in `cork-docs/dist/downloads`. Copy `dgroch-cork-0.1.0-preview.2.tgz` into a `vendor` directory inside your application. From the application directory containing `package.json`, run the following commands.
+If you have the complete kit, you can use the ready-made archive in `cork-docs/dist/downloads`. Copy `cstmr-ai-cork-0.1.0-preview.2.tgz` into a `vendor` directory inside your application. From the application directory containing `package.json`, run the following commands.
 
 ~~~sh
-npm install --save-dev ./vendor/dgroch-cork-0.1.0-preview.2.tgz
+npm install --save-dev ./vendor/cstmr-ai-cork-0.1.0-preview.2.tgz
 npx --no-install cork --version
 npx --no-install cork init rules --template library
 npx --no-install cork build rules

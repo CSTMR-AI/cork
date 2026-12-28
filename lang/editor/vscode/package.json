@@ -3,8 +3,15 @@
   "displayName": "Cork",
   "icon": "icon.png",
   "description": "Cork syntax, diagnostics, types, navigation, snippets, project settings, build and verification.",
-  "version": "0.1.0",
-  "publisher": "dgroch",
+  "version": "0.1.1",
+  "publisher": "cstmr-ai",
+  "author": "Daniel Groch",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/CSTMR-AI/cork.git",
+    "directory": "lang/editor/vscode"
+  },
+  "bugs": { "url": "https://github.com/CSTMR-AI/cork/issues" },
   "private": true,
   "license": "ISC",
   "engines": { "vscode": "^1.85.0" },

@@ -7,11 +7,14 @@
 
 <p align="center">
   A typed language that compiles to JavaScript.<br>
-  Tell callers what a function needs and how it can fail. Cork checks the promise.
+  Tell callers what a function needs and how it can fail. Cork checks the promise.<br>
+  Created by <a href="https://github.com/dgroch">Daniel Groch</a> · Backed by <a href="https://github.com/CSTMR-AI">CSTMR</a>
 </p>
 
 <p align="center">
-  <a href="docs/getting-started.md"><strong>Get started</strong></a> ·
+  <a href="docs/prompts.md"><strong>Start with an agent</strong></a> ·
+  <a href="docs/prompts.md#rewrite-my-application-in-cork">Rewrite my app</a> ·
+  <a href="docs/getting-started.md">Get started</a> ·
   <a href="lang/playground/README.md">Playground</a> ·
   <a href="docs/README.md">Docs</a> ·
   <a href="docs/adoption.md">Use with TypeScript</a> ·
@@ -44,11 +47,40 @@ preview omits needs Printer
 
 The test for `"Dear Ada"` could pass while the printer is humming. **The type catches a mistake the string comparison misses.**
 
+## Give your agent its first Cork job
+
+Already have an app? [Copy “Rewrite my application in Cork”](docs/prompts.md#rewrite-my-application-in-cork) to move business logic out of the adapters, compare every user journey and keep control of the rollout.
+
+Starting fresh? Open this checkout in your coding agent and paste the prompt below. You’ll need Node.js 24. The npm package named `cork` belongs to another project.
+
+~~~prompt first
+Build a greeting-card preview in Cork on Node.js 24. Use the local
+Cork checkout or clone https://github.com/CSTMR-AI/cork.git into a
+new folder. If you lack access, ask me for the source ZIP. Skip npm
+installs. Work from the folder containing lang/cork.
+
+Run node lang/cork learn and node lang/cork init cards --agent.
+Use a fresh cards directory. Read cards/AGENTS.md and cards/crk.json.
+
+Replace cards/src/Main.crk with a pure preview : Text -> Text and
+main(). Trim outer spaces. Test "  Ada  " → "Dear Ada", "Sam Lee" →
+"Dear Sam Lee" and blank input → "Dear friend". Have main() call
+preview("  Ada  "). Keep the printer out of it.
+
+Run these commands and show the code, output and any failures.
+node lang/cork check cards
+node lang/cork run cards
+node lang/cork verify cards --all --fresh
+node lang/cork build cards
+~~~
+
+Look for `"Dear Ada"` and three passing examples. [Compare a working answer](docs/prompts.md#check-the-first-answer) or pick a prompt to [try your own rule](docs/prompts.md#try-a-rule-of-your-own), [bring Cork into an app](docs/prompts.md#bring-cork-into-a-javascript-or-typescript-app), [fix a checker error](docs/prompts.md#fix-a-checker-error) or [review a diff](docs/prompts.md#review-a-change-without-editing).
+
 ## Try it on your machine
 
 **Developer preview** · Node.js 24 · ISC · Zero npm dependencies to run the compiler
 
-Use the `cork` directory in the preview ZIP or the root of a source checkout. You can skip `npm install`.
+Open the `cork` directory from the preview ZIP or [clone the repository](docs/getting-started.md#from-a-checkout). The compiler runs directly from source.
 
 ~~~sh
 node lang/cork init hello
@@ -121,7 +153,7 @@ Cork emits ES modules, TypeScript declarations and a shared runtime. `Int` arriv
 - **In your editor** · [VS Code](lang/editor/vscode/README.md) and [stdio LSP](lang/editor/README.md) provide live diagnostics and navigation. Write `?calculate` where an expression belongs to see the expected type and possible matches.
 - **On GitHub** · Commit the `.gitattributes` from `cork init` to [highlight `.crk` files in code review](docs/tooling.md#highlight-cork-on-github).
 - **At the terminal** · Run `node lang/cork find "round money"` to get a library operation and a runnable test. Ask `node lang/cork help verify` which checks actually ran.
-- **With a coding agent** · `init --agent` writes a short project guide. [Inspect callers, check unsaved changes across modules and get structured repairs](docs/tooling.md) over the CLI or a read-only MCP server.
+- **With a coding agent** · Run `node lang/cork learn prompts` to pick a task. `init --agent` writes a short project guide. [Inspect callers, check unsaved changes across modules and get structured repairs](docs/tooling.md) over the CLI or a read-only MCP server.
 
 ## Questions worth asking
 

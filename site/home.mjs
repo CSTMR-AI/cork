@@ -13,7 +13,7 @@ const questions = [
   ['How much can the checker guarantee?',
     'It checks Cork types, pattern coverage, services and typed failures. A JavaScript adapter can still perform undeclared work. A sampled law can miss a case. Keep host adapters small and test them against the actual system. <a href="docs/testing.html">Read the test results</a>.'],
   ['Can I use this with a coding agent?',
-    'Use <code>cork init --agent</code> in a new project. Your agent can inspect callers, check an unsaved draft against other modules and get suggested edits through the CLI or a read-only MCP server. <a href="docs/tooling.html">Set up your tools</a>.'],
+    '<a href="docs/prompts.html">Choose a starter prompt</a> and use <code>cork init --agent</code> in a new project. Your agent can inspect callers, check an unsaved draft against other modules and get suggested edits through the CLI or a read-only MCP server. <a href="docs/tooling.html">Set up your tools</a>.'],
   ['Is this ready for production?',
     'Cork is a developer preview. Pin a compiler version, run the verifier and your host tests, and start with a reversible change. Syntax and generated interfaces can change. <a href="docs/changes.html">Read the release notes</a>.']
 ]
@@ -36,9 +36,10 @@ export function home(version,total) {
       <h1>Unscrew your<br><span class="underlined">application<em>.</em><svg viewBox="0 0 530 31" aria-hidden="true" preserveAspectRatio="none"><path d="M4 21Q229 -6 519 12L524 19Q301 8 15 29Z"/><path d="M45 25Q272 1 480 23Q236 11 46 30Z"/></svg></span></h1>
       <p>Cork is a typed language that compiles to JavaScript. See what a function needs and how it can fail before you run it.</p>
       <div class="choices">
-        <a class="button primary" href="${guideStart}">Get started</a>
-        <a class="button plain" href="playground.html">${icon('play')}Open playground</a>
+        <a class="button primary" href="docs/prompts.html">Start with an agent</a>
+        <a class="button plain" href="playground.html">${icon('play')}Playground</a>
       </div>
+      <a class="under terminal-start" href="${guideStart}#from-a-checkout">${icon('terminal')}Get started in the terminal</a>
     </div>
     <img class="runner" src="assets/cork.svg" alt="Cork races past in orange sneakers, carrying a passing check." width="600" height="480">
   </section>
@@ -90,7 +91,8 @@ export function home(version,total) {
         <div class="eyebrow"><i></i>JavaScript &amp; TypeScript</div>
         <h2>Keep your stack.<br>Move one rule.</h2>
         <p>Turn a line of text into a word count. Write the rule in Cork and call it from JavaScript. Your editor gets the generated TypeScript declarations.</p>
-        <a class="button plain" href="docs/adoption.html">Add a module to your app</a>
+        <div class="choices"><a class="button plain" href="docs/adoption.html">Add a module</a>
+        <a class="under" href="docs/prompts.html#rewrite-my-application-in-cork">Get the full rewrite prompt</a></div>
       </div>
       <div>
         <div class="tabs" aria-label="Word counter files" role="tablist">
@@ -107,7 +109,7 @@ export function home(version,total) {
     <div class="pitch">
       <div class="eyebrow"><i></i>Common questions</div>
       <h2>Before you commit.</h2>
-      <p>Developer preview ${escape(version)}<br>Node.js 24 · ISC license</p>
+      <p>Developer preview ${escape(version)}<br>Node.js 24 · ISC license<br>Created by <a class="under" href="https://github.com/dgroch">Daniel Groch</a> · Backed by <a class="under" href="https://github.com/CSTMR-AI">CSTMR</a></p>
       <a class="under" href="${libraryStart}">Browse all ${total} library examples</a>
     </div>
     <div class="answers">${questions.map(([q,a])=>'<details><summary>'+escape(q)+icon('plus')+'</summary><p>'+a+'</p></details>').join('')}</div>

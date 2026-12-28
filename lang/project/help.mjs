@@ -33,8 +33,8 @@ define('init','Create a working project','[DIR]',['init demo --agent','init shop
   'Adds .gitattributes for GitHub highlighting. Existing .gitattributes and .gitignore files stay untouched.'])
 define('doctor','Check project paths, compiler and output inventory','[DIR]',['doctor','doctor app --json'],paths,
   ['Inspects disk without loading adapters. Use build --check to test freshness.'])
-define('learn','Read the short guide, a topic, a command or a sample','[TOPIC | NUMBER | all]',
-  ['learn','learn effects','learn verification','learn 3','learn help build'])
+define('learn','Read the short guide, an agent prompt, a topic, a command or a sample','[TOPIC | NUMBER | prompt NAME | all]',
+  ['learn','learn prompts','learn prompt first','learn effects','learn verification','learn 3','learn help build'])
 define('examples','Find numbered samples by word or title','[WORDS]',['examples checkout','examples 3'])
 define('library','Browse available modules and signatures','[MODULE]',['library','library Text','library Prelude'])
 define('find','Search library operations by task and get runnable tests','WORDS',

@@ -2,6 +2,8 @@
 
 Let the compiler answer questions about the project before you edit. This works with an editor, an agent or a plain terminal.
 
+[Pick a starter prompt](prompts.md) for a new project, a migration, a fix or a review. Run `cork learn prompts` to get the same list offline.
+
 ## Connect your editor
 
 The [VS Code extension](../lang/editor/vscode/README.md) provides highlighting, live checks, completion, hover, navigation, formatting and project commands. Install the local VSIX and open a trusted project folder. Set `crk.serverPath` to the compiler script if automatic discovery misses it.

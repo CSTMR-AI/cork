@@ -85,3 +85,16 @@ test('VS Code commands use explicit process arguments and the nearest in-folder 
   }
   assert.deepEqual(launcher.taskFor('crk.build',root,manifest).args,['build','--project',manifest])
 })
+
+test('editor loads the local CSTMR compiler and still finds the earlier Cork preview',t=>{
+  const root = fixture(t)
+  const local = scope=>join(root,'node_modules',scope,'cork','lang')
+  for (const scope of ['@dgroch','@cstmr-ai']) {
+    mkdirSync(local(scope),{recursive:true})
+    const script = join(local(scope),'cork')
+    writeFileSync(script,'')
+    assert.deepEqual(launcher.serverFor(root).args,[script,'lsp','--stdio'])
+  }
+  const explicit = join(root,'my-compiler')
+  assert.equal(launcher.serverFor(root,explicit).args[0],explicit)
+})

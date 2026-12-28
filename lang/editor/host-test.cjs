@@ -15,7 +15,7 @@ async function eventually(description, probe) {
 
 exports.run = async function run() {
   const { workspace, window, commands, languages } = vscode
-  const extension = vscode.extensions.getExtension('dgroch.cork-language')
+  const extension = vscode.extensions.getExtension('cstmr-ai.cork-language')
   assert.ok(extension)
   const uri = vscode.Uri.joinPath(workspace.workspaceFolders[0].uri,'src','Main.crk')
   const saved = readFileSync(uri.fsPath,'utf8')

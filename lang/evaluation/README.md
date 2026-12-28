@@ -5,7 +5,7 @@ Run these on Node.js 24 from the repository root. The suite calls the public CLI
 ```sh
 node lang/evaluate.mjs
 node lang/evaluate.mjs --tsc "$PWD/node_modules/typescript/bin/tsc" --json > workflows.json
-node lang/evaluate.mjs --cli /path/to/installed/node_modules/@dgroch/cork/lang/cork
+node lang/evaluate.mjs --cli /path/to/installed/node_modules/@cstmr-ai/cork/lang/cork
 ```
 
 The second command assumes you have installed TypeScript. Substitute a path to its JavaScript entry point. Without `--tsc` the suite runs the TypeScript program using Node's type stripping and records `tsc: false`. With it the suite also compiles a strict consumer and checks that three invalid uses still fail. The full release command `node lang/validate.mjs` includes this suite and takes an optional absolute `CRK_TSC` path.

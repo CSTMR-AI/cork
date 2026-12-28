@@ -35,7 +35,8 @@ export function writeDownloads(dest,download,{repo,origin,bundles=false}) {
     <h1>Download Cork.</h1>
     <p>The compiler runs on Node.js 24. You can also <a class="under" href="playground.html">try Cork in your browser</a> without an install.</p>
     <ul class="artifacts">${links}</ul>
-    <div class="choices"><a class="under" href="docs/getting-started.html">Installation guide</a>
+    <div class="choices"><a class="under" href="docs/prompts.html">Agent prompts</a>
+    <a class="under" href="docs/getting-started.html">Installation guide</a>
     <a class="under" href="downloads/SHA256SUMS.txt">SHA-256 checksums</a>
     <a class="under" href="docs/changes.html">Release notes</a></div>
   </main>`

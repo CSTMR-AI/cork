@@ -10,6 +10,8 @@ Try the [offline playground](playground/README.md) to edit, type-check and run t
 
 ## Find a command
 
+[Agent prompts](../docs/prompts.md) are included with the compiler. Run `cork learn prompts` for the list and `cork learn prompt first` for a task you can paste into an agent.
+
 Use `cork help` for the index. `cork help verify` and `cork verify --help` give the same examples, options and notes. These help queries never initialize an adapter or run the requested command. Try `cork learn verification` to interpret results.
 
 With `--json`, the index contains `commands`. Details for one command appear under `topic`. The `execution` field distinguishes static operations, adapter loading, program execution, mode-dependent watch tasks and stdio servers. A static command such as format can still write when given `--write`. Check the options before applying changes.
@@ -31,7 +33,7 @@ The first run prints `42`. A JavaScript client can import `main` from `generated
 Use the [packaged compiler](../docs/getting-started.md#install-in-an-application). From the root of a trusted Cork checkout run `npm pack --ignore-scripts`. Copy the resulting archive into `vendor` in your application and run these commands from the application root.
 
 ```sh
-npm install --save-dev ./vendor/dgroch-cork-0.1.0-preview.2.tgz
+npm install --save-dev ./vendor/cstmr-ai-cork-0.1.0-preview.2.tgz
 npx --no-install cork --version
 npx --no-install cork init demo --template host --agent
 npx --no-install cork build demo

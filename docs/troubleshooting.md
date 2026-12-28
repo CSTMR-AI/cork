@@ -2,9 +2,13 @@
 
 First run `node --version` and `cork --version`. Use Node.js 24. In a checkout, substitute `node lang/cork` for `cork`. In an installed project use `npx --no-install cork` or an npm script.
 
+[Ask your agent to fix a checker error](prompts.md#fix-a-checker-error) or use the steps below.
+
 ## The command is missing
 
-Check your current directory. A source checkout contains `lang/cork`. An application with the compiler installed contains `node_modules/@dgroch/cork/lang/cork`. Running `node` with either path avoids reliance on shell lookup. A production-only npm install can omit development tools. Run `npm ci --include=dev` during the build.
+Avoid `npm install cork`. That package is unrelated. Use the source checkout or the verified `@cstmr-ai/cork` preview archive.
+
+Check your current directory. A source checkout contains `lang/cork`. An application with the compiler installed contains `node_modules/@cstmr-ai/cork/lang/cork`. Running `node` with either path avoids reliance on shell lookup. A production-only npm install can omit development tools. Run `npm ci --include=dev` during the build.
 
 If npm cannot find a local archive, check that its path matches `package.json` and that the archive was committed or restored in CI. Follow [the installation steps](getting-started.md#install-in-an-application).
 

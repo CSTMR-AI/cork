@@ -9,11 +9,13 @@ Build a VSIX in this directory with Node 24.
 ```sh
 npm ci --ignore-scripts
 npm test
-npx --yes @vscode/vsce@3.6.2 package --allow-missing-repository
-code --install-extension cork-language-0.1.0.vsix
+npx --yes @vscode/vsce@3.6.2 package
+code --install-extension cork-language-0.1.1.vsix
 ```
 
-You can also choose **Extensions → Install from VSIX** and select the package. Open a trusted project folder containing a `.crk` file. The extension looks for `node_modules/@dgroch/cork/lang/cork`, then `lang/cork` in that folder. It also recognizes the older crocks installation and checkout. Otherwise it invokes `cork` on PATH. Set `crk.serverPath` to a compiler script and `crk.nodePath` to a Node executable for a different installation. Reload the window after changing the executable or workspace folders.
+You can also choose **Extensions → Install from VSIX** and select the package. Open a trusted project folder containing a `.crk` file. The extension looks for `node_modules/@cstmr-ai/cork/lang/cork`, then `lang/cork` in that folder. The extension also recognizes the old `@dgroch/cork` preview and crocks locations. If no local installation is found, it invokes `cork` on PATH. Set `crk.serverPath` to a compiler script and `crk.nodePath` to a Node executable for a different installation. Reload the window after changing the executable or workspace folders.
+
+If you tried the earlier VSIX, disable `dgroch.cork-language` before installing `cstmr-ai.cork-language`.
 
 Open a `.crk` file and type `import Text`. Inside a function type `Text.` for public operations. Try `?transform` where a function should go, then request a completion or a quick fix. A change to an exported signature can update diagnostics in other open files.
 

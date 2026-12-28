@@ -22,7 +22,7 @@ Run `npm run release:pack` from the repository root. The command uses the commit
 | `cork-VERSION.zip` | Source, docs, playground, installation archive and a starting guide |
 | `cork-VERSION-source.zip` | Source checkout with lockfile and contribution files |
 | `cork-VERSION-docs.zip` | Portable documentation with a local server that needs only Node.js |
-| `dgroch-cork-VERSION.tgz` | Installation in an existing npm project |
+| `cstmr-ai-cork-VERSION.tgz` | Installation in an existing npm project |
 | `cork-playground.html` | Single-file editor with local compiler and standard library |
 | `cork-language-VERSION.vsix` | Optional, separately versioned VS Code client |
 
@@ -40,6 +40,19 @@ Extract the complete ZIP outside the checkout. Open `START-HERE.md`, use `node s
 
 ## Before distributing publicly
 
-Once the new repository is accessible, set `repository`, `bugs.url` and `homepage` in the root package.json. Set the VS Code package’s `repository` with `directory` set to `lang/editor/vscode`, then remove `--allow-missing-repository` from the extension packaging command. Check the source, issue tracker and documentation links before sharing them. Configure private vulnerability reporting or a private maintainer contact. Keep the ISC notice, attribution and font licenses with the relevant materials. Review the release diff, package contents and generated site for private data. Publish only the selected versioned files for that release.
+Check that [the repository](https://github.com/CSTMR-AI/cork), [the issue tracker](https://github.com/CSTMR-AI/cork/issues) and the documentation are available to the intended audience. Confirm links work from a signed-out browser before a public launch. Configure private vulnerability reporting or a private maintainer contact. Keep the ISC notice, attribution and font licenses with the relevant materials. Review the release diff, package contents and generated site for private data. Publish only the selected versioned files for that release.
 
 The repository preview image is [assets/social-preview.png](assets/social-preview.png). The static site output is `dist/`. A static host must support nested paths, local JavaScript, Blob workers and downloads. The site needs no API credentials or application server.
+
+## Prepare the npm preview
+
+The CLI is called `cork`. The package name is `@cstmr-ai/cork`. The unscoped package belongs to another project. GitHub and npm manage organization membership independently. Before a public release, confirm control of the `cstmr-ai` scope on npm and the publishing rights of the intended release account. Use two-factor authentication and keep tokens out of the repository.
+
+From the root of the checkout, inspect the exact archive built above. These commands make no publication.
+
+~~~sh
+npm whoami --registry=https://registry.npmjs.org
+npm publish ./release/cork-0.1.0-preview.2/cstmr-ai-cork-0.1.0-preview.2.tgz --dry-run --ignore-scripts --access public --tag next --registry=https://registry.npmjs.org
+~~~
+
+A dry run checks the package contents and metadata. It cannot establish scope ownership or reserve a name. The first successful publish registers the package. Use the `next` tag for previews and verify the exact version from a clean install before documenting any registry install command. Keep using the archive instructions until that succeeds. VS Code Marketplace publisher access is separate.

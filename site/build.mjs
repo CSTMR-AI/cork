@@ -50,7 +50,7 @@ async function generate(dest,sourceArchive) {
     body:home(download.version,entries.length),compiler:true})
   for (const page of [...guides,{file:'lang/project/agent.md',path:'docs/starter-guide.html',label:'Starter instructions',group:'Develop'}]) {
     const doc = page.key==='cli'?cliPage(page,search):fromMarkdown(page,context)
-    write({...doc,path:page.path,active:'docs',body:article(page,guides,doc),compiler:doc.html.includes('class="run"')})
+    write({...doc,path:page.path,active:page.key==='prompts'?'prompts':'docs',body:article(page,guides,doc),compiler:doc.html.includes('class="run"')})
   }
   for (const page of modules) {
     const doc = libraryPage(page,modules,search)
@@ -95,6 +95,8 @@ async function generate(dest,sourceArchive) {
   writeDownloads(dest,download,{repo,origin})
   put('llms.txt',['# Cork','',
     '> Cork is a typed language that compiles to JavaScript. Use Node.js 24 and the cork command. Keep .crk and crk.json.','',
+    'Use the installed @cstmr-ai/cork archive or node lang/cork from a source checkout. The unscoped npm package cork is unrelated.','',
+    'Run cork learn prompts to list agent tasks or cork learn prompt first for a complete example.','',
     '## Guides','',...guides.filter(p=>p.guide).map(p=>'- ['+p.label+']('+p.path+')'),
     '','## Reference','', '- [Agent guide](docs/agent.html)','- [Command index](docs/cli.html)',
     '- [Language specification](docs/spec.html)','- [Standard library](library/index.html)','- [Interop](docs/interop.html)',''

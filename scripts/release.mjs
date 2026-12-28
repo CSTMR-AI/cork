@@ -52,6 +52,8 @@ const intro = [
   '## Try it in the browser','',
   'Open [the website](cork-docs/dist/index.html) or [the standalone playground](cork-docs/dist/downloads/cork-playground.html).',
   'If your browser blocks local files, [serve the docs on localhost](cork-docs/README.txt).','',
+  '## Start with an agent','',
+  'Open the [starter prompts](cork/docs/prompts.md). Give your agent the Cork source folder and the first prompt, or pick the full rewrite prompt for an existing application.','',
   '## Try it locally','',
   'With Node.js 24, open a terminal in the cork directory. No package install is needed.','',
   '~~~sh','node lang/cork init hello','node lang/cork run hello','node lang/cork verify hello --all --fresh','~~~','',

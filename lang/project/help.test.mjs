@@ -67,3 +67,24 @@ test('guide topics accept common words, preserve sample searches and expose comm
     assert.match(result.diagnostics[0].message,/cork help verify/)
   }
 })
+
+test('agent prompts are discoverable, addressable and identical to the local guide',async ()=>{
+  const doc = readFileSync(new URL('../../docs/prompts.md',import.meta.url),'utf8')
+  const index = await json('learn','prompts')
+  assert.equal(index.status,0)
+  assert.deepEqual(index.prompts.map(p=>p.id),['first','rewrite','rule','adopt','change','fix','review'])
+  assert.equal((await json('learn','prompt')).content,index.content)
+  assert.ok((await json('learn')).topics.includes('prompts'))
+  for (const {id,title} of index.prompts) {
+    assert.ok(index.content.includes('cork learn prompt '+id))
+    assert.ok(doc.includes('## '+title+'\n'))
+    const answer = await json('learn','prompt',id)
+    assert.equal(answer.status,0)
+    assert.equal(answer.revision,index.revision)
+    assert.ok(doc.includes('~~~prompt '+id+'\n'+answer.content+'\n~~~'))
+    assert(!answer.content.includes('~~~'))
+  }
+  const missing = await json('learn','prompt','../missing')
+  assert.equal(missing.status,2)
+  assert.match(missing.diagnostics[0].message,/cork learn prompts/)
+})

@@ -73,7 +73,7 @@ if (/Mac|iPhone|iPad/.test(navigator.platform)) $('kbd',openSearch).textContent 
 let selected = 0
 function results(value) {
   const term = value.trim().toLowerCase()
-  if (!term) return ['Get started','Effects and failures','Adopt one rule','CLI commands','Standard library','Troubleshooting']
+  if (!term) return ['Get started','Agent prompts','Effects and failures','Adopt one rule','CLI commands','Standard library','Troubleshooting']
     .map(t=>rows.find(([title,,path])=>title===t && !path.includes('#'))).filter(Boolean)
   const terms = term.split(/\s+/)
   const suggestions = new Map(findEntries(library,term).slice(0,15).map(({name},i)=>[name,110-i]))
@@ -168,13 +168,32 @@ async function copy(text,button) {
     } catch { notify('Copy unavailable. Select the text to copy it.'); return }
     finally { tmp.remove(); button.focus() }
   }
-  notify(button.id==='share'?'Example link copied':'Code copied')
+  notify(button.id==='share'?'Example link copied':button.classList.contains('prompt-copy')?'Prompt copied':'Code copied')
   button.classList.add('copied')
   setTimeout(()=>button.classList.remove('copied'),1600)
 }
 const boxFor = button=>button.closest('.snippet')
 const codeFor = button=>$('pre code',boxFor(button)).textContent
 for (const button of $$('.copy')) button.onclick = ()=>copy(codeFor(button),button)
+
+for (const group of $$('.prompt-box')) {
+  const text = $('textarea',group)
+  const reset = $('.prompt-reset',group)
+  const button = $('.prompt-copy',group)
+  function changed() {
+    reset.hidden = text.value===text.defaultValue
+    button.disabled = !text.value.trim()
+    button.classList.remove('copied')
+  }
+  text.oninput = changed
+  button.onclick = ()=>copy(text.value,button)
+  reset.onclick = ()=>{
+    text.value = text.defaultValue
+    changed()
+    text.focus()
+  }
+  changed()
+}
 
 function run(source) {
   return new Promise(resolve=>{

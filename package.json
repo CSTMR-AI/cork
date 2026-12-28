@@ -1,8 +1,20 @@
 {
-  "name": "@dgroch/cork",
+  "name": "@cstmr-ai/cork",
   "version": "0.1.0-preview.2",
   "description": "A typed language for JavaScript applications with checked effects, typed failures and executable laws.",
   "license": "ISC",
+  "author": "Daniel Groch",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/CSTMR-AI/cork.git"
+  },
+  "homepage": "https://github.com/CSTMR-AI/cork#readme",
+  "bugs": {
+    "url": "https://github.com/CSTMR-AI/cork/issues"
+  },
+  "publishConfig": {
+    "tag": "next"
+  },
   "keywords": [
     "cork",
     "compiler",

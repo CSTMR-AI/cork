@@ -2,6 +2,8 @@
 
 Give Cork a small job in a system you already understand. A tag counter makes a good first change. It has inputs you can save, output you can compare and no external work to replay.
 
+[Give your agent the migration prompt](prompts.md#bring-cork-into-a-javascript-or-typescript-app) to compare the two implementations and keep production imports unchanged. For a complete migration, use [Rewrite my application in Cork](prompts.md#rewrite-my-application-in-cork).
+
 ## Keep the first change reversible
 
 [Install the compiler](getting-started.md#install-in-an-application) in your application. Run these commands from the directory containing your `package.json`. Choose a fresh directory if `tags` already exists.

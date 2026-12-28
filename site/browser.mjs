@@ -65,6 +65,45 @@ try {
     }
     await go('')
     if (full) await inspect(page,'Home')
+    if (width===1360) {
+      for (const edge of [731,836,940,1021,1171]) {
+        await page.setViewportSize({width:edge,height})
+        await size(page)
+        const nav = await $('.mast .nav').evaluate(el=>el.scrollWidth-el.clientWidth)
+        assert.ok(nav<=1,'Navigation overflow at '+edge+'px')
+      }
+      await page.setViewportSize({width,height})
+    }
+    await $('.hero a[href="docs/prompts.html"]').click()
+    await page.waitForURL('**/docs/prompts.html')
+    await size(page)
+    const first = $('#prompt-first'), card = $('.prompt-box').first()
+    const prompt = await first.inputValue()
+    assert.match(prompt,/init cards --agent/)
+    assert.equal(await $('.prompt-box').count(),7)
+    assert.match(await $('#prompt-rewrite').inputValue(),/^Rewrite my application in Cork\./)
+    if (full) {
+      await inspect(page,'Agent prompts')
+      await card.locator('.prompt-copy').click()
+      assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),prompt)
+    }
+    const changed = 'A custom rule: A/B < 3 & "C"\nNo network access.'
+    await first.fill(changed)
+    await size(page)
+    if (full) {
+      await card.locator('.prompt-copy').click()
+      assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),changed)
+      assert.equal(await $('.toast').textContent(),'Prompt copied')
+    }
+    await first.fill('')
+    assert.ok(await card.locator('.prompt-copy').isDisabled())
+    await card.locator('.prompt-reset').click()
+    assert.equal(await first.inputValue(),prompt)
+    assert.equal(await $('#prompt-review').inputValue().then(s=>s.includes(changed)),false)
+    await $('.run').first().click()
+    await $('.results[data-status=pass]').first().waitFor()
+    assert.match(await $('.results').first().textContent(),/Dear Ada/)
+    await go('')
     await $('#detect').click()
     await $('#fix').waitFor()
     assert.match(await $('#verdict').textContent(),/Line 5 · preview omits needs Printer/)

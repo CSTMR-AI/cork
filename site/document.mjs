@@ -2,7 +2,7 @@ import MarkdownIt from 'markdown-it'
 import { posix } from 'node:path'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { catalog, commandInfo } from '../lang/project/help.mjs'
-import { escape, icon, slug, linkFrom, rootFor, codeBox, highlight } from './markup.mjs'
+import { escape, icon, slug, linkFrom, rootFor, codeBox, highlight, promptBox } from './markup.mjs'
 import { guides, playground, libraryStart } from './pages.mjs'
 
 const md = new MarkdownIt({html:false,typographer:false,linkify:false})
@@ -39,6 +39,7 @@ function destination(page,href,files) {
 md.renderer.rules.fence = (tokens,i,opts,env)=>{
   const token = tokens[i]
   const lang = token.info.trim().split(/\s/)[0] || 'text'
+  if (lang==='prompt') return promptBox(token.content,token.info.trim().split(/\s+/)[1],env.heading)
   const options = {lang}
   if (env.page.guide && lang==='crk') {
     const name = env.heading || env.page.label
@@ -94,6 +95,10 @@ export function fromMarkdown(page,{search,files,lessons,download}) {
   search.push([title,page.group,page.path,description])
   let html = md.renderer.render(tokens,md.options,env)
   const base = rootFor(page.path)
+  if (page.key==='prompts' && download.source) {
+    html = html.replace(/(<h2 id="build-your-first-cork-program">.*?<\/h2>)/,match=>match+
+      '<div class="prompt-download"><a download href="'+base+'downloads/'+download.source+'">'+icon('download')+'Download the Cork source ZIP</a></div>')
+  }
   if (page.key==='getting-started') {
     if (download.source) html = html.replace(/(<h2 id="from-a-checkout">.*?<\/h2>)/,match=>match+
       '<div class="download"><a class="button plain" download href="'+base+'downloads/'+download.source+'">'+icon('download')+'Download source ZIP</a>'+

@@ -3,7 +3,8 @@ const { dirname, isAbsolute, join, relative, resolve, sep } = require('node:path
 
 function launch(cwd,configured,node = 'node',args) {
   const script = configured ? resolve(cwd || '.',configured) : cwd &&
-    [join(cwd,'node_modules','@dgroch','cork','lang','cork'),join(cwd,'lang','cork'),
+    [join(cwd,'node_modules','@cstmr-ai','cork','lang','cork'),join(cwd,'lang','cork'),
+     join(cwd,'node_modules','@dgroch','cork','lang','cork'),
      join(cwd,'node_modules','crocks','lang','crk'),join(cwd,'lang','crk')].find(existsSync)
   return script ? {command:node,args:[script,...args],options:{cwd}} :
     {command:'cork',args,options:{cwd}}

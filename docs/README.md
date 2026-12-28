@@ -4,6 +4,8 @@ Cork is a typed language for JavaScript applications. You can read a function’
 
 ## Start here
 
+- [Start with an agent](prompts.md) gives you seven prompts, a first program and a way to check the answer.
+- [Rewrite my application in Cork](prompts.md#rewrite-my-application-in-cork) asks an agent to migrate every user journey and account for the remaining host code.
 - [Get started](getting-started.md) runs a first program and breaks it twice.
 - [Why Cork?](why-cork.md) weighs the benefits against the cost of a second language.
 - [Adopt one rule](adoption.md) adds a module to an existing JavaScript or TypeScript app.

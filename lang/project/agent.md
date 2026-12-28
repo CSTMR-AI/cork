@@ -6,6 +6,7 @@ If a Cork MCP server is configured, use `crk_context` and `crk_check` with `file
 
 ## Find the contract
 
+- `cork learn prompts` lists tasks for coding agents. Use `cork learn prompt change` or `cork learn prompt review` for a reusable workflow.
 - `cork help --json` lists commands. `cork help verify` shows options and examples. With MCP, ask `crk_learn` for `commands` or `help verify`.
 - `cork learn` lists a small, versioned guide. Try `cork learn effects` or `cork learn javascript`.
 - `cork doctor` and `cork explore` show the compiler, entry points, modules, exports and checks.

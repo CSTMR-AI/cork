@@ -3,6 +3,7 @@
 const chapters = [
   ['Start here', [
     ['getting-started','Get started'],
+    ['prompts','Agent prompts'],
     ['why-cork','Why Cork?'],
     ['adoption','Adopt one rule'],
     ['migration','Move from Crk']

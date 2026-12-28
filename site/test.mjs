@@ -120,6 +120,29 @@ test('the README, playground and homepage teach the same diagnostic, contract an
   assert.equal(fences('README.md').find(t=>t.info==='js').content,read('lang/examples/library/report.mjs'))
 })
 
+test('the README, editable agent prompts and first working answer agree',async ()=>{
+  const doc = fences('docs/prompts.md')
+  const prompts = doc.filter(t=>t.info.startsWith('prompt '))
+  assert.equal(prompts.length,7)
+  assert.equal(fences('README.md').find(t=>t.info==='prompt first').content,prompts[0].content)
+  const page = pages.get('docs/prompts.html').all
+  for (const t of prompts) {
+    const field = page.find(n=>attr(n,'id')==='prompt-'+t.info.split(' ')[1])
+    assert.equal(field.tagName,'textarea')
+    assert.equal(content(field).replaceAll('\n',' '),t.content.trimEnd().replaceAll('\n',' '))
+  }
+  const value = id=>content(page.find(n=>attr(n,'id')==='prompt-'+id))
+  assert.ok(value('first').endsWith('\nnode lang/cork check cards\nnode lang/cork run cards\nnode lang/cork verify cards --all --fresh\nnode lang/cork build cards'))
+  assert.ok(value('adopt').includes('\nnpx --no-install cork init trial --template library --agent\n'))
+  assert.equal(page.filter(n=>attr(n,'class')==='prompt-copy').length,prompts.length)
+  assert.ok(html('index.html').includes('href="docs/prompts.html">Start with an agent'))
+  assert.ok(html('llms.txt').includes('[Agent prompts](docs/prompts.html)'))
+  const answer = await run(doc.find(t=>t.info==='crk').content)
+  assert.ok(answer.ok,answer.error)
+  assert.match(String(answer.value),/Dear Ada/)
+  assert.deepEqual(answer.checks.map(c=>c.status),['Passed','Passed','Passed'])
+})
+
 test('each runnable guide fence opens the exact source in a fresh compiler and yields evidence',async ()=>{
   const programs = guides.filter(p=>p.guide).flatMap(p=>fences(p.file).filter(t=>t.info==='crk').map(t=>t.content))
   assert.deepEqual(data.lessons.map(r=>r.source),programs)

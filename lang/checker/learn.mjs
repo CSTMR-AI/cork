@@ -14,6 +14,17 @@ const aliases = new Map(Object.entries({
   test:'testing',tests:'testing',laws:'testing',verification:'testing',tools:'queries'
 }))
 
+// The guide, installed CLI and MCP server all use the same prompt text.
+// Topic names select an entry, never a path supplied by the caller.
+function agentPrompts() {
+  const guide = doc('../docs/prompts.md').replaceAll('\r\n','\n')
+  return guide.split(/^## /m).slice(1).flatMap(section=>{
+    const block = section.match(/^~~~prompt ([a-z-]+)\n([\s\S]*?)^~~~$/m)
+    if (!block) return []
+    return [{id:block[1],title:section.split('\n',1)[0],content:block[2].trimEnd()}]
+  })
+}
+
 function samples() {
   return [...doc('SAMPLES.md').matchAll(/^## (\d+)\. (.+?)\n[\s\S]*?^~~~crk\n([\s\S]*?)^~~~$/gm)]
     .map(([,id,title,source])=>({id:Number(id),title,source}))
@@ -25,7 +36,8 @@ export function learn([command,...args],output) {
   const guide = doc('SKILL.md')
   const version = Number(guide.match(/agent guide · version (\d+)/)[1])
   const examples = samples()
-  const result = {version,revision:fingerprint(guide,examples,catalog.map(c=>commandInfo(c.name)))}
+  const prompts = agentPrompts()
+  const result = {version,revision:fingerprint(guide,examples,prompts,catalog.map(c=>commandInfo(c.name)))}
   let content
   if (command === 'examples' || /^\d+$/.test(target)) {
     const one = /^\d+$/.test(target)
@@ -35,7 +47,7 @@ export function learn([command,...args],output) {
     result.examples = selected.map(({id,title,source})=>one ? {id,title,source} : {id,title})
     content = result.examples.map(e=>e.id+'. '+e.title+(e.source ? '\n\n'+e.source.trimEnd() : '')).join('\n')
   } else {
-    result.topics = topics
+    result.topics = [...topics,'prompts']
     const parts = guide.split(/^## /m).slice(1)
     if (parts.length !== topics.length) throw new Error('update Cork guide topic index')
     if (!target) {
@@ -61,10 +73,18 @@ export function learn([command,...args],output) {
         'Write signatures before equations. Use () for zero arguments and do … end for steps.',
         'Ordinary callbacks are pure. Declare services with needs and errors with fails.',
         'Use trusted adapters for build and verify. Run --integration only with intended accounts.',
-        'cork learn TOPIC · '+topics.join(', '),
+        'cork learn TOPIC · '+result.topics.join(', '),
+        'cork learn prompts · choose a task. cork learn prompt first · print your first agent prompt.',
         'cork examples WORD · search samples. cork learn 3 · print the checkout sample.',
         'cork learn commands · list commands. cork learn help COMMAND · show options and examples.'
       ].join('\n')
+    } else if (target==='prompts' || target==='prompt') {
+      result.prompts = prompts.map(({id,title})=>({id,title}))
+      content = result.prompts.map(({id,title})=>('cork learn prompt '+id).padEnd(28)+title).join('\n')
+    } else if (target.startsWith('prompt ')) {
+      const entry = prompts.find(p=>p.id===target.slice('prompt '.length).trim())
+      if (!entry) { output.error('unknown prompt. Use cork learn prompts'); return 2 }
+      content = entry.content
     } else if (target==='commands') {
       result.commands = catalog
       content = indexText
@@ -72,7 +92,7 @@ export function learn([command,...args],output) {
     else if (topics.includes(target)) content = '## '+parts[topics.indexOf(target)].trimEnd()
     else {
       const info = commandInfo(target.replace(/^help\s+/, ''))
-      if (!info) { output.error('unknown topic. Use cork learn '+topics.join(' | ')+' or cork help COMMAND'); return 2 }
+      if (!info) { output.error('unknown topic. Use cork learn '+result.topics.join(' | ')+' or cork help COMMAND'); return 2 }
       result.commandInfo = info
       content = commandText(info)
     }

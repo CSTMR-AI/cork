@@ -2,6 +2,8 @@
 
 ## 0.1.0-preview.2
 
+- Cork now lives in [CSTMR-AI/cork](https://github.com/CSTMR-AI/cork). The local npm archive is `@cstmr-ai/cork`. [Switch from the first preview](docs/migration.md#move-from-the-first-standalone-preview) without changing your `.crk` files.
+- [Seven starter prompts](docs/prompts.md) cover coding with an agent. Copy them from the website, `cork learn` or MCP. Run the first answer in the playground.
 - GitHub now highlights `.crk` source files using Nim’s grammar as a temporary fallback. The files stay out of Nim’s language statistics.
 - All three `cork init` starters include the rule and preserve existing Git settings. [Add highlighting to an existing repository](docs/tooling.md#highlight-cork-on-github).
 
