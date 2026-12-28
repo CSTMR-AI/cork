@@ -20,8 +20,8 @@ const registry = new Map()
 function define(name,summary,usage,examples = [],options = {},notes = [],execution = 'static') {
   const formats = execution==='stdio' ? {} : {'--json':name==='watch' ?
     'Write one JSON object per cycle.' : 'Return structured JSON on stdout.'}
-  registry.set(name,{name,summary,usage:'crk '+name+(usage ? ' '+usage : ''),
-    options:{...options,...formats},examples:examples.map(s=>'crk '+s),notes,execution})
+  registry.set(name,{name,summary,usage:'cork '+name+(usage ? ' '+usage : ''),
+    options:{...options,...formats},examples:examples.map(s=>'cork '+s),notes,execution})
 }
 
 define('help','Discover commands and flags','[COMMAND]',['help build','verify --help --json'])
@@ -38,7 +38,7 @@ define('examples','Find numbered samples by word or title','[WORDS]',['examples 
 define('library','Browse available modules and signatures','[MODULE]',['library','library Text','library Prelude'])
 define('find','Search library operations by task and get runnable tests','WORDS',
   ['find "round money"','find Number.to_cents --source'],{
-    '--source':'Print the Crk test for one exact name. Use separately from JSON and pagination.',
+    '--source':'Print the Cork test for one exact name. Use separately from JSON and pagination.',
     '--limit N':'Return 1 to 50 matches, default 5.',
     '--offset N':'Skip this many matches, default 0.'
   })
@@ -77,7 +77,7 @@ define('parse','Inspect the lossless source tree','FILE ...',['parse src/Main.cr
 define('prelude','Inspect the checked prelude','',['prelude --json'])
 define('interop','Inspect JavaScript exports, data types and required adapters','[FILE | DIR]',
   ['interop','interop src/Prices.crk --stub host:shop'],{...paths,...out,
-    '--stub SPECIFIER':'Print a JS adapter template for a declaration in a specified Crk file.'
+    '--stub SPECIFIER':'Print a JS adapter template for a declaration in a specified Cork file.'
   },['--out selects the location for generated type references. The template is printed without writing a file.'])
 define('build','Compile ES modules and TypeScript declarations','[FILE | DIR]',
   ['build','build --check','build --source-map','build src/Main.crk --out scratch'],{...paths,...out,...frames,
@@ -117,16 +117,16 @@ export const commandInfo = name=>registry.get(canonical(name))
 export const knownCommand = name=>registry.has(canonical(name))
 export const catalog = [...registry.values()].map(({name,summary,usage,execution})=>({name,summary,usage,execution}))
 export const indexText = [
-  'Crk · Node.js 24','',
-  ...catalog.map(({name,summary})=>'  crk '+name.padEnd(12)+summary),'',
-  'Use crk help COMMAND or crk COMMAND --help for options and examples.',
+  'Cork · Node.js 24','',
+  ...catalog.map(({name,summary})=>'  cork '+name.padEnd(12)+summary),'',
+  'Use cork help COMMAND or cork COMMAND --help for options and examples.',
   'Omit the project path to use the nearest crk.json. Use --json for structured output.',
   'Build and verification can run JavaScript adapter initialization. Use trusted projects.'
 ].join('\n')
 const hints = new Map([['test','verify'],['tests','verify'],['compile','build'],['fmt','format'],['new','init'],['info','doctor']])
 export function unknown(command) {
   const hint = hints.get(command) || alternatives(command,[...registry.keys()])[0]?.name
-  return 'Unknown command '+command+'. '+(hint ? 'Try crk help '+hint : 'Run crk help for the command list.')
+  return 'Unknown command '+command+'. '+(hint ? 'Try cork help '+hint : 'Run cork help for the command list.')
 }
 
 export function commandText({usage,summary,options,examples,notes}) {
@@ -140,7 +140,7 @@ export function helpCli(argv,output) {
   const explicit = args[0]==='help'
   const target = args[explicit ? 1 : 0]
   const item = commandInfo(target)
-  const error = explicit && args.length>2 ? 'Use crk help COMMAND.' : target && !item ? unknown(target) : undefined
+  const error = explicit && args.length>2 ? 'Use cork help COMMAND.' : target && !item ? unknown(target) : undefined
   const body = error ? '' : item ? commandText(item) : indexText
   const status = error ? 2 : 0
   if (json) output.log(JSON.stringify({command:'help',ok:!error,status,output:body,

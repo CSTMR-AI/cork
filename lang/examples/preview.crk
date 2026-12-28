@@ -1,0 +1,12 @@
+service Printer do
+  print : Text -> Unit
+end
+
+preview : Text -> Text
+preview(name) = do
+  "Dear " <> name
+end
+
+test "a preview stays on screen" do
+  expect preview("Ada") == "Dear Ada"
+end

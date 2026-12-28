@@ -1,0 +1,183 @@
+import MarkdownIt from 'markdown-it'
+import { posix } from 'node:path'
+import { existsSync, readFileSync, statSync } from 'node:fs'
+import { catalog, commandInfo } from '../lang/project/help.mjs'
+import { escape, icon, slug, linkFrom, rootFor, codeBox, highlight } from './markup.mjs'
+import { guides, playground, libraryStart } from './pages.mjs'
+
+const md = new MarkdownIt({html:false,typographer:false,linkify:false})
+const docs = new Map(guides.map(p=>[p.file,p.path]))
+docs.set('lang/project/agent.md','docs/starter-guide.html')
+docs.set('README.md','index.html')
+docs.set('lang/examples/reference',libraryStart)
+const link = (href,label,css='')=>'<a class="'+css+'" href="'+escape(href)+'">'+escape(label)+'</a>'
+const textOf = token=>(token.children || []).map(c=>c.content).join('') || token.content
+const inventory = new Map()
+export function headings() { return inventory }
+
+// The same relative links work in a checkout, behind a subdirectory and in
+// an extracted offline site. Linked source files get a read-only viewer.
+function destination(page,href,files) {
+  if (/^(?:[a-z]+:|#)/i.test(href)) return href
+  const [target,hash] = href.split('#')
+  const source = posix.normalize(posix.join(posix.dirname(page.file),decodeURI(target))).replace(/\/$/,'')
+  if (source.startsWith('../') || !existsSync(source)) throw new Error(page.file+' links to missing '+source)
+  if (source==='assets/social-preview.png') return linkFrom(page.path,source)
+  let route = docs.get(source)
+  if (source==='lang/playground/README.md' && page.guide) {
+    const exercise = {effects:'Print preview','getting-started':'Try a program'}[page.key]
+    return linkFrom(page.path,playground)+(exercise?'#'+encodeURIComponent(exercise):'')
+  }
+  if (source==='README.md' && hash==='read-the-docs-offline') return linkFrom(page.path,'docs/contributing.html')+'#work-on-documentation'
+  if (!route) {
+    route = 'source/'+source+(statSync(source).isDirectory()?'/index.html':'.html')
+    files.set(source,route)
+  }
+  return linkFrom(page.path,route)+(hash?'#'+hash:'')
+}
+
+md.renderer.rules.fence = (tokens,i,opts,env)=>{
+  const token = tokens[i]
+  const lang = token.info.trim().split(/\s/)[0] || 'text'
+  const options = {lang}
+  if (env.page.guide && lang==='crk') {
+    const name = env.heading || env.page.label
+    if (env.lessons.some(row=>row.name===name)) throw new Error('Duplicate playground lesson '+name)
+    env.lessons.push({name,source:token.content,summary:env.page.label+' · Try a change, then choose Run.'})
+    options.run = true
+    options.edit = linkFrom(env.page.path,playground)+'#'+encodeURIComponent(name)
+  }
+  return codeBox(token.content,options)
+}
+md.renderer.rules.table_open = ()=>'<div class="table-scroll" tabindex="0"><table>'
+md.renderer.rules.table_close = ()=>'</table></div>'
+md.renderer.rules.heading_open = (tokens,i,opts,env,self)=>{
+  env.heading = textOf(tokens[i+1])
+  return self.renderToken(tokens,i,opts)
+}
+md.renderer.rules.heading_close = (tokens,i,opts,env,self)=>{
+  const id = tokens[i-2].attrGet('id')
+  return (tokens[i].tag!=='h1'?'<a class="anchor" aria-label="Link to this section" href="#'+escape(id)+'">'+icon('link')+'</a>':'')+
+    self.renderToken(tokens,i,opts)
+}
+
+export function fromMarkdown(page,{search,files,lessons,download}) {
+  let raw = readFileSync(page.file,'utf8').replace(/^---\n[\s\S]*?\n---\n/,'')
+  if (page.file==='LICENSE') raw = '# ISC license\n\n'+raw.replace(/^ISC License\n\n/,'')
+  const env = {page,lessons}, tokens = md.parse(raw,env), ids = new Set()
+  let title = page.label, description = '', first = true
+  const toc = []
+  for (const [i,t] of tokens.entries()) {
+    if (t.type==='heading_open') {
+      const heading = textOf(tokens[i+1])
+      const base = slug(heading)
+      let id = base, n = 0
+      while (ids.has(id)) id = base+'-'+(++n)
+      ids.add(id)
+      t.attrSet('id',id)
+      if (t.tag==='h1') title = heading
+      if (t.tag==='h2') toc.push({id,heading})
+      if (t.tag==='h2' || t.tag==='h3') {
+        search.push([heading,page.label,page.path+'#'+id,page.group])
+      }
+    }
+    if (t.type==='paragraph_open' && first) {
+      first = false
+      description = textOf(tokens[i+1]).slice(0,225)
+      t.attrSet('class','lead')
+    }
+    for (const child of t.children || []) {
+      if (child.type==='link_open') child.attrSet('href',destination(page,child.attrGet('href'),files))
+    }
+  }
+  inventory.set(page.file,ids)
+  search.push([title,page.group,page.path,description])
+  let html = md.renderer.render(tokens,md.options,env)
+  const base = rootFor(page.path)
+  if (page.key==='getting-started') {
+    html = html.replace(/(<h2 id="install-in-an-application">.*?<\/h2>)/,match=>match+
+      '<div class="download"><a class="button primary" download href="'+base+'downloads/'+download.filename+'">'+icon('download')+'Download Cork '+escape(download.version)+'</a>'+
+      '<a href="'+base+'downloads/SHA256SUMS.txt">SHA-256</a></div>')
+  }
+  if (download.extension && ['vscode','tooling'].includes(page.key)) {
+    html = html.replace('</h1>','</h1><div class="download"><a class="button primary" download href="'+base+'downloads/'+download.extension+'">'+icon('download')+'Download Cork for VS Code</a>'+
+      '<a href="'+base+'downloads/SHA256SUMS.txt">SHA-256</a></div>')
+  }
+  if (page.key==='offline') {
+    html = html.replace('</h1>','</h1><div class="download"><a class="button primary" href="'+base+playground+'">Open playground</a>'+
+      '<a download href="'+base+'downloads/cork-playground.html">Save standalone HTML</a></div>')
+  }
+  return {title,description,toc,html}
+}
+
+export function cliPage(page,search) {
+  const title = 'CLI commands'
+  const description = 'Inspect the command, flags, examples and execution scope for your installed compiler.'
+  const toc = []
+  search.push([title,'Reference',page.path,description])
+  let html = '<h1>'+title+'</h1><p class="lead">'+description+'</p><p>In a checkout, substitute <code>node lang/cork</code> for <code>cork</code>. In an application, use <code>npx --no-install cork</code>. Get this list in the terminal with <code>cork help</code>.</p>'+
+    '<p>Execution scope describes whether a command can run your code or initialize adapters. Static commands can still write files when requested.</p>'
+  for (const {name} of catalog) {
+    const {usage,summary,notes,examples,options,execution} = commandInfo(name)
+    toc.push({id:name,heading:name})
+    search.push(['cork '+name,'CLI',page.path+'#'+name,summary+' '+Object.keys(options).join(' ')])
+    html += '<section class="command"><h2 id="'+name+'"><a href="#'+name+'">cork '+name+'</a></h2>'+
+      '<p>'+escape(summary)+'. <span class="scope">'+escape(execution)+'</span></p>'+
+      codeBox(usage,{title:'Usage',lang:'text'})+notes.map(n=>'<p>'+escape(n)+'</p>').join('')
+    if (Object.keys(options).length) html += '<dl class="options">'+Object.entries(options)
+      .map(([key,value])=>'<dt><code>'+escape(key)+'</code></dt><dd>'+escape(value)+'</dd>').join('')+'</dl>'
+    if (examples.length) html += codeBox(examples.join('\n'),{title:'Examples',lang:'sh'})
+    html += '</section>'
+  }
+  return {title,description,html,toc}
+}
+
+export function libraryPage(page,pages,search) {
+  const home = page.key==='index'
+  const title = home?'Standard library':page.label
+  const count = pages.reduce((n,p)=>n+(p.entries?.length || 0),0)
+  const description = home?count+' operations, each with a runnable example. Find one by name, type or task.':page.description
+  const toc = []
+  let html = '<h1>'+title+'</h1><p class="lead">'+escape(description)+'</p>'
+  search.push([title,'Library',page.path,description])
+  if (home) {
+    html += '<p>Press <kbd>/</kbd> to search. Try <code>round money</code>, <code>List.range</code> or <code>Text -&gt; Bool</code>. At the terminal, try <code>cork find "round money"</code>.</p>'+
+      '<div class="module-list">'+pages.slice(1).map(p=>'<a href="'+linkFrom(page.path,p.path)+'"><span><b>'+p.key+'</b> <small>'+p.entries.length+'</small></span>'+escape(p.description)+'</a>').join('')+'</div>'
+  } else {
+    html += page.key==='Prelude'?'<p>Use the short names in your program. The prefix here identifies prelude entries in search results.</p>':
+      '<p>Put <code>import '+page.key+'</code> at the top of your module.</p>'
+    for (const item of page.entries) {
+      const id = slug(item.name)
+      toc.push({id,heading:item.name.slice(page.key.length+1)})
+      search.push([item.name,'Library',page.path+'#'+id,item.summary+' '+item.signature])
+      html += '<section class="operation"><h2 id="'+id+'"><a href="#'+id+'">'+escape(item.name)+'</a></h2>'+
+        '<p>'+escape(item.summary)+'</p><pre tabindex="0" class="signature"><code>'+highlight(item.signature)+'</code></pre>'+
+        codeBox(item.source,{run:true,lang:'crk',title:'Example',edit:'../'+playground+'#'+encodeURIComponent(item.name)})+'</section>'
+    }
+  }
+  return {title,description,html,toc}
+}
+
+export function article(page,pages,{html,toc=[],label=page.label},library=false) {
+  const base = rootFor(page.path)
+  const groupings = Object.groupBy(pages,p=>p.group)
+  const sidebar = Object.entries(groupings).map(([group,rows])=>'<div class="nav-group"><b>'+escape(group)+'</b>'+
+    rows.map(row=>'<a href="'+base+row.path+'"'+(row.path===page.path?' aria-current="page"':'')+'>'+escape(row.label)+'</a>').join('')+'</div>').join('')
+  const current = pages.findIndex(p=>p.path===page.path)
+  const step = (target,previous)=>target?'<a href="'+base+target.path+'" rel="'+(previous?'prev':'next')+'">'+icon(previous?'previous':'next')+
+    '<span><small>'+(previous?'Previous':'Next')+'</small>'+escape(target.label)+'</span></a>':''
+  const next = current<0?'':'<nav class="pagination" aria-label="Read on">'+step(pages[current-1],true)+step(pages[current+1],false)+'</nav>'
+  const trail = library?'Library':'Documentation'
+  const index = library?libraryStart:'docs/index.html'
+  const links = toc.map(x=>link('#'+x.id,x.heading)).join('')
+  return '<div class="frame columns">'+
+    '<details class="mobile-nav"><summary>'+icon('menu')+trail+' menu</summary><nav aria-label="Browse chapters">'+sidebar+'</nav></details>'+
+    '<aside class="side"><nav aria-label="Chapters">'+sidebar+'</nav></aside>'+
+    '<main id="main" tabindex="-1" class="prose"><div class="crumb">'+link(base+index,trail)+icon('next')+escape(page.group)+'</div>'+html+next+'</main>'+
+    '<aside class="toc">'+(links?'<nav aria-label="On this page"><b>On this page</b>'+links+'</nav>':'')+'</aside></div>'
+}
+
+export function sourceBody(page,body) {
+  return '<main class="frame prose source-view" id="main" tabindex="-1"><div class="crumb">'+link(rootFor(page.path)+'docs/index.html','Documentation')+icon('next')+
+    'Source</div><h1>'+escape(page.label)+'</h1>'+body+'</main>'
+}

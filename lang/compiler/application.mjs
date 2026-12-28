@@ -156,14 +156,14 @@ export const err = e => tag('Err',e)
 
 export class CrkFailure extends Error {
   constructor(value) {
-    super(typeof value?.args?.[0] === 'string' ? value.args[0] : value?.tag || 'Crk failure')
+    super(typeof value?.args?.[0] === 'string' ? value.args[0] : value?.tag || 'Cork failure')
     this.name = 'CrkFailure'
     this.value = value
   }
 }
 export function unwrap(result) {
   if (result.tag === 'Ok') return result.args[0]
-  if (result.tag !== 'Err') throw new TypeError('expected Crk Result')
+  if (result.tag !== 'Err') throw new TypeError('expected Cork Result')
   const error = result.args[0]
   if (hostCauses.has(error)) throw hostCauses.get(error)
   throw new CrkFailure(error)

@@ -2,17 +2,17 @@ import { findEntries } from '../checker/keywords.mjs'
 
 const $ = id=>document.getElementById(id)
 const data = JSON.parse($('data').textContent)
-const {entries,samples} = data
+const {entries,samples,lessons} = data
 const source = $('code'), choices = $('choices'), results = $('results')
 const main = document.querySelector('main')
 const compact = matchMedia('(max-width:800px)')
 const theme = matchMedia('(prefers-color-scheme:dark)')
 const work = URL.createObjectURL(new Blob([data.worker],{type:'text/javascript'}))
-const programs = new Map([...samples,...entries].map(row=>[row.name,row]))
+const programs = new Map([...samples,...entries,...lessons].map(row=>[row.name,row]))
 const drafts = new Map()
 const owner = row=>row.name.split('.')[0]
 const modules = [...new Set(entries.map(owner))].sort()
-const glyphs = ['mail','braces','clock']
+const glyphs = ['mail','braces','clock','file']
 const byName = (a,b)=>a.name.localeCompare(b.name)
 const ordered = entries.slice().sort(byName)
 let current, active, timer, noticeTimer, cursor = -1
@@ -42,11 +42,17 @@ function setTheme(dark) {
   $('theme').replaceChildren(icon(dark?'sun':'moon'))
   $('theme').setAttribute('aria-pressed',String(dark))
 }
-setTheme(theme.matches)
-$('theme').onclick = ()=>setTheme(!document.documentElement.classList.contains('dark'))
+let preference
+try { preference = localStorage.getItem('cork-theme') } catch {}
+setTheme(preference?preference==='dark':theme.matches)
+$('theme').onclick = ()=>{
+  const dark = !document.documentElement.classList.contains('dark')
+  setTheme(dark)
+  try { localStorage.setItem('cork-theme',dark?'dark':'light') } catch {}
+}
 $('guide').onclick = ()=>$('about').showModal()
 $('dismiss').onclick = ()=>$('about').close()
-$('version').textContent = 'Crk · compiler '+data.compiler.slice(0,12)+' · reference '+data.revision.slice(0,12)
+$('version').textContent = 'Cork · compiler '+data.compiler.slice(0,12)+' · reference '+data.revision.slice(0,12)
 $('stats').textContent = entries.length+' operations · '+modules.length+' modules including Prelude'
 for (const name of modules) $('modules').add(new Option(name+' ('+entries.filter(e=>owner(e)===name).length+')',name))
 
@@ -87,13 +93,14 @@ function renderChoices() {
       const prefix = owner(row)+'.'
       code.append(node('span',prefix),row.name.slice(prefix.length))
       button.append(code)
-    } else button.append(icon(glyphs[samples.indexOf(row)]),row.name)
+    } else button.append(icon(glyphs[samples.indexOf(row)] || 'file'),row.name)
     button.onclick = ()=>select(row)
     fragment.append(button)
   }
   if (!group && !query) {
     heading('Examples')
     samples.forEach(append)
+    if (lessons.length) { heading('From the guides'); lessons.forEach(append) }
   }
   const found = query ? findEntries(rows,query) : rows
   heading(query ? found.length+' match'+(found.length===1?'':'es') : 'Library · '+(group || 'All'))
@@ -143,11 +150,11 @@ function select(row,refresh=false) {
   if (mobile) drawer(false)
   current = row
   const sample = !row.signature
-  document.title = row.name+' · Crk Playground'
+  document.title = row.name+' · Cork Playground'
   $('title').textContent = row.name
   $('title').className = sample ? '' : 'api'
   $('intro').textContent = row.summary
-  $('category').textContent = sample ? 'Example '+(samples.indexOf(row)+1)+' of '+samples.length : 'Library  /  '+owner(row)
+  $('category').textContent = lessons.includes(row) ? 'From the guides' : sample ? 'Example '+(samples.indexOf(row)+1)+' of '+samples.length : 'Library  /  '+owner(row)
   $('signature').hidden = sample
   $('signature').textContent = row.signature || ''
   if (refresh) renderChoices()
@@ -187,7 +194,7 @@ function renderCode() {
   $('edited').hidden = $('resetCode').disabled = !drafts.has(current.name)
   const name = text.match(/^\s*module\s+([A-Z]\w*)/m)?.[1] || 'Main'
   $('filename').textContent = name+'.crk'
-  $('command').textContent = 'crk verify '+name+'.crk --all --fresh'
+  $('command').textContent = 'cork verify '+name+'.crk --all --fresh'
   const paint = document.createDocumentFragment()
   // One gutter number per logical line, even when text wraps on a narrow screen.
   // Highlight with text nodes so strings and comments never become HTML.
@@ -239,7 +246,7 @@ $('resetCode').onclick = ()=>{
 $('copyCode').onclick = async ()=>{
   try {
     await navigator.clipboard.writeText(source.value)
-    notify('Copied Crk source')
+    notify('Copied Cork source')
   } catch {
     source.focus()
     source.select()

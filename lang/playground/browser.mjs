@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import { page as build } from './build.mjs'
 
 const html = process.argv[2] ? await readFile(process.argv[2],'utf8') : await build()
-const url = 'http://127.0.0.1/crk-playground.html'
+const url = 'http://127.0.0.1/cork-playground.html'
 const browser = await chromium.launch({executablePath:process.env.CHROMIUM})
 try {
   console.log('Chromium',browser.version())

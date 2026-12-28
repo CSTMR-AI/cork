@@ -1,0 +1,29 @@
+name: Propose an improvement
+description: Share a workflow or example that could be clearer, easier or safer.
+title: "[Idea] "
+body:
+  - type: textarea
+    id: situation
+    attributes:
+      label: What were you trying to do?
+      description: A small example helps. Remove private information first.
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: What is difficult today?
+    validations:
+      required: true
+  - type: textarea
+    id: tomorrow
+    attributes:
+      label: What would make this easier?
+      description: For a language change, show how you would like to write the example.
+    validations:
+      required: true
+  - type: textarea
+    id: costs
+    attributes:
+      label: Who else would this affect?
+      description: Mention trade-offs, alternatives or compatibility issues you have considered.

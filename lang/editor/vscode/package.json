@@ -1,25 +1,26 @@
 {
-  "name": "crk-language",
-  "displayName": "Crk",
-  "description": "Crk syntax, diagnostics, types, navigation, snippets, project settings, build and verification.",
-  "version": "0.2.0",
+  "name": "cork-language",
+  "displayName": "Cork",
+  "icon": "icon.png",
+  "description": "Cork syntax, diagnostics, types, navigation, snippets, project settings, build and verification.",
+  "version": "0.1.0",
   "publisher": "dgroch",
   "private": true,
   "license": "ISC",
-  "repository": { "type": "git", "url": "https://github.com/dgroch/crocks.git", "directory": "lang/editor/vscode" },
+  "repository": { "type": "git", "url": "https://github.com/dgroch/cork.git", "directory": "lang/editor/vscode" },
   "engines": { "vscode": "^1.85.0" },
   "categories": ["Programming Languages"],
   "capabilities": { "untrustedWorkspaces": { "supported": false }, "virtualWorkspaces": { "supported": false } },
   "main": "./extension.cjs",
   "contributes": {
-    "languages": [{ "id": "crk", "aliases": ["Crk", "crk"], "extensions": [".crk"], "configuration": "./language.json" }],
+    "languages": [{ "id": "crk", "aliases": ["Cork", "cork", "crk"], "extensions": [".crk"], "configuration": "./language.json" }],
     "grammars": [{ "language": "crk", "scopeName": "source.crk", "path": "./syntax.json" }],
     "snippets": [{ "language": "crk", "path": "./snippets.json" }],
     "jsonValidation": [{ "fileMatch": "crk.json", "url": "./crk.schema.json" }],
     "commands": [
-      { "command": "crk.build", "category": "Crk", "title": "Build Project" },
-      { "command": "crk.quick", "category": "Crk", "title": "Verify Changed Checks" },
-      { "command": "crk.verify", "category": "Crk", "title": "Verify Project (Fresh)" }
+      { "command": "crk.build", "category": "Cork", "title": "Build Project" },
+      { "command": "crk.quick", "category": "Cork", "title": "Verify Changed Checks" },
+      { "command": "crk.verify", "category": "Cork", "title": "Verify Project (Fresh)" }
     ],
     "menus": {
       "commandPalette": [
@@ -29,15 +30,15 @@
       ]
     },
     "configuration": {
-      "title": "Crk",
+      "title": "Cork",
       "properties": {
         "crk.serverPath": {
           "type": "string", "default": "", "scope": "resource",
-          "description": "Path to the lang/crk script, absolute or relative to this workspace folder. The default uses the local compiler or crk on PATH."
+          "description": "Path to the lang/cork script, absolute or relative to this workspace folder. The default uses the local compiler or cork on PATH."
         },
         "crk.nodePath": {
           "type": "string", "default": "node", "scope": "resource",
-          "description": "Node.js 24 executable for running the Crk script."
+          "description": "Node.js 24 executable for running the Cork script."
         }
       }
     }

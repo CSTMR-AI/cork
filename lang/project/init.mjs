@@ -22,11 +22,11 @@ export function init(dir = '.',{template = 'main',agent = false} = {}) {
   const files = new Map()
   const manifest = join(root,'crk.json')
   const config = {version:1,source:'src',out:'generated'}
-  const commands = ['crk check','crk verify --all --fresh','crk build']
+  const commands = ['cork check','cork verify --all --fresh','cork build']
   if (template === 'main') {
     config.main = 'src/Main.crk'
     files.set(join(src,'Main.crk'),main)
-    commands.push('crk run')
+    commands.push('cork run')
   } else if (template === 'library') {
     files.set(join(src,'Tags.crk'),example('examples/library/Tags.crk'))
     files.set(join(root,'report.mjs'),example('examples/library/report.mjs'))
@@ -44,7 +44,7 @@ export function init(dir = '.',{template = 'main',agent = false} = {}) {
   // Check all paths before we create even the source directory.
   const existing = present(src)
   if (existing && !existing.isDirectory()) throw new Error('expected a source directory at '+src)
-  for (const file of files.keys()) if (present(file)) throw new Error('crk init would overwrite '+file)
+  for (const file of files.keys()) if (present(file)) throw new Error('cork init would overwrite '+file)
   mkdirSync(src,{recursive:true})
   for (const [file,content] of files) writeFileSync(file,content,{flag:'wx'})
   return {root,template,manifest,files:[...files.keys()],commands,main:config.main && join(root,config.main)}

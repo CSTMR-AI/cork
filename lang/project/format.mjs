@@ -8,7 +8,7 @@ export function formatProject(args,output) {
   const write = args.includes('--write'), check = args.includes('--check')
   const paths = args.filter(arg=>!['--write','--check','--project'].includes(arg))
   if (write === check || paths.length > 1 || paths[0]?.startsWith('-') || args.includes('--project') && !paths.length) {
-    output.error('usage: crk format [FILE | DIR] --check | --write')
+    output.error('usage: cork format [FILE | DIR] --check | --write')
     return 2
   }
   const staged = []

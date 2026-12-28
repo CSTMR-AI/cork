@@ -16,7 +16,7 @@ async function modules(t) {
   return {order:await import(pathToFileURL(path)),json:await import(pathToFileURL(join(out,'Json.js')))}
 }
 
-test('ordinary wire JSON decodes through a real Crk module with exact values and nested paths',async t=>{
+test('ordinary wire JSON decodes through a real Cork module with exact values and nested paths',async t=>{
   const {order,json} = await modules(t)
   const {lines} = order
   assert.deepEqual(lines('{"items":[{"id":9007199254740993,"price":12.34,"ok":true}]}'),

@@ -89,7 +89,7 @@ try {
   write(join(root,'package.json'),'{"type":"commonjs","private":true}')
   report.compiler = crk(root,['--version']).compiler
   if (tsc) report.typescript = command(root,[tsc,'--version']).trim()
-  log('Crk '+report.compiler.slice(0,12)+' · '+report.node)
+  log('Cork '+report.compiler.slice(0,12)+' · '+report.node)
   await area('Developer and LLM tools',agents)
   await area('Standard library',library)
   await area('JavaScript interoperability',interop)

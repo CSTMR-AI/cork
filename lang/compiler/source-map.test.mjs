@@ -20,7 +20,7 @@ async function command(...args) {
   return result
 }
 function fixture(t) {
-  const root = mkdtempSync(join(tmpdir(),'crk debug #'))
+  const root = mkdtempSync(join(tmpdir(),'cork debug #'))
   t.after(()=>rmSync(root,{recursive:true,force:true}))
   const file = name=>join(root,name)
   const put = (name,body)=>{

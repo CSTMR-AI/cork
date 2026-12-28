@@ -1,4 +1,4 @@
-// VS Code --extensionTestsPath, run only with a disposable 'crk init' project.
+// VS Code --extensionTestsPath, run only with a disposable 'cork init' project.
 const assert = require('node:assert/strict')
 const { readFileSync, existsSync } = require('node:fs')
 const vscode = require('vscode')
@@ -15,14 +15,14 @@ async function eventually(description, probe) {
 
 exports.run = async function run() {
   const { workspace, window, commands, languages } = vscode
-  const extension = vscode.extensions.getExtension('dgroch.crk-language')
+  const extension = vscode.extensions.getExtension('dgroch.cork-language')
   assert.ok(extension)
   const uri = vscode.Uri.joinPath(workspace.workspaceFolders[0].uri,'src','Main.crk')
   const saved = readFileSync(uri.fsPath,'utf8')
   const doc = await workspace.openTextDocument(uri)
   assert.equal(doc.languageId,'crk')
   assert.equal(doc.isDirty,false)
-  assert.match(saved,/twice\(21\)/,'Use a fresh crk init project')
+  assert.match(saved,/twice\(21\)/,'Use a fresh cork init project')
   assert.equal(workspace.getConfiguration('files',uri).get('autoSave'),'off')
   await window.showTextDocument(doc)
   await extension.activate()
@@ -84,7 +84,7 @@ exports.run = async function run() {
     await replace('crkfn')
     const snippets = await ask('CompletionItem',doc.positionAt(5))
     assert.ok(snippets.items.some(c=>(c.label.label || c.label)==='crkfn' && c.kind===vscode.CompletionItemKind.Snippet),
-      'Crk snippet completion')
+      'Cork snippet completion')
     await commands.executeCommand('workbench.action.revertAndCloseActiveEditor')
     const settings = vscode.Uri.joinPath(workspace.workspaceFolders[0].uri,'crk.json')
     const config = await workspace.openTextDocument(settings)
@@ -101,7 +101,7 @@ exports.run = async function run() {
     const names = options.items.map(c=>c.label.label || c.label)
     assert.ok(names.includes('version') && names.includes('source') && names.includes('paths'),JSON.stringify(names))
     assert.equal(readFileSync(settings.fsPath,'utf8'),savedConfig)
-    console.log('Crk extension host passed on VS Code '+vscode.version)
+    console.log('Cork extension host passed on VS Code '+vscode.version)
   } finally {
     await commands.executeCommand('workbench.action.revertAndCloseActiveEditor')
   }

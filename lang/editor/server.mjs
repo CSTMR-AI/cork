@@ -1,3 +1,4 @@
+import pkg from '../../package.json' with {type:'json'}
 import { Workspace } from './workspace.mjs'
 
 const capabilities = {
@@ -65,7 +66,7 @@ export async function serve(input=process.stdin,output=process.stdout) {
           if (initialized) { error(id,-32600,'Already initialized'); continue }
           initialized = true
           workspace.versioned = !!params.capabilities?.workspace?.workspaceEdit?.documentChanges
-          send({id,result:{capabilities,serverInfo:{name:'Crk'}}})
+          send({id,result:{capabilities,serverInfo:{name:'Cork',version:pkg.version}}})
         } else if (method === 'shutdown') {
           shutdown = true
           send({id,result:null})

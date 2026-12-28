@@ -54,7 +54,7 @@ test('structured command results include locations, expected types and effects',
 test('learning commands use the actual guide, project-independent prelude and checked samples',async ()=>{
   const start = await json('learn')
   assert.ok(start.topics.includes('effects'))
-  assert.match(start.content,/crk check/)
+  assert.match(start.content,/cork check/)
   assert.match((await json('learn','effects')).content,/attempt/)
   assert.equal((await json('examples')).examples.length,10)
   assert.ok((await json('examples','checkout')).examples.some(e=>e.id === 3))

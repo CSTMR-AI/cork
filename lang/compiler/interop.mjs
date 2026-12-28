@@ -9,7 +9,7 @@ import { describeAdapter } from './imports.mjs'
 // Shared by code generation and the read-only interop report.
 export function exclusion(d,hidden) {
   if (d.type.name !== 'Fn') return 'value binding. Export a zero-argument function to read it'
-  if (d.type.params?.some(p=>p.block)) return 'block parameters remain in Crk'
+  if (d.type.params?.some(p=>p.block)) return 'block parameters remain in Cork'
   function problem(t) {
     if (t.name === 'Fn') return 'function types cannot cross the data boundary'
     if (hidden.has(t.name)) return 'hidden or opaque type '+t.name
@@ -45,7 +45,7 @@ export function interopReport(graphs,revision) {
           constructors:(d.constructors || []).map(c=>graph.origins.get(c.id).split('.')[1])})
       if (d.kind === 'sig') {
         const reason = exclusion(d,graph.hidden)
-        const mode = reason ? 'Crk only' : d.needs.length ? 'application' : d.fails.length ? 'Result' : 'pure'
+        const mode = reason ? 'Cork only' : d.needs.length ? 'application' : d.fails.length ? 'Result' : 'pure'
         functions.push({name,mode,reason:reason && graph.display(reason),signature:nodes.get(m.name+'.'+name).signature})
       }
     }

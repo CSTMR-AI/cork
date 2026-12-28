@@ -1,0 +1,170 @@
+// Exercise the built product with the browser's content policy enabled.
+// Network access is limited to the loopback server and local blob workers.
+import assert from 'node:assert/strict'
+import { once } from 'node:events'
+import { readFile, stat } from 'node:fs/promises'
+import { join } from 'node:path'
+import { chromium } from 'playwright-core'
+import axe from 'axe-core'
+import { buildSite, out } from './build.mjs'
+import { server } from './server.mjs'
+import { guides } from './pages.mjs'
+
+const {download} = await buildSite()
+const browser = await chromium.launch({executablePath:process.env.CHROMIUM})
+const host = server(out).listen(0,'127.0.0.1')
+await once(host,'listening')
+const address = 'http://127.0.0.1:'+host.address().port+'/'
+const errors = [], findings = new Set()
+
+async function inspect(page,name) {
+  const {violations} = await page.evaluate(async ()=>{
+    const {violations} = await window.axe.run(document,{runOnly:{type:'tag',
+      values:['wcag2a','wcag2aa','wcag21aa','wcag22aa']},resultTypes:['violations']})
+    return {violations}
+  })
+  for (const problem of violations) {
+    const node = problem.nodes[0]
+    findings.add([name,problem.id,node.target.join(' '),node.failureSummary].join(' · '))
+  }
+}
+async function size(page) {
+  const problem = await page.evaluate(()=>{
+    const body = document.documentElement
+    const overflow = [...document.querySelectorAll('main,nav,button,h1,h2,p,.snippet-row')]
+      .filter(e=>e.clientWidth && e.scrollWidth>e.clientWidth+2 && !e.classList.contains('signature'))
+      .map(e=>[e.tagName,e.className,e.textContent.trim().slice(0,35),e.scrollWidth-e.clientWidth])
+    return {document:body.scrollWidth-body.clientWidth,overflow}
+  })
+  if (problem.document>1 || problem.overflow.length) errors.push([page.url(),page.viewportSize().width,problem])
+}
+try {
+  console.log('Chromium',browser.version())
+  for (const [width,height] of [[1360,920],[1024,800],[768,910],[390,844],[320,690]]) {
+    const mobile = width<=730
+    const full = width===1360 || width===390
+    const context = await browser.newContext({viewport:{width,height},hasTouch:mobile,isMobile:mobile,
+      permissions:['clipboard-read','clipboard-write'],colorScheme:'light'})
+    if (full) await context.addInitScript({content:axe.source})
+    await context.route('**/*',async route=>{
+      const url = route.request().url()
+      if (url.startsWith(address) || url.startsWith('blob:') || url.startsWith('data:')) return route.continue()
+      errors.push('Unexpected resource '+url)
+      await route.abort()
+    })
+    const page = await context.newPage()
+    page.setDefaultTimeout(8000)
+    page.on('pageerror',e=>errors.push(e.message))
+    page.on('console',m=>{ if (m.type()==='error') errors.push(m.text().slice(0,300)) })
+    page.on('response',r=>{ if (r.status()>=400) errors.push([r.status(),r.url()]) })
+    const $ = s=>page.locator(s)
+    const go = async path=>{
+      await page.goto(address+path)
+      await page.evaluate(()=>document.fonts.ready)
+      await size(page)
+    }
+    await go('')
+    if (full) await inspect(page,'Home')
+    await $('#detect').click()
+    await $('#fix').waitFor()
+    assert.match(await $('#verdict').textContent(),/Line 5 · preview omits needs Printer/)
+    assert.match(await $('.caught .bug').textContent(),/Printer.print/)
+    await $('#fix').click()
+    await $('#retry').waitFor()
+    assert.match(await $('#verdict').textContent(),/Passed.*a preview stays on screen/)
+    assert(!((await $('.live code').textContent()).includes('Printer.print')))
+    await $('#retry').click()
+    await $('#detect').waitFor()
+    await $('#host-tab').click()
+    assert(await $('#js-file').isVisible())
+    await page.keyboard.press('ArrowLeft')
+    assert(await $('#cork-file').isVisible())
+    await $('.answers summary').first().click()
+    assert(await $('.answers details[open] p').isVisible())
+    if (full) {
+      await $('.live .copy').click()
+      assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),await $('.live code').textContent())
+      await $('#share').click()
+      assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),address+'#preview')
+      await $('.theme').click()
+      assert.equal(await $('html').getAttribute('data-theme'),'dark')
+      await page.reload()
+      assert.equal(await $('html').getAttribute('data-theme'),'dark')
+      await inspect(page,'Dark home')
+      await $('.theme').click()
+    }
+    if (mobile) {
+      await $('.toggle').click()
+      assert(await $('#navigation').isVisible())
+      await page.keyboard.press('Escape')
+      assert(!(await $('#navigation').isVisible()))
+      await $('.toggle').click()
+    }
+    await $('#navigation a').first().click()
+    await page.waitForURL('**/docs/getting-started.html')
+    await size(page)
+    if (full) await inspect(page,'Guide')
+    await $('.run').first().click()
+    await $('.results[data-status=pass]').first().waitFor()
+    assert.match(await $('.results').first().textContent(),/^42\nPassed/)
+    const example = await $('.prose pre code').first().textContent()
+    await $('.edit').first().click()
+    await page.waitForURL('**/playground.html#Try%20a%20program')
+    assert.equal((await $('#code').inputValue()).trim(),example.trim())
+    await $('#run').click()
+    await $('#results .pass').first().waitFor()
+    await size(page)
+    if (full) await inspect(page,'Playground')
+    await $('header .home').click()
+    await page.waitForURL('**/index.html')
+    await page.keyboard.press('Control+k')
+    await $('#query').fill('round money')
+    assert.match(await $('#matches a').first().textContent(),/Number.to_cents/)
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('ArrowUp')
+    if (full) await inspect(page,'Search')
+    await page.keyboard.press('Enter')
+    await page.waitForURL('**/library/Number.html#numberto_cents')
+    await size(page)
+    const operation = $('.operation').filter({has:$('#numberto_cents')})
+    await operation.locator('.run').click()
+    await operation.locator('.results[data-status=pass]').waitFor()
+    if (full) await inspect(page,'Library')
+    await page.keyboard.press('/')
+    await $('#query').fill('cork verify')
+    await page.keyboard.press('Enter')
+    await page.waitForURL('**/docs/cli.html#verify')
+    await size(page)
+    await $('.search-trigger').click()
+    await page.keyboard.press('Escape')
+    assert(!(await $('#finder').isVisible()))
+    if (width===1360) {
+      await go('docs/getting-started.html#install-in-an-application')
+      const pending = page.waitForEvent('download')
+      await $('.download a[download]').click()
+      const packageFile = await pending
+      assert.equal(packageFile.suggestedFilename(),download.filename)
+      assert.equal((await stat(await packageFile.path())).size,download.size)
+      assert.deepEqual(await readFile(await packageFile.path()),await readFile(join(out,'downloads',download.filename)))
+    }
+    if (width===320 || width===1360) {
+      for (const chapter of guides.filter(g=>g.guide)) await go(chapter.path)
+      await go('docs/spec.html')
+      await go('library/index.html')
+    }
+    if (width===390) {
+      await $('.mobile-nav summary').click()
+      await $('.mobile-nav nav a').first().click()
+      await page.waitForURL('**/docs/getting-started.html')
+    }
+    console.log(width+'px · navigation, exercises, search and examples checked')
+    await context.close()
+  }
+  for (const error of findings) console.error(error)
+  assert.deepEqual(errors,[])
+  assert.equal(findings.size,0,'Resolve accessibility findings above')
+  console.log('Cork site browser checks passed')
+} finally {
+  host.close()
+  await browser.close()
+}

@@ -1,0 +1,117 @@
+import { readFileSync } from 'node:fs'
+import { codeBox, escape, icon, highlight, copyButton } from './markup.mjs'
+import { previewLesson } from '../lang/playground/build.mjs'
+import { guideStart, libraryStart } from './pages.mjs'
+
+const questions = [
+  ['I already use TypeScript. Why add Cork?',
+    'If your team already handles services and failures consistently, you may be happy where you are. Cork makes those conventions checkable through calls. Try it on one rule where a missed failure or an unexpected side effect would hurt. <a href="docs/why-cork.html">Compare the trade-offs</a>.'],
+  ['Will my team need to rewrite the app?',
+    'Keep the UI, framework, SDKs and deployment. Import one generated module and compare its output with the existing implementation. <a href="docs/adoption.html">Try a reversible adoption</a>.'],
+  ['What does a build produce?',
+    'ES modules, TypeScript declarations and a shared JavaScript runtime. You can deploy the generated files and any adapters with your application. The compiler runs at build time. <a href="docs/compiler.html#build-a-project">See the project layout</a>.'],
+  ['How much can the checker guarantee?',
+    'It checks Cork types, pattern coverage, services and typed failures. A JavaScript adapter can still perform undeclared work. A sampled law can miss a case. Keep host adapters small and test them against the actual system. <a href="docs/testing.html">Read the test results</a>.'],
+  ['Can I use this with a coding agent?',
+    'Use <code>cork init --agent</code> in a new project. Your agent can inspect callers, check an unsaved draft against other modules and get suggested edits through the CLI or a read-only MCP server. <a href="docs/tooling.html">Set up your tools</a>.'],
+  ['Is this ready for production?',
+    'Cork is a developer preview. Pin a compiler version, run the verifier and your host tests, and start with a reversible change. Syntax and generated interfaces can change. <a href="docs/changes.html">Read the release notes</a>.']
+]
+
+function previewProgram(code) {
+  return code.trimEnd().split('\n').map((line,i)=>
+    '<span class="line'+(line.includes('Printer.print(name)')?' bug':'')+'" data-line="'+(i+1)+'">'+highlight(line)+'</span>').join('\n')
+}
+
+export function home(version,total) {
+  const {source,fixed} = previewLesson()
+  const read = file=>readFileSync('lang/examples/library/'+file,'utf8')
+  const host = read('report.mjs').replace(' console.log','\n  console.log')
+  const tag = read('Tags.crk').split('\ntest')[0]
+  const check = '<a href="playground.html#Print%20preview" class="under">Edit in playground</a>'
+  return `
+<main id="main" tabindex="-1">
+  <section class="frame hero">
+    <div class="intro">
+      <h1>Unscrew your<br><span class="underlined">application<em>.</em><svg viewBox="0 0 530 31" aria-hidden="true" preserveAspectRatio="none"><path d="M4 21Q229 -6 519 12L524 19Q301 8 15 29Z"/><path d="M45 25Q272 1 480 23Q236 11 46 30Z"/></svg></span></h1>
+      <p>Cork is a typed language that compiles to JavaScript. See what a function needs and how it can fail before you run it.</p>
+      <div class="choices">
+        <a class="button primary" href="${guideStart}">Get started</a>
+        <a class="button plain" href="playground.html">${icon('play')}Open playground</a>
+      </div>
+    </div>
+    <img class="runner" src="assets/cork.svg" alt="Cork races past in orange sneakers, carrying a passing check." width="600" height="480">
+  </section>
+  <section id="preview" class="band">
+    <div class="frame split">
+      <div class="pitch">
+        <div class="eyebrow"><i></i>Try the checker</div>
+        <h2>The button said Preview.<br>The printer disagreed.</h2>
+        <p>A teammate borrows one line from checkout. The greeting still looks right. Every preview now costs a sheet of paper.</p>
+        <div id="explanation"><p>Can you spot the line that broke the promise in <code>Text -&gt; Text</code>?</p></div>
+        <div class="choices">
+          <button id="detect" class="button ink">${icon('play')}Check preview</button>
+          <button id="fix" hidden class="button primary">${icon('ok')}Remove print call</button>
+          <button id="retry" hidden class="button plain">${icon('restart')}Try again</button>
+          ${check}
+        </div>
+      </div>
+      <div class="snippet live" aria-label="Print preview exercise">
+        <div class="snippet-row"><span class="file-label">${icon('file')}Preview.crk</span><div class="tools">
+          <button id="share" title="Copy example link" class="icon-button" aria-label="Copy example link">${icon('link')}</button>${copyButton()}
+        </div></div>
+        <pre tabindex="0"><code class="language-crk">${previewProgram(source)}</code></pre>
+        <output class="results" id="verdict" aria-live="polite">Ready to check in your browser.</output>
+      </div>
+      <template id="initial">${previewProgram(source)}</template>
+      <template id="repaired">${previewProgram(fixed)}</template>
+      <noscript>Enable JavaScript to run the example, or <a href="docs/effects.html">read the explanation</a>.</noscript>
+    </div>
+  </section>
+  <section class="frame promises">
+    <div class="eyebrow"><i></i>Read the signature</div>
+    <h2>What happens when I call this?</h2>
+    <p class="measure">One line tells the next developer what to supply and what could go wrong.</p>
+    <div class="contract" aria-label="Signature for print_card">
+      <code>print_card : Text -&gt; Unit</code>
+      <a href="docs/effects.html"><code>needs Printer</code></a>
+      <a href="docs/effects.html#handle-one-failure"><code>fails OutOfPaper</code></a>
+    </div>
+    <div class="explain">
+      <div><h3>One job</h3><p>Send text to the printer. The return type <code>Unit</code> tells you there’s no data to use afterwards.</p></div>
+      <div><h3>One dependency</h3><p>Callers must provide a printer or declare the same need. A test can supply an in-memory stand-in.</p></div>
+      <div><h3>One way to fail</h3><p>Handle the empty tray here, or let the caller decide. Cork checks what gets through.</p></div>
+    </div>
+    <a class="under" href="docs/services.html">Test a real timeout with a simulated clock</a>
+  </section>
+  <section class="band">
+    <div class="frame split adopt">
+      <div class="pitch">
+        <div class="eyebrow"><i></i>JavaScript &amp; TypeScript</div>
+        <h2>Keep your stack.<br>Move one rule.</h2>
+        <p>Turn a line of text into a word count. Write the rule in Cork and call it from JavaScript. Your editor gets the generated TypeScript declarations.</p>
+        <a class="button plain" href="docs/adoption.html">Add a module to your app</a>
+      </div>
+      <div>
+        <div class="tabs" aria-label="Word counter files" role="tablist">
+          <button id="tags-tab" role="tab" aria-selected="true" aria-controls="cork-file">Tags.crk</button>
+          <button id="host-tab" role="tab" aria-selected="false" aria-controls="js-file" tabindex="-1">report.mjs</button>
+        </div>
+        <div id="cork-file" role="tabpanel" aria-labelledby="tags-tab">${codeBox(tag,{lang:'crk',title:'Cork'})}</div>
+        <div id="js-file" role="tabpanel" aria-labelledby="host-tab" hidden>${codeBox(host,{lang:'js',title:'JavaScript'})}</div>
+        <div class="sample-result"><span>Output</span><code>pie 1</code><code>tea 2</code></div>
+      </div>
+    </div>
+  </section>
+  <section class="frame faq">
+    <div class="pitch">
+      <div class="eyebrow"><i></i>Common questions</div>
+      <h2>Before you commit.</h2>
+      <p>Developer preview ${escape(version)}<br>Node.js 24 · ISC license</p>
+      <a class="under" href="${libraryStart}">Browse all ${total} library examples</a>
+    </div>
+    <div class="answers">${questions.map(([q,a])=>'<details><summary>'+escape(q)+icon('plus')+'</summary><p>'+a+'</p></details>').join('')}</div>
+  </section>
+  <section class="finish"><div class="frame"><h2>Write your first Cork program.</h2><a class="button ink" href="${guideStart}">Get started</a></div></section>
+</main>`
+}

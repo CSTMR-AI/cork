@@ -13,7 +13,7 @@ const protocol = require(require.resolve('vscode-languageserver-protocol/node',{
 async function smoke() {
   const cwd = resolve(__dirname,'../../..')
   const spec = serverFor(cwd,'',process.execPath)
-  assert.deepEqual(spec.args,[join(cwd,'lang','crk'),'lsp','--stdio'])
+  assert.deepEqual(spec.args,[join(cwd,'lang','cork'),'lsp','--stdio'])
   const temp = mkdtempSync(join(tmpdir(),'crk-protocol-'))
   const child = spawn(spec.command,spec.args,{...spec.options,stdio:['pipe','pipe','inherit']})
   const exited = once(child,'exit')
@@ -49,7 +49,7 @@ async function smoke() {
     await send(protocol.ShutdownRequest.type)
     await conn.sendNotification(protocol.ExitNotification.type)
     assert.equal((await exited)[0],0)
-    console.log('Crk launcher, typed diagnostics, hover, definition and clean shutdown passed')
+    console.log('Cork launcher, typed diagnostics, hover, definition and clean shutdown passed')
   } finally {
     clearTimeout(deadline)
     conn.dispose()

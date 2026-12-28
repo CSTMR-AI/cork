@@ -6,7 +6,7 @@ export function error(at, message, details) {
   throw err
 }
 
-// Literal escapes are Crk syntax, including \# and \u{...}, not JSON.
+// Literal escapes are Cork syntax, including \# and \u{...}, not JSON.
 export function textValue(literal) {
   const escapes = {n:'\n',r:'\r',t:'\t'}
   return literal.slice(1,-1).replace(/\\(u\{([0-9a-fA-F]+)\}|.)/gu,

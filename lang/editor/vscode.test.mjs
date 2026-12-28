@@ -13,12 +13,12 @@ import launcher from './vscode/server.cjs'
 const read = name=>JSON.parse(readFileSync(new URL('./vscode/'+name,import.meta.url),'utf8'))
 const {contributes} = read('package.json')
 function fixture(t) {
-  const dir = mkdtempSync(join(tmpdir(),'Crk editor (test) '))
+  const dir = mkdtempSync(join(tmpdir(),'Cork editor (test) '))
   t.after(()=>rmSync(dir,{recursive:true,force:true}))
   return dir
 }
 
-test('editor defaults produce checked Crk programs and passing example tests',async t=>{
+test('editor defaults produce checked Cork programs and passing example tests',async t=>{
   const file = join(fixture(t),'Main.crk')
   const snippets = read(contributes.snippets[0].path)
   const used = new Set()

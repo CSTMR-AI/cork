@@ -1,6 +1,6 @@
-# Language specification · draft 3
+# Cork language specification · draft 3
 
-This is the design for a public, general-purpose, statically typed language that compiles to JavaScript. The [front end](checker/README.md) parses and formats source and checks source modules. The [compiler](compiler/README.md) emits ES modules and runs Sample 0. The [verification runner](verify/README.md) runs tests and laws across imports, including Samples 3 and 7. The name is open and `crk` stands in for the tool. Start with the [programs](SAMPLES.md) or see the [review decisions](DECISIONS.md). Draft 3 answers the review of draft 2 in [PR 2](https://github.com/dgroch/crocks/pull/2). Section 6 of the decisions covers that review. Section 9 records the subsequent review of blocks and error unions.
+This is the design for a public, general-purpose, statically typed language that compiles to JavaScript. The [front end](checker/README.md) parses and formats source and checks source modules. The [compiler](compiler/README.md) emits ES modules and runs Sample 0. The [verification runner](verify/README.md) runs tests and laws across imports, including Samples 3 and 7. The compiler command is `cork`. Source files use `.crk` and the manifest is `crk.json`. Start with the [programs](SAMPLES.md) or see the [review decisions](DECISIONS.md). Draft 3 answers the review of draft 2 in [PR 2](https://github.com/dgroch/crocks/pull/2). Section 6 of the decisions covers that review. Section 9 records the subsequent review of blocks and error unions.
 
 For a first program, follow the [versioned guide](SKILL.md). From the repository root, run `node lang/validate.mjs` with Node.js 24 to check the implementation, numbered samples and guide examples. See [decision 20](DECISIONS.md#20-release-check-and-first-use-guide) for coverage.
 
@@ -580,11 +580,11 @@ Clock and Console are services that the host supplies. A program lists them in `
 
 * `Clock.wait` suspends for a duration and is a cancellation point. `Clock.hold` suspends for the same time but a cancellation request takes effect only when it has elapsed. Fakes use it to stand for foreign work that cannot be interrupted (§7.2).
 * `Clock.now` returns whole milliseconds. A real host counts from the Unix epoch. The simulated clock of a test counts from zero.
-* `Console.print` writes one line. `crk run` and application hosts supply the real console. An ordinary test supplies a recorder, and `snapshot(Console)` returns the lines printed so far as a `List(Text)`.
+* `Console.print` writes one line. `cork run` and application hosts supply the real console. An ordinary test supplies a recorder, and `snapshot(Console)` returns the lines printed so far as a `List(Text)`.
 
 **Optional standard modules**
 
-After the normal import search (§3.2), the compiler searches its [standard library](stdlib/README.md). These are ordinary named Crk modules. The module sources define the public signatures, semantics, examples and laws. They share the same visibility and single-definition rules as application modules. No extra unqualified names are opened by installing them.
+After the normal import search (§3.2), the compiler searches its [standard library](stdlib/README.md). These are ordinary named Cork modules. The module sources define the public signatures, semantics, examples and laws. They share the same visibility and single-definition rules as application modules. No extra unqualified names are opened by installing them.
 
 The optional `Json` module handles ordinary wire JSON with explicit number spellings and structured lookup errors. The prelude `Json(a)` interface still uses the typed representation in §9. These APIs can be used together.
 
@@ -765,7 +765,7 @@ contract Store with Store = in_memory
 
 The runner enters the `with` afresh for every generated input. Each case therefore starts from the provider's initial state and ends with its cleanup. "Start the Store empty" needs no extra syntax: `in_memory` declares its `state` with an empty initial value.
 
-A contract whose supply reaches a real service must be marked `integration`, as in `integration contract Payments with Payments = stripe`. It runs only under `crk verify --integration`, against whatever account or database the host configured for integration tests.
+A contract whose supply reaches a real service must be marked `integration`, as in `integration contract Payments with Payments = stripe`. It runs only under `cork verify --integration`, against whatever account or database the host configured for integration tests.
 
 A provider of a service with laws that no contract names is reported as **not covered**. That is a warning and does not block verification. A provider that keeps only the last write must fail the first claim above. Test promised failure behaviour and concurrent access separately. Passing contracts cannot establish provider equivalence or justify rewriting a program.
 
@@ -950,7 +950,7 @@ The compiler emits ES modules with TypeScript declarations. The generated code u
 
 **Output**
 
-`crk build` writes one `Name.js` and one `Name.d.ts` for each module, plus `crk_runtime.js` with its declarations, into the directory `out` beside the sources or the one named by `--out`. A file without a header keeps its stem. Generated modules import one another and the runtime by relative path only, so the directory loads in a browser as ES modules without a bundler. A relative foreign path is rewritten to reach the original JavaScript file from the output directory. A bare package specifier is emitted unchanged, so a browser needs an import map or a bundler for it.
+`cork build` writes one `Name.js` and one `Name.d.ts` for each module, plus `crk_runtime.js` with its declarations, into the directory `out` beside the sources or the one named by `--out`. A file without a header keeps its stem. Generated modules import one another and the runtime by relative path only, so the directory loads in a browser as ES modules without a bundler. A relative foreign path is rewritten to reach the original JavaScript file from the output directory. A bare package specifier is emitted unchanged, so a browser needs an import map or a bundler for it.
 
 **Scheduler**
 
@@ -1016,13 +1016,13 @@ end
 For file and package imports, a misspelt export is a build mistake. Checks therefore run before any call.
 
 1. **At build.** When the build can read the module, resolve it and check that every declared name is a callable named export. A failure is a build error naming the module and the export.
-2. **At startup.** A host that supplies Js loads every foreign module the program can reach before it runs any language code, and repeats the check. A failure is a startup defect naming the module and the export. `start` rejects and `crk run` exits with a failure status. There is no fallback to a property of the default export.
+2. **At startup.** A host that supplies Js loads every foreign module the program can reach before it runs any language code, and repeats the check. A failure is a startup defect naming the module and the export. `start` rejects and `cork run` exits with a failure status. There is no fallback to a property of the default export.
 3. **At each call.** Invoke the function afresh on every call, including retries, with the positional arguments followed by one final argument, an `AbortSignal`. A synchronous throw raises `JsError` carrying the message of the thrown Error, or the thrown value converted to text. Await any returned Promise to settlement. Rejection raises `JsError` in the same way.
 4. Decode the settled value under §9.2. A malformed result or an exception during data inspection raises `BadData` carrying a description of the first mismatch. Internal runtime defects remain crashes.
 
 For a host group, the first two steps are replaced by binding checks. An application can supply a complete `options.host` object at startup. Validate each declared group and callback and reject unknown keys, accessors, missing entries and non-callables. Without this option the application starts without host callbacks. `app.withHost(partial)` snapshots just the supplied overrides on top of the startup bindings and returns a view of the call methods. Check each supplied binding immediately. Any call that reaches an unbound callback fails as a configuration defect before invoking JavaScript. Steps 3 and 4 apply unchanged. File and package imports cannot be rebound through this API.
 
-The callbacks of a call are inherited by its children, forwarded blocks and providers. Concurrent calls can choose separate views while sharing provider state. Stopping the application stops all its views. Host functions and host exceptions are never accessible as Crk data. A host using the runtime's optional `unwrap` helper may recover the original exception when the exact JsError reaches the application boundary. A reconstructed error with identical text cannot retrieve it.
+The callbacks of a call are inherited by its children, forwarded blocks and providers. Concurrent calls can choose separate views while sharing provider state. Stopping the application stops all its views. Host functions and host exceptions are never accessible as Cork data. A host using the runtime's optional `unwrap` helper may recover the original exception when the exact JsError reaches the application boundary. A reconstructed error with identical text cannot retrieve it.
 
 Handling either typed error leaves the Js requirement in place. Section 11.2 excludes checks that can reach these imports from reuse.
 
@@ -1044,7 +1044,7 @@ The compiler generates JavaScript wrappers for exported monomorphic functions ov
 | no `needs`, some `fails` | Synchronous. Returns a tagged Result, with a declared failure as `Err` |
 | some `needs` | Reached through an application scope. Returns a Promise of a tagged Result |
 
-Invalid arguments throw TypeError from a synchronous wrapper and reject the Promise of an asynchronous one. `crk run` supplies the real Clock, Console and Js to `main` when its signature needs them.
+Invalid arguments throw TypeError from a synchronous wrapper and reject the Promise of an asynchronous one. `cork run` supplies the real Clock, Console and Js to `main` when its signature needs them.
 
 **Application scope**
 
@@ -1171,29 +1171,29 @@ One-shot commands offer `--json` with revision, locations, diagnostic codes, exp
 
 | Command | Purpose |
 |---|---|
-| `crk init DIR [--template main, library or host]` | create a project with examples and tests. `--agent` adds a project guide |
-| `crk --version`, `crk doctor` | identify the compiler, check project paths, modules, callbacks and output inventory |
-| `crk build --check` | compare managed project outputs without writing files |
-| `crk learn [TOPIC]`, `crk examples [TERM]` | read the guide and search numbered examples |
-| `crk explore [DIR]` | inspect modules, services, imports, exports and declared checks |
-| `crk check --suggest` | check without loading foreign code and explain common repairs |
-| `crk format`, `crk build`, `crk run FILE` | format, compile, execute main() and print its result with `show` |
-| `crk verify` | check affected definitions, laws and ordinary tests |
-| `crk verify --all --fresh` | run all ordinary checks without reuse |
-| `crk verify --integration` | run integration tests and contracts fresh against the accounts the host configured |
-| `crk replay TOKEN`, `crk mutate` | reproduce a case, check claim strength |
-| `crk why TEST`, `crk show NAME` | explain dependencies and reuse, show signatures, examples, callers and checks |
-| `crk find WORDS` | search library names and summaries, with one runnable test for each operation |
-| `crk search TYPE`, `crk hole NAME` | search by type and explain an expected expression |
-| `crk context [NAME]` | select source, types, uses and relevant checks within a byte budget |
-| `crk edit FILE` | preview revision-checked replacements under §10, commit with `--write` |
-| `crk check --stdin FILE` | check an unsaved replacement and its saved imports |
-| `crk interop`, `crk library` | inspect the JavaScript boundary or bundled API |
-| `crk verify --changed` | local selection with explicit skips |
-| `crk mcp [DIR]` | provide read-only project and library queries to coding agents over stdio |
-| `crk watch`, `crk lsp` | repeat project checks on save or serve editor requests over stdio |
+| `cork init DIR [--template main, library or host]` | create a project with examples and tests. `--agent` adds a project guide |
+| `cork --version`, `cork doctor` | identify the compiler, check project paths, modules, callbacks and output inventory |
+| `cork build --check` | compare managed project outputs without writing files |
+| `cork learn [TOPIC]`, `cork examples [TERM]` | read the guide and search numbered examples |
+| `cork explore [DIR]` | inspect modules, services, imports, exports and declared checks |
+| `cork check --suggest` | check without loading foreign code and explain common repairs |
+| `cork format`, `cork build`, `cork run FILE` | format, compile, execute main() and print its result with `show` |
+| `cork verify` | check affected definitions, laws and ordinary tests |
+| `cork verify --all --fresh` | run all ordinary checks without reuse |
+| `cork verify --integration` | run integration tests and contracts fresh against the accounts the host configured |
+| `cork replay TOKEN`, `cork mutate` | reproduce a case, check claim strength |
+| `cork why TEST`, `cork show NAME` | explain dependencies and reuse, show signatures, examples, callers and checks |
+| `cork find WORDS` | search library names and summaries, with one runnable test for each operation |
+| `cork search TYPE`, `cork hole NAME` | search by type and explain an expected expression |
+| `cork context [NAME]` | select source, types, uses and relevant checks within a byte budget |
+| `cork edit FILE` | preview revision-checked replacements under §10, commit with `--write` |
+| `cork check --stdin FILE` | check an unsaved replacement and its saved imports |
+| `cork interop`, `cork library` | inspect the JavaScript boundary or bundled API |
+| `cork verify --changed` | local selection with explicit skips |
+| `cork mcp [DIR]` | provide read-only project and library queries to coding agents over stdio |
+| `cork watch`, `cork lsp` | repeat project checks on save or serve editor requests over stdio |
 
-`crk build`, `crk run` and `crk verify` accept `--path DIR` for module lookup (§3.2) and `--max-frames N` (§9.1). `crk build` accepts `--out DIR`. When `main` ends in a typed failure, `crk run` prints the error with `show` on the error stream and exits with status 1. A defect or startup failure exits with status 2.
+`cork build`, `cork run` and `cork verify` accept `--path DIR` for module lookup (§3.2) and `--max-frames N` (§9.1). `cork build` accepts `--out DIR`. When `main` ends in a typed failure, `cork run` prints the error with `show` on the error stream and exits with status 1. A defect or startup failure exits with status 2.
 
 For `map(cart.items, ?calculate)` expected to produce List(Int), suggest the pure `cost : Item -> Int` in Sample 2 with its definition location.
 

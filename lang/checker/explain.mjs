@@ -23,11 +23,11 @@ export function alternatives(actual,names) {
 }
 
 const hints = [
-  [/unfilled hole \?(\w+)/,'UNFILLED_HOLE',m=>'Inspect the required expression with crk hole '+m[1]+' FILE.'],
-  [/unknown (type|service|error) /,'UNKNOWN_DECLARATION',()=> 'Check visible names with crk explore and qualify imported types and services.'],
+  [/unfilled hole \?(\w+)/,'UNFILLED_HOLE',m=>'Inspect the required expression with cork hole '+m[1]+' FILE.'],
+  [/unknown (type|service|error) /,'UNKNOWN_DECLARATION',()=> 'Check visible names with cork explore and qualify imported types and services.'],
   [/unknown or private/,'PRIVATE_NAME',()=> 'Check the defining module’s export list. Use T(..) to expose its representation.'],
   [/cannot find module/,'MODULE_NOT_FOUND',()=> 'Check the filename, letter case and module paths in crk.json.'],
-  [/expected callable with/,'CALL_ARITY',()=> 'Use crk show to check the parameter count. A pipeline supplies its first argument.'],
+  [/expected callable with/,'CALL_ARITY',()=> 'Use cork show to check the parameter count. A pipeline supplies its first argument.'],
   [/expected preceding signature/,'MISSING_SIGNATURE',()=> 'Add a type signature immediately above the first equation.'],
   [/expected unique record/,'AMBIGUOUS_RECORD',()=> 'Give the record a specific type using a typed binding.'],
   [/ambiguous type/,'AMBIGUOUS_TYPE',()=> 'Annotate a binding or the surrounding result to determine the type.'],
@@ -87,7 +87,7 @@ export function explain(message,file,command,status,error,read,revision) {
   issue.excerpt = source.split(/\r?\n/)[issue.line-1]
   if (token.start !== undefined) issue.span = {start:token.start,end:token.end}
   // Ranges are half-open UTF-8 bytes in exactly the revision above. Only an
-  // explicit crk edit --write applies these. A signature change can alter the public contract.
+  // explicit cork edit --write applies these. A signature change can alter the public contract.
   function edit(start,end,replacement) {
     if (!Number.isInteger(start) || !Number.isInteger(end)) return
     issue.edit = {start,end,text:replacement}

@@ -21,7 +21,7 @@ function replace(file,source,request) {
   }
   if (request?.file !== undefined && (typeof request.file !== 'string' || resolve(request.file) !== file))
     reject('the requested file does not match the diagnostic')
-  if (typeof request?.revision !== 'string') reject('expected the source revision from crk context, parse or check')
+  if (typeof request?.revision !== 'string') reject('expected the source revision from cork context, parse or check')
   if (request.revision !== revision) reject('stale revision. Read the source again before editing','STALE_REVISION')
   if (request.edits && request.edit) reject('choose edit or edits')
   const edits = request.edits ?? [request.edit]
@@ -29,7 +29,7 @@ function replace(file,source,request) {
   return {changed,revision,edits:ranges,nextRevision:revisionOf(changed)}
 }
 
-// Serialise competing Crk writers. The final comparison catches changes made
+// Serialise competing Cork writers. The final comparison catches changes made
 // while checking. A same-directory rename exposes only a complete new file.
 function commit(file,original,changed,stat,dependencies) {
   const lock = file+'.crk-edit.lock'
@@ -73,7 +73,7 @@ function argsFor(args,editing) {
     else if (!arg.startsWith('-') && !file && arg.endsWith('.crk')) file = resolve(arg)
     else reject('unexpected argument '+arg)
   }
-  if (editing && !file) reject('usage: crk edit FILE [--patch REQUEST.json] [--project DIR] [--write]')
+  if (editing && !file) reject('usage: cork edit FILE [--patch REQUEST.json] [--project DIR] [--write]')
   return {file:file ?? resolve('Main.crk'),paths,target,patch,write}
 }
 
@@ -93,7 +93,7 @@ export async function editCli([command,...args],output) {
     const options = argsFor(args,editing)
     file = options.file
     const {paths,target,patch,write} = options
-    if (patch === undefined && process.stdin.isTTY) reject('supply '+(editing ? 'a JSON patch' : 'Crk source')+' on stdin')
+    if (patch === undefined && process.stdin.isTTY) reject('supply '+(editing ? 'a JSON patch' : 'Cork source')+' on stdin')
     const input = await readInput(patch)
     if (!editing) {
       changed = input

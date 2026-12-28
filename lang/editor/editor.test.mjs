@@ -1,3 +1,4 @@
+import pkg from '../../package.json' with {type:'json'}
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -139,6 +140,7 @@ test('the stdio language server handles split UTF-8 frames, protocol errors, shu
       {cwd:dir,stdio:[input,output,'inherit']})
   } finally { closeSync(input); closeSync(output) }
   const replies = new Frames().push(readFileSync(join(dir,'out'))).map(s=>JSON.parse(s))
+  assert.deepEqual(replies[0].result.serverInfo,{name:'Cork',version:pkg.version})
   assert.equal(replies[0].result.capabilities.positionEncoding,'utf-16')
   assert.equal(replies[1].params.diagnostics[0].code,'UNKNOWN_NAME')
   assert.equal(replies[2].result[0].edit.changes[uri('Main')][0].newText,'trim')

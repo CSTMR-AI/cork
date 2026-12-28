@@ -59,7 +59,7 @@ export function context(data,base,selected,{maxBytes,library},info) {
   const module = modules.get(target)
   if (!target || module) {
     const list = module ? [module] : [...modules.values()].filter(m=>library || m.name !== 'Prelude')
-    add('','Crk · '+list.length+' module(s) · crk context Module.name for source and related checks')
+    add('','Cork · '+list.length+' module(s) · cork context Module.name for source and related checks')
     for (const m of list) {
       const header = m.name+' · '+m.exports.length+' signatures · '+m.checks.length+' checks'+
         (m.imports.length ? ' · imports '+m.imports.join(', ') : '')
@@ -77,7 +77,7 @@ export function context(data,base,selected,{maxBytes,library},info) {
     }
     return {...base,...result()}
   }
-  if (!selected.length) throw new SyntaxError('unknown name or test '+target+'. Try crk context --project DIR')
+  if (!selected.length) throw new SyntaxError('unknown name or test '+target+'. Try cork context --project DIR')
   if (selected.length > 1) {
     add('','Multiple declarations match. Use a qualified name.')
     for (const n of selected) add('Choices',(n.signature ? signature(n.signature) : n.name)+' · '+where(n))

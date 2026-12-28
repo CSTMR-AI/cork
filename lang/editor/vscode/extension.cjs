@@ -15,11 +15,11 @@ async function run(id) {
   const uri = window.activeTextEditor?.document.uri
   const folder = relevant(uri) && workspace.getWorkspaceFolder(uri)
   if (!folder) {
-    void window.showWarningMessage('Open a Crk source file or crk.json in a workspace folder.')
+    void window.showWarningMessage('Open a Cork source file or crk.json in a workspace folder.')
     return
   }
   if (workspace.textDocuments.some(doc=>doc.isDirty && relevant(doc.uri) && workspace.getWorkspaceFolder(doc.uri)===folder)) {
-    void window.showWarningMessage('Save the edited Crk files and crk.json in this workspace folder before running a project task.')
+    void window.showWarningMessage('Save the edited Cork files and crk.json in this workspace folder before running a project task.')
     return
   }
   const config = workspace.getConfiguration('crk',folder.uri)
@@ -29,7 +29,7 @@ async function run(id) {
     return
   }
   const process = new vscode.ProcessExecution(spec.command,spec.args,spec.options)
-  const task = new vscode.Task({type:'crk',id},folder,spec.label,'Crk',process,[])
+  const task = new vscode.Task({type:'crk',id},folder,spec.label,'Cork',process,[])
   task.group = id==='crk.build' ? vscode.TaskGroup.Build : vscode.TaskGroup.Test
   task.presentationOptions = {reveal:vscode.TaskRevealKind.Always,panel:vscode.TaskPanelKind.Dedicated,clear:true}
   await vscode.tasks.executeTask(task)
@@ -49,7 +49,7 @@ async function activate(context) {
     context.subscriptions.push(...watchers)
     const selector = {scheme:'file',language:'crk'}
     if (folder) selector.pattern = relative('**/*.crk')
-    const name = folder ? 'Crk · '+folder.name : 'Crk'
+    const name = folder ? 'Cork · '+folder.name : 'Cork'
     const client = new LanguageClient('crk',name,launch,{
       documentSelector:[selector],
       workspaceFolder:folder,

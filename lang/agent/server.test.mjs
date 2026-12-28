@@ -1,4 +1,5 @@
 import test from 'node:test'
+import pkg from '../../package.json' with {type:'json'}
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
@@ -29,6 +30,8 @@ test('initialization, negotiation and tools follow the read-only stdio protocol'
   const answer = session(root)
   assert.equal(answer(list).error.code,-32002)
   const response = answer(hello)
+  assert.equal(response.result.serverInfo.name,'cork')
+  assert.equal(response.result.serverInfo.version.split('+')[0],pkg.version)
   assert.equal(response.result.protocolVersion,'2025-11-25')
   assert.deepEqual(response.result.capabilities,{tools:{listChanged:false}})
   assert.equal(answer(ready),undefined)

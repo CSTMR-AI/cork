@@ -4,7 +4,7 @@ function detail(error) {
 }
 
 // Preserve the host exception only while its exact JsError is being propagated.
-// A caught or reconstructed JsError carries ordinary Crk data, never a handle.
+// A caught or reconstructed JsError carries ordinary Cork data, never a handle.
 const hostCauses = new WeakMap()
 function foreignFailure(cause) {
   const value = tag('JsError',detail(cause))

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" stroke="#202021" stroke-width="3.7" stroke-linejoin="round" stroke-linecap="round">
+<title>Cork</title>
+<g transform="rotate(12 32 32)">
+<path fill="#f6ad58" d="M9 17h46l-2 32c0 11-42 11-42 0z"/>
+<path fill="#d57a39" d="m11 20 2 29 8 4-2-29" stroke="none"/>
+<ellipse fill="#ffcd82" cx="32" cy="16" rx="23" ry="9"/>
+<path d="m20 15 4-1m15 3 4-1M16 33h1m-1 7h2" stroke-width="2.5"/>
+<path fill="none" d="M26 33v4m15-5v4M26 44q8 9 16-1"/>
+</g>
+</svg>

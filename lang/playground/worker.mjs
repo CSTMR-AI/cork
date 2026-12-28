@@ -1,5 +1,5 @@
 // This worker handles one explicit action, then the page terminates it.
-// Imported Crk modules come from files.mjs. No adapter or file loader is linked.
+// Imported Cork modules come from files.mjs. No adapter or file loader is linked.
 import { check } from '../checker/check.mjs'
 import { parse } from '../checker/parser.mjs'
 import { checkedFormat } from '../checker/format.mjs'
@@ -58,7 +58,7 @@ async function run(source,action) {
     if (main.type.name!=='Fn' || main.type.args.length!==1)
       throw new Error('Give main a signature such as main : () -> Int.')
     const missing = main.needs.filter(n=>!['Clock','Console'].includes(n))
-    if (missing.length) throw new Error('Supply these services in Crk before calling main: '+missing.map(graph.display).join(', '))
+    if (missing.length) throw new Error('Supply these services in Cork before calling main: '+missing.map(graph.display).join(', '))
     const print = line=>{
       if (result.console.length>=100) throw new Error('Console output exceeded 100 lines.')
       result.console.push(clip(line))

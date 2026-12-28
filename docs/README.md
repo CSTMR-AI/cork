@@ -1,0 +1,42 @@
+# Cork documentation
+
+Cork is a typed language for JavaScript applications. You can read a function’s signature to find its inputs, output, service dependencies and possible failures. The compiler checks that the implementation keeps those promises.
+
+## Start here
+
+- [Get started](getting-started.md) runs a first program and breaks it twice.
+- [Why Cork?](why-cork.md) weighs the benefits against the cost of a second language.
+- [Adopt one rule](adoption.md) adds a module to an existing JavaScript or TypeScript app.
+- [Move from Crk](migration.md) keeps existing files and builds working.
+
+## Learn by changing a card order
+
+1. [Read a program](language.md) and format a greeting.
+2. [Model the data](types.md) and let the compiler find missing prices.
+3. [Declare effects and failures](effects.md) so a preview cannot use the printer by accident.
+4. [Test a rule](testing.md) with examples and generated inputs.
+5. [Reserve stock](services.md) and test cleanup after a timeout.
+6. [Call from JavaScript](javascript.md) and supply an asynchronous lookup.
+7. [Decode external data](data.md) without rounding an order ID.
+
+## Work on a real project
+
+- [Editors and coding agents](tooling.md) covers completions, structured diagnostics and draft checks.
+- [Troubleshooting](troubleshooting.md) covers setup, type errors, generated files and runtime surprises.
+- [Contributing](../CONTRIBUTING.md) explains the repository and its tests.
+- [Release notes](../CHANGELOG.md) describe the preview and compatibility.
+
+## Reference
+
+| Find | Read | Ask the compiler |
+| --- | --- | --- |
+| Syntax and rules | [Specification](../lang/SPEC.md) | `cork learn` |
+| Worked programs | [Samples](../lang/SAMPLES.md) | `cork examples checkout` |
+| Commands and manifests | [Compiler reference](../lang/README.md) | `cork help build` |
+| Data and operations | [Standard library](../lang/stdlib/README.md) | `cork find "round money"` |
+| JS and TypeScript | [Interop reference](../lang/compiler/README.md) | `cork interop` |
+| Tests and laws | [Verification](../lang/verify/README.md) | `cork help verify` |
+| Agent workflow | [Agent guide](../lang/SKILL.md) | `cork learn effects` |
+| Design rationale | [Decisions](../lang/DECISIONS.md) | |
+
+[Build the searchable website and playground](../README.md#read-the-docs-offline) or read these pages directly in your checkout.

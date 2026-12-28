@@ -1,3 +1,4 @@
+import pkg from '../../package.json' with {type:'json'}
 import { lstatSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -8,15 +9,15 @@ import { findManifest, project, plan, summary, checkedText } from './project.mjs
 import { inspectOutput } from './build.mjs'
 
 function version() {
-  return {draft:3,compiler:compilerRevision(),executable:fileURLToPath(new URL('../crk',import.meta.url)),
+  return {version:pkg.version,draft:3,compiler:compilerRevision(),executable:fileURLToPath(new URL('../cork',import.meta.url)),
     node:process.version,platform:process.platform,architecture:process.arch}
 }
 function headline(v) {
-  return 'Crk draft '+v.draft+' · compiler '+v.compiler.slice(0,12)+' · Node.js '+v.node+' '+v.platform+'/'+v.architecture
+  return 'Cork '+v.version+' · draft '+v.draft+' · compiler '+v.compiler.slice(0,12)+' · Node.js '+v.node+' '+v.platform+'/'+v.architecture
 }
 
 export function versionCli(args,output) {
-  if (args.length) { output.error('usage: crk --version [--json]'); return 2 }
+  if (args.length) { output.error('usage: cork --version [--json]'); return 2 }
   const result = version()
   output.log(output.json ? JSON.stringify(result) : headline(result))
   return 0
@@ -26,12 +27,12 @@ export function doctor(target,options,output) {
   const tool = version()
   const report = {tool,standardDirectory,warnings:[],adapters:[],commands:[]}
   const lines = [headline(tool),'CLI · '+tool.executable,'Library · '+standardDirectory]
-  if (Number(process.versions.node.split('.')[0]) < 22) report.warnings.push('Use Node.js 24 for the supported compiler environment.')
+  if (Number(process.versions.node.split('.')[0]) < 24) report.warnings.push('Use Node.js 24 for the supported compiler environment.')
   const manifest = target ?? findManifest()
   let status = 0
   if (!manifest) {
     lines.push('No crk.json above this directory.')
-    report.commands.push('crk init DIR','crk learn')
+    report.commands.push('cork init DIR','cork learn')
   } else {
     const p = project(manifest,options)
     report.source = p.source
@@ -52,7 +53,7 @@ export function doctor(target,options,output) {
       const count = report.adapters.reduce((n,a)=>n+a.operations,0)
       lines.push(count+' foreign operations · '+[...new Set(report.adapters.map(a=>a.specifier))].join(', '))
       if (report.adapters.some(a=>!a.host)) report.warnings.push('File or package adapters are checked at build time. Only build trusted projects.')
-      report.commands.push('crk interop')
+      report.commands.push('cork interop')
     }
     const tsconfig = join(p.root,'tsconfig.json')
     if (lstatSync(tsconfig,{throwIfNoEntry:false})) report.typescript = tsconfig
@@ -64,7 +65,7 @@ export function doctor(target,options,output) {
       report.warnings.push('Review modified output before rebuilding · '+modified.join(', '))
       status = 1
     }
-    report.commands.push(managed && !missing.length ? 'crk build --check' : 'crk build','crk context','crk verify --all --fresh')
+    report.commands.push(managed && !missing.length ? 'cork build --check' : 'cork build','cork context','cork verify --all --fresh')
   }
   for (const warning of report.warnings) lines.push('Warning · '+warning)
   lines.push('Next · '+report.commands.join(' · '))

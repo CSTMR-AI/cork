@@ -52,17 +52,17 @@ test "Prelude.traverse" do
   expect traverse(["1", "2"], parse_int) == Some([1, 2])
 end
 
-# Format a value as readable Crk text with quotes and escapes for strings.
+# Format a value as readable Cork text with quotes and escapes for strings.
 test "Prelude.show" do
   expect show(Some(12)) == "Some(12)"
 end
 
-# Serialize a typed Crk value to JSON text. Exact integers become decimal strings.
+# Serialize a typed Cork value to JSON text. Exact integers become decimal strings.
 test "Prelude.encode" do
   expect encode(9007199254740993) == "\"9007199254740993\""
 end
 
-# Read the typed Crk JSON representation into a known type. Invalid data gives None.
+# Read the typed Cork JSON representation into a known type. Invalid data gives None.
 test "Prelude.decode" do
   x: Maybe(Int) = decode("\"42\"")
   expect x == Some(42)

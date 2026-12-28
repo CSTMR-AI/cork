@@ -1,0 +1,10 @@
+**/node_modules/
+**/dist/
+**/build/
+**/coverage/
+**/.crk-cache/
+**/*.tgz
+**/*.vsix
+**/*.log
+**/.env*
+**/.DS_Store

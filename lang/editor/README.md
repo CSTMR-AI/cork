@@ -1,8 +1,8 @@
-# Crk language server
+# Cork language server
 
 Use Node.js 24. The server has no npm dependencies. It reads standard Language Server Protocol requests on stdin, returns framed JSON-RPC messages on stdout and exits on the normal shutdown and exit sequence.
 
-* In a source checkout run `./lang/crk lsp`. In an application use `node_modules/.bin/crk lsp`.
+* In a source checkout run `./lang/cork lsp`. In an application use `node_modules/.bin/cork lsp`.
 * The [optional VS Code client](vscode/README.md) includes highlighting, checked snippets, manifest completion and explicit project build and verification commands. It uses the workspace compiler. Its own dependencies are separate from the server.
 * Any stdio LSP client can associate `*.crk` with the language ID `crk`. Use a folder containing `crk.json` as the project root. With a standalone file the server can resolve sibling modules and the standard library.
 
@@ -11,7 +11,7 @@ For Neovim 0.11 or later, put the compiler on PATH and add this to your Lua conf
 ```lua
 vim.filetype.add({ extension = { crk = 'crk' } })
 vim.lsp.config('crk', {
-  cmd = { 'crk', 'lsp' },
+  cmd = { 'cork', 'lsp' },
   filetypes = { 'crk' },
   root_markers = { 'crk.json', '.git' },
 })
@@ -29,7 +29,7 @@ vim.lsp.enable('crk')
 | Signature help | Check labels, effects and active parameters while typing an application. A pipeline supplies the first argument. Incomplete syntax limits what can be inferred for local functions. |
 | Format document | Propose a whole-buffer edit only when syntax and comments survive formatting. The client controls whether to apply it. |
 
-The server performs static checks. It never imports a foreign adapter, executes application code, runs integration tests or writes a project file. File notifications refresh dependencies and the project configuration. Restart after changing the compiler or library installation. Use `crk verify --changed` for local execution feedback and `crk verify --all --fresh` for a full run.
+The server performs static checks. It never imports a foreign adapter, executes application code, runs integration tests or writes a project file. File notifications refresh dependencies and the project configuration. Restart after changing the compiler or library installation. Use `cork verify --changed` for local execution feedback and `cork verify --all --fresh` for a full run.
 
 ## Tests
 
@@ -41,9 +41,9 @@ Use a disposable starter and profile in a local VS Code installation. This exerc
 
 ```sh
 trial=$(mktemp -d)
-./lang/crk init "$trial/project"
-mkdir -p "$trial/project/node_modules"
-ln -s "$PWD" "$trial/project/node_modules/crocks"
+./lang/cork init "$trial/project"
+mkdir -p "$trial/project/node_modules/@dgroch"
+ln -s "$PWD" "$trial/project/node_modules/@dgroch/cork"
 code --user-data-dir="$trial/profile" --extensions-dir="$trial/extensions" \
   --disable-extensions --disable-workspace-trust \
   --extensionDevelopmentPath="$PWD/lang/editor/vscode" \

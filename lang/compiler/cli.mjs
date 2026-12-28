@@ -17,7 +17,7 @@ export async function cli(argv,output = console) {
   if (argv[0] === 'mcp') return (await import('../agent/server.mjs')).agentCli(argv.slice(1),output)
   if (argv[0] === 'lsp') {
     if (argv.length !== 1 && !(argv.length === 2 && argv[1] === '--stdio')) {
-      output.error('usage: crk lsp [--stdio]')
+      output.error('usage: cork lsp [--stdio]')
       return 2
     }
     try { return await (await import('../editor/server.mjs')).serve() }
@@ -86,7 +86,7 @@ async function execute(argv,output) {
       } else if (!file && !s.startsWith('-')) file = s
       else throw new Error('unexpected argument '+s)
     }
-    if (!file) throw new Error('usage: crk '+command+' FILE [--out DIR] [--max-frames N]')
+    if (!file) throw new Error('usage: cork '+command+' FILE [--out DIR] [--max-frames N]')
     if (command === 'run' && !out) out = temp = mkdtempSync(join(tmpdir(),'crk-'))
     const result = build(file,{out,sourceMap,paths:fileSettings(file,paths).paths,maxFrames,runnable:command === 'run'})
     if (command === 'build') { output.log(result.path); return 0 }

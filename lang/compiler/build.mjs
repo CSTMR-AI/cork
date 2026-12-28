@@ -57,8 +57,8 @@ function dataTools(d,defs) {
   return lines.concat('};').join('\n')
 }
 
-// Inputs to a JS callback have already crossed out of Crk. Its return value
-// is an input to Crk, so safe host numbers are permitted for Int there.
+// Inputs to a JS callback have already crossed out of Cork. Its return value
+// is an input to Cork, so safe host numbers are permitted for Int there.
 function contracts(alias,adapters,defs,host = false) {
   const groups = new Map()
   for (const a of adapters) {
@@ -253,7 +253,7 @@ export function build(file, options = {}) {
   const result = compile(source,file,options)
   const out = resolve(options.out || join(dirname(file),'out'))
   if (existsSync(join(out,'.crk-build.json')))
-    throw new Error('managed project output, use crk build --project or choose a different --out')
+    throw new Error('managed project output, use cork build --project or choose a different --out')
   const files = new Map([...result.chunks.flatMap(c => [[c.name+'.js',c.js],[c.name+'.d.ts',c.types]]),...runtimeFiles()])
   mkdirSync(out,{ recursive:true })
   for (const [name,body] of files) writeFileSync(join(out,name),body)

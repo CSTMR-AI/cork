@@ -64,6 +64,6 @@ test('guide topics accept common words, preserve sample searches and expose comm
   for (const args of [['help','verfiy'],['test'],['verfiy']]) {
     const result = await json(...args)
     assert.equal(result.status,2)
-    assert.match(result.diagnostics[0].message,/crk help verify/)
+    assert.match(result.diagnostics[0].message,/cork help verify/)
   }
 })

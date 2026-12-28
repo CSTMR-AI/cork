@@ -253,7 +253,7 @@ export class Workspace {
       if (!intersects(problem.range,params.range)) continue
       if (problem.edit) {
         const {start,end,text} = problem.edit
-        offer(problem.suggestion || 'Apply Crk suggestion',{range:source.range(start,end),newText:text},problem.code!=='MISSING_EFFECT')
+        offer(problem.suggestion || 'Apply Cork suggestion',{range:source.range(start,end),newText:text},problem.code!=='MISSING_EFFECT')
       }
       if (problem.hole) for (const c of holeCompletions(problem.hole).slice(0,12))
         offer('Fill with '+c.label,c.textEdit)

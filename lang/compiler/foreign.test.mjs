@@ -86,7 +86,7 @@ export function compute(n,signal) {
   await result
 })
 
-test('crk run resolves a package subpath against the source directory and retries fresh',async t => {
+test('cork run resolves a package subpath against the source directory and retries fresh',async t => {
   const {dir,write} = fixture(t)
   mkdirSync(join(dir,'node_modules/shop'),{recursive:true})
   write('node_modules/shop/package.json',JSON.stringify({name:'shop',type:'module',exports:{'./calc':{import:'./calc.js'}}}))

@@ -35,7 +35,7 @@ function print(report,output) {
     }
     if (c.replay) {
       output.log('  Claim '+c.claim+(c.smallest.length ? ' with '+JSON.stringify(c.smallest) : ''))
-      output.log('  crk replay '+c.replay)
+      output.log('  cork replay '+c.replay)
     }
   }
   output.log(Object.entries(counts).map(([k,v]) => v+' '+k).join(', ') || 'No checks selected')

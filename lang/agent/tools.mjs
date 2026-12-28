@@ -27,17 +27,17 @@ function tool(id,description,properties,required = []) {
 }
 
 export const tools = [
-  tool('learn','Learn Crk syntax, effects, workflows, or a numbered runnable sample. Omit topic for the short guide.',
+  tool('learn','Learn Cork syntax, effects, workflows, or a numbered runnable sample. Omit topic for the short guide.',
     {topic:str('Guide topic such as syntax, effects, testing or javascript, a sample number such as 3, commands for the index or help build for command options.')}),
   tool('examples','Find numbered runnable samples by topic or source spelling.',{term:str('Search text.')}),
   tool('library','List included modules or their public APIs.',{module:str('Module such as Text, Dict or Prelude.')}),
-  tool('find','Find a bundled operation by name or task and get its signature, explanation and runnable Crk test.',
+  tool('find','Find a bundled operation by name or task and get its signature, explanation and runnable Cork test.',
     {term:str('Words such as round money, split by whitespace or Json.get.'),
       offset:bounded('Index of the first match.',0,1000000),limit:bounded('Page size, default 5.',1,50)},['term']),
   tool('explore','Map project modules, imports, services, public functions and declared checks.',{...buffer}),
   tool('context','Get source, signatures, types, uses, callers and static checks within a UTF-8 byte budget.',
     {name,library,maxBytes:bounded('Content budget, default 8192.',256,32768),...buffer}),
-  tool('search','Search Crk signatures by type, labels, constraints, services and failures.',
+  tool('search','Search Cork signatures by type, labels, constraints, services and failures.',
     {...buffer,type:str('For example Text -> List(Text) or Text -> Unit needs Console.',2048),library,
       offset:bounded('Index of the first match.',0,1000000),limit:bounded('Page size, default 15.',1,50)},['type']),
   tool('hole','Infer a typed hole, see local values and find in-scope expressions.',
@@ -75,7 +75,7 @@ function inside(dir,file) {
 
 export function rootDirectory(dir) {
   const path = dir || findManifest()
-  if (!path) throw new Error('start crk mcp inside a project or supply its directory')
+  if (!path) throw new Error('start cork mcp inside a project or supply its directory')
   const candidate = resolve(path)
   if (statSync(candidate).isDirectory()) return realpathSync(candidate)
   if (basename(candidate) !== 'crk.json') throw new Error('expected a project directory or crk.json')
@@ -86,15 +86,15 @@ function checked(root,command,args,buffers) {
   const standard = realpathSync(standardDirectory)
   function permit(path) {
     const physical = realpathSync(path)
-    if (!inside(root,physical) && !inside(standard,physical)) throw new Error('path outside the selected Crk project')
+    if (!inside(root,physical) && !inside(standard,physical)) throw new Error('path outside the selected Cork project')
     return physical
   }
   const p = project(root,{permit})
   const drafts = args.file ? [{file:args.file,source:args.source}] : args.drafts
   function readSource(path,drafted) {
     const actual = permit(path)
-    if (drafted && (!inside(root,path) || !inside(root,actual))) throw new Error('draft outside the selected Crk project')
-    if (!path.endsWith('.crk') || !actual.endsWith('.crk')) throw new Error('expected a Crk source')
+    if (drafted && (!inside(root,path) || !inside(root,actual))) throw new Error('draft outside the selected Cork project')
+    if (!path.endsWith('.crk') || !actual.endsWith('.crk')) throw new Error('expected a Cork source')
     return readFileSync(actual,'utf8')
   }
   return planDrafts(p,drafts,{readSource,buffers,holes:!['check','interop'].includes(command)})

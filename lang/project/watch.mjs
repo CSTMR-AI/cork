@@ -27,7 +27,7 @@ export async function watch(args,output,run,options = {}) {
   const task = ['check','build','verify'].includes(input[0]) ? input.shift() : 'check'
   const json = input.includes('--json'), paths = []
   let target
-  const usage = 'usage: crk watch [check|build|verify] [DIR] [--path DIR] [--source-map] [--cases N] [--json]'
+  const usage = 'usage: cork watch [check|build|verify] [DIR] [--path DIR] [--source-map] [--cases N] [--json]'
   const invocation = [task]
   while (input.length) {
     const arg = input.shift()
@@ -65,7 +65,7 @@ export async function watch(args,output,run,options = {}) {
         // during the run therefore schedules one more pass on the latest state.
         before = current
         cycle++
-        if (!json) output.log('Watching Crk sources · '+task+' '+cycle)
+        if (!json) output.log('Watching Cork sources · '+task+' '+cycle)
         const lines = []
         status = await run([...invocation],json ? {log:s=>lines.push(s),error:s=>output.error(s)} : output)
         if (json) output.log(JSON.stringify({cycle,...JSON.parse(lines[0])}))

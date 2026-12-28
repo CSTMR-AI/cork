@@ -28,7 +28,7 @@ export function sourceMap(module,items,name,out,offset = 0) {
   const path = relative(out,module.file)
   if (isAbsolute(path)) throw new Error('source map needs source and output on the same volume')
   const url = path.split(sep).map(encodeURIComponent).join('/')
-  // Crk counts Unicode scalars. Debuggers and JS columns count UTF-16 units.
+  // Cork counts Unicode scalars. Debuggers and JS columns count UTF-16 units.
   const columns = new Map()
   for (const [i,line] of module.text.split('\n').entries()) {
     if (!/[\u{10000}-\u{10FFFF}]/u.test(line)) continue

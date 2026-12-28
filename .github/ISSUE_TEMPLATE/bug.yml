@@ -1,0 +1,49 @@
+name: Bug report
+description: Show a small program, a command or a documentation step that went wrong.
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to reproduce this. Keep secrets, customer data and security reports out of public issues. For sensitive reports, follow SECURITY.md.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where did it happen?
+      options:
+        - Compiler or language
+        - Generated JavaScript or TypeScript
+        - Tests and verification
+        - Standard library
+        - CLI or build
+        - Editor or coding agent
+        - Documentation or playground
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: How can we reproduce it?
+      description: Include a tiny program and command, or the page and clicks that trigger the issue.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened?
+      description: Paste the exact message after removing any private information.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Include your OS and the output of cork --version or your browser and version.
+    validations:
+      required: true

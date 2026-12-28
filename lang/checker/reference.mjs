@@ -6,7 +6,7 @@ const directory = new URL('../examples/reference/',import.meta.url)
 const prelude = fileURLToPath(new URL('prelude.crk',import.meta.url))
 const standard = fileURLToPath(new URL('../stdlib/',import.meta.url))
 
-// The single source for discovery, completion and hover is ordinary Crk.
+// The single source for discovery, completion and hover is ordinary Cork.
 // Each comment starts one independent example, including any helper declarations.
 function load() {
   const entries = new Map()

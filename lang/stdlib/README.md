@@ -1,8 +1,8 @@
 # Standard library
 
-Import a module by name. The compiler ships its source, signatures, examples and laws. Use `crk library` to list modules, `crk library Text` for a particular API or `crk library Prelude` for the names always in scope. Add `--json` to consume the same information programmatically.
+Import a module by name. The compiler ships its source, signatures, examples and laws. Use `cork library` to list modules, `cork library Text` for a particular API or `cork library Prelude` for the names always in scope. Add `--json` to consume the same information programmatically.
 
-Search by task with `crk find "round money"`. The [offline playground](../playground/README.md) lets you try and change every operation with the same source as `crk find`.
+Search by task with `cork find "round money"`. The [offline playground](../playground/README.md) lets you try and change every operation with the same source as `cork find`.
 
 ```crk
 module Tags export (counts)
@@ -17,7 +17,7 @@ test "keys are sorted by Unicode scalar value" do
 end
 ```
 
-Save as `Tags.crk` and run `crk verify Tags.crk`. Inspect `crk show Dict.frequencies --library` for its implementation and examples. Search by signature with `crk search "Text -> List(Text)" --library`. Include module prefixes on types when using a qualified import, for example `Dict.Dict(Text, Int)`. A local module or explicit search path wins when it has the same name. Keep a single definition of a module across an import graph. A bundled module imports its own neighbours first.
+Save as `Tags.crk` and run `cork verify Tags.crk`. Inspect `cork show Dict.frequencies --library` for its implementation and examples. Search by signature with `cork search "Text -> List(Text)" --library`. Include module prefixes on types when using a qualified import, for example `Dict.Dict(Text, Int)`. A local module or explicit search path wins when it has the same name. Keep a single definition of a module across an import graph. A bundled module imports its own neighbours first.
 
 | Module | What to use it for | Details |
 |---|---|---|
@@ -37,25 +37,25 @@ Save as `Tags.crk` and run `crk verify Tags.crk`. Inspect `crk show Dict.frequen
 
 ## Look up a task
 
-Search a local index of names, summaries and types with `crk find`. It recognizes common terms such as “dictionary lookup”, “format money” and “split by whitespace”. A short unqualified name can have multiple results. Compare `crk find trim` and `crk find Text.trim`. The latter selects the bundled Unicode operation. Check for similarly named local modules in the target project.
+Search a local index of names, summaries and types with `cork find`. It recognizes common terms such as “dictionary lookup”, “format money” and “split by whitespace”. A short unqualified name can have multiple results. Compare `cork find trim` and `cork find Text.trim`. The latter selects the bundled Unicode operation. Check for similarly named local modules in the target project.
 
-Each [example](../examples/reference) is a standalone Crk test. Run this in a new directory with the compiler on PATH.
+Each [example](../examples/reference) is a standalone Cork test. Run this in a new directory with the compiler on PATH.
 
 ```sh
-crk find "round money" --limit 2
-crk find Number.to_cents --source > Example.crk
-crk verify Example.crk --fresh
+cork find "round money" --limit 2
+cork find Number.to_cents --source > Example.crk
+cork verify Example.crk --fresh
 ```
 
-Use `--json` to retrieve `matches` with name, signature, summary and source. The default page size is five, `--limit` allows 1 to 50 results and `--offset` is zero-based. An empty page is a successful lookup. A missing exact name with `--source` exits with status 1. Results come from local keyword matching with a small set of synonyms and may match only part of the request. Use `crk search` for type-directed matches or `crk context Text.words --library` for the implementation alongside its example.
+Use `--json` to retrieve `matches` with name, signature, summary and source. The default page size is five, `--limit` allows 1 to 50 results and `--offset` is zero-based. An empty page is a successful lookup. A missing exact name with `--source` exits with status 1. Results come from local keyword matching with a small set of synonyms and may match only part of the request. Use `cork search` for type-directed matches or `cork context Text.words --library` for the implementation alongside its example.
 
 ## Read a JSON API response
 
-Pass the original body to Crk as Text. For a fetch response, use `await response.text()`. A prior JavaScript parse can round a long identifier before Crk sees it. The [order example](../examples/wire/Order.crk) reads a list of typed lines with exact IDs and prices, ignoring unrelated fields. Run its [TypeScript client](../examples/wire/read.mts) on Node.js 24 from the repository root.
+Pass the original body to Cork as Text. For a fetch response, use `await response.text()`. A prior JavaScript parse can round a long identifier before Cork sees it. The [order example](../examples/wire/Order.crk) reads a list of typed lines with exact IDs and prices, ignoring unrelated fields. Run its [TypeScript client](../examples/wire/read.mts) on Node.js 24 from the repository root.
 
 ```sh
-./lang/crk verify lang/examples/wire --all --fresh
-./lang/crk build lang/examples/wire
+./lang/cork verify lang/examples/wire --all --fresh
+./lang/cork build lang/examples/wire
 node lang/examples/wire/read.mts
 ```
 
@@ -65,8 +65,8 @@ The client prints `9007199254740993 12.340000`.
 * `Json.decode_at(value, [Json.Key("items"), Json.Index(1), Json.Key("id")], Json.as_int)` reads the second item's ID. `Json.get` returns the selected value unchanged. Missing data gives `Missing(path)` and the wrong type gives `Expected(path, description)`. Paths also work with `Json.list_of` and custom readers.
 * An explicit null is `Json.Null`. Use `Json.nullable(value, Json.as_text)` to accept null as `Ok(None)`. A missing field is still an error. `Json.field` selects the last duplicate key. `Json.as_object` preserves all entries in input order.
 * `Json.Number` carries the original spelling. `as_int` accepts a plain integer, `as_decimal` a plain number with at most six fractional digits and `as_float` a number with a finite binary approximation. Choose Float only when rounding is acceptable. `Json.int` and `Json.decimal` construct numbers. `Json.stringify` validates number spellings, escapes text and writes compact JSON.
-* For a round trip of a known transparent Crk type, the prelude's `encode` and `decode` use the [typed representation](../SPEC.md#9-javascript-target). Integers are decimal strings. Convert opaque dictionaries, sets and dates to entries, lists or ISO text before crossing that boundary.
+* For a round trip of a known transparent Cork type, the prelude's `encode` and `decode` use the [typed representation](../SPEC.md#9-javascript-target). Integers are decimal strings. Convert opaque dictionaries, sets and dates to entries, lists or ISO text before crossing that boundary.
 
 ## Check the library
 
-**Verification** runs the ordinary Crk tests and laws of imported modules. In the source repository use `./lang/crk verify lang/stdlib --fresh --all` for the complete library. The release suite also compares supported dates with UTC, stresses collection operations and tests custom ordering through the compiler.
+**Verification** runs the ordinary Cork tests and laws of imported modules. In the source repository use `./lang/cork verify lang/stdlib --fresh --all` for the complete library. The release suite also compares supported dates with UTC, stresses collection operations and tests custom ordering through the compiler.

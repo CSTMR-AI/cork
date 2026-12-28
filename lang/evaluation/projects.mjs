@@ -8,7 +8,7 @@ export async function projects({cwd,read,write,command,crk,exercise}) {
   const main = path('src/Main.crk')
   await exercise('Start a project and run it from a nested directory',()=>{
     run('init','.','--agent')
-    assert.match(read(path('AGENTS.md')),/crk check/)
+    assert.match(read(path('AGENTS.md')),/cork check/)
     assert.equal(crk(path('src'),['run']).result,'42')
     const original = read(main)
     crk(cwd,['init','.'],{status:2})

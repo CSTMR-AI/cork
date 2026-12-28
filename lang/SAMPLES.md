@@ -6,7 +6,7 @@ Each fixture identifies one expression before any surrounding test supplies or c
 
 ## 0. First program to run
 
-Run the [example](examples/first.crk) from the repository root with `./lang/crk run lang/examples/first.crk`. It prints `42`. No imports, test runner or service host are needed.
+Run the [example](examples/first.crk) from the repository root with `./lang/cork run lang/examples/first.crk`. It prints `42`. No imports, test runner or service host are needed.
 
 ~~~elixir
 double : Int -> Int
@@ -113,7 +113,7 @@ The fixture shows the first two stages of the pipeline expanded. They select Fun
 
 ## 3. Checkout
 
-Run `./lang/crk verify lang/examples/shop/Orders.crk` from the repository root. It loads [Shopping](examples/shop/Shopping.crk) and runs its checks once along with the four [checkout tests](examples/shop/Orders.crk).
+Run `./lang/cork verify lang/examples/shop/Orders.crk` from the repository root. It loads [Shopping](examples/shop/Shopping.crk) and runs its checks once along with the four [checkout tests](examples/shop/Orders.crk).
 
 A failed payment still leaves evidence of the attempted charge. Inspect the fake's cell inside the test supply.
 
@@ -297,7 +297,7 @@ The first right side divides the product by literal 100. All equations are pure.
 
 ## 6. Calling JavaScript
 
-Run `./lang/crk check lang/examples/shop/StripeAdapter.crk` to check all three source modules without contacting Stripe. The [foreign adapter tests](compiler/foreign.test.mjs) exercise this project with a local JavaScript fixture. No live payment is made.
+Run `./lang/cork check lang/examples/shop/StripeAdapter.crk` to check all three source modules without contacting Stripe. The [foreign adapter tests](compiler/foreign.test.mjs) exercise this project with a local JavaScript fixture. No live payment is made.
 
 Use a controlled Stripe test account and a host-supplied adapter. This integration fixture requires `./stripe.js` and credentials outside these examples.
 
@@ -340,7 +340,7 @@ The adapter receives `12n` and an AbortSignal. A Promise resolving to `{tag:"Cha
 
 ## 7. First program demonstrating the central algebra · a user-defined Monad
 
-Run the [example](examples/box.crk) from the repository root with `./lang/crk verify lang/examples/box.crk`. This file needs no `main` or imports.
+Run the [example](examples/box.crk) from the repository root with `./lang/cork verify lang/examples/box.crk`. This file needs no `main` or imports.
 
 Box holds one value. Supply the operations in the parent interfaces, then declare Monad to request its additional laws. The compiler derives Eq for Box given Eq for its contents.
 
@@ -388,7 +388,7 @@ The derived implementations bring their own laws: three for `Eq(Box(a))` and the
 
 ## 8. First application · a to-do list
 
-Build the [example](examples/todos/) with `./lang/crk build lang/examples/todos/Todos.crk` from the repository root. Serve `lang/examples/todos` over HTTP and open its index page. The database is simulated by a provider, and its contents must survive from one call to the next.
+Build the [example](examples/todos/) with `./lang/cork build lang/examples/todos/Todos.crk` from the repository root. Serve `lang/examples/todos` over HTTP and open its index page. The database is simulated by a provider, and its contents must survive from one call to the next.
 
 ~~~elixir
 module Todos export (

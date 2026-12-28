@@ -33,7 +33,7 @@ export function main(argv, output = console) {
     const target = command === 'explore' || entry ? undefined : files.shift()
     const file = explicit || files[0]
     if ((command === 'library' && (file || paths.length)) || (!target && !['library','explore','context'].includes(command)) || files.length > (explicit ? 0 : 1) || (library && file)) {
-      output.error('usage: crk '+command+(command === 'explore' ? '' : ' TARGET')+' [FILE | DIR]')
+      output.error('usage: cork '+command+(command === 'explore' ? '' : ' TARGET')+' [FILE | DIR]')
       return 2
     }
     try {

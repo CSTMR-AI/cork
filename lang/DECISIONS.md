@@ -514,3 +514,17 @@ A five-site rename across Lettering and Orders on the printer preview took 18,64
 Accept a mix of full drafts and compact edits. Require a saved revision for every compact edit group. Share the replacement engine with `crk edit` so CLI and MCP agree about byte ranges, syntax paths and overlapping edits. A literal match counts even overlapping occurrences and replaces exactly one. This is text replacement. It has no awareness of scoping, comments or strings. Verify the resulting draft and its callers together before returning. The multi-file path stays read-only.
 
 A clean installation also exposed a missing ignore entry for node_modules in a new project. Add it when creating a new .gitignore and preserve any existing file. Use the singular for a one-module starter in the project commands.
+
+## 45. Cork has its own distribution
+
+Cork is the language name. The project started under `lang/` in a fork of crocks. Extract the commits affecting that directory into an independent repository, retaining the directory so existing source-checkout paths continue to work. Preserve the original ISC notice and document the split in [the attribution notes](../NOTICE.md). Leave the library fork and applications pinned to it intact. Historical entries here retain their original names.
+
+Use `cork` as the primary executable in the package, CLI output, examples and editor. Keep `crk` as a compatible launcher. Preserve `.crk`, `crk.json`, runtime filenames, error classes, language ID, configuration keys and protocol tool names. A new spelling for each of these would require application migrations unrelated to the language design. There is no grammar change. Print the preview package version separately from the draft number and compiler digest.
+
+## 46. Ship the examples as executable documentation
+
+Write the human guides in Markdown and render them as static pages. Include the CLI catalog and the library examples from the compiler’s own inventories. Run the guide programs in the same worker as the playground, only on explicit request. Links identify built-in examples and never include unsaved buffers. The compiler download and offline installation test use the same package selection.
+
+Keep the deliberately broken printer call in a teaching exercise derived from the passing example. Check the rejection and the repaired program. Adding a requirement would change the contract. Removing the call preserves it. Track both outcomes separately from example assertions about the returned text.
+
+Use a local, versioned archive for preview adoption. Exercise both executables, all project starters, a clean offline install and the generated clients. Validate links and examples in the source guides and the generated site. Keep prebuilt downloads, user-specific hosting settings and editor state outside the source tree.

@@ -26,7 +26,7 @@ export { init } from './init.mjs'
 // Only implicit discovery walks upward. Paths in crk.json belong to its directory.
 function settings(target,options) {
   const path = target ? resolve(target) : findManifest()
-  if (!path) throw new Error('no crk.json found. Use crk init DIR, pass a source directory or specify a .crk file')
+  if (!path) throw new Error('no crk.json found. Use cork init DIR, pass a source directory or specify a .crk file')
   const directory = statSync(path).isDirectory()
   const root = directory ? path : dirname(path)
   const file = directory ? join(root,manifest) : path

@@ -31,39 +31,39 @@ export function learn([command,...args],output) {
     const one = /^\d+$/.test(target)
     const selected = examples.filter(e=>one ? e.id === Number(target) :
       (e.title+'\n'+e.source).toLowerCase().includes(target))
-    if (!selected.length) { output.error('no matching sample. Try crk examples'); return 1 }
+    if (!selected.length) { output.error('no matching sample. Try cork examples'); return 1 }
     result.examples = selected.map(({id,title,source})=>one ? {id,title,source} : {id,title})
     content = result.examples.map(e=>e.id+'. '+e.title+(e.source ? '\n\n'+e.source.trimEnd() : '')).join('\n')
   } else {
     result.topics = topics
     const parts = guide.split(/^## /m).slice(1)
-    if (parts.length !== topics.length) throw new Error('update Crk guide topic index')
+    if (parts.length !== topics.length) throw new Error('update Cork guide topic index')
     if (!target) {
       content = [
-        'Crk · agent guide '+version,
-        'Start in a fresh directory with crk init DIR. From a project root:',
-        '  crk doctor                    compiler, project paths, build inventory and adapters',
-        '  crk library [MODULE]          list shipped modules and public signatures',
-        '  crk find "round money"       find operations by task and get runnable Crk tests',
-        '  crk explore                   imports, services, exports and checks',
-        '  crk context Module.name       focus on source, related types, callers and checks',
-        '  crk edit FILE < patch.json    preview a replacement against a source revision',
-        '  crk search "Text -> Bool"     match the type of a value',
-        '  crk hole name FILE            infer the type of ?name before filling it',
-        '  crk check --suggest --json    inspect errors without running adapters',
-        '  crk verify --changed --cases 20  select affected checks during local edits',
-        '  crk watch [check|build|verify]   repeat on save',
-        '  crk verify --all --fresh      final ordinary checks',
-        '  crk build                     emit JS and .d.ts files',
+        'Cork · agent guide '+version,
+        'Start in a fresh directory with cork init DIR. From a project root:',
+        '  cork doctor                    compiler, project paths, build inventory and adapters',
+        '  cork library [MODULE]          list shipped modules and public signatures',
+        '  cork find "round money"       find operations by task and get runnable Cork tests',
+        '  cork explore                   imports, services, exports and checks',
+        '  cork context Module.name       focus on source, related types, callers and checks',
+        '  cork edit FILE < patch.json    preview a replacement against a source revision',
+        '  cork search "Text -> Bool"     match the type of a value',
+        '  cork hole name FILE            infer the type of ?name before filling it',
+        '  cork check --suggest --json    inspect errors without running adapters',
+        '  cork verify --changed --cases 20  select affected checks during local edits',
+        '  cork watch [check|build|verify]   repeat on save',
+        '  cork verify --all --fresh      final ordinary checks',
+        '  cork build                     emit JS and .d.ts files',
         '',
         examples[0].source.trimEnd(),
         '',
         'Write signatures before equations. Use () for zero arguments and do … end for steps.',
         'Ordinary callbacks are pure. Declare services with needs and errors with fails.',
         'Use trusted adapters for build and verify. Run --integration only with intended accounts.',
-        'crk learn TOPIC · '+topics.join(', '),
-        'crk examples WORD · search samples. crk learn 3 · print the checkout sample.',
-        'crk learn commands · list commands. crk learn help COMMAND · show options and examples.'
+        'cork learn TOPIC · '+topics.join(', '),
+        'cork examples WORD · search samples. cork learn 3 · print the checkout sample.',
+        'cork learn commands · list commands. cork learn help COMMAND · show options and examples.'
       ].join('\n')
     } else if (target==='commands') {
       result.commands = catalog
@@ -72,7 +72,7 @@ export function learn([command,...args],output) {
     else if (topics.includes(target)) content = '## '+parts[topics.indexOf(target)].trimEnd()
     else {
       const info = commandInfo(target.replace(/^help\s+/, ''))
-      if (!info) { output.error('unknown topic. Use crk learn '+topics.join(' | ')+' or crk help COMMAND'); return 2 }
+      if (!info) { output.error('unknown topic. Use cork learn '+topics.join(' | ')+' or cork help COMMAND'); return 2 }
       result.commandInfo = info
       content = commandText(info)
     }
@@ -93,7 +93,7 @@ export function projectText(result) {
     if (m.exports.length) lines.push('  exports '+m.exports.map(f=>f.name.slice(m.name.length+1)).join(', '))
     lines.push('  checks '+m.checks.length)
   }
-  lines.push('', 'Use crk show Module.name or crk explore --json for details. Counts describe source, not executed coverage.')
+  lines.push('', 'Use cork show Module.name or cork explore --json for details. Counts describe source, not executed coverage.')
   return lines.join('\n')
 }
 
@@ -111,6 +111,6 @@ export function libraryText({modules,target}) {
       (f.needs.length ? ' needs '+f.needs.join(', ') : '')+
       (f.fails.length ? ' fails '+f.fails.join(', ') : ''))
   }
-  lines.push('', 'Use crk library Text, crk find "split by whitespace" or crk search "Text -> Bool" --library.')
+  lines.push('', 'Use cork library Text, cork find "split by whitespace" or cork search "Text -> Bool" --library.')
   return lines.join('\n')
 }

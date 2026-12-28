@@ -38,7 +38,13 @@ export function inline(value) {
   return JSON.stringify(value).replaceAll('<','\\u003c')
 }
 
-export async function page() {
+export function previewLesson() {
+  const fixed = read('../examples/preview.crk')
+  const source = fixed.replace('  "Dear "', '  Printer.print(name)\n  "Dear "')
+  return {fixed,source}
+}
+
+export async function page({site = false, lessons = []} = {}) {
   const worker = await buildWorker()
   const client = await bundle('client.mjs')
   if (/<\/script/i.test(client)) throw new Error('invalid inline script')
@@ -46,14 +52,18 @@ export async function page() {
   const greeting = {name:'Greeting card',summary:'Change Ada to your name and run the program. The test checks that spaces between names survive.',source:read('../examples/greeting.crk')}
   const first = {name:'First program',summary:'Run a function and see its return value.',source:read('../examples/first.crk')}
   const stock = {name:'Stock rollback',summary:'Simulate a service failure and check that inventory rolls back.',source:read('../examples/stock.crk')}
-  const payload = inline({worker,entries,revision,compiler:compilerRevision(),samples:[greeting,first,stock]})
+  const preview = {name:'Print preview',summary:'Choose Check, remove the Printer.print(name) line, then Run. Keep the preview free of printer access.',source:previewLesson().source}
+  const payload = inline({worker,entries,revision,compiler:compilerRevision(),samples:[greeting,first,stock,preview],lessons})
+  const logo = read('../../assets/mark.svg').replace('<svg ','<svg aria-hidden="true" class="logo" ')
+  const brand = logo+'<strong>cork</strong>'
+  const home = site ? '<a class="home" href="index.html" aria-label="Cork home">'+brand+'</a>' : brand
   return read('index.html').replace('/* STYLE */',()=>read('style.css'))
-    .replace('/* DATA */',()=>payload).replace('/* CLIENT */',()=>client)
+    .replace('<!-- BRAND -->',()=>home).replace('/* DATA */',()=>payload).replace('/* CLIENT */',()=>client)
 }
 
 if (isMain) {
   const out = join(dir,'build')
-  const file = join(out,'crk-playground.html')
+  const file = join(out,'cork-playground.html')
   const html = await page()
   mkdirSync(out,{recursive:true})
   writeFileSync(file,html)

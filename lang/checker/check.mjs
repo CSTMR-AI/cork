@@ -441,7 +441,7 @@ function checkFile(source,tree,library,runnable = false,graph) {
     const checkAt = (v,t) => infer(v,ctx,t)
     switch (x.kind) {
       case 'hole':
-        if (!graph?.holes) error(x,'unfilled hole ?'+x.id+' — use crk hole '+x.id+' FILE')
+        if (!graph?.holes) error(x,'unfilled hole ?'+x.id+' — use cork hole '+x.id+' FILE')
         graph.holes.push({node:x,locals:new Map(ctx.locals)})
         return expected || fresh()
       case 'literal':

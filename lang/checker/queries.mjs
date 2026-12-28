@@ -97,7 +97,7 @@ export function query(command,target,file,paths = [],options = {}) {
   const base = {command,target,file,revision}
   if (command === 'library') {
     const list = [...modules.values()].filter(m=>!target || target.toLowerCase() === m.name.toLowerCase())
-    if (!list.length) throw new SyntaxError('unknown module '+target+'. Run crk library to list modules')
+    if (!list.length) throw new SyntaxError('unknown module '+target+'. Run cork library to list modules')
     const items = list.map(m=>({name:m.name,file:m.file,exports:m.exports,
       types:m.shapes.filter(s=>s.exported),services:m.services,checks:m.checks}))
     return {...base,modules:items,counts:{modules:items.length,exports:items.reduce((n,m)=>n+m.exports.length,0)}}

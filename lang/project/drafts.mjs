@@ -139,7 +139,7 @@ export async function draftCli(args,output) {
       else if (a==='--path' && args.length) paths.push(resolve(args.shift()))
       else if (a==='--project' && !target && args.length) target = args.shift()
       else if (!a.startsWith('-') && !target && !a.endsWith('.crk')) target = a
-      else invalid('usage: crk check [DIR] --drafts FILE | -')
+      else invalid('usage: cork check [DIR] --drafts FILE | -')
     }
     if (!input) invalid('supply a JSON file or - after --drafts')
     const drafts = await request(input)
