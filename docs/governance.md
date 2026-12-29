@@ -46,3 +46,9 @@ Review potential correctness and compatibility risks promptly. Review common fri
 The read-only research workflow runs the local synthetic tests on pull requests. The proposed branch rules remain a separate administrative action. Try `cork feedback inbox github DIR FILE` with a synthetic JSON fixture containing a GitHub-style `pull_request`, `reviews` and `check_runs`. See [the dry-run tests](../lang/feedback/governance.test.mjs) for the exact fields.
 
 The model expects an open, non-draft change targeting main, an independent owner approval on the current head and the latest successful compatibility, regressions, privacy and rollback checks on that head. Stale reviews fail. An eligible simulation never authorises a merge. A live integration would need to fetch authenticated facts, verify check sources and enforce the matching rules on GitHub itself.
+
+## Test authenticated intake locally
+
+In a trusted source checkout on Node 24, run `npm run test:research`. This creates disposable credentials and a synthetic inbox, exercises the HTTP service on a random loopback port and closes it. It also checks the proposed GitHub configuration files offline. The compiler, editor and `cork feedback sync` never start the service or send HTTP requests.
+
+The standalone rehearsal accepts synthetic contributions only. Each seven-day grant controls its own receipt lookup and withdrawal. After expiry or revocation an operator needs the inbox administrator to delete retained records. Inbox retention remains 30 days with cleanup on access. Keep the token file private. Use the [local intake runbook](../scripts/research/README.md) for manual testing. There is no hosted intake endpoint.

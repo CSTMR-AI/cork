@@ -28,6 +28,7 @@ const chapters = [
     ['privacy','Feedback Privacy Charter'],
     ['feedback','Development evidence'],
     ['governance','Governance'],
+    ['intake','Local intake rehearsal','scripts/research/README.md'],
     ['health','Health and roadmap']
   ]],
   ['Reference', [

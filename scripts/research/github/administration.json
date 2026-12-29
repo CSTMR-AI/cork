@@ -1,0 +1,11 @@
+{
+  "mode": "review-only",
+  "project": {"name": "Cork Language Evolution", "visibility": "private", "access": "owner-only", "fields": ["Status", "Compatibility class", "Severity"]},
+  "actions": {"default_workflow_permissions":"read","can_approve_pull_request_reviews":false},
+  "environments": ["release", "public-disclosure", "collection-policy", "administrators"],
+  "reviewers": ["REPLACE-WITH-VERIFIED-OWNER"],
+  "prevent_self_review": true,
+  "allow_admin_bypass": false,
+  "deployment_branches": ["main"],
+  "automated_publication": false
+}
