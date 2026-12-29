@@ -1,0 +1,10 @@
+[
+  {
+    "class": "B",
+    "impact": "Optional local contribution and owner review commands. No compiler hooks, network transport or public issue creation.",
+    "evidence": "Synthetic projects need a way to count independent recurrence without releasing local event metadata.",
+    "migration": "Keep existing feedback sessions and exports. Use separate private local storage for the optional exchange.",
+    "rollback": "Disable participation, withdraw or expire contributions and keep the original compiler and feedback files.",
+    "regression": "lang/feedback/governance.test.mjs"
+  }
+]
