@@ -56,6 +56,7 @@ export function main(argv, output = console) {
   for (const file of files) {
     try {
       const source = readFileSync(file, 'utf8')
+      if (command === 'check') output.feedback?.source(source)
       if (command === 'format') {
         output.log(format(source).replace(/\n$/,''))
         continue

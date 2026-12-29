@@ -69,6 +69,7 @@ export async function verificationCli([command,...argv],output = console,interna
       throw new Error('use --changed only with ordinary verify, separately from --all and --integration')
     if (!config.replay && !config.snapshot) config.paths = fileSettings(file,config.paths).paths
     const report = await (select ? changed : command === 'mutate' ? mutate : audited)(file,config)
+    if (command === 'verify') output.feedback?.verify(report)
     if (json) output.log(JSON.stringify(report,null,2))
     else print(report,output)
     return report.ok ? 0 : 1

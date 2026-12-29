@@ -25,6 +25,12 @@ function define(name,summary,usage,examples = [],options = {},notes = [],executi
 }
 
 define('help','Discover commands and flags','[COMMAND]',['help build','verify --help --json'])
+define('feedback','Collect and review local development evidence','ACTION [ARGS]',
+  ['feedback start PROJECT TASK AGENT medium 30','feedback record docs','feedback report','feedback export bundle.json'],
+  {'--synthetic':'Label a new session as synthetic.','--reviewed':'Include manually sanitised finding text in export.'},
+  ['Set CORK_FEEDBACK_SESSION to the returned session ID in this agent only. Use anonymous labels.',
+   'Use status, inspect, stop, delete SESSION, prune, schema or record --json (stdin).',
+   'Import markdown, log, tests or session FILE. Report on one or more bundle files. No network access.'])
 define('version','Identify the compiler, runtime and platform','',['--version','version --json'])
 define('init','Create a working project','[DIR]',['init demo --agent','init shop --template host'],{
   '--template NAME':'Choose main (default), library with a JS client or host with a TypeScript client.',

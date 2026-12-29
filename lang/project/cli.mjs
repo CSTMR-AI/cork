@@ -88,6 +88,13 @@ export async function projectCli(argv,output,execute) {
       return execute(['run',p.main,...paths,...forwarded,...(options.out ? ['--out',options.out] : [])],output)
     }
     const data = plan(p)
+    if (output.feedback && command==='check') {
+      const seen=new Set()
+      for (const {graph} of data.checked) for (const m of graph.order) {
+        if (!seen.has(m.file)) output.feedback.source(m.text)
+        seen.add(m.file)
+      }
+    }
     const result = summary(data)
     if (command === 'roundtrip') {
       const status = frontend(['roundtrip',...p.files,...paths],{log(){},error:msg=>output.error(msg)})
@@ -110,7 +117,7 @@ export async function projectCli(argv,output,execute) {
         }
         if (!json) output.log('Verifying '+entry)
         const run = await verificationCli(['verify',entry,...paths,...forwarded,...(json ? ['--json'] : [])],
-          json ? {log:s=>result.results.push(JSON.parse(s)),error:s=>output.error(s)} : output,internal)
+          json ? {feedback:output.feedback,log:s=>result.results.push(JSON.parse(s)),error:s=>output.error(s)} : output,internal)
         status = Math.max(status,run)
       }
       if (integrations && !seen.size) {

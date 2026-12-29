@@ -27,12 +27,22 @@ export async function cli(argv,output = console) {
     const { watch } = await import('../project/watch.mjs')
     return watch(argv.slice(1),output,cli)
   }
+  if (argv[0]==='feedback') return (await import('../feedback/cli.mjs')).feedbackCli(argv.slice(1),output)
+  if (process.env.CORK_FEEDBACK_SESSION) {
+    const observer = await import('../feedback/observe.mjs').catch(()=>null)
+    if (observer) return observer.observe(argv,output,dispatch)
+  }
+  return dispatch(argv,output)
+}
+
+async function dispatch(argv,output) {
   const suggest = argv[0] === 'check' && argv.includes('--suggest')
   if (suggest) argv = argv.filter(arg=>arg !== '--suggest')
   if (argv.includes('--json')) return jsonCommand(argv,output,execute)
-  if (!suggest) return execute(argv,{log:s=>output.log(s),error:s=>output.error(s)})
-  return execute(argv,{log:s=>output.log(s),error:(message,error)=>{
+  if (!suggest) return execute(argv,{feedback:output.feedback,log:s=>output.log(s),error:(s,e)=>{output.feedback?.error(s,e);output.error(s)}})
+  return execute(argv,{feedback:output.feedback,log:s=>output.log(s),error:(message,error)=>{
     const issue = diagnostic(message,error?.file,'check',1,error)
+    output.feedback?.problem(issue)
     output.error(message)
     if (issue.excerpt) output.error('  '+issue.excerpt+'\n  '+' '.repeat(issue.column-1)+'^')
     if (issue.suggestion) output.error('  '+issue.code+' · '+issue.suggestion)
