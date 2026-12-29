@@ -36,10 +36,11 @@ function declaration(d,defs,input = false) {
 }
 // TypeScript merges the local type alias and const in separate namespaces.
 // A single export preserves both the type-only import and the JS helper.
-function dataTools(d,defs) {
+function dataTools(d,defs,batch) {
   const lines = ['declare const '+d.id+': {',
     '  readonly from: (value: $Input'+d.id+') => '+d.id+';',
     '  readonly tryFrom: (value: unknown) => import("./crk_runtime.js").Result<'+d.id+', string>;']
+  if (batch) lines.push('  readonly fromMany: (values: ReadonlyArray<$Input'+d.id+'>) => ReadonlyArray<'+d.id+'>;')
   const params = (args,input) => args.map((t,i)=>'arg'+i+': '+ts(t,input,defs)).join(', ')
   if (d.kind === 'error') lines.push('  readonly create: ('+params(d.args,true)+') => '+d.id+';')
   if (d.constructors?.length) {
@@ -49,10 +50,14 @@ function dataTools(d,defs) {
       const args = c.args.map(t=>ts(t,false,defs)).join(', ')
       lines.push('  readonly '+name+': ('+params(c.args,true)+') => { readonly tag: '+name+'; readonly args: readonly ['+args+'] };')
     }
-    lines.push('  readonly match: <'+results.join(', ')+'> (value: $Input'+d.id+', cases: {')
-    for (const [i,c] of d.constructors.entries())
-      lines.push('    readonly '+q(c.short || c.id)+': ('+params(c.args,false)+') => '+results[i]+';')
-    lines.push('  }) => '+results.join(' | ')+';')
+    const union=results.join(' | ')
+    for (const many of batch ? [false,true] : [false]) {
+      const arg=many ? 'values: ReadonlyArray<$Input'+d.id+'>' : 'value: $Input'+d.id
+      lines.push('  readonly '+(many?'matchMany':'match')+': <'+results.join(', ')+'> ('+arg+', cases: {')
+      for (const [i,c] of d.constructors.entries())
+        lines.push('    readonly '+q(c.short || c.id)+': ('+params(c.args,false)+') => '+results[i]+';')
+      lines.push('  }) => '+(many?'ReadonlyArray<'+union+'>':union)+';')
+    }
   }
   return lines.concat('};').join('\n')
 }
@@ -182,7 +187,7 @@ function emitModule(m,tree,items,imports,options,graph,mapping) {
     types.push(publicType.slice(7),declaration(d,defs,true))
     if (!excluded.has(d.id) && (exported.has(d.id) || !header && items.includes(d))) {
       const helper = exported.has(d.id) && !d.vars?.length
-      if (helper) types.push(dataTools(d,defs))
+      if (helper) types.push(dataTools(d,defs,options.batch))
       types.push((helper ? 'export' : 'export type')+' { '+d.id+' as '+(exported.get(d.id) || d.id)+' };')
     }
   }
@@ -202,7 +207,7 @@ function emitModule(m,tree,items,imports,options,graph,mapping) {
     }
     if (['data','error'].includes(d.kind) && !excluded.has(d.id) && !d.vars?.length) {
       const type = d.kind === 'error' ? {name:'Errors',args:[{name:d.id,args:[]}]} : {name:d.id,args:[]}
-      js.push('const [encode'+name+',decode'+name+',$data_'+name+']=R.codecs('+q(type)+',$types,'+q(name)+');',
+      js.push('const [encode'+name+',decode'+name+',$data_'+name+']=R.'+(options.batch?'batchCodecs':'codecs')+'('+q(type)+',$types,'+q(name)+');',
         'export { encode'+name+',decode'+name+',$data_'+name+' as '+name+' };')
       types.push('export declare function encode'+name+'(value: $Input'+d.id+'): string;',
         'export declare function decode'+name+'(text: string): '+d.id+';')

@@ -1,0 +1,14 @@
+module Dispatch export (Item(..), Action(..), Marker(..), Bundle(..), Invalid, echo)
+
+type Item = { price: Int, available: Bool, title: Text }
+type Action do
+  Add(Item)
+  Remove(Text)
+  Reset
+end
+type Marker = { units: Int, tag: Text }
+type Bundle = { items: List(Item) }
+error Invalid(Int)
+
+echo : Item -> Item
+echo(item) = item

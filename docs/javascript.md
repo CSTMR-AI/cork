@@ -105,3 +105,23 @@ Use the same flag with `cork build shop --batch --check` and `cork watch build s
 Run `cork interop shop/src/Prices.crk --host` to print a JavaScript template that includes imported host callbacks. Save it beside the entry source as a new `.mjs` file. Replace each throwing body, preserve the signal parameter and check with TypeScript using `--allowJs --checkJs --strict --noEmit` and your normal module settings. Import the generated `host` and pass it to `start({ Js: real_js }, { host })`. A successful type check alone cannot establish that the bodies have been implemented.
 
 Use `--out DIR` to match a custom build location. With `--json`, read `stub.relativeTo` and `stub.code`. This command writes no files. The table covers the entry's imported graph. A separate provider supplied at startup may require additional callbacks.
+
+## Convert and dispatch whole collections
+
+With `cork build --batch`, exported concrete data types that have `from` also have `fromMany`. Use it when JavaScript needs a validated copy of a collection. In the shop starter, `Item.fromMany(items)` returns copied records with exact BigInt prices. Pass the original rows directly to `$batch.cents` if you only need the prices. Preconverting them would copy them twice.
+
+Variant types with `match` gain `matchMany`. For example, suppose an inventory module exposes `Add(Item)`, `Remove(Text)` and `Reset` as variants of `Action`.
+
+~~~js
+import { Action } from './out/Dispatch.js'
+
+const labels = Action.matchMany(actions, {
+  Add: item => item.title,
+  Remove: title => 'Remove ' + title,
+  Reset: () => 'Reset'
+})
+~~~
+
+Supply an ordinary dense array and one own function per constructor, including unused constructors. The helper snapshots the handlers and validates and copies all inputs before calling any handler. An invalid final row therefore prevents the first call. Handlers run synchronously in array order. A handler that throws stops subsequent calls. Earlier effects remain. A handler that returns a promise puts that promise in the results without waiting. Use an explicit asynchronous workflow for ordered writes or cleanup.
+
+Use bounded chunks if a full snapshot is too large. Validation then applies separately to each chunk. To roll back, replace the collection helpers with scalar conversion and dispatch before dropping the build flag.

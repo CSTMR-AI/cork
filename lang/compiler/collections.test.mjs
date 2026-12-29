@@ -1,0 +1,83 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {mkdtempSync,writeFileSync,rmSync} from 'node:fs'
+import {execFileSync} from 'node:child_process'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {fileURLToPath,pathToFileURL} from 'node:url'
+import {build} from './build.mjs'
+import {adapt as manual} from '../../scripts/benchmarks/manual.mjs'
+import {adapt as generated} from '../../scripts/benchmarks/generated.mjs'
+
+const file=fileURLToPath(new URL('../../scripts/benchmarks/Dispatch.crk',import.meta.url))
+const row={price:3,available:true,title:'fern'}
+async function fixture(t,batch=true) {
+  const out=mkdtempSync(join(tmpdir(),'bulk-host-'))
+  t.after(()=>rmSync(out,{recursive:true,force:true}))
+  const {path}=build(file,{out,batch})
+  return {out,api:await import(pathToFileURL(path))}
+}
+
+test('flat batch conversion keeps scalar data contracts and isolates copies',async t=>{
+  const {api:{Item,Bundle,Marker,Invalid,$batch,echo}}=await fixture(t)
+  const rows=[row,Object.assign(Object.create(null),row),{...row,price:9007199254740995n}]
+  assert.deepEqual($batch.echo(rows),rows.map(x=>echo(x)))
+  assert.deepEqual(Item.fromMany(rows),rows.map(Item.from))
+  assert.deepEqual(Marker.fromMany([{units:42,tag:'a'}]),[{units:42n,tag:'a'}])
+  assert.deepEqual(Invalid.fromMany([Invalid.create(42)]),[Invalid.create(42n)])
+  const bundles=Bundle.fromMany([{items:rows},{items:rows}])
+  bundles[0].items[0].title='mutated'
+  assert.equal(bundles[1].items[0].title,'fern')
+  assert.equal(row.title,'fern')
+  assert.throws(()=>Item.fromMany([row,{...row,price:1.2}]),/Item\[1\].price/)
+  for (const bad of [{...row,price:2**53},{...row,title:'\ud800'},{...row,available:0},
+    {...row,[Symbol()]:1},Object.create(row),{...row,other:1},null]) {
+    assert.throws(()=>Item.from(bad),TypeError)
+    assert.throws(()=>Item.fromMany([bad]),TypeError)
+    assert.throws(()=>$batch.echo([bad]),TypeError)
+  }
+  assert.throws(()=>Item.fromMany([,row]),TypeError)
+  assert.throws(()=>Item.fromMany(Object.assign([row],{other:1})),TypeError)
+})
+
+test('handwritten and generated adapters snapshot inputs and exhaustive cases before effects',async t=>{
+  for (const [adapt,batch] of [[manual,false],[generated,true]]) {
+    const {api}=await fixture(t,batch)
+    assert.equal(typeof api.Action.matchMany,batch?'function':'undefined')
+    const events=[]
+    const actions=[{tag:'Add',args:[row]},{tag:'Remove',args:['leaf']},{tag:'Reset',args:[]}]
+    const cases={
+      Add:item=>{actions[1].args[0]='changed';cases.Reset=null;return events.push(item.price)},
+      Remove:name=>events.push(name),Reset:()=>events.push('reset')
+    }
+    const getter=()=>{events.push('getter')}
+    for (const table of [{...cases,Reset:undefined},Object.defineProperty({...cases},'Reset',{get:getter})])
+      assert.throws(()=>adapt(api,[row],actions.slice(0,1),table),TypeError)
+    assert.throws(()=>adapt(api,[row],[...actions,{tag:'Remove',args:[false]}],cases),TypeError)
+    assert.throws(()=>adapt(api,[Object.defineProperty({...row},'price',{get:getter})],actions,cases),TypeError)
+    assert.throws(()=>adapt(api,[row],Object.defineProperty([...actions],2,{get:getter}),cases),TypeError)
+    assert.deepEqual(events,[])
+    const result=adapt(api,[row],actions,cases)
+    assert.deepEqual(events,[3n,'leaf','reset'])
+    assert.deepEqual(result,{items:[{...row,price:3n}],results:[1,2,3]})
+  }
+})
+
+test('generated collection helpers enforce payloads and handler completeness in TypeScript',async t=>{
+  const {out}=await fixture(t)
+  writeFileSync(join(out,'use.mts'),`import {Item, Action} from './Dispatch.js'
+const rows=Item.fromMany([{price:2,available:true,title:"tea"}])
+const values: readonly (bigint|string|null)[]=Action.matchMany([Action.Add(rows[0])],{
+  Add:item=>item.price,Remove:title=>title,Reset:()=>null
+})
+// @ts-expect-error missing Reset
+Action.matchMany([], {Add:item=>item.price,Remove:title=>title})
+// @ts-expect-error title must be text
+Item.fromMany([{price:2,available:true,title:false}])
+// @ts-expect-error records have no variants
+Item.matchMany([], {})
+`)
+  if (process.env.CRK_TSC) execFileSync(process.env.CRK_TSC,
+    ['--strict','--noEmit','--module','NodeNext','--target','ES2022','use.mts'],{cwd:out,stdio:'inherit'})
+  else t.diagnostic('Set CRK_TSC for strict checks')
+})

@@ -1,0 +1,18 @@
+[
+  {
+    "class":"B",
+    "impact":"Opt-in batch builds add fromMany and exhaustive matchMany on eligible data helpers.",
+    "evidence":"Synthetic handwritten and generated adapters process identical records and callback sequences, including invalid final rows.",
+    "migration":"Build with --batch and retain the generated runtime with its matching declarations. Check every handler before introducing effects.",
+    "rollback":"Restore handwritten collection adapters before rebuilding with the prior compiler.",
+    "regression":"lang/compiler/collections.test.mjs"
+  },
+  {
+    "class":"C",
+    "impact":"Specialise checked flat record snapshots in the opt-in batch runtime. No change to scalar exports.",
+    "evidence":"CPU samples of a synthetic record workload identified repeated conversion and record registration.",
+    "migration":"Rebuild the complete batch output together and compare results on representative inputs.",
+    "rollback":"Restore the pinned compiler and outputs together.",
+    "regression":"lang/compiler/batch.test.mjs"
+  }
+]
