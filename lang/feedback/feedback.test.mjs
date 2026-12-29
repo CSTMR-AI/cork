@@ -109,3 +109,26 @@ test('one MCP call, one LSP diagnostic publication and no phantom CLI compile',a
   assert.deepEqual(db.local().map(r=>r.via).sort(),['lsp','mcp'])
   assert.equal((await feedback('report')).cohorts[0].attempts,1)
 })
+
+test('independent sessions, explicit retention, mixed cohorts and rejected unsafe inputs',async t=>{
+  const dir=fixture(t)
+  const first=db.start('p','t','a','high')
+  await start('p')
+  const second=db.current()
+  await Promise.all(Array.from({length:10},()=>feedback('record','positive')))
+  assert.equal(db.local().length,10)
+  assert.equal((await run('feedback','record','other','contact private@example.com')).status,2)
+  const synthetic=db.portable(db.local())
+  process.env.CORK_FEEDBACK_SESSION=first.session
+  assert.equal(db.local().length,0)
+  await feedback('record','positive')
+  const field=db.portable(db.local())
+  assert.equal(report([field,synthetic]).cohorts.length,2)
+  const collision=structuredClone(field)
+  collision.events[0].at++
+  assert.throws(()=>report([field,collision]),/Conflicting/)
+  writeFileSync(join(dir,'private',first.session,'meta'),JSON.stringify({...first,expires:0}))
+  assert.equal((await run('feedback','record','positive')).status,2)
+  assert.equal(db.prune().deleted,1)
+  assert.equal(db.current(second.session).active,true)
+})

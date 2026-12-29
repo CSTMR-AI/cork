@@ -13,7 +13,7 @@ export const proposal=object({
   hypothesis:text,solution:text,alternatives:text,compatibility:text,expected:text,
   acceptance:text,regression:text,related:list(slug),effort:rank,risk:rank,alignment:text
 })
-const states={proposed:['accepted','declined','duplicate'],accepted:['implemented','declined'],
+const states={confirmed:['accepted','declined'],proposed:['confirmed','accepted','declined','duplicate'],accepted:['implemented','declined'],
   implemented:['verified','reopened'],verified:['reopened'],reopened:['accepted','declined']}
 function history(dir,key) {
   validate(slug,key)

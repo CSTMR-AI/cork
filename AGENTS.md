@@ -8,3 +8,9 @@ Use Node.js 24. Start with the [human guides](docs/README.md) and [language guid
 - Source guides live in `docs/`. The website reads command and library metadata from the compiler. Change the source of those data instead of hard-coding copies in the site.
 - Keep generated outputs, caches, credentials and customer data out of commits. Only execute trusted adapters and integration tests.
 - Preserve the `crk` compatibility surfaces described in [migration](docs/migration.md).
+
+For an authorised language study follow [development evidence](docs/feedback.md).
+Keep synthetic controls separate from field sessions. Validate the evidence
+contract and privacy boundaries with `node --test --test-isolation=none lang/feedback/*.test.mjs`.
+Run `node lang/evaluation/trials/run.mjs controls` after changing the trial suite.
+Never commit field bundles or launch paid model runs as part of routine tests.

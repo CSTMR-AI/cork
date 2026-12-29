@@ -31,7 +31,7 @@ function summarize(rows) {
   const measured=rows.filter(r=>r.usage)
   const lines=sum(measured,r=>r.usage.lines)
   return {...scope(rows),attempts:attempts.length,successes:attempts.filter(r=>!r.status).length,
-    checksPassed:sum(verified,r=>r.checks.passed),blocked:sum(verified,r=>r.checks.blocked),
+    checksPassed:sum(verified,r=>r.checks.passed),builtinPassed:sum(verified,r=>r.checks.builtinPassed),blocked:sum(verified,r=>r.checks.blocked),
     skipped:sum(verified,r=>r.checks.skipped),reportedMet:rows.filter(r=>r.finding?.behaviour==='met').length,
     reportedUnmet:rows.filter(r=>r.finding?.behaviour==='unmet').length,
     lineExposures:lines,diagnosticRunsPerKLineExposure:lines?1000*measured.filter(r=>r.diagnostics.length).length/lines:null,
@@ -66,8 +66,13 @@ export function report(inputs) {
       .map(([key,rs])=>({key,...scope(rs),highImpact:rs.filter(r=>r.finding.impact==='high').length,
         minutesLostEstimate:sum(rs,r=>r.finding.minutesLostEstimate??0),estimates:rs.filter(r=>r.finding.minutesLostEstimate!==undefined).length}))
       .sort((a,b)=>b.projects.length-a.projects.length || b.highImpact-a.highImpact || b.frequency-a.frequency)
-    return {cohort,...summarize(rows),diagnostics,findings,transitions:transitions(observed),
-      versions:strata(r=>r.kind==='archive'?[]:[r.version+'/'+r.compiler+'/'+r.complexity]),
+    const pairs=transitions(observed)
+    const byId=new Map(observed.map(r=>[r.id,r]))
+    const sequences=groups(pairs,p=>[...new Set(byId.get(p.from).diagnostics.map(d=>
+      [d.code,d.hint||d.edit?'suggested':'unassisted',p.commandSucceeded?'success':p.next.join('+')||'failed'].join('/')))])
+      .map(([key,group])=>({key,...scope(group.map(p=>byId.get(p.from))),nextEvents:group.map(p=>p.to)}))
+    return {cohort,...summarize(rows),diagnostics,findings,transitions:pairs,sequences,
+      versions:strata(r=>r.kind!=='observed'?[]:[r.version+'/'+r.compiler+'/'+r.complexity]),
       tools:strata(r=>r.via?[r.via+'/'+r.operation]:[]),features:strata(r=>r.usage?.features??[]),
       tasks:strata(r=>[r.project+'/'+r.task+'/'+r.complexity]),agents:strata(r=>[r.agent]),
       archives:rows.filter(r=>r.kind==='archive').map(({id,format,digest,mentions,passed,failed,sections})=>({id,format,digest,mentions,passed,failed,sections}))}
@@ -78,7 +83,7 @@ export function render(result) {
     c.cohort+' · '+c.projects.length+' projects, '+c.sessions.length+' sessions, '+c.frequency+' events',
     'Check/build successes '+c.successes+'/'+c.attempts+' · passed '+c.checksPassed+' · blocked '+c.blocked+' · skipped '+c.skipped,
     'Behaviour reported met '+c.reportedMet+' · unmet '+c.reportedUnmet,
-    ...[...c.diagnostics,...c.findings,...c.tools,...c.features,...c.versions].map(g=>
+    ...[...c.diagnostics,...c.findings,...c.sequences,...c.tools,...c.features,...c.versions].map(g=>
       (g.code??g.key)+' · '+g.frequency+' events across '+g.projects.length+' projects · '+g.events[0]),
     ...c.transitions.map(t=>t.from+' → '+t.to+' repeated ['+t.repeated+'] absent ['+t.absent+'] next success '+t.commandSucceeded),
     ...c.archives.map(a=>'Archived '+a.format+' '+a.id+' mentions ['+a.mentions+']')

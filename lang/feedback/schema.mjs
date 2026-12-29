@@ -21,6 +21,7 @@ export const finding = object({
   behaviour:choice('met unmet unknown'), minutesLostEstimate:count,tokens:count,contextTokens:count,costMicros:count,
   topic:hash,helper:hash,workaroundKey:hash,related:list(uuid)
 },['category'])
+export const findingInput={...finding,properties:{...finding.properties,topic:text,helper:text,workaroundKey:text}}
 export const constructs = choice('type match service provider needs fails attempt parallel race ensure foreign law test interface implement import Json Dict Date Number Text List Result Maybe Set Csv Url')
 const identity = {id:uuid,session:uuid,project:hash,task:hash,agent:hash,complexity:scale,synthetic:bool,
   at:count,compiler:hash,version,node:version,platform:choice('linux darwin win32 other')}
@@ -28,7 +29,7 @@ const issue = object({code:codes,hint:bool,edit:bool})
 export const event = {oneOf:[
   object({...identity,kind:choice('observed'),via:choice('cli mcp lsp'),operation:pattern('[a-zA-Z]{1,32}'),
     target:hash,status:count,ms:count,diagnostics:list(issue),
-    checks:object({passed:count,blocked:count,skipped:count}),
+    checks:object({passed:count,builtinPassed:count,blocked:count,skipped:count}),
     usage:object({lines:count,features:list(constructs),snapshot:hash})
   },[...Object.keys(identity),'kind','via','operation','target','status','ms','diagnostics']),
   object({...identity,kind:choice('reported'),finding}),

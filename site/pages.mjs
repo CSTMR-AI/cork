@@ -19,6 +19,7 @@ const chapters = [
   ]],
   ['Develop', [
     ['tooling','Editors and agents'],
+    ['feedback','Development evidence'],
     ['troubleshooting','Troubleshooting']
   ]],
   ['Reference', [

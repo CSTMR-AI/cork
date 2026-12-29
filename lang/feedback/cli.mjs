@@ -1,16 +1,19 @@
 import { backlog,proposal } from './proposals.mjs'
 import { readFileSync } from 'node:fs'
 import { fingerprint } from '../verify/identity.mjs'
-import { bundle,codes,finding,validate } from './schema.mjs'
+import { bundle,codes,findingInput,validate } from './schema.mjs'
 import * as db from './store.mjs'
 import { report,render,merge } from './report.mjs'
 
 function record(value) {
+  if (!value || typeof value!=='object') throw Error('Expected a finding object')
+  if (/-----BEGIN .*PRIVATE KEY|Bearer +[a-z0-9._-]+|[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}|(?:password|api[_-]?key|secret)\s*[:=]|(?:ghp_|github_pat_|AKIA|sk-)[a-z0-9_]{12,}/i.test(JSON.stringify(value)))
+    throw Error('Remove sensitive data before recording')
+  validate(findingInput,value)
   for (const key of ['topic','helper','workaroundKey']) if (Object.hasOwn(value,key)) {
     if (typeof value[key]!=='string' || !value[key].trim()) throw Error('Expected anonymous tag')
     value[key]=fingerprint(value[key].trim().toLowerCase())
   }
-  validate(finding,value)
   return {id:db.save({kind:'reported',finding:value})}
 }
 function archive(format,file) {
@@ -32,7 +35,7 @@ function archive(format,file) {
 function execute([action,...args],json) {
   const [a,b]=args
   switch(action) {
-    case 'schema': return {bundle,finding,proposal}
+    case 'schema': return {bundle,finding:findingInput,proposal}
     case 'propose': case 'backlog': case 'advance': return backlog([action,...args])
     case 'start': {
       const names=args.filter(x=>x!=='--synthetic')

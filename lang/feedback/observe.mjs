@@ -25,10 +25,10 @@ export async function observe(argv,output,run) {
     problem:safe(d=>diagnostics.push(issue(d))),
     error:safe((msg,error)=>diagnostics.push(issue(explain(msg,undefined,command,1,error)))),
     verify:safe(report=>{
-      checks??={passed:0,blocked:0,skipped:0}
+      checks??={passed:0,builtinPassed:0,blocked:0,skipped:0}
       checks.skipped+=report.selection?.skipped?.length || 0
       for (const c of report.checks) {
-        if (['Passed','Sampled','Exhaustive'].includes(c.status)) checks.passed++
+        if (['Passed','Sampled','Exhaustive'].includes(c.status)) checks[c.builtin?'builtinPassed':'passed']++
         if (['Failed','Incomplete','Crashed','Timed out'].includes(c.status)) checks.blocked++
       }
     }),

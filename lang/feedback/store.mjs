@@ -26,10 +26,14 @@ export function start(project,task,agent='unknown',complexity='unknown',days='30
 }
 export function current(id=process.env.CORK_FEEDBACK_SESSION) {
   const dir=directory(id), meta=read(join(dir,'meta'))
+  if (meta.session!==id) throw Error('Invalid session metadata')
   return {...meta,active:meta.expires>Date.now() && !existsSync(join(dir,'stop'))}
 }
 export function stop() { write(join(directory(current().session),'stop'),Date.now()) }
-export function erase(id) { rmSync(directory(id),{recursive:true}) }
+export function erase(id) {
+  if (current(id).session!==id) throw Error('Invalid session')
+  rmSync(directory(id),{recursive:true})
+}
 export function prune() {
   let deleted=0
   if (existsSync(root())) for (const id of readdirSync(root())) {
