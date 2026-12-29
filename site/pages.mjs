@@ -41,6 +41,7 @@ const chapters = [
     ['index','Guide index','docs/README.md'],
     ['offline','Offline playground','lang/playground/README.md'],
     ['evaluation','Workflow tests','lang/evaluation/README.md'],
+    ['research','Language research','lang/feedback/README.md'],
     ['contributing','Contributing','CONTRIBUTING.md'],
     ['changes','Changelog','CHANGELOG.md'],
     ['releasing','Release packaging','RELEASING.md'],

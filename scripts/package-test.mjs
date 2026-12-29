@@ -55,6 +55,23 @@ try {
   cork('init','cards','--agent')
   writeFileSync(join(cwd,'cards/src/Main.crk'),snippet('prompts','crk'))
   cork('check','cards')
+  // A separate consumer should be able to collect and export without dev tools.
+  const studyEnv={...process.env,CORK_FEEDBACK_HOME:join(tmp,'evidence')}
+  const study=(args,input)=>JSON.parse(execFileSync(process.execPath,[join(installed,json.bin.cork),...args,'--json'],
+    {env:studyEnv,cwd,encoding:'utf8',input:JSON.stringify(input)}))
+  const session=study(['feedback','start','consumer','cards','--synthetic']).session
+  studyEnv.CORK_FEEDBACK_SESSION=session
+  assert.ok(study(['check','cards']).ok)
+  study(['feedback','record'],{category:'positive',observed:'Private comments',topic:'preview'})
+  study(['feedback','stop'])
+  const bundle=join(tmp,'portable.json')
+  assert.equal(study(['feedback','export',bundle]).events,2)
+  const portable=readFileSync(bundle,'utf8')
+  assert(!portable.includes('Private comments') && !portable.includes('cards') && !portable.includes(cwd))
+  const report=JSON.parse(cork('feedback','report',bundle,'--json')).cohorts[0]
+  assert.equal(report.cohort,'synthetic')
+  assert.equal(report.successes,1)
+  assert.equal(report.findings[0].frequency,1)
   assert.match(cork('run','cards'),/Dear Ada/)
   const cards = JSON.parse(cork('verify','cards','--all','--fresh','--json'))
   assert(cards.ok)

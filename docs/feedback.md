@@ -93,4 +93,4 @@ node lang/feedback/overhead.mjs
 node lang/evaluation/trials/run.mjs controls
 ~~~
 
-The first command uses two synthetic projects and a temporary queue. Optionally supply an absolute path to a trusted older lang/cork to measure the signature hint before and after. The second compares alternating fresh processes. The third checks paired Cork and TypeScript solutions and known faulty starters. Use the research guide in `lang/feedback/README.md` for trial isolation, reporting limits and release review.
+The first command uses two synthetic projects and a temporary queue. Optionally supply an absolute path to a trusted older lang/cork to measure the signature hint before and after. The second compares alternating fresh processes. The third checks paired Cork and TypeScript solutions and known faulty starters. Use the [research guide](../lang/feedback/README.md) for trial isolation, reporting limits and release review.

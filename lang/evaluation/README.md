@@ -32,3 +32,6 @@ To assess the tools with independent users and models, follow [§12.3](../SPEC.m
 3. Randomize matched trials across at least two model families. Compare docs alone, docs with the guide and docs with the guide plus tools. Keep tasks, models, budgets and repetitions comparable. Include both normal edits and typed holes. Run the same tasks on the comparison languages.
 4. Capture the first draft before repair. Record parse, build, hidden checks, invented names, repair count, time and tokens. Have reviewers who cannot see the trial condition rate semantic correctness. Count weakened tests, forbidden interactions and incomplete work as failures.
 5. Report independently correct changes, defects missed per attempt, correct changes per hour and per unit of compute, with uncertainty by family. Ask developers for separate per-area ratings and record the specific task behind each low score. Report omissions and the number of participants. A self-assessment or an acceptance pass count cannot establish an independent rating.
+
+The [research guide](../feedback/README.md) describes the paired trial runner,
+private evaluator interface, evidence interpretation and synthetic replay.

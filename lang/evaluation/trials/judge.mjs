@@ -6,7 +6,9 @@ const [suite,name,language,dir]=process.argv.slice(2)
 const {tasks}=await import(pathToFileURL(suite))
 const load=file=>import(pathToFileURL(join(dir,file)))
 const app=await load(language==='cork'?'out/Main.js':'Main.ts')
-for (const row of tasks[name].cases) {
+const task=tasks[name]
+assert.ok(task.cases.length>0)
+for (const row of task.cases) {
   const args=row.slice(0,-1), expected=row.at(-1)
   if (name==='quote') {
     const [sku,n]=args, calls=[]
@@ -19,6 +21,6 @@ for (const row of tasks[name].cases) {
     } else actual=await app.quote(sku,BigInt(n),lookup)
     assert.deepEqual(calls,n>0?[sku]:[])
     assert.equal(actual,BigInt(expected))
-  } else assert.equal(await app[name==='wire'?'normalize':'step'](...args),expected)
+  } else assert.equal(await app[task.entry??(name==='wire'?'normalize':'step')](...args),expected)
 }
 process.stdout.write('passed')
