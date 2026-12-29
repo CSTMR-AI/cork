@@ -90,11 +90,13 @@ define('parse','Inspect the lossless source tree','FILE ...',['parse src/Main.cr
 define('prelude','Inspect the checked prelude','',['prelude --json'])
 define('interop','Inspect JavaScript exports, data types and required adapters','[FILE | DIR]',
   ['interop','interop src/Prices.crk --stub host:shop'],{...paths,...out,
+    '--host':'Print one checked JS host table for a file and its imports.',
     '--stub SPECIFIER':'Print a JS adapter template for a declaration in a specified Cork file.'
   },['--out selects the location for generated type references. The template is printed without writing a file.'])
 define('build','Compile ES modules and TypeScript declarations','[FILE | DIR]',
   ['build','build --check','build --source-map','build src/Main.crk --out scratch'],{...paths,...out,...frames,
     '--check':'Compare project output with disk. Exit 1 if stale without updating files.',
+    '--batch':'Generate typed $batch wrappers for direct synchronous exports with arguments.',
     '--source-map':'Include inline JavaScript source maps for local debugging.'
   },['The project inventory protects hand edits. File builds use a separate destination.','Builds can execute JavaScript module initialization, including --check. Use trusted adapters.'],'adapters')
 define('run','Execute a zero-argument main with real services','[FILE | DIR]',
@@ -118,6 +120,7 @@ define('mutate','Assess which changes the tests can detect','FILE',['mutate src/
   ['Tries changes in temporary copies. Inspect surviving changes for equivalence.'],'program')
 define('watch','Recheck, rebuild or verify a project on changes','[check | build | verify] [DIR]',
   ['watch check','watch build --source-map','watch verify --cases 20 --json'],{...paths,...budgets,
+    '--batch':'Keep the batch API enabled in build mode.',
     '--source-map':'Include inline maps in build mode only.'
   },['Defaults to check. Generation budgets apply to verify only. Verify uses local selection.',
     'Build and verify can load adapters. Stop with Control + C.'],'conditional')

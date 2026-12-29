@@ -80,6 +80,33 @@ function template(module,specifier,out) {
   return {specifier,relativeTo:dir,code:code.join('\n')}
 }
 
+// One checked table for the whole entry graph. Only host: declarations
+// belong here. Static foreign modules are resolved by the normal build.
+function hostTemplate(modules,out) {
+  const entry=modules.at(-1)
+  const dir=dirname(resolve(entry.file))
+  const file=resolve(out || resolve(dir,'out'),basename(entry.file,'.crk')+'.js')
+  const q=s=>JSON.stringify(s).replaceAll('*/','*\\u002f')
+  const path='./'+relative(dir,file).split(sep).join('/')
+  const groups=new Map()
+  for (const m of modules) for (const {host,methods} of m.adapters) if (host) {
+    if (!groups.has(host)) groups.set(host,[])
+    groups.get(host).push(...methods)
+  }
+  if (!groups.size) throw new Error('no host callbacks for '+entry.file)
+  const code=['// @ts-check','/** @type {import('+q(path)+').$Host} */','export const host = {']
+  for (const [group,methods] of groups) {
+    code.push('  ['+q(group)+']: {')
+    for (const {name,signature} of methods) {
+      const args=signature.parameters.map((_,i)=>'arg'+i).concat('signal').join(', ')
+      code.push('    '+q(name)+'('+args+') { throw new Error('+q('Unimplemented '+group+'.'+name)+') },')
+    }
+    code.push('  },')
+  }
+  code.push('}')
+  return {relativeTo:dir,code:code.join('\n')}
+}
+
 export function interopText(result) {
   const lines = []
   for (const m of result.modules) {
@@ -98,11 +125,12 @@ export function interopText(result) {
 
 export function interop(args,output) {
   const paths = []
-  let file,stub,out
+  let file,stub,out,host=false
   try {
     while (args.length) {
       const s = args.shift()
       if (s === '--path' && args.length) paths.push(args.shift())
+      else if (s === '--host') host=true
       else if (s === '--stub' && args.length) stub = args.shift()
       else if (s === '--out' && args.length) out = args.shift()
       else if (s === '--project' && !file && args.length) file = args.shift()
@@ -110,11 +138,13 @@ export function interop(args,output) {
       else throw new Error('unexpected argument '+s)
     }
     let result
+    if (host && (stub || !file?.endsWith('.crk'))) throw new Error('use --host with one .crk file and without --stub')
     if (file?.endsWith('.crk')) {
       const config = fileSettings(file,paths)
       const source = readFileSync(file,'utf8')
       const {graph} = check(source,{filename:file,paths:config.paths,graph:true})
       result = interopReport([graph],fingerprint(graph.order.map(m=>[m.name,m.text])))
+      if (host) result.stub=hostTemplate(result.modules,out || config.out)
       if (stub) result.stub = template(result.modules.at(-1),stub,out || config.out)
     } else {
       if (stub) throw new Error('specify the declaring .crk file for --stub')

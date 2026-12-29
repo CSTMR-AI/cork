@@ -1,0 +1,9 @@
+module Rows export (Item(..), total, matches)
+
+type Item = { price: Int, quantity: Int }
+
+total : Item -> Int
+total(row) = row.price * row.quantity
+
+matches : (Text, Text) -> Bool
+matches(title, prefix) = text_starts_with(title, prefix)

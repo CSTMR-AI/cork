@@ -95,7 +95,7 @@ function publish(out,files,check) {
 export function buildProject(target,options = {}) {
   const data = plan(project(target,options))
   const {out} = data.project
-  const files = runtimeFiles()
+  const files = runtimeFiles(options)
   for (const root of data.checked) {
     let compiled
     try { compiled = emitChecked(root,root.file,{...options,out,mapOffset:marker.split('\n').length-1}) }

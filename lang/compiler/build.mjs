@@ -208,6 +208,7 @@ function emitModule(m,tree,items,imports,options,graph,mapping) {
         'export declare function decode'+name+'(text: string): '+d.id+';')
     }
   }
+  const batches=[], batchTypes=[]
   for (const d of sigs) {
     if (!functions.has(d.id) || !exported.has(d.id) || exclusion(d,excluded)) continue
     const params = d.type.args.slice(0,-1)
@@ -222,10 +223,20 @@ function emitModule(m,tree,items,imports,options,graph,mapping) {
       signatures.push(q(name)+'('+args+'): Promise<'+output+'>;')
       continue
     }
+    if (options.batch && params.length) {
+      const key=q(exported.get(d.id))
+      const bulk=params.map((p,i)=>i ? 'arg'+i+': '+ts(p,true,defs) : 'rows: ReadonlyArray<'+ts(p,true,defs)+'>')
+      batches.push('['+key+']:R.batchWrapper($entry['+key+'],'+q(params)+','+q(result)+','+q(d.fails)+',$g.$types,'+(options.maxFrames ?? 1000000)+')')
+      batchTypes.push('  readonly '+key+': ('+bulk.join(', ')+') => ReadonlyArray<'+ts(ret,false,defs)+'>;')
+    }
     types.push('declare function $export_'+d.id+'('+args+'): '+ts(ret,false,defs)+';',
       'export { $export_'+d.id+' as '+exported.get(d.id)+' };')
     js.push('const $export_'+d.id+'=R.wrapper(__crk,'+q(exported.get(d.id))+','+q(params)+','+q(result)+','+q(d.fails)+',$types);',
       'export { $export_'+d.id+' as '+exported.get(d.id)+' };')
+  }
+  if (batches.length) {
+    js.push('export const $batch=Object.freeze({__proto__:null,'+batches.join(',')+'});')
+    types.push('export declare const $batch: {',...batchTypes,'};')
   }
   if (methods.length) {
     js.push('export const start=R.application($entry,'+q(methods)+',$types,'+(options.maxFrames ?? 1000000)+',__load,$hostKeys);')
@@ -241,9 +252,9 @@ function emitModule(m,tree,items,imports,options,graph,mapping) {
     entry:main && exported.has(main.id) && functions.has(main.id) && main.type.args.length === 1 ? main : null }
 }
 
-export function runtimeFiles() {
+export function runtimeFiles(options={}) {
   const runtime = [read('scheduler.mjs'),read('values.mjs'),read('boundary.mjs'),read('application.mjs'),
-    read('foreign.mjs'),read('../verify/inputs.mjs'),librarySource()].join('\n')
+    read('foreign.mjs'),...(options.batch ? [read('batch.mjs')] : []),read('../verify/inputs.mjs'),librarySource()].join('\n')
   return new Map([['crk_runtime.js',runtime],['crk_runtime.d.ts',read('runtime.d.ts')]])
 }
 
@@ -254,7 +265,7 @@ export function build(file, options = {}) {
   const out = resolve(options.out || join(dirname(file),'out'))
   if (existsSync(join(out,'.crk-build.json')))
     throw new Error('managed project output, use cork build --project or choose a different --out')
-  const files = new Map([...result.chunks.flatMap(c => [[c.name+'.js',c.js],[c.name+'.d.ts',c.types]]),...runtimeFiles()])
+  const files = new Map([...result.chunks.flatMap(c => [[c.name+'.js',c.js],[c.name+'.d.ts',c.types]]),...runtimeFiles(options)])
   mkdirSync(out,{ recursive:true })
   for (const [name,body] of files) writeFileSync(join(out,name),body)
   const owners = options.verify ? new Map(result.chunks.flatMap(c=>c.items.map(item=>[item,c.file]))) : undefined

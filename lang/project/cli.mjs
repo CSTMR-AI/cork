@@ -20,6 +20,7 @@ function parseArgs([command,...args]) {
     else if (arg === '--template' && command === 'init') options.template = args.shift()
     else if (arg === '--agent' && command === 'init') options.agent = true
     else if (arg === '--check' && command === 'build') options.check = true
+    else if (arg === '--batch' && command === 'build') options.batch = true
     else if (arg === '--source-map' && command === 'build') options.sourceMap = true
     else if (arg === '--path') options.paths.push(resolve(args.shift()))
     else if (arg === '--out' && ['build','run'].includes(command)) options.out = resolve(args.shift())

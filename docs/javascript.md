@@ -78,3 +78,30 @@ Invalid arguments can cause a `TypeError`. Cancellation, runtime defects and cal
 Use the host for an SDK, network call or browser API. Put pricing, validation and recovery policy in Cork. Forward the abort signal to cancellable work and settle the promise when work ends. A callback that never settles can stall shutdown.
 
 Use `cork interop shop/src/Prices.crk --stub host:shop` for a starting implementation. For API responses [decode the raw text](data.md) before JavaScript can round an integer. The [interop reference](../lang/compiler/README.md) describes other supported data shapes, error identity and source maps.
+
+## Call Cork once for a collection
+
+In a build that supports the experimental `--batch` flag, run `cork build shop --batch`. From the starter directory, read prices in one call.
+
+~~~js
+import { $batch } from './out/Prices.js'
+import { none } from './out/crk_runtime.js'
+
+const items = [
+  { title: 'Tea', price: 299, note: none },
+  { title: 'Coffee', price: 450, note: none }
+]
+const prices = $batch.cents(items) // [299n, 450n]
+~~~
+
+Each eligible function takes a dense array in place of its first argument. Supply remaining arguments once for every row. For example, a two-argument search function can take a list of titles and one shared prefix. Results stay in input order. A fallible function returns a separate tagged result for each row, so one typed failure does not discard other results. Invalid host data or a runtime defect throws for the whole call.
+
+Only direct synchronous exports with at least one argument participate. The starter's effectful `quote` method still runs on the application. Keep provider calls, cancellation and writes explicit. Large batches hold copies and can block the event loop. Measure representative sizes and split work when necessary.
+
+Use the same flag with `cork build shop --batch --check` and `cork watch build shop --batch`. Keep the generated runtime and declarations together. Removing batch calls and rebuilding without the flag restores the ordinary API.
+
+## Generate a complete host table
+
+Run `cork interop shop/src/Prices.crk --host` to print a JavaScript template that includes imported host callbacks. Save it beside the entry source as a new `.mjs` file. Replace each throwing body, preserve the signal parameter and check with TypeScript using `--allowJs --checkJs --strict --noEmit` and your normal module settings. Import the generated `host` and pass it to `start({ Js: real_js }, { host })`. A successful type check alone cannot establish that the bodies have been implemented.
+
+Use `--out DIR` to match a custom build location. With `--json`, read `stub.relativeTo` and `stub.code`. This command writes no files. The table covers the entry's imported graph. A separate provider supplied at startup may require additional callbacks.

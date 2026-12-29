@@ -1,0 +1,10 @@
+[
+  {
+    "class":"B",
+    "impact":"Optional --batch build and watch output adds a typed synchronous bulk API. interop --host prints a graph-wide host skeleton.",
+    "evidence":"Synthetic row calculations and prefix checks repeated scalar calls. A multi-module fixture required handwritten callback grouping.",
+    "migration":"Keep existing builds or explicitly select --batch for build, watch and drift checks. Regenerate declarations and runtime together.",
+    "rollback":"Restore scalar calls and rebuild the complete output tree without --batch. Keep the prior host implementation.",
+    "regression":"lang/compiler/batch.test.mjs"
+  }
+]
