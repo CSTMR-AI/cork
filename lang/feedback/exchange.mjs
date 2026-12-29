@@ -1,3 +1,4 @@
+import {isatty} from 'node:tty'
 import {Worker} from 'node:worker_threads'
 import {readSync} from 'node:fs'
 import {read} from './store.mjs'
@@ -9,7 +10,7 @@ import {contribution,policyId} from './contribution.mjs'
 // Interactive acknowledgement for a trusted operator on this machine.
 // This cannot authenticate a GitHub reviewer or isolate hostile same-user code.
 function confirm(word,details) {
-  if (!process.stdin.isTTY || !process.stderr.isTTY) throw Error('Operator terminal required')
+  if (!isatty(0) || !isatty(2)) throw Error('Operator terminal required')
   process.stderr.write(JSON.stringify(details,null,2)+'\nLocal rehearsal only. Type '+word+' to confirm: ')
   const buf=Buffer.alloc(64)
   const n=readSync(0,buf,0,buf.length,null)

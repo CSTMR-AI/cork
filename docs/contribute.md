@@ -49,7 +49,7 @@ cork feedback history
 cork feedback inbox report "$study/inbox"
 ~~~
 
-The example records a synthetic positive finding. To exercise a compiler diagnostic, run an authorised check before stopping. Wait for participating tools to finish first. Preview makes a sample ID. The submitted ID appears at confirmation and remains stable through retries. Keep the receipt private.
+The example records a synthetic positive finding. To exercise a compiler diagnostic, run an authorised check before stopping. Wait for participating tools to finish first. Before connection, preview uses a sample ID. After connection the preview ID stays stable through submission and retries. Keep the receipt private.
 
 For optional project-level counts, use `connect "$study/inbox" linked` on first connection. This assigns a random ID scoped to that local destination and cohort. Use the same anonymous project label across its worktrees. Unlinked contributions never count as separate projects.
 

@@ -100,3 +100,15 @@ test('release deltas use matching cohort and complexity with real denominators',
   assert.equal(pair.successRateDelta,0.5)
   assert.equal(pair.diagnosticRateDelta.MISSING_SIGNATURE,-0.5)
 })
+
+test('removing a receipt erases associated review history and rejects old retries',t=>{
+  const dir=box(t)
+  const row=reduceBundle(sample(),randomUUID())
+  const raw=JSON.stringify(row)
+  inbox(dir,(s,now)=>accept(s,raw,now))
+  const draft=inbox(dir,dashboard).drafts[0].draft
+  inbox(dir,(s,now)=>decide(s,{draft,reviewer:'owner',author:'bot',state:'investigating',change:'A',reason:'evidence'},now))
+  inbox(dir,(s,now)=>withdraw(s,row.id,now))
+  assert.deepEqual(inbox(dir,s=>s.reviews),{})
+  assert.equal(inbox(dir,(s,now)=>accept(s,raw,now)).reason,'removed')
+})

@@ -12,6 +12,9 @@ function update(fn,now) {
   return transaction(db.root(),'contributor',s=>{
     if (!s.schema) Object.assign(s,{schema:'cork.client/1',policies:{},items:{}})
     if (s.schema!=='cork.client/1') throw Error('Unsupported client state')
+    for (const [id,preview] of Object.entries(s.previews??{})) {
+      if (preview.expiry<=now) delete s.previews[id]
+    }
     for (const [key,item] of Object.entries(s.items)) {
       if (item.state==='pending' && item.expiry<=now) {
         delete item.payload
@@ -47,9 +50,11 @@ function enqueue(s,meta,p,now,review,confirm) {
   const key=meta.session+'/'+(review?.event??'statistics')
   const prior=s.items[key]
   if (prior) return prior.id
-  const id=randomUUID()
+  const preview=s.previews?.[meta.session]
+  const id=!review && preview?.inbox===p.inbox && preview?.project===p.project?preview.id:randomUUID()
   const row=payload(meta,p,id,review)
   if (confirm) confirm('submit',{destination:p.dir,payload:row})
+  if (!review && s.previews) delete s.previews[meta.session]
   s.items[key]={id,project:projectKey(meta),dir:p.dir,inbox:p.inbox,policy:p.policy,
     payload:row,retainUntil:meta.expires,state:'pending',tries:0,retryAt:0,expiry:Math.min(meta.expires,now+7*day)}
   return id
@@ -93,7 +98,7 @@ export function sync(now=Date.now()) {
         const meta=db.current(id), p=projectPolicy(s,meta)
         if (p?.mode!=='automatic' || meta.expires<=now) continue
         if (p.policy!==policyId) {issues.push('consent required');continue}
-        if (id!==p.first && lstatSync(join(dir,'meta')).mtimeMs<=p.since) continue
+        if (id!==p.first && (p.excluded.includes(id) || lstatSync(join(dir,'meta')).mtimeMs<=p.since)) continue
         enqueue(s,meta,p,now)
       } catch { issues.push('session not eligible') }
     }
@@ -182,16 +187,26 @@ export function client([action,...args],confirm,now=Date.now()) {
   if (action==='enable' && args.length===1 && a==='automatic') return update(s=>{
     const p=connected(s,meta)
     if (!meta.active) throw Error('Enable on an active session')
-    confirm('automatic',{destination:p.dir,linked:!!p.project,policyId,
+    confirm('automatic',{destination:p.dir,linked:!!p.project,synthetic:meta.synthetic,policyId,
+      fields:'Package version, complexity, tool counts, duration bands, feature exposure, diagnostics, verification counts, finding categories and unmet outcomes. No prose.',
+      retention:'Queue up to 7 days, inbox 30 days. Disable to purge pending items. Withdraw individual deliveries.',
       scope:'Current and future stopped sessions for this project and cohort. Local statistics only.'})
-    Object.assign(p,{mode:'automatic',since:now,first:meta.session})
+    // Snapshot IDs too. Restoring a pre-consent session can change its file times.
+    const excluded=readdirSync(db.root()).filter(id=>new RegExp(uuid.pattern).test(id))
+    Object.assign(p,{mode:'automatic',since:now,first:meta.session,excluded})
     return {mode:p.mode}
   },now)
   const review=action==='review' && args.length===2?{event:validate(uuid,a),topic:b}:undefined
   if (action==='preview' && !args.length) return update(s=>{
     const prior=s.items[meta.session+'/statistics']
     if (prior) return prior.payload??summary(prior)
-    return payload(meta,projectPolicy(s,meta)??{},randomUUID())
+    const p=projectPolicy(s,meta)
+    if (!p || p.mode==='off' || p.policy!==policyId) return payload(meta,{},randomUUID())
+    s.previews??={}
+    const preview=s.previews[meta.session]
+    if (preview?.inbox!==p.inbox || preview?.project!==p.project)
+      s.previews[meta.session]={inbox:p.inbox,project:p.project,id:randomUUID(),expiry:meta.expires}
+    return payload(meta,p,s.previews[meta.session].id)
   },now)
   if (action==='submit' && !args.length || review) {
     const id=update(s=>enqueue(s,meta,connected(s,meta),now,review,confirm),now)
