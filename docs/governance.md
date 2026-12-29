@@ -40,3 +40,9 @@ Before activation, check organisation plan support, protected branches, required
 ## Review cadence
 
 Review potential correctness and compatibility risks promptly. Review common friction and positive patterns weekly, then assess larger proposals monthly. Compare releases on matched inputs with independent behavioural tests. See [language health and roadmap](health.md) and [research methods](../lang/feedback/README.md).
+
+## Rehearse GitHub review
+
+The read-only research workflow runs the local synthetic tests on pull requests. The proposed branch rules remain a separate administrative action. Try `cork feedback inbox github DIR FILE` with a synthetic JSON fixture containing a GitHub-style `pull_request`, `reviews` and `check_runs`. See [the dry-run tests](../lang/feedback/governance.test.mjs) for the exact fields.
+
+The model expects an open, non-draft change targeting main, an independent owner approval on the current head and the latest successful compatibility, regressions, privacy and rollback checks on that head. Stale reviews fail. An eligible simulation never authorises a merge. A live integration would need to fetch authenticated facts, verify check sources and enforce the matching rules on GitHub itself.

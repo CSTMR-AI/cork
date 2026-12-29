@@ -16,3 +16,9 @@
 - [ ] Report historical gate results, additions, behavioural regression tests and gaps.
 - [ ] Explain how an application can stay pinned, migrate and roll back.
 - [ ] Exclude private evidence and avoid publishing any held-out tests.
+
+## Research and privacy
+
+- [ ] Use only public synthetic examples here. Exclude local receipts, aliases, evidence files and review history.
+- [ ] Describe any change in collection or contribution fields and how operators renew consent.
+- [ ] Check the candidate head independently. Rehearsal results do not grant publication or deployment approval.

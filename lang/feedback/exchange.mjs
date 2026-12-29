@@ -4,7 +4,7 @@ import {readSync} from 'node:fs'
 import {read} from './store.mjs'
 import {client} from './client.mjs'
 import {compareReleases,initInbox,ingest,inbox,dashboard,decide} from './intake.mjs'
-import {governance,decision} from './governance.mjs'
+import {governance,decision,githubReview} from './governance.mjs'
 import {contribution,policyId} from './contribution.mjs'
 
 // Interactive acknowledgement for a trusted operator on this machine.
@@ -30,6 +30,7 @@ export function exchange(args,json=false) {
   if (action!=='inbox') return client(args,confirm)
   if (op==='compare' && args.length===5) return inbox(dir,s=>compareReleases(s,file,args[4]))
   if (args.length===4) {
+    if (op==='github') return inbox(dir,s=>githubReview(s.owner,read(file)))
     if (op==='init') return initInbox(dir,file)
     if (op==='ingest') return ingest(dir,file)
     if (op==='decide') {

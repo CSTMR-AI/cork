@@ -62,3 +62,24 @@ export function issuePreview(item) {
     checklist:['Independent synthetic reproduction','Compatibility class and alternatives',
       'Acceptance test and rollback','Separate approval before public disclosure']}
 }
+
+// A projection of a GitHub pull request, reviews and required check runs.
+// A future trusted integration must fetch these facts itself. Local JSON is
+// untrusted, so this dry run never grants repository permissions.
+export function githubReview(owner,event) {
+  const pr=event.pull_request
+  const head=validate(sha,pr.head.sha)
+  const reviewer=validate(login,owner).toLowerCase()
+  const reasons=[]
+  if (pr.base.ref!=='main' || pr.state!=='open' || pr.draft!==false) reasons.push('target')
+  if (validate(login,pr.user.login).toLowerCase()===reviewer) reasons.push('self-review')
+  const reviews=event.reviews.filter(r=>r.user.login.toLowerCase()===reviewer)
+  const latest=reviews.sort((a,b)=>a.id-b.id).at(-1)
+  if (latest?.state!=='APPROVED' || latest.commit_id!==head) reasons.push('owner')
+  for (const name of governance.requiredChecks) {
+    const run=event.check_runs.filter(c=>c.head_sha===head && c.name===name)
+      .sort((a,b)=>a.id-b.id).at(-1)
+    if (run?.status!=='completed' || run.conclusion!=='success') reasons.push(name)
+  }
+  return {simulation:true,eligible:!reasons.length,reasons,publication:false}
+}
