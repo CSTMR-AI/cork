@@ -5,6 +5,7 @@ import {fingerprint} from '../verify/identity.mjs'
 import {uuid,validate} from './schema.mjs'
 import {write} from './store.mjs'
 import {checkContribution} from './contribution.mjs'
+import {investigation} from './triage.mjs'
 import {assess} from './compatibility.mjs'
 import {login,assessDecision,issuePreview} from './governance.mjs'
 
@@ -148,8 +149,7 @@ export function dashboard(s) {
       const last=s.reviews[draft]?.history.at(-1)
       const item={draft,key,signal,queue:g.queue,frequency:g.count,...evidence,
         state:last?.state??'draft',previous:last?.id??null,
-        hypothesis:'Investigate '+signal+' on a controlled fixture before attributing cause.',
-        acceptance:'Reproduce on a pin, compare the same inputs and preserve independent behavioural checks.'}
+        ...investigation(signal,g.queue)}
       drafts.push({...item,github:issuePreview(item)})
     }
   }

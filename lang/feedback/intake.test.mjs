@@ -112,3 +112,16 @@ test('removing a receipt erases associated review history and rejects old retrie
   assert.deepEqual(inbox(dir,s=>s.reviews),{})
   assert.equal(inbox(dir,(s,now)=>accept(s,raw,now)).reason,'removed')
 })
+
+test('triage suggests bounded experiments and keeps positive patterns separate',t=>{
+  const dir=box(t)
+  const data=sample()
+  for (const topic of ['extra-event','identity','units','unicode','timing']) {
+    const row=reduceBundle(data,randomUUID(),null,{event:data.events[3].id,topic})
+    inbox(dir,(s,now)=>accept(s,JSON.stringify(row),now))
+  }
+  const {drafts}=inbox(dir,dashboard)
+  assert.equal(drafts.length,5)
+  assert(drafts.every(d=>d.basis==='recommendation' && d.state==='draft' && d.queue==='positive'))
+  assert.match(drafts.find(d=>d.signal.endsWith('/identity')).acceptance,/identity/)
+})

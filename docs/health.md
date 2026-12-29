@@ -28,3 +28,7 @@ Cycle 01 includes a synthetic regression for a host callback that collided with 
 The current experiment covers private local intake, operator controls and a simulated approval path. A controlled partner study would come next, subject to permission. Public participation and a scheduled research service require a separate launch decision. Typed host contracts, boundary conversions and verification clarity are research questions. They carry no release commitment.
 
 [How to participate locally](contribute.md) · [Review decisions](governance.md) · [Research methods](../lang/feedback/README.md)
+
+## From signal to experiment
+
+Each draft suggests a layer to investigate, a synthetic reproduction plan and an acceptance check. These are fixed recommendations. The system cannot infer that a compiler defect occurred or that a suggested remedy will work. For a timing report, for example, compare the order of local actions with a queued microtask and a delayed fake provider. For a successful pattern, preserve its independent behaviour check before changing the guidance.
