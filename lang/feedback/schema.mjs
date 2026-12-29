@@ -1,3 +1,5 @@
+import { origins } from '../verify/summary.mjs'
+
 // A closed subset of JSON Schema 2020-12, shared by writers and readers.
 export const choice = words => ({enum:words.split(' ')})
 export const count = {type:'integer',minimum:0,maximum:Number.MAX_SAFE_INTEGER}
@@ -38,6 +40,14 @@ export const event = {oneOf:[
     [...Object.keys(identity),'kind','format','digest','mentions'])
 ]}
 export const bundle = object({schema:choice('cork.feedback/1'),reviewed:bool,events:list(event)})
+// Preserve strict v1 readers and reject extensions falsely labelled as v1.
+export const detailedEvent=structuredClone(event)
+detailedEvent.oneOf[0].properties.checks.properties.byOrigin=object(Object.fromEntries(
+  origins.map(name=>[name,object({passed:count,blocked:count,uncovered:count})])))
+export const detailedBundle=object({schema:choice('cork.feedback/2'),reviewed:bool,events:list(detailedEvent)})
+export function readBundle(x) {
+  return validate(x?.schema==='cork.feedback/2'?detailedBundle:bundle,x)
+}
 export function validate(s,x,path='input') {
   const fail = ()=>{throw Error('Invalid '+path)}
   if (s.oneOf) {

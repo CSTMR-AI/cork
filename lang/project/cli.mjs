@@ -7,7 +7,7 @@ import { doctor } from './doctor.mjs'
 
 const commands = new Set(['build','check','roundtrip','run','verify'])
 const valueFlags = new Set(['--project','--template','--out','--path','--max-frames','--cases','--draws','--shrinks','--seed','--timeout-ms'])
-const verification = new Set(['--changed','--all','--fresh','--integration','--cases','--draws','--shrinks','--seed','--timeout-ms'])
+const verification = new Set(['--summary','--changed','--all','--fresh','--integration','--cases','--draws','--shrinks','--seed','--timeout-ms'])
 
 function parseArgs([command,...args]) {
   const options = {paths:[]}, forwarded = [], positional = []
@@ -123,6 +123,10 @@ export async function projectCli(argv,output,execute) {
       if (integrations && !seen.size) {
         status = 1
         output.error('No integration checks selected')
+      }
+      if (json && forwarded.includes('--summary')) {
+        const {summarize}=await import('../verify/summary.mjs')
+        result.summary=summarize(result.results)
       }
       if (json) output.log(JSON.stringify(result))
       return status

@@ -1,7 +1,7 @@
 import { backlog,proposal } from './proposals.mjs'
 import { readFileSync } from 'node:fs'
 import { fingerprint } from '../verify/identity.mjs'
-import { bundle,codes,findingInput,validate } from './schema.mjs'
+import { bundle,detailedBundle,readBundle,codes,findingInput,validate } from './schema.mjs'
 import * as db from './store.mjs'
 import { report,render,merge } from './report.mjs'
 
@@ -35,7 +35,7 @@ function archive(format,file) {
 function execute([action,...args],json) {
   const [a,b]=args
   switch(action) {
-    case 'schema': return {bundle,finding:findingInput,proposal}
+    case 'schema': return {bundle,detailedBundle,finding:findingInput,proposal}
     case 'propose': case 'backlog': case 'advance': return backlog([action,...args])
     case 'start': {
       const names=args.filter(x=>x!=='--synthetic')
@@ -50,7 +50,7 @@ function execute([action,...args],json) {
       if (args.length!==1) break
       db.erase(a); return {deleted:a}
     case 'prune': return db.prune()
-    case 'inspect': return a?validate(bundle,db.read(a)):db.portable(db.local(),true)
+    case 'inspect': return a?readBundle(db.read(a)):db.portable(db.local(),true)
     case 'record':
       if (json && !args.length) return record(db.read(0))
       if (a && args.length<=2) return record({category:a,...(b && {observed:b})})

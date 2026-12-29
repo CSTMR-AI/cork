@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path'
 import { mkdirSync,readFileSync,writeFileSync,renameSync,readdirSync,rmSync,existsSync } from 'node:fs'
 import { compilerRevision,fingerprint } from '../verify/identity.mjs'
 import pkg from '../../package.json' with {type:'json'}
-import { uuid,validate,scale,bundle,event,prose } from './schema.mjs'
+import { uuid,validate,scale,readBundle,detailedEvent,prose } from './schema.mjs'
 
 export const root = ()=>resolve(process.env.CORK_FEEDBACK_HOME || join(homedir(),'.cork','feedback-v1'))
 const directory = id=>join(root(),validate(uuid,id,'session'))
@@ -47,15 +47,16 @@ export function save(data) {
   if (!active) throw Error('Session stopped or expired')
   const row={...meta,id:randomUUID(),at:Date.now(),compiler:compiler??=compilerRevision(),
     version:pkg.version,node:process.version,platform:['linux','darwin','win32'].includes(process.platform)?process.platform:'other',...data}
-  append(directory(meta.session),validate(event,row))
+  append(directory(meta.session),validate(detailedEvent,row))
   return row.id
 }
 export function portable(events,reviewed=false) {
   const rows=structuredClone(events)
   if (!reviewed) for (const row of rows) if (row.finding) for (const field of prose) delete row.finding[field]
-  return validate(bundle,{schema:'cork.feedback/1',reviewed,events:rows})
+  const schema=rows.some(r=>r.checks?.byOrigin)?'cork.feedback/2':'cork.feedback/1'
+  return readBundle({schema,reviewed,events:rows})
 }
 export function local() {
   const dir=directory(current().session)
-  return readdirSync(dir).filter(f=>f.endsWith('.json')).sort().map(f=>validate(event,read(join(dir,f))))
+  return readdirSync(dir).filter(f=>f.endsWith('.json')).sort().map(f=>validate(detailedEvent,read(join(dir,f))))
 }

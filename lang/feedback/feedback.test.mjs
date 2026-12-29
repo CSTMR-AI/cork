@@ -133,3 +133,30 @@ test('independent sessions, explicit retention, mixed cohorts and rejected unsaf
   assert.equal(db.prune().deleted,1)
   assert.equal(db.current(second.session).active,true)
 })
+
+test('summary evidence preserves v1 inputs and separates two authored examples from four generated laws',async t=>{
+  const dir=fixture(t), path=join(dir,'Action.crk')
+  await start('controls')
+  writeFileSync(path,`type Action do Save Drop end
+test "one" do
+  expect Save == Save
+end
+test "two" do
+  expect Drop == Drop
+end`.replace('Save Drop','Save\n  Drop'))
+  const legacy=await run('verify',path,'--fresh','--json')
+  assert.equal(legacy.status,0,legacy.out[0]?.slice(0,500))
+  assert.ok(JSON.parse(legacy.out[0]).checks.every(c=>!Object.hasOwn(c,'origin')))
+  const v1=db.portable(db.local())
+  assert.equal(v1.schema,'cork.feedback/1')
+  const detailed=await run('verify',path,'--fresh','--summary')
+  assert.equal(detailed.status,0)
+  assert.match(detailed.out.join('\n'),/example · 2 passed/)
+  const combined=db.portable(db.local())
+  assert.equal(combined.schema,'cork.feedback/2')
+  const c=report([combined,v1]).cohorts[0]
+  assert.equal(c.byOrigin.example.passed,2)
+  assert.equal(c.byOrigin.derived.passed,4)
+  assert.equal(c.unclassifiedVerificationRuns,1)
+  assert.throws(()=>report([{...combined,schema:v1.schema}]))
+})

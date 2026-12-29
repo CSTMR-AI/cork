@@ -1,3 +1,4 @@
+import { origin } from './summary.mjs'
 import { identities } from './identity.mjs'
 import { mkdtempSync,rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -95,6 +96,7 @@ export async function verify(file,options = {},progress = () => {},directory) {
         const origin = display(id)
         return origin.startsWith(sources.at(-1)[0]+'.') ? origin.split('.')[1] : origin
       })
+      result.origin = origin(job)
       progress({result})
       checks.push(result)
     }

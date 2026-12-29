@@ -97,6 +97,7 @@ define('run','Execute a zero-argument main with real services','[FILE | DIR]',
   ['Set main in crk.json or name the entry file. A named module must export main.','Without --out the build is temporary. An uncaught typed failure exits 1.'],'program')
 define('verify','Run tests, laws and service contracts','[FILE | DIR]',
   ['verify --changed --cases 20','verify --all --fresh','verify --json --seed 7'],{...paths,...frames,...budgets,
+    '--summary':'Group checks by origin, show problems first and count skipped checks separately.',
     '--changed':'Select affected checks for local feedback. Unchanged checks are listed as skipped.',
     '--fresh':'Bypass local caches and selection shortcuts.',
     '--all':'Run the full plan. Incompatible with --changed.',

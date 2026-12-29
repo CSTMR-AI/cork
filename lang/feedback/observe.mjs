@@ -1,3 +1,4 @@
+import { summarize,origins } from '../verify/summary.mjs'
 import { fingerprint } from '../verify/identity.mjs'
 import { explain } from '../checker/explain.mjs'
 import { tokenize } from '../checker/source.mjs'
@@ -24,8 +25,14 @@ export async function observe(argv,output,run) {
   const feedback={
     problem:safe(d=>diagnostics.push(issue(d))),
     error:safe((msg,error)=>diagnostics.push(issue({code:explain(msg,undefined,command,1,error).code}))),
-    verify:safe(report=>{
+    verify:safe((report,detailed)=>{
       checks??={passed:0,builtinPassed:0,blocked:0,skipped:0}
+      if (detailed) {
+        const {groups}=summarize([report])
+        checks.byOrigin??=summarize([]).groups
+        for (const name of origins) for (const [key,n] of Object.entries(groups[name]))
+          checks.byOrigin[name][key]+=n
+      }
       checks.skipped+=report.selection?.skipped?.length || 0
       for (const c of report.checks) {
         if (['Passed','Sampled','Exhaustive'].includes(c.status)) checks[c.builtin?'builtinPassed':'passed']++

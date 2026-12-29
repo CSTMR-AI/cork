@@ -1,10 +1,11 @@
 import { fingerprint } from '../verify/identity.mjs'
-import { validate,bundle } from './schema.mjs'
+import { origins } from '../verify/summary.mjs'
+import { readBundle } from './schema.mjs'
 
 const compare=(a,b)=>a<b?-1:a>b?1:0
 export function merge(inputs) {
   const seen=new Map()
-  for (const input of inputs) for (const row of validate(bundle,input).events) {
+  for (const input of inputs) for (const row of readBundle(input).events) {
     const old=seen.get(row.id)
     if (old && fingerprint(old)!==fingerprint(row)) throw Error('Conflicting event '+row.id)
     seen.set(row.id,row)
@@ -31,6 +32,9 @@ function summarize(rows) {
   const measured=rows.filter(r=>r.usage)
   const lines=sum(measured,r=>r.usage.lines)
   return {...scope(rows),attempts:attempts.length,successes:attempts.filter(r=>!r.status).length,
+    byOrigin:Object.fromEntries(origins.map(name=>[name,Object.fromEntries(['passed','blocked','uncovered']
+      .map(k=>[k,sum(verified,r=>r.checks.byOrigin?.[name][k]??0)]))])),
+    unclassifiedVerificationRuns:verified.filter(r=>!r.checks.byOrigin).length,
     checksPassed:sum(verified,r=>r.checks.passed),builtinPassed:sum(verified,r=>r.checks.builtinPassed),blocked:sum(verified,r=>r.checks.blocked),
     skipped:sum(verified,r=>r.checks.skipped),reportedMet:rows.filter(r=>r.finding?.behaviour==='met').length,
     reportedUnmet:rows.filter(r=>r.finding?.behaviour==='unmet').length,
@@ -81,7 +85,8 @@ export function report(inputs) {
 export function render(result) {
   return result.cohorts.map(c=>[
     c.cohort+' · '+c.projects.length+' projects, '+c.sessions.length+' sessions, '+c.frequency+' events',
-    'Check/build successes '+c.successes+'/'+c.attempts+' · passed '+c.checksPassed+' · blocked '+c.blocked+' · skipped '+c.skipped,
+    'Check/build successes '+c.successes+'/'+c.attempts+' · non-builtin passes '+c.checksPassed+' · blocked '+c.blocked+' · skipped '+c.skipped,
+    'Classified passes · '+origins.map(k=>k+' '+c.byOrigin[k].passed).join(', ')+' · runs without detail '+c.unclassifiedVerificationRuns,
     'Behaviour reported met '+c.reportedMet+' · unmet '+c.reportedUnmet,
     ...[...c.diagnostics,...c.findings,...c.sequences,...c.tools,...c.features,...c.versions].map(g=>
       (g.code??g.key)+' · '+g.frequency+' events across '+g.projects.length+' projects · '+g.events[0]),
