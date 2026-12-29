@@ -24,6 +24,7 @@ test('simulated owner approval is independent, revision-bound and fail closed',(
   assert.throws(()=>review('release-approved',{commit:'2'.repeat(40),checks}))
   move('release-approved',{commit,checks})
   move('released',{commit,checks})
-  move('measured',{commit,checks})
+  assert.throws(()=>review('measured',{commit,checks}))
+  move('measured',{commit,checks,measurement:{metric:'failures',before:1,after:0}})
   assert(!JSON.stringify(issuePreview({queue:'friction',state:'draft',raw:'never share'})).includes('never share'))
 })

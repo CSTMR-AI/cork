@@ -78,7 +78,7 @@ function execute([action,...args],json) {
     case 'preview': case 'submit': case 'review': case 'pending': case 'sync':
     case 'purge': case 'retry': case 'history': case 'withdraw': case 'receipt':
     case 'inbox': case 'policy': case 'demo':
-      return import('./exchange.mjs').then(m=>m.exchange([action,...args]))
+      return import('./exchange.mjs').then(m=>m.exchange([action,...args],json))
     default: break
   }
   throw Error('Use cork help feedback')

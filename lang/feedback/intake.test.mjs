@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {portable} from './store.mjs'
 import {reduceBundle} from './contribution.mjs'
-import {initInbox,inbox,accept,dashboard,day,withdraw,decide} from './intake.mjs'
+import {compareReleases,initInbox,inbox,accept,dashboard,day,withdraw,decide} from './intake.mjs'
 import {summarize} from '../verify/summary.mjs'
 
 const hidden='7'.repeat(64)
@@ -84,4 +84,19 @@ test('two linked projects, one unlinked and separate cohorts preserve provenance
   put(b)
   assert.throws(()=>inbox(dir,(s,now)=>decide(s,action,now)),/superseded/)
   assert.deepEqual(inbox(dir,dashboard,Date.now()+31*day).cohorts,[])
+})
+
+test('release deltas use matching cohort and complexity with real denominators',t=>{
+  const dir=box(t)
+  for (const version of ['0.1.0-preview.2','0.1.0-preview.3']) {
+    const row=reduceBundle(sample(),randomUUID())
+    if (version.endsWith('3')) {
+      row.data.diagnostics={}
+      row.data.successes=2
+    }
+    inbox(dir,(s,now)=>accept(s,JSON.stringify({...row,version}),now))
+  }
+  const {comparisons:[pair]}=inbox(dir,s=>compareReleases(s,'0.1.0-preview.2','0.1.0-preview.3'))
+  assert.equal(pair.successRateDelta,0.5)
+  assert.equal(pair.diagnosticRateDelta.MISSING_SIGNATURE,-0.5)
 })

@@ -5,6 +5,7 @@ import {fingerprint} from '../verify/identity.mjs'
 import {uuid,validate} from './schema.mjs'
 import {write} from './store.mjs'
 import {checkContribution} from './contribution.mjs'
+import {assess} from './compatibility.mjs'
 import {login,assessDecision,issuePreview} from './governance.mjs'
 
 export const day=86400000
@@ -168,7 +169,36 @@ export function decide(s,input,now) {
   if (!draft) throw Error('Unknown or superseded draft')
   const item=s.reviews[draft.draft]??={evidence:draft.evidence,history:[]}
   const action=assessDecision(s.owner,draft.draft,item.history,input)
+  if (input.state==='proposed') {
+    const p=input.proposal
+    if (!p || assess(p.assessment).class!==input.change ||
+        JSON.stringify([...p.evidence].sort())!==JSON.stringify(draft.evidence))
+      throw Error('Expected assessed proposal with matching evidence')
+  }
   const entry={...action,id:randomUUID(),at:now,simulation:true}
   item.history.push(entry)
   return entry
+}
+
+// Compare rates on equal complexity/cohort strata. Missing exposure is unknown.
+// This is descriptive only. Different compiler builds may share package versions.
+export function compareReleases(s,from,to) {
+  const versions=dashboard(s).cohorts
+  if (from===to || ![from,to].every(v=>versions.some(c=>c.key.split('/')[1]===v)))
+    throw Error('Expected two distinct observed package versions')
+  const comparisons=[]
+  for (const a of versions) {
+    const [cohort,version,complexity]=a.key.split('/')
+    if (version!==from) continue
+    const b=versions.find(c=>c.key===[cohort,to,complexity].join('/'))
+    if (!b) continue
+    const change=(x,y)=>x===null || y===null?null:y-x
+    const codes=[...new Set([...Object.keys(a.diagnostics),...Object.keys(b.diagnostics)])].sort()
+    const incidence=(c,key)=>rate(c.diagnostics[key]?.affected??0,c.attempts)
+    comparisons.push({cohort,complexity,from:a.key,to:b.key,attempts:[a.attempts,b.attempts],
+      successRateDelta:change(a.successRate,b.successRate),
+      diagnosticRateDelta:Object.fromEntries(codes.map(k=>[k,change(incidence(a,k),incidence(b,k))])),
+      evidence:[a.evidence,b.evidence]})
+  }
+  return {basis:'descriptive package-version rates, unmatched tasks',comparisons}
 }

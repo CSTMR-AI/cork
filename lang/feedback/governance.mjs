@@ -1,6 +1,7 @@
 // An offline model of the proposed GitHub checks. Nothing here authenticates
 // a GitHub identity, grants repository access or performs an external action.
-import {choice,object,validate,uuid} from './schema.mjs'
+import {proposal} from './proposals.mjs'
+import {choice,count,object,validate,uuid} from './schema.mjs'
 
 const moves = {
   draft: ['investigating','deferred','declined'],
@@ -27,12 +28,14 @@ const revision={type:'string',pattern:'^[a-f0-9]{64}$'}
 export const decision=object({
   draft:revision, previous:uuid, reviewer:login, author:login,
   state:choice(Object.keys(moves).join(' ')), change:choice('A B C D E'),
-  commit:sha, reason:choice('reproduce evidence duplicate insufficient experiment fix retest regression delivery outcome'),
+  commit:sha, proposal, measurement:object({metric:choice('failures attempts milliseconds lines'),before:count,after:count}), reason:choice('reproduce evidence duplicate insufficient experiment fix retest regression delivery outcome'),
   checks:object(Object.fromEntries(governance.requiredChecks.map(key=>[key,{type:'boolean'}])))
 },['draft','reviewer','author','state','change','reason'])
 
 export function assessDecision(owner,draft,history,input) {
   validate(decision,input)
+  if (input.proposal && input.state!=='proposed') throw Error('Attach proposal only when proposing')
+  if ((input.state==='measured')!==!!input.measurement) throw Error('Record a before and after at measurement')
   const last=history.at(-1)
   if (input.reviewer!==owner || input.author.toLowerCase()===owner.toLowerCase())
     throw Error('Independent owner review required')
