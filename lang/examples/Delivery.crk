@@ -1,0 +1,115 @@
+module Delivery export ()
+import Trace
+
+type Event do
+  Claimed(Int)
+  Revoked
+  Journal
+  ReadBack
+  Sent
+  Released
+end
+
+type Fault do
+  Healthy
+  BeforeWrite
+  LostReply
+end
+
+type Outcome do
+  Delivered
+  Denied
+  NotWritten
+  Reconcile
+end
+
+service Store do
+  claim : Int -> Bool
+  allowed : () -> Bool
+  observe : Event -> Unit
+  write : Fault -> Bool
+  recorded : () -> Bool
+end
+
+# The simulated claim is atomic. A production store needs conditional writes.
+provider memory : Store do
+  state : List(Event) = []
+  claim(worker) = if any(state.get(), is_claim) then false else do
+    state.put(append(state.get(), Claimed(worker)))
+    true
+  end
+  allowed() = not contains(state.get(), Revoked)
+  observe(event) = state.put(append(state.get(), event))
+  write(BeforeWrite) = false
+  write(fault) = do
+    state.put(append(state.get(), Journal))
+    fault == Healthy
+  end
+  recorded() = contains(state.get(), Journal)
+end
+
+is_claim : Event -> Bool
+is_claim(Claimed(_)) = true
+is_claim(_) = false
+
+persist : Fault -> Outcome needs Store
+persist(fault) = if Store.write(fault) then do
+  Store.observe(Sent)
+  Delivered
+end else do
+  Store.observe(ReadBack)
+  if Store.recorded() then Reconcile else NotWritten
+end
+
+deliver : (Int, Fault) -> Outcome needs Store, Clock
+deliver(worker, fault) = if Store.claim(worker) then ensure do
+  Clock.wait(milliseconds(5))
+  if Store.allowed() then persist(fault) else Denied
+cleanup status do
+  Store.observe(Released)
+end else Denied
+
+compete : Int -> Outcome needs Store, Clock
+compete(worker) = deliver(worker, Healthy)
+
+withdraw : Int -> Outcome needs Store, Clock
+withdraw(0) = do
+  Clock.wait(milliseconds(1))
+  Store.observe(Revoked)
+  Denied
+end
+withdraw(worker) = compete(worker)
+
+test "only one competing worker commits" with Store = memory do
+  outcomes = concurrent([1, 2], compete)
+  expect count(outcomes, x -> x == Delivered) == 1
+  events = snapshot(Store)
+  expect count(events, is_claim) == 1
+  expect Trace.in_order(events, [Journal, Sent, Released])
+  expect Trace.exactly_once(events, Journal)
+  expect Trace.exactly_once(events, Sent)
+end
+
+test "withdrawal while waiting forbids delivery" with Store = memory do
+  expect concurrent([1, 0], withdraw) == [Denied, Denied]
+  expect snapshot(Store) == [Claimed(1), Revoked, Released]
+  expect Trace.excludes(snapshot(Store), [Journal, Sent])
+end
+
+test "failure before write is safe to distinguish" with Store = memory do
+  expect deliver(1, BeforeWrite) == NotWritten
+  expect snapshot(Store) == [Claimed(1), ReadBack, Released]
+end
+
+test "lost reply requires reconciliation without another write" with Store = memory do
+  expect deliver(1, LostReply) == Reconcile
+  expect snapshot(Store) == [Claimed(1), Journal, ReadBack, Released]
+end
+
+test "deadline runs cleanup without a write" with Store = memory do
+  expect Clock.timeout(milliseconds(1)) do
+    deliver(1, Healthy)
+  end fails Timeout
+  expect snapshot(Store) == [Claimed(1), Released]
+  expect pending_children() == 0
+end

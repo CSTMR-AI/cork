@@ -1,3 +1,4 @@
+import { standardDirectory } from '../checker/modules.mjs'
 import { origin } from './summary.mjs'
 import { identities } from './identity.mjs'
 import { mkdtempSync,rmSync } from 'node:fs'
@@ -96,7 +97,7 @@ export async function verify(file,options = {},progress = () => {},directory) {
         const origin = display(id)
         return origin.startsWith(sources.at(-1)[0]+'.') ? origin.split('.')[1] : origin
       })
-      result.origin = origin(job)
+      result.origin = origin(job,standardDirectory)
       progress({result})
       checks.push(result)
     }

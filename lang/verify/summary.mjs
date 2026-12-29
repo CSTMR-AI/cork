@@ -1,9 +1,10 @@
 // Count executions, never generated cases, unique behaviours or branch coverage.
-export const origins = ['example','law','contract','derived','builtin','other']
+export const origins = ['example','law','contract','derived','library','builtin','other']
 export const positive = new Set(['Passed','Sampled','Exhaustive'])
-export function origin(job) {
+export function origin(job,standardDirectory) {
   if (job.builtin) return 'builtin'
   if (job.warning) return 'other'
+  if (job.sites?.[0]?.file?.startsWith(standardDirectory)) return 'library'
   if (job.example) return 'example'
   if (job.declaration) return job.declaration.kind==='contract' ? 'contract' : 'law'
   return 'derived'

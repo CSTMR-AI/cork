@@ -1,0 +1,31 @@
+module Trace export (in_order, excludes, exactly_once)
+
+# Match a subsequence. Each required occurrence consumes a distinct event.
+in_order : (List(a), List(a)) -> Bool given Eq(a)
+in_order(_, []) = true
+in_order([], _) = false
+in_order([x, ..xs], [y, ..ys]) = if x == y then in_order(xs, ys) else in_order(xs, [y, ..ys])
+
+excludes : (List(a), List(a)) -> Bool given Eq(a)
+excludes(events, forbidden) = not any(events, item -> contains(forbidden, item))
+
+exactly_once : (List(a), a) -> Bool given Eq(a)
+exactly_once(events, item) = fold(events, 0, (n, x) -> if x == item then n + 1 else n) == 1
+
+test "required order preserves multiplicity" do
+  expect in_order([1, 2, 3], [1, 3])
+  expect not in_order([1, 2], [2, 1])
+  expect not in_order([1], [1, 1])
+  expect in_order([1, 2, 1], [1, 1])
+  expect in_order([1], [])
+  expect not in_order([], [1])
+end
+
+test "forbidden calls and counts" do
+  expect excludes([], [1])
+  expect excludes([1, 2], [3])
+  expect not excludes([1, 2], [2, 3])
+  expect exactly_once([1, 2], 1)
+  expect not exactly_once([1, 1], 1)
+  expect not exactly_once([], 1)
+end
