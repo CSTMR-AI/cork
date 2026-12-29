@@ -19,7 +19,8 @@
   <a href="docs/README.md">Docs</a> ·
   <a href="docs/stability.md">Stability Charter</a> ·
   <a href="docs/adoption.md">Use with TypeScript</a> ·
-  <a href="CONTRIBUTING.md">Contribute</a>
+  <a href="docs/contribute.md">Help improve Cork</a> ·
+  <a href="CONTRIBUTING.md">Contribute code</a>
 </p>
 
 ## The button said Preview. The printer disagreed.

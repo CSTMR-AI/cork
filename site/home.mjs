@@ -15,7 +15,7 @@ const questions = [
   ['Can I use this with a coding agent?',
     '<a href="docs/prompts.html">Choose a starter prompt</a> and use <code>cork init --agent</code> in a new project. Your agent can inspect callers, check an unsaved draft against other modules and get suggested edits through the CLI or a read-only MCP server. <a href="docs/tooling.html">Set up your tools</a>.'],
   ['Does Cork send my code or feedback anywhere?',
-    'Feedback collection is off by default. An authorised session records evidence locally and leaves source capture off. Review and sanitise any export before you choose to share it. <a href="docs/feedback.html">Read the privacy guidance</a>.'],
+    'Feedback collection is off by default. An authorised session records evidence locally. The optional contribution tool uses a private inbox on this machine. It makes no network requests. <a href="docs/privacy.html">Read the Feedback Privacy Charter</a>.'],
   ['How do I control upgrades?',
     'Pin a full source revision or an archive and lockfile. Keep the compiler, runtime and library together. Test a candidate on a copy of your app, compare behaviour and keep the previous build for rollback. <a href="docs/stability.html">Read the Cork Stability Charter</a>.'],
   ['Is this ready for production?',
@@ -98,9 +98,11 @@ export function home(version,total) {
     <div class="pitch">
       <div class="eyebrow"><i></i>How Cork evolves</div>
       <h2>One report. One fix.<br>Same callback.</h2>
-      <p>Developers and coding agents can record what worked, what failed and how they fixed it. Collection is opt-in and local. You review what leaves your machine.</p>
+      <p>Developers and coding agents can record what worked, what failed and how they fixed it. Collection is opt-in and local. You control what enters a private inbox. Try the process offline with three invented projects.</p>
       <p>Maintainers reproduce the problem and try the smallest fix first. Sometimes a better example is enough. A change that breaks a protected program or alters its behaviour blocks a compatible release.</p>
       <div class="choices">
+        <a class="button primary" href="docs/contribute.html">Help improve Cork</a>
+        <a class="under" href="docs/privacy.html">Feedback Privacy Charter</a>
         <a class="under" href="docs/feedback.html">Record feedback locally</a>
         <a class="under" href="docs/stability.html#executable-gates">See the compatibility checks</a>
       </div>

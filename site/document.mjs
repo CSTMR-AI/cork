@@ -1,3 +1,4 @@
+import { exampleContribution } from './contribution.mjs'
 import MarkdownIt from 'markdown-it'
 import { posix } from 'node:path'
 import { existsSync, readFileSync, statSync } from 'node:fs'
@@ -95,6 +96,7 @@ export function fromMarkdown(page,{search,files,lessons,download}) {
   search.push([title,page.group,page.path,description])
   let html = md.renderer.render(tokens,md.options,env)
   const base = rootFor(page.path)
+  if (page.key==='contribute') html=html.replace('</p>','</p>'+exampleContribution(download.version))
   if (page.key==='prompts' && download.source) {
     html = html.replace(/(<h2 id="build-your-first-cork-program">.*?<\/h2>)/,match=>match+
       '<div class="prompt-download"><a download href="'+base+'downloads/'+download.source+'">'+icon('download')+'Download the Cork source ZIP</a></div>')

@@ -31,7 +31,12 @@ define('feedback','Collect and review local development evidence','ACTION [ARGS]
   ['Set CORK_FEEDBACK_SESSION to the returned session ID in this agent only. Use anonymous labels.',
    'Use status, inspect, stop, delete SESSION, prune, schema or record --json (stdin).',
    'Use import markdown|log|tests|session FILE, combine OUT FILE..., report [FILE...]. No network access.',
-   'Use propose DIR SPEC BUNDLE..., backlog DIR [KEY], advance DIR KEY STATE REASON.'])
+   'Use propose DIR SPEC BUNDLE..., backlog DIR [KEY], advance DIR KEY STATE REASON.',
+   'Try feedback demo with synthetic projects. Read cork learn contribute and feedback policy.',
+   'Operator only: connect DIR [linked], connection, enable automatic, disable [all].',
+   'After stop: preview, submit, review FINDING_ID TOPIC, pending, sync, retry ID, purge, history, receipt ID, withdraw ID.',
+   'Local simulation: inbox init DIR OWNER, inbox ingest DIR FILE, inbox report DIR, inbox compare DIR FROM TO.',
+   'Use inbox board DIR, inbox history DIR, inbox decide DIR FILE or inbox prune DIR.'])
 define('version','Identify the compiler, runtime and platform','',['--version','version --json'])
 define('init','Create a working project','[DIR]',['init demo --agent','init shop --template host'],{
   '--template NAME':'Choose main (default), library with a JS client or host with a TypeScript client.',

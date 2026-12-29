@@ -74,6 +74,15 @@ try {
       }
       await page.setViewportSize({width,height})
     }
+    await $('#evolution a[href="docs/contribute.html"]').click()
+    await page.waitForURL('**/docs/contribute.html')
+    await $('.packet summary').focus()
+    await page.keyboard.press('Enter')
+    assert(await $('.packet pre').isVisible())
+    assert(!((await $('.packet pre').textContent()).includes('guessing')))
+    await size(page)
+    if (full) await inspect(page,'Contribution preview')
+    await go('')
     await $('.hero a[href="docs/prompts.html"]').click()
     await page.waitForURL('**/docs/prompts.html')
     await size(page)

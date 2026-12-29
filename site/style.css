@@ -458,3 +458,8 @@ dialog::backdrop{background:#18161482}
   .downloads-page>p,.artifacts p{font-size:17px}
   .downloads-page .choices{gap:18px;align-items:flex-start;flex-direction:column}
 }
+
+.packet{background:var(--subtle);border:1px solid var(--rule);border-radius:16px;margin-block:28px;padding:clamp(16px,2.4vw,30px)}
+.packet summary{display:flex;align-items:center;justify-content:space-between;gap:14px;border-top:1px solid var(--line);padding-top:16px;font-weight:650;color:var(--ink)}
+.packet details[open] summary svg{transform:rotate(45deg)}
+.packet .snippet{margin-bottom:0}

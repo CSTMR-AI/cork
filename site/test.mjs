@@ -186,3 +186,17 @@ test('the homepage connects upgrade control to the charter and a local feedback 
   assert.match(content(cycle),/decode/)
   assert.match(content(cycle),/regression test/)
 })
+
+test('the offline contribution example contains only a synthetic reviewed classification',async ()=>{
+  const {checkContribution}=await import('../lang/feedback/contribution.mjs')
+  const packet=pages.get('docs/contribute.html').all.find(n=>attr(n,'class')==='packet')
+  const code=[...nodes(packet)].find(n=>n.tagName==='pre')
+  const row=checkContribution(JSON.parse(content(code)))
+  assert.equal(row.synthetic,true)
+  assert.equal(row.data.topic,'units')
+  assert(!content(code).includes('guessing'))
+  for (const key of ['contribute','health','privacy','governance']) {
+    assert(html('llms.txt').includes('docs/'+key+'.html'))
+    assert(state.search.some(([, ,route])=>route==='docs/'+key+'.html'))
+  }
+})

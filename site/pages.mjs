@@ -19,9 +19,16 @@ const chapters = [
   ]],
   ['Develop', [
     ['tooling','Editors and agents'],
-    ['feedback','Development evidence'],
+
     ['stability','Stability Charter'],
     ['troubleshooting','Troubleshooting']
+  ]],
+  ['Help improve Cork', [
+    ['contribute','Contribute feedback'],
+    ['privacy','Feedback Privacy Charter'],
+    ['feedback','Development evidence'],
+    ['governance','Governance'],
+    ['health','Health and roadmap']
   ]],
   ['Reference', [
     ['cli','CLI commands',null],

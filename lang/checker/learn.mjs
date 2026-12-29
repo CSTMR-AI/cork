@@ -65,6 +65,7 @@ export function learn([command,...args],output) {
         '  cork check --suggest --json    inspect errors without running adapters',
         '  cork verify --changed --cases 20  select affected checks during local edits',
         '  cork learn feedback            optional local evidence collection',
+        '  cork learn contribute          local research demo and operator controls',
         '  cork watch [check|build|verify]   repeat on save',
         '  cork verify --all --fresh      final ordinary checks',
         '  cork verify --summary          distinguish authored, library and generated checks',
@@ -80,6 +81,9 @@ export function learn([command,...args],output) {
         'cork examples WORD · search samples. cork learn 3 · print the checkout sample.',
         'cork learn commands · list commands. cork learn help COMMAND · show options and examples.'
       ].join('\n')
+    } else if (target==='contribute') {
+      content = doc('../docs/contribute.md').trimEnd()
+      result.revision = fingerprint(result.revision,content)
     } else if (target==='prompts' || target==='prompt') {
       result.prompts = prompts.map(({id,title})=>({id,title}))
       content = result.prompts.map(({id,title})=>('cork learn prompt '+id).padEnd(28)+title).join('\n')

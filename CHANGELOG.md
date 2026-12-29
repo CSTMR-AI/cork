@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Optional [local contribution rehearsal](docs/contribute.md), [Feedback Privacy Charter](docs/privacy.md), private statistics and simulated approval gates. Existing bundles remain local. Try `cork feedback demo` with synthetic fixtures.
+
 ## 0.1.0-preview.3
 
 - The homepage shows how a callback report led to a regression test. Review [upgrade and rollback steps](docs/migration.md#evaluate-preview-3) before changing a pin.

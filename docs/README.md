@@ -12,6 +12,13 @@ Cork is a typed language for JavaScript applications. You can read a function’
 - [Cork Stability Charter](stability.md) explains compatibility gates and safe upgrades.
 - [Move from Crk](migration.md) keeps existing files and builds working.
 
+## Help improve Cork
+
+- [Try the local contribution demo](contribute.md) with three synthetic projects.
+- [Feedback Privacy Charter](privacy.md) describes the two consent decisions and how to withdraw.
+- [Research governance](governance.md) explains the owner review simulation.
+- [Language health and roadmap](health.md) explains how to interpret release comparisons.
+
 ## Learn by changing a card order
 
 1. [Read a program](language.md) and format a greeting.

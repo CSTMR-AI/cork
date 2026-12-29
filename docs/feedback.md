@@ -2,6 +2,8 @@
 
 A passing check settles a type question. It cannot tell us whether the app charged the right amount. Track the user-visible outcome separately. This optional study works offline with Node 24. Use the same pinned Cork checkout or installed binary throughout a task.
 
+The experimental [contribution workflow](contribute.md) reduces a stopped session to a separate, restricted format. The [Feedback Privacy Charter](privacy.md) explains what stays local. No submission is required.
+
 ## Start one task
 
 Get the application's permission first. Choose random study aliases, stable across worktrees for the same project. Agree on complexity before starting. For example, use low for a single pure rule, medium for a module boundary and high for a workflow with several systems. Start a new session for each agent and task.
@@ -50,7 +52,7 @@ The finding above is illustrative. Record only what happened. Use trusted projec
 
 Use `cork feedback schema` for JSON Schema definitions of bundle, finding input and proposal. Only category is required for a finding. Use compiler, language, types, library, diagnostic, docs, discovery, tooling, performance, boilerplate, host, misunderstanding, positive, prevented or other. Explain why an adapter remains and what was attempted before choosing it. Record a prevented defect only when you can describe the faulty behaviour and the check that blocked it. Attach event IDs with related. Use anonymous topic, helper and workaroundKey tags agreed across projects. The recorder normalises and hashes those tags. Cost in costMicros is in millionths of a US dollar. Omit unknown numbers. Use minutesLostEstimate for estimates.
 
-Never enter customer information, secrets, proprietary source or raw transcripts. Use invented reproductions and anonymous references. A basic sensitive-text check cannot guarantee safety. Keep shell history clean by using standard input. Default exports strip all narrative fields, including references and reproductions. Only use `export FILE --reviewed` after inspecting every local finding and manually sanitising its text. Review the resulting file again. Hashes, timestamps, rare patterns and version information can identify a project. Hashes are linkable and guessable. Share only with separate approval. No feedback command posts data.
+Never enter customer information, secrets, proprietary source or raw transcripts. Use invented reproductions and anonymous references. A basic sensitive-text check cannot guarantee safety. Keep shell history clean by using standard input. Default exports strip all narrative fields, including references and reproductions. Only use `export FILE --reviewed` after inspecting every local finding and manually sanitising its text. Review the resulting file again. Hashes, timestamps, rare patterns and version information can identify a project. Hashes are linkable and guessable. Share only with separate approval. No feedback command sends data over the network.
 
 ## Recover older evidence
 

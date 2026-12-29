@@ -15,6 +15,10 @@ contract and privacy boundaries with `node --test --test-isolation=none lang/fee
 Run `node lang/evaluation/trials/run.mjs controls` after changing the trial suite.
 Never commit field bundles or launch paid model runs as part of routine tests.
 
+For the local contribution rehearsal use `node lang/cork feedback demo`.
+Keep it synthetic. Do not enrol projects, post private records or treat a
+simulated owner approval as permission. See [governance](docs/governance.md).
+
 ## Compatibility before speed
 
 Apply the [Stability Charter](docs/stability.md) to every user-facing change.
