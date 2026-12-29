@@ -45,8 +45,8 @@ async function generate(dest,sourceArchive) {
   search.push(['Downloads','Project','downloads.html','Install source ZIP offline compiler archive VSIX'])
   const context = {files,search,lessons,download}
   const write = options=>put(options.path,layout({...options,repo,origin}))
-  write({path:'index.html',active:'home',title:'Cork · Unscrew your application.',
-    description:'A typed language for JavaScript. See the services a function needs and the errors it can raise before you run it.',
+  write({path:'index.html',active:'home',title:'Cork evolves. You set the pace.',
+    description:'Cork is a typed language that compiles to JavaScript. Learn how developers and AI agents shape Cork and how the Stability Charter protects working programs.',
     body:home(download.version,entries.length),compiler:true})
   for (const page of [...guides,{file:'lang/project/agent.md',path:'docs/starter-guide.html',label:'Starter instructions',group:'Develop'}]) {
     const doc = page.key==='cli'?cliPage(page,search):fromMarkdown(page,context)

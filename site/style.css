@@ -70,7 +70,7 @@ footer{border-top:1px solid var(--rule)}
 
 /* Cover */
 .hero{display:grid;grid-template-columns:1.2fr 1fr;gap:1%;align-items:center;padding:clamp(70px,6.6vw,102px) 0 clamp(78px,7.3vw,114px)}
-.intro h1{font-size:clamp(63px,6.95vw,96px);line-height:.995;font-weight:760;letter-spacing:-.045em;word-spacing:.02em;text-wrap:nowrap}
+.intro h1{font-size:min(6vw,80px);line-height:.995;font-weight:760;letter-spacing:-.045em;word-spacing:.02em;text-wrap:nowrap}
 .underlined{display:inline-block;position:relative}
 .underlined em{font-style:normal;color:var(--sketch)}
 .underlined svg{fill:var(--sketch);position:absolute;bottom:-.22em;left:0;width:97%;height:.26em;transform:rotate(-1.2deg)}
@@ -78,7 +78,9 @@ footer{border-top:1px solid var(--rule)}
 .runner{display:block;width:100%;max-width:535px;height:auto;justify-self:end;transform:rotate(-3deg)}
 [data-theme=dark] .runner{filter:drop-shadow(1px 1px 0 #ffe9bd) drop-shadow(-1px -1px 0 #ffe9bd)}
 .choices{gap:16px;flex-wrap:wrap}
-.terminal-start{display:inline-flex;align-items:center;gap:8px;margin-top:24px;font-weight:620;text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--sketch)}
+.terminal-start{display:inline-flex;align-items:center;gap:8px}
+.hero-links{display:flex;flex-wrap:wrap;gap:10px 22px;margin-top:24px;font-size:16px}
+.hero-links a{font-weight:620;text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--sketch)}
 .terminal-start .icon{width:18px;height:18px}
 .button{display:inline-flex;justify-content:center;align-items:center;gap:9px;font-weight:730;line-height:1.18;letter-spacing:-.02em;padding:0 24px;min-height:53px;border:1.8px solid var(--ink);border-radius:11px;color:var(--ink);box-shadow:0 3px 0 var(--ink);font-size:17px;text-align:center}
 .button.primary{background:var(--orange);color:#191916;border-color:#1c1c1c;box-shadow:0 3px 0 #1c1c1c}
@@ -116,6 +118,16 @@ footer{border-top:1px solid var(--rule)}
 .explain p{max-width:34ch;margin-top:9px}
 .promises>.under{margin-left:33px}
 .adopt{grid-template-columns:1fr .84fr}
+.evolution{border-top:1px solid var(--rule)}
+.cycle{padding:clamp(22px,3vw,46px);background:var(--subtle);border-radius:18px}
+.cycle h3{font-size:clamp(26px,2.4vw,36px)}
+.cycle ol{list-style:none;padding:0;margin-top:28px}
+.cycle li{position:relative;padding:0 0 22px 27px}
+.cycle li:last-child{padding-bottom:0}
+.cycle li:not(:last-child)::before{content:"";position:absolute;top:14px;left:5px;height:100%;border-left:2px solid var(--line)}
+.cycle li::after{content:"";position:absolute;left:0;top:8px;width:12px;height:12px;border-radius:50%;background:var(--orange)}
+.cycle p{margin-top:4px;line-height:1.5}
+.cycle code{background:var(--paper)}
 .adopt .pitch{grid-column:2;grid-row:1}
 .tabs{padding-bottom:11px;gap:16px;margin-bottom:5px}
 .tabs button{padding:4px 5px 6px;font:580 15px var(--mono);border-bottom:2px solid transparent;color:var(--sub)}
@@ -292,7 +304,7 @@ dialog::backdrop{background:#18161482}
   .hero{grid-template-columns:1.25fr 1fr}
   .nav{gap:26px}
   .navlinks{gap:19px;font-size:15px}
-  .intro h1{font-size:7.35vw}
+  .intro h1{font-size:6.2vw}
   .intro p{margin-top:36px;font-size:18px}
   .choices{gap:12px}
   .split,.faq{grid-template-columns:1fr;gap:36px}
@@ -336,9 +348,9 @@ dialog::backdrop{background:#18161482}
   .navlinks a{display:block}
   .open .navlinks{display:block}
   .hero{display:flex;flex-direction:column;gap:30px;text-align:center;padding-block:54px 43px}
-  .intro h1{font-size:clamp(47px,12.5vw,78px);line-height:.99}
+  .intro h1{font-size:min(10.8vw,74px);line-height:.99}
   .intro p{margin:31px auto 25px;max-width:430px;line-height:1.5;font-size:18px}
-  .intro .choices{justify-content:center}
+  .intro .choices,.hero-links,.intro .eyebrow{justify-content:center}
   .runner{max-width:340px;width:78%}
   .split,.faq,.promises{padding-block:55px}
   .pitch h2,.home h2{font-size:clamp(31px,6.85vw,44px)}
@@ -408,7 +420,7 @@ dialog::backdrop{background:#18161482}
   .footer nav{font-size:14px;gap:11px 17px}
 }
 @media(max-width:370px){
-  .intro h1{font-size:12.65vw}
+  .intro h1{font-size:10.7vw}
   .hero{padding-top:42px}
   .intro .button,.pitch .button{font-size:14px;padding-inline:10px}
   .choices,.pitch .choices{gap:10px}

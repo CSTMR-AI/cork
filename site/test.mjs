@@ -172,3 +172,17 @@ test('standalone downloads are checksummed and the offline compiler is the same 
   assert.equal(JSON.parse(standalone.match(/<script id="data" type="application\/json">([\s\S]*?)<\/script>/)[1]).worker,data.worker)
   assert.equal(JSON.parse(html('assets/compiler.js').slice('globalThis.CORK_WORKER='.length,-1)),data.worker)
 })
+
+test('the homepage connects upgrade control to the charter and a local feedback example',()=>{
+  const {all} = pages.get('index.html')
+  const hero = all.find(n=>attr(n,'class')==='frame hero')
+  const cycle = all.find(n=>attr(n,'id')==='evolution')
+  const links = section=>[...nodes(section)].map(n=>attr(n,'href'))
+  assert.ok(links(hero).includes('docs/stability.html'))
+  assert.ok(links(hero).includes('#evolution'))
+  assert.match(content(hero),/Developer preview/)
+  assert.ok(links(cycle).includes('docs/feedback.html'))
+  assert.match(content(cycle),/opt-in and local/)
+  assert.match(content(cycle),/decode/)
+  assert.match(content(cycle),/regression test/)
+})

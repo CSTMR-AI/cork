@@ -14,8 +14,12 @@ const questions = [
     'It checks Cork types, pattern coverage, services and typed failures. A JavaScript adapter can still perform undeclared work. A sampled law can miss a case. Keep host adapters small and test them against the actual system. <a href="docs/testing.html">Read the test results</a>.'],
   ['Can I use this with a coding agent?',
     '<a href="docs/prompts.html">Choose a starter prompt</a> and use <code>cork init --agent</code> in a new project. Your agent can inspect callers, check an unsaved draft against other modules and get suggested edits through the CLI or a read-only MCP server. <a href="docs/tooling.html">Set up your tools</a>.'],
+  ['Does Cork send my code or feedback anywhere?',
+    'Feedback collection is off by default. An authorised session records evidence locally and leaves source capture off. Review and sanitise any export before you choose to share it. <a href="docs/feedback.html">Read the privacy guidance</a>.'],
+  ['How do I control upgrades?',
+    'Pin a full source revision or an archive and lockfile. Keep the compiler, runtime and library together. Test a candidate on a copy of your app, compare behaviour and keep the previous build for rollback. <a href="docs/stability.html">Read the Cork Stability Charter</a>.'],
   ['Is this ready for production?',
-    'Cork is a developer preview. Pin a compiler version, run the verifier and your host tests, and start with a reversible change. Syntax and generated interfaces can change. <a href="docs/changes.html">Read the release notes</a>.']
+    'Cork is a developer preview. Start with a reversible change. Compatibility checks cover selected historical programs and interfaces. Syntax and generated interfaces can still change during preview. Run your own integration tests before upgrading. <a href="docs/changes.html">Read the release notes</a>.']
 ]
 
 function previewProgram(code) {
@@ -33,13 +37,18 @@ export function home(version,total) {
 <main id="main" tabindex="-1">
   <section class="frame hero">
     <div class="intro">
-      <h1>Unscrew your<br><span class="underlined">application<em>.</em><svg viewBox="0 0 530 31" aria-hidden="true" preserveAspectRatio="none"><path d="M4 21Q229 -6 519 12L524 19Q301 8 15 29Z"/><path d="M45 25Q272 1 480 23Q236 11 46 30Z"/></svg></span></h1>
-      <p>Cork is a typed language that compiles to JavaScript. See what a function needs and how it can fail before you run it.</p>
+      <div class="eyebrow"><i></i>Developer preview</div>
+      <h1>Cork evolves.<br><span class="underlined">You set the pace<em>.</em><svg viewBox="0 0 530 31" aria-hidden="true" preserveAspectRatio="none"><path d="M4 21Q229 -6 519 12L524 19Q301 8 15 29Z"/><path d="M45 25Q272 1 480 23Q236 11 46 30Z"/></svg></span></h1>
+      <p>Cork is a typed language that compiles to JavaScript. Reports from developers and AI agents guide improvements. You decide when your app upgrades.</p>
       <div class="choices">
         <a class="button primary" href="docs/prompts.html">Start with an agent</a>
         <a class="button plain" href="playground.html">${icon('play')}Playground</a>
       </div>
-      <a class="under terminal-start" href="${guideStart}#from-a-checkout">${icon('terminal')}Get started in the terminal</a>
+      <div class="hero-links">
+        <a class="under terminal-start" href="${guideStart}#from-a-checkout">${icon('terminal')}Terminal setup</a>
+        <a class="under" href="#evolution">How Cork evolves</a>
+        <a class="under" href="docs/stability.html">Stability Charter</a>
+      </div>
     </div>
     <img class="runner" src="assets/cork.svg" alt="Cork races past in orange sneakers, carrying a passing check." width="600" height="480">
   </section>
@@ -84,6 +93,27 @@ export function home(version,total) {
       <div><h3>One way to fail</h3><p>Handle the empty tray here, or let the caller decide. Cork checks what gets through.</p></div>
     </div>
     <a class="under" href="docs/services.html">Test a real timeout with a simulated clock</a>
+  </section>
+  <section id="evolution" class="frame split evolution">
+    <div class="pitch">
+      <div class="eyebrow"><i></i>How Cork evolves</div>
+      <h2>One report. One fix.<br>Same callback.</h2>
+      <p>Developers and coding agents can record what worked, what failed and how they fixed it. Collection is opt-in and local. You review what leaves your machine.</p>
+      <p>Maintainers reproduce the problem and try the smallest fix first. Sometimes a better example is enough. A change that breaks a protected program or alters its behaviour blocks a compatible release.</p>
+      <div class="choices">
+        <a class="under" href="docs/feedback.html">Record feedback locally</a>
+        <a class="under" href="docs/stability.html#executable-gates">See the compatibility checks</a>
+      </div>
+    </div>
+    <article class="cycle">
+      <div class="eyebrow">Improvement cycle 01</div>
+      <h3>The callback that passed the build</h3>
+      <ol>
+        <li><strong>Reported in an application</strong><p>A JavaScript callback named <code>decode</code> compiled and ran. Fresh verification rejected it as a duplicate.</p></li>
+        <li><strong>Reproduced in one module</strong><p>The verifier confused the callback with a built-in operation. Cork now checks the two separately. The app keeps <code>decode</code>.</p></li>
+        <li><strong>Kept as a regression test</strong><p>The test checks that the callback works and that Cork still rejects a genuine duplicate.</p></li>
+      </ol>
+    </article>
   </section>
   <section class="band">
     <div class="frame split adopt">

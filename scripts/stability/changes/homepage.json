@@ -1,0 +1,10 @@
+[
+  {
+    "class": "A",
+    "impact": "Explain the preview, local feedback and consumer-controlled upgrades on the homepage.",
+    "evidence": "The previous homepage omitted the Stability Charter and the Cycle 01 callback regression.",
+    "migration": "No changes to applications or existing links required.",
+    "rollback": "Restore the prior site sources and social preview and rebuild the documentation.",
+    "regression": "site/test.mjs"
+  }
+]
