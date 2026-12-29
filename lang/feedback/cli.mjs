@@ -74,6 +74,11 @@ function execute([action,...args],json) {
       const result=report(args.length?args.map(db.read):[db.portable(db.local())])
       return json?result:render(result)
     }
+    case 'connect': case 'connection': case 'enable': case 'disable':
+    case 'preview': case 'submit': case 'review': case 'pending': case 'sync':
+    case 'purge': case 'retry': case 'history': case 'withdraw': case 'receipt':
+    case 'inbox': case 'policy': case 'demo':
+      return import('./exchange.mjs').then(m=>m.exchange([action,...args]))
     default: break
   }
   throw Error('Use cork help feedback')
@@ -81,7 +86,7 @@ function execute([action,...args],json) {
 export async function feedbackCli(argv,output) {
   const json=argv.includes('--json')
   try {
-    const result=execute(argv.filter(a=>a!=='--json'),json)
+    const result=await execute(argv.filter(a=>a!=='--json'),json)
     output.log(typeof result==='string'?result:JSON.stringify(result,null,2))
     return 0
   } catch(e) {

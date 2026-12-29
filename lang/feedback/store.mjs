@@ -56,7 +56,7 @@ export function portable(events,reviewed=false) {
   const schema=rows.some(r=>r.checks?.byOrigin)?'cork.feedback/2':'cork.feedback/1'
   return readBundle({schema,reviewed,events:rows})
 }
-export function local() {
-  const dir=directory(current().session)
+export function local(id) {
+  const dir=directory(current(id).session)
   return readdirSync(dir).filter(f=>f.endsWith('.json')).sort().map(f=>validate(detailedEvent,read(join(dir,f))))
 }
