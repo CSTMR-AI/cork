@@ -1,0 +1,18 @@
+[
+  {
+    "class":"C",
+    "impact":"Bounded nested record and list conversion plans and direct evaluation of eligible batch expressions behind --batch.",
+    "evidence":"Synthetic projections, nested snapshots and arithmetic compare every output to independent JavaScript references.",
+    "migration":"Rebuild the whole opt-in output directory. Default generation is unchanged.",
+    "rollback":"Rebuild with the previous pinned batch compiler and restore its runtime and declarations together.",
+    "regression":"lang/compiler/nested.test.mjs"
+  },
+  {
+    "class":"B",
+    "impact":"Variant helpers in batch builds gain serial matchManyAsync dispatch and cancellation.",
+    "evidence":"Synthetic tests cover preflight, asynchronous settlement order, rejection identity and abort during active work.",
+    "migration":"Use explicit async handlers with a final AbortSignal. Keep synchronous matchMany calls unchanged.",
+    "rollback":"Restore the serial host loop before rebuilding with the earlier compiler.",
+    "regression":"lang/compiler/nested.test.mjs"
+  }
+]

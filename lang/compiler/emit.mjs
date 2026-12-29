@@ -43,7 +43,7 @@ function group(eqs) {
   return groups
 }
 
-export function emitDefinitions(items, library = false, verify = false, scope = items, mapping) {
+export function emitDefinitions(items, library = false, verify = false, scope = items, mapping, direct) {
   const mark = node => mapping ? mapping.mark(node) : ''
   const global = library ? '$p' : '$g'
   const declarations = [...prelude,...scope].filter(d => d.kind === 'sig')
@@ -172,6 +172,20 @@ export function emitDefinitions(items, library = false, verify = false, scope = 
       default: throw new SyntaxError('cannot generate ' + x.kind)
     }
   }
+  // Only expressions that cannot emit a yield, inspect ambient state or
+  // invoke a user implementation can skip the scheduler. Reuse expr for
+  // the actual arithmetic and projection semantics.
+  function leaf(x) {
+    if (x.proofs?.length) return false
+    switch (x.kind) {
+      case 'literal': return true
+      case 'ref': return x.slot!==undefined
+      case 'select': case 'unary': return leaf(x.value)
+      case 'binary': return leaf(x.left) && leaf(x.right)
+      case 'if': return leaf(x.test) && x.branches.every(leaf)
+      default: return false
+    }
+  }
   function definition(eqs) {
     const hit = verify ? '$env.report?.coverage?.add('+q(eqs[0].id)+');' : ''
     return gen(hit+cases(eqs.map(eq => ({row:eq.params || [],body:eq.body,site:eq})),'$args',true),'$env,...$args')
@@ -195,6 +209,11 @@ export function emitDefinitions(items, library = false, verify = false, scope = 
   }
   for (const [id,eqs] of group(items.filter(d => d.kind === 'eq'))) {
     if (library && primitiveLoops.has(id)) continue
+    if (direct && !verify && eqs.length===1) {
+      const {params,body}=eqs[0]
+      if (params?.length && params.every(p=>p.binders?.length===1 && p.binders[0].id===p.name) && leaf(body))
+        direct.set(id,'('+params.map(p=>local(p.name)).join(',')+')=>'+expr(body))
+    }
     const name = mark(eqs[0])+global+'['+q(id)+']'
     if (constants.has(id)) lines.push(name+'=R.constant('+gen('return '+expr(eqs[0].body),'$env')+');')
     else lines.push(name+'='+definition(eqs)+';')

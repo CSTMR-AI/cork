@@ -51,12 +51,17 @@ function dataTools(d,defs,batch) {
       lines.push('  readonly '+name+': ('+params(c.args,true)+') => { readonly tag: '+name+'; readonly args: readonly ['+args+'] };')
     }
     const union=results.join(' | ')
-    for (const many of batch ? [false,true] : [false]) {
+    for (const method of batch ? ['match','matchMany','matchManyAsync'] : ['match']) {
+      const many=method!=='match', asyncMode=method==='matchManyAsync'
       const arg=many ? 'values: ReadonlyArray<$Input'+d.id+'>' : 'value: $Input'+d.id
-      lines.push('  readonly '+(many?'matchMany':'match')+': <'+results.join(', ')+'> ('+arg+', cases: {')
-      for (const [i,c] of d.constructors.entries())
-        lines.push('    readonly '+q(c.short || c.id)+': ('+params(c.args,false)+') => '+results[i]+';')
-      lines.push('  }) => '+(many?'ReadonlyArray<'+union+'>':union)+';')
+      lines.push('  readonly '+method+': <'+results.join(', ')+'> ('+arg+', cases: {')
+      for (const [i,c] of d.constructors.entries()) {
+        const args=params(c.args,false)
+        const signature=asyncMode ? [args,'signal: AbortSignal'].filter(Boolean).join(', ') : args
+        lines.push('    readonly '+q(c.short || c.id)+': ('+signature+') => '+results[i]+';')
+      }
+      if (asyncMode) lines.push('  }, signal?: AbortSignal) => Promise<ReadonlyArray<Awaited<'+union+'>>>;')
+      else lines.push('  }) => '+(many?'ReadonlyArray<'+union+'>':union)+';')
     }
   }
   return lines.concat('};').join('\n')
@@ -133,6 +138,7 @@ function emitModule(m,tree,items,imports,options,graph,mapping) {
   const adapters = items.filter(d=>d.adapter).map(d=>d.adapter)
   const hosts = tree.filter(d=>d.adapter?.host).map(d=>d.adapter)
   const hostKeys = hosts.flatMap(a=>a.methods.map(m=>[a.host,m.name]))
+  const direct=options.batch ? new Map() : undefined
   const aliases = [...functions].map(id => [graph.origins.get(id).split('.')[1],id])
   const js = ['import * as R from "./crk_runtime.js";',
     ...imports.map((dep,i) => 'import { __install as $dep'+i+' } from "./'+dep.name+'.js";'),
@@ -143,7 +149,7 @@ function emitModule(m,tree,items,imports,options,graph,mapping) {
       'loaders.push(R.adapterLoader($g,'+q(a)+',$types,()=>import('+
       (a.specifier.startsWith('.') ? q(a.path) :
         'typeof process==="object" && process.versions?.node ? '+q(a.path)+' : '+q(a.specifier))+')));'),
-    emitDefinitions(items,false,options.verify,tree,mapping),
+    emitDefinitions(items,false,options.verify,tree,mapping,direct),
     '}',
     'const $g=R.library(R), checks=[];',
     'const $types='+q(data)+', $hostKeys='+q(hostKeys)+';',
@@ -231,7 +237,8 @@ function emitModule(m,tree,items,imports,options,graph,mapping) {
     if (options.batch && params.length) {
       const key=q(exported.get(d.id))
       const bulk=params.map((p,i)=>i ? 'arg'+i+': '+ts(p,true,defs) : 'rows: ReadonlyArray<'+ts(p,true,defs)+'>')
-      batches.push('['+key+']:R.batchWrapper($entry['+key+'],'+q(params)+','+q(result)+','+q(d.fails)+',$g.$types,'+(options.maxFrames ?? 1000000)+')')
+      const leaf=!d.fails.length && direct.get(d.id)
+      batches.push('['+key+']:R.batchWrapper($entry['+key+'],'+q(params)+','+q(result)+','+q(d.fails)+',$g.$types,'+(options.maxFrames ?? 1000000)+(leaf ? ','+leaf : '')+')')
       batchTypes.push('  readonly '+key+': ('+bulk.join(', ')+') => ReadonlyArray<'+ts(ret,false,defs)+'>;')
     }
     types.push('declare function $export_'+d.id+'('+args+'): '+ts(ret,false,defs)+';',

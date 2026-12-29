@@ -9,29 +9,64 @@ function batchCopy(type,defs,input,label) {
     if (input && t.name==='Int' && Number.isSafeInteger(value)) return BigInt(value)
     return transfer(value,t,defs,input,false,label+'['+i+']'+field)
   }
-  const fields=defs.get(type.name)?.fields
-  if (type.args.length || !fields?.every(f=>['Int','Text','Bool'].includes(f.value.name)))
-    return (v,i)=>scalar(v,type,i)
-
-  // A null prototype makes assignment safe and prevents inherited runtime
-  // markers. Records with marker fields still require explicit branding.
-  const brand=fields.some(f=>['units','pair','tag'].includes(f.id))
-  const plan=fields.map(f=>({...f,path:'.'+f.id}))
-  return function flatRecord(v,i) {
-    const row=input ? Object.create(null) : {}
+  // Bound both depth and total expansion. Recursive, generic and unsupported
+  // shapes fall back as a whole so the general walker owns cycle detection.
+  let budget=128
+  function plan(t,depth) {
+    if (depth>12 || --budget<0) return null
+    if (['Int','Text','Bool'].includes(t.name)) return {scalar:t}
+    if (t.name==='List') {
+      const item=plan(t.args[0],depth+1)
+      return item && {item}
+    }
+    const fields=defs.get(t.name)?.fields
+    if (t.args.length || !fields) return null
+    const entries=[]
+    for (const f of fields) {
+      const child=plan(f.value,depth+1)
+      if (!child) return null
+      entries.push({id:f.id,path:'.'+f.id,child})
+    }
+    // A null prototype makes assignment safe. Marker fields still require
+    // branding to distinguish a record from a tagged value or decimal.
+    return {entries,brand:fields.some(f=>['units','pair','tag'].includes(f.id))}
+  }
+  const root=plan(type,0)
+  if (!root || root.scalar) return (v,i)=>scalar(v,type,i)
+  const nested=root.item || root.entries.some(f=>!f.child.scalar)
+  function visit(node,v,i,path,ancestors) {
+    if (ancestors) {
+      if (ancestors.includes(v)) throw new TypeError(label+'['+i+']'+path+': expected acyclic data')
+      ancestors.push(v)
+    }
     try {
-      shape(v,plan.length)
-      for (const {id,value,path} of plan) {
-        const x=scalar(own(v,id),value,i,path)
+      if (node.item) {
+        const xs=input ? v : array(v)
+        if (!Array.isArray(xs)) invalid('List')
+        const length=own(xs,'length')
+        shape(xs,length,true)
+        const result=new Array(length)
+        for (let k=0;k<length;k++) {
+          const value=own(xs,k), field=path+'['+k+']'
+          result[k]=node.item.scalar ? scalar(value,node.item.scalar,i,field) : visit(node.item,value,i,field,ancestors)
+        }
+        return result
+      }
+      shape(v,node.entries.length)
+      const row=input ? Object.create(null) : {}
+      for (const field of node.entries) {
+        const {id,child}=field, value=own(v,id), key=path+field.path
+        const x=child.scalar ? scalar(value,child.scalar,i,key) : visit(child,value,i,key,ancestors)
         if (input) row[id]=x
         else Object.defineProperty(row,id,{value:x,enumerable:true,writable:true})
       }
+      return input && node.brand ? record(row) : row
     } catch (e) {
       if (!(e instanceof InvalidData)) throw e
-      throw new TypeError(label+'['+i+']: '+e.message)
-    }
-    return input && brand ? record(row) : row
+      throw new TypeError(label+'['+i+']'+path+': '+e.message)
+    } finally { ancestors?.pop() }
   }
+  return (v,i)=>visit(root,v,i,'',nested ? [] : null)
 }
 
 function snapshotRows(values,copy) {
@@ -43,7 +78,7 @@ function snapshotRows(values,copy) {
   return inputs
 }
 
-export function batchWrapper(fn,params,result,fails,defs,maxFrames) {
+export function batchWrapper(fn,params,result,fails,defs,maxFrames,direct) {
   const read=batchCopy(params[0],defs,true,'argument 1')
   const write=batchCopy(result,defs,false,'result')
   const errors={name:'Errors',args:fails.map(name=>({name,args:[]}))}
@@ -51,6 +86,11 @@ export function batchWrapper(fn,params,result,fails,defs,maxFrames) {
     if (arguments.length!==params.length) throw new TypeError('wrong number of arguments')
     const inputs=snapshotRows(values,read)
     const rest=shared.map((v,i)=>transfer(v,params[i+1],defs,true,false,'argument '+(i+2)))
+    if (direct) {
+      const out=new Array(inputs.length)
+      for (let i=0;i<inputs.length;i++) out[i]=write(direct(inputs[i],...rest),i)
+      return out
+    }
     return run(function* (env) {
       const out=new Array(inputs.length)
       for (let i=0;i<inputs.length;i++) {
@@ -78,22 +118,44 @@ export function batchCodecs(type,declarations,label) {
   const defs=new Map(declarations.map(d=>[d.id,d]))
   const read=batchCopy(type,defs,true,label)
   const write=batchCopy(type,defs,false,label)
-  const fromMany=values=>snapshotRows(values,(value,i)=>write(read(value,i),i))
-  tools.fromMany=fromMany
   const constructors=defs.get(type.name)?.constructors
+  // Input transfer already produced a fresh, canonical host-shaped value
+  // when no tag needs shortening and every payload is an immutable scalar.
+  const canonical=constructors?.length && constructors.every(c=>(!c.short || c.id===c.short) &&
+    c.args.every(t=>['Int','Text','Bool'].includes(t.name)))
+  const convert=canonical ? read : (value,i)=>write(read(value,i),i)
+  const fromMany=values=>snapshotRows(values,convert)
+  tools.fromMany=fromMany
   if (constructors?.length) {
     const names=constructors.map(c=>c.short || c.id)
-    tools.matchMany=(values,cases)=>{
+    function snapshotHandlers(cases) {
       const handlers=Object.create(null)
       for (const name of names) {
         const fn=cases && Object.getOwnPropertyDescriptor(cases,name)?.value
         if (typeof fn!=='function') throw new TypeError('expected a handler for '+name)
         handlers[name]=fn
       }
+      return handlers
+    }
+    tools.matchMany=(values,cases)=>{
+      const handlers=snapshotHandlers(cases)
       return fromMany(values).map(row=>{
         const fn=handlers[row.tag]
         return fn(...row.args)
       })
+    }
+    tools.matchManyAsync=async (values,cases,signal=new AbortController().signal)=>{
+      signal.throwIfAborted()
+      const handlers=snapshotHandlers(cases)
+      const rows=fromMany(values)
+      const out=[]
+      for (const row of rows) {
+        signal.throwIfAborted()
+        const fn=handlers[row.tag]
+        out.push(await fn(...row.args,signal))
+      }
+      signal.throwIfAborted()
+      return out
     }
   }
   return [encode,decode,Object.freeze(tools)]

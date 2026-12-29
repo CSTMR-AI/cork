@@ -125,3 +125,24 @@ const labels = Action.matchMany(actions, {
 Supply an ordinary dense array and one own function per constructor, including unused constructors. The helper snapshots the handlers and validates and copies all inputs before calling any handler. An invalid final row therefore prevents the first call. Handlers run synchronously in array order. A handler that throws stops subsequent calls. Earlier effects remain. A handler that returns a promise puts that promise in the results without waiting. Use an explicit asynchronous workflow for ordered writes or cleanup.
 
 Use bounded chunks if a full snapshot is too large. Validation then applies separately to each chunk. To roll back, replace the collection helpers with scalar conversion and dispatch before dropping the build flag.
+
+## Await host actions in order
+
+With `--batch`, a variant helper also provides `matchManyAsync`. Use it when the next callback must wait for the previous callback to settle. For example, an action type with constructors `Put(Int)` and `Clear` can drive an asynchronous store.
+
+~~~ts
+import { Action } from './out/Orders.js'
+
+const controller = new AbortController()
+const commands = [Action.Put(7), Action.Clear()]
+const results = await Action.matchManyAsync(commands, {
+  Put: (value, signal) => store.put(value, signal),
+  Clear: signal => store.clear(signal)
+}, controller.signal)
+~~~
+
+The last argument to every callback is an AbortSignal, including callbacks for constructors with no payload. Pass a signal to the dispatcher to control cancellation or omit it to use a fresh signal. The generated declaration infers the union of the awaited return types. Results are in input order.
+
+All rows and the complete handler table are checked and copied before dispatch. A thrown exception or rejected promise stops dispatch with the original error. Aborting signals the active callback and prevents subsequent calls. The dispatcher waits for that callback to settle. If it rejects, its error wins. Otherwise cancellation rejects with the signal's reason. A callback that ignores cancellation and never settles can stall completion.
+
+Completed writes remain in effect. Use transactions or idempotent handlers if recovery is required. Keep using `matchMany` for synchronous dispatch. The async helper does not change application scheduling or foreign callback contracts.

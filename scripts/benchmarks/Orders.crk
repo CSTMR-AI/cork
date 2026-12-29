@@ -1,0 +1,22 @@
+module Orders export (Item(..), Line(..), Order(..), Action(..), increment, amount, keep, recurse)
+
+type Item = { price: Int, title: Text }
+type Line = { item: Item, quantity: Int }
+type Order = { primary: Line, extras: List(Line) }
+type Action do
+  Put(Int)
+  Clear
+end
+
+increment : Int -> Int
+increment(x) = x + 1
+
+amount : Line -> Int
+amount(line) = line.item.price * line.quantity
+
+keep : Order -> Order
+keep(order) = order
+
+recurse : Int -> Int
+recurse(0) = 0
+recurse(n) = recurse(n - 1) + 1
