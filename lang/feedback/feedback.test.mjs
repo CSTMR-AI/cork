@@ -61,6 +61,7 @@ test('opt-in, output and artifact equivalence, diagnostic repair and independent
   const saved=artifacts()
   const c=(await feedback('report')).cohorts[0]
   assert.deepEqual(c.transitions.map(x=>x.repeated),[['MISSING_SIGNATURE'],[],[]])
+  assert.deepEqual(c.transitions.map(x=>x.offered),[['MISSING_SIGNATURE'],[],[]])
   assert.equal(c.transitions[2].verificationRecovered,true)
   assert.equal(c.reportedMet,0)
   await feedback('stop')

@@ -23,7 +23,7 @@ export async function observe(argv,output,run) {
   let lines=0, checks
   const feedback={
     problem:safe(d=>diagnostics.push(issue(d))),
-    error:safe((msg,error)=>diagnostics.push(issue(explain(msg,undefined,command,1,error)))),
+    error:safe((msg,error)=>diagnostics.push(issue({code:explain(msg,undefined,command,1,error).code}))),
     verify:safe(report=>{
       checks??={passed:0,builtinPassed:0,blocked:0,skipped:0}
       checks.skipped+=report.selection?.skipped?.length || 0
