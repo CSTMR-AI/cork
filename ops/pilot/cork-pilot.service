@@ -1,0 +1,26 @@
+[Unit]
+Description=Cork synthetic intake
+After=network.target
+
+[Service]
+User=cork-pilot
+Group=cork-pilot
+WorkingDirectory=/opt/cork-pilot
+ExecStart=/usr/bin/node ops/pilot/service.mjs serve /var/lib/cork-pilot
+StateDirectory=cork-pilot
+StateDirectoryMode=0700
+Restart=on-failure
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target

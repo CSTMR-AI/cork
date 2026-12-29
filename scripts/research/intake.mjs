@@ -58,7 +58,7 @@ function route(s,now,grant,method,id,raw) {
   return [200,{id,state:'accepted',receipt:record.receipt,expires:record.expires}]
 }
 
-export function listen(dir,port=0) {
+export function listen(dir,port=0,allow=()=>true) {
   const identity=inbox(dir,s=>s.id)
   const server=createServer({maxHeaderSize:4096,requestTimeout:10000,headersTimeout:5000},async(req,res)=>{
     function reply(status,result={status}) {
@@ -88,7 +88,7 @@ export function listen(dir,port=0) {
         }
         const raw=Buffer.concat(parts).toString('utf8')
         // Recheck authorisation in the same transaction that stores the row.
-        return reply(...authorized((s,now,key)=>route(s,now,key,method,null,raw)))
+        return reply(...authorized((s,now,key)=>allow(s.grants[hash],raw) ? route(s,now,key,method,null,raw) : [422]))
       }
       if (!['GET','DELETE'].includes(method) || !url.startsWith(root+'/') || !new RegExp(uuid.pattern).test(id))
         return reply(404)

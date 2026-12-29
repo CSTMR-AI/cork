@@ -1,0 +1,20 @@
+[Unit]
+Description=Isolated private Cork TLS listener
+After=cork-pilot.service network-online.target
+Requires=cork-pilot.service
+
+[Service]
+Type=simple
+RuntimeDirectory=cork-pilot-tls
+ExecStartPre=/usr/sbin/nginx -t -q -p /run/cork-pilot-tls/ -c /etc/cork-pilot.conf
+ExecStart=/usr/sbin/nginx -p /run/cork-pilot-tls/ -c /etc/cork-pilot.conf
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target
