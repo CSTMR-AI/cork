@@ -18,7 +18,7 @@ export const interaction = safe((via,operation,key,status,problems=[],ms=0)=>{
 
 export async function observe(argv,output,run) {
   const started=performance.now()
-  const command=knownCommand(argv[0]) ? argv[0] : 'other'
+  const command=knownCommand(argv[0]) ? (argv[0].startsWith('-')?'version':argv[0]) : 'other'
   const diagnostics=[], snapshots=[], features=new Set()
   let lines=0, checks
   const feedback={

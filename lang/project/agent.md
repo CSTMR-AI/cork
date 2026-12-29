@@ -4,6 +4,14 @@ Read `crk.json` for the source and generated directories. Edit the Cork source a
 
 If a Cork MCP server is configured, use `crk_context` and `crk_check` with `file` and `source` to try an unsaved change against this project's callers. For several files, pass `drafts` as an array of `{file,revision,edits}` or `{file,source}` objects. For short changes use the saved `focus.revision` and edits such as `{"match":"n * 2","text":"n + n"}`. The exact match must occur once in the original file. `cork check --drafts changes.json` takes the same `{drafts:[...]}` object without writing source.
 
+For an authorised study, run `cork learn feedback`. Use one anonymous
+session per agent, worktree and task. Record friction, workarounds,
+host dependencies, prevented defects and successful patterns with
+`cork feedback record --json`. Report intended behaviour separately
+from compiler and test success. Keep customer data, private source
+and credentials out. Inspect, stop and review a local export. Never
+send it automatically.
+
 ## Find the contract
 
 - `cork learn prompts` lists tasks for coding agents. Use `cork learn prompt change` or `cork learn prompt review` for a reusable workflow.

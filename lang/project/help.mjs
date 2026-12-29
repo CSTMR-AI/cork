@@ -30,7 +30,8 @@ define('feedback','Collect and review local development evidence','ACTION [ARGS]
   {'--synthetic':'Label a new session as synthetic.','--reviewed':'Include manually sanitised finding text in export.'},
   ['Set CORK_FEEDBACK_SESSION to the returned session ID in this agent only. Use anonymous labels.',
    'Use status, inspect, stop, delete SESSION, prune, schema or record --json (stdin).',
-   'Import markdown, log, tests or session FILE. Report on one or more bundle files. No network access.'])
+   'Use import markdown|log|tests|session FILE, combine OUT FILE..., report [FILE...]. No network access.',
+   'Use propose DIR SPEC BUNDLE..., backlog DIR [KEY], advance DIR KEY STATE REASON.'])
 define('version','Identify the compiler, runtime and platform','',['--version','version --json'])
 define('init','Create a working project','[DIR]',['init demo --agent','init shop --template host'],{
   '--template NAME':'Choose main (default), library with a JS client or host with a TypeScript client.',

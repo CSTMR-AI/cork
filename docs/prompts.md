@@ -45,6 +45,14 @@ https://github.com/CSTMR-AI/cork.git and run node lang/cork learn
 from that checkout. Ask for the source ZIP if needed. Never install
 the npm package named cork.
 
+For an authorised study, run `cork learn feedback`. Use one anonymous
+session per agent, worktree and task. Record friction, workarounds,
+host dependencies, prevented defects and successful patterns with
+`cork feedback record --json`. Report intended behaviour separately
+from compiler and test success. Keep customer data, private source
+and credentials out. Inspect, stop and review a local export. Never
+send it automatically.
+
 Run the app’s tests and build first. Map the user journeys, inputs,
 outputs and failures. Record existing issues. Check for crk.json
 before creating a new project with init and --agent. Keep generated

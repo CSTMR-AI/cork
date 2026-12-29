@@ -3,7 +3,7 @@ name: cork-language
 description: Write, check, run and verify .crk source modules with the Cork compiler for Node.js.
 ---
 
-# Cork agent guide · version 8
+# Cork agent guide · version 9
 
 This guide targets draft 3 of [the specification](SPEC.md). Use `cork` or the compatible `crk` command. Work from the repository root using Node.js 24. The compiler needs no npm install. Only projects importing external packages need those packages available to Node.
 
@@ -31,6 +31,14 @@ Run prints 42 for the first program. Check reads the complete import graph and r
 5. Verify fresh and inspect any surviving mutations. State which adapters and clock were used. A simulated test cannot establish that a real external service works.
 
 For coordinated changes, send `{"drafts":[{"file":"src/Main.crk","revision":"...","edits":[{"match":"n * 2","text":"n + n"}]}]}` to `crk_check` or `cork check --drafts - --json` on stdin. Replace the dots with the saved `focus.revision` for each file. Use an exact, unique phrase including enough context. All edits refer to the original file. A draft can also give a complete `source` in place of `edits`. All callers see the same proposal without saving anything. See [compact drafts](agent/README.md#send-only-the-changing-text).
+
+For an authorised study, run `cork learn feedback`. Use one anonymous
+session per agent, worktree and task. Record friction, workarounds,
+host dependencies, prevented defects and successful patterns with
+`cork feedback record --json`. Report intended behaviour separately
+from compiler and test success. Keep customer data, private source
+and credentials out. Inspect, stop and review a local export. Never
+send it automatically.
 
 ## Find a declaration instead of guessing its spelling
 

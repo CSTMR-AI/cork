@@ -64,6 +64,7 @@ export function learn([command,...args],output) {
         '  cork hole name FILE            infer the type of ?name before filling it',
         '  cork check --suggest --json    inspect errors without running adapters',
         '  cork verify --changed --cases 20  select affected checks during local edits',
+        '  cork learn feedback            optional local evidence collection',
         '  cork watch [check|build|verify]   repeat on save',
         '  cork verify --all --fresh      final ordinary checks',
         '  cork build                     emit JS and .d.ts files',
