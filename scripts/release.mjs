@@ -12,6 +12,8 @@ const git = (...args)=>execFileSync('git',args,{cwd:root,maxBuffer:64*1024*1024}
 const head = git('rev-parse','HEAD').toString().trim()
 if (git('status','--porcelain','--untracked-files=normal').length)
   throw new Error('The source archive uses HEAD. Commit intended changes first so the downloads match it.')
+// Even direct invocations must prove compatibility before writing downloads.
+execFileSync(process.execPath,['scripts/stability/check.mjs'],{cwd:root,stdio:'inherit'})
 const label = 'cork-'+pkg.version
 const target = join(root,'release',label)
 mkdirSync(target,{recursive:true})

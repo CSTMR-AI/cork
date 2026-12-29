@@ -1,0 +1,26 @@
+[
+  {
+    "class": "C",
+    "impact": "Qualify colliding foreign method names during standalone checking. Existing callback keys and the rejection of genuine duplicates are preserved.",
+    "evidence": "A single-module project built and executed but fresh verification rejected the host method decode.",
+    "migration": "No source or manifest edits required.",
+    "rollback": "Use the pinned pilot and a distinct callback name if the collision recurs.",
+    "regression": "lang/compiler/hosts.test.mjs"
+  },
+  {
+    "class": "B",
+    "impact": "Opt-in verification summary, detailed feedback and trace predicates. Legacy verify output and v1 feedback remain available.",
+    "evidence": "A narrow test missed a wrong command. Derived properties could be mistaken for application examples.",
+    "migration": "Use a separate study session for --summary. Read its v2 bundles with this version or later. Existing workflows can omit the flag.",
+    "rollback": "Retain v2 exports and the reading tool separately. Omit --summary and revert any new Trace imports before restoring the old compiler.",
+    "regression": "lang/verify/cycle.test.mjs"
+  },
+  {
+    "class": "A",
+    "impact": "Recommend closed actions, opaque IDs and differential checks at consequential boundaries.",
+    "evidence": "Swapped text IDs passed checking. Explicitly distinct opaque IDs exposed the error.",
+    "migration": "Adopt the guidance at a task boundary. No automatic edits.",
+    "rollback": "Use the prior guide revision.",
+    "regression": "lang/verify/cycle.test.mjs"
+  }
+]

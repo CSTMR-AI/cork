@@ -1,3 +1,4 @@
+import { assessment,assess } from './compatibility.mjs'
 import { existsSync,mkdirSync,readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -13,6 +14,7 @@ export const proposal=object({
   hypothesis:text,solution:text,alternatives:text,compatibility:text,expected:text,
   acceptance:text,regression:text,related:list(slug),effort:rank,risk:rank,alignment:text
 })
+proposal.properties.assessment=assessment
 const states={confirmed:['accepted','declined'],proposed:['confirmed','accepted','declined','duplicate'],accepted:['implemented','declined'],
   implemented:['verified','reopened'],verified:['reopened'],reopened:['accepted','declined']}
 function history(dir,key) {
@@ -24,6 +26,7 @@ function history(dir,key) {
 export function backlog([action,dir,key,...rest]) {
   if (action==='propose') {
     const p=validate(proposal,read(key))
+    if (p.assessment) assess(p.assessment)
     const rows=merge(rest.map(read)).filter(r=>p.evidence.includes(r.id))
     if (!rows.length || rows.length!==p.evidence.length || new Set(rows.map(r=>r.synthetic)).size!==1)
       throw Error('Expected unique evidence IDs from one cohort')
@@ -43,7 +46,7 @@ export function backlog([action,dir,key,...rest]) {
       const h=history(dir,k)
       if (!h.length) return []
       const {scope,proposal,synthetic}=h[0]
-      return [{key:k,state:h.at(-1).state,synthetic,severity:proposal.severity,
+      return [{key:k,state:h.at(-1).state,synthetic,compatibilityClass:proposal.assessment?.class??"unassessed",severity:proposal.severity,
         projects:scope.projects.length,frequency:scope.frequency,effort:proposal.effort,risk:proposal.risk}]
     }).sort((a,b)=>Number(a.synthetic)-Number(b.synthetic) ||
       rank.enum.indexOf(b.severity)-rank.enum.indexOf(a.severity) ||
