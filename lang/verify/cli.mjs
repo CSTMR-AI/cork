@@ -44,11 +44,12 @@ function print(report,output) {
 
 export async function verificationCli([command,...argv],output = console,internal = {}) {
   try {
-    let file, summary=false, json = false, select = false, all = false
+    let file, strictContracts=false, summary=false, json = false, select = false, all = false
     const config = {...internal}
     while (argv.length) {
       const arg = argv.shift()
       if (arg === '--path' && argv.length) (config.paths ??= []).push(resolve(argv.shift()))
+      else if (arg === '--strict-contracts' && command==='verify') strictContracts = true
       else if (arg === '--summary' && command==='verify') summary = true
       else if (arg === '--json') json = true
       else if (arg === '--integration') config.integration = true
@@ -67,10 +68,13 @@ export async function verificationCli([command,...argv],output = console,interna
       else throw new Error('unexpected argument '+arg)
     }
     if (!file) throw new Error('expected '+(command === 'replay' ? 'a replay token' : 'a .crk file'))
+    if (strictContracts && config.integration) throw Error('Run --strict-contracts separately from --integration')
     if (select && (command !== 'verify' || all || config.integration))
       throw new Error('use --changed only with ordinary verify, separately from --all and --integration')
     if (!config.replay && !config.snapshot) config.paths = fileSettings(file,config.paths).paths
     const report = await (select ? changed : command === 'mutate' ? mutate : audited)(file,config)
+    if (strictContracts && report.checks.some(c=>c.origin==='contract' && c.status==='Not covered'))
+      report.ok=false
     if (command === 'verify') output.feedback?.verify(report,summary)
     if (summary) report.summary=summarize([report])
     else if (command!=='mutate') for (const check of report.checks) delete check.origin

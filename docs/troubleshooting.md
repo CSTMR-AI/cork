@@ -43,3 +43,9 @@ Use a modern browser with JavaScript, module workers and Blob URLs enabled. If y
 ## Report something reproducible
 
 Reduce the issue to a small source file. Include the command, expected and actual result, OS, compiler version and Node version. Remove credentials, private data and local paths first. [Contribution guidelines](../CONTRIBUTING.md) explain the checks. Use the [security reporting instructions](../SECURITY.md) for sensitive details.
+
+## A set of pairs has no ordering
+
+`MISSING_PAIR_ORDER` means Cork cannot compare pairs in order. For example, `Set.from_list([("ink", "pen")])` needs `Ord(Pair(Text, Text))`. The two text values each have an order, but the pair has no built-in order.
+
+For membership use `contains(pairs, key)`. For distinct values use `unique(pairs)`. Both use equality on lists and offer no sorted traversal guarantee. For ordered keys define a local key type and implement Ord with a comparison that breaks ties on the second field. Avoid combining arbitrary text with a separator that can also appear in a field.

@@ -23,6 +23,7 @@ export function alternatives(actual,names) {
 }
 
 const hints = [
+  [/^no evidence for Ord\(Pair\(/,'MISSING_PAIR_ORDER',()=> 'Set.from_list needs Ord. For equality alone use unique(pairs) or contains(pairs, key) on a list when the elements support Eq.'],
   [/unfilled hole \?(\w+)/,'UNFILLED_HOLE',m=>'Inspect the required expression with cork hole '+m[1]+' FILE.'],
   [/unknown (type|service|error) /,'UNKNOWN_DECLARATION',()=> 'Check visible names with cork explore and qualify imported types and services.'],
   [/unknown or private/,'PRIVATE_NAME',()=> 'Check the defining module’s export list. Use T(..) to expose its representation.'],

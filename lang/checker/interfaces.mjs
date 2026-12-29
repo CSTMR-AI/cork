@@ -139,7 +139,11 @@ export function instances(items, arities, data) {
     if (impl) {
       const vars = new Map(impl.slots.map((s,i) => [s.name,t.args[i]]))
       for (const r of impl.requirements) need(r.id,substitute(r.type,vars))
-    } else if (!builtin(id,t)) error(pos,'no evidence for ' + goal)
+    } else if (!builtin(id,t)) {
+      if (id==='Ord' && t.name==='Pair')
+        error(pos,'no evidence for '+goal+'. Pairs have no built-in ordering. For ordered keys use a local type with an Ord implementation.')
+      error(pos,'no evidence for ' + goal)
+    }
     else if (derived.has(id) && t.name !== 'Errors') {
       const d = data.get(t.name)
       if (d) {

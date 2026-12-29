@@ -91,3 +91,21 @@ end
   assert.match(lines[0],/^Failed/)
   assert.ok(lines.some(s=>s.includes('branch coverage unassessed')))
 })
+
+test('set of text pairs explains ordering and an equality-only alternative checks',async t=>{
+  const source=`module Keys export ()
+import Set
+test "keys" do
+  expect Set.size(Set.from_list([("ink", "pen")])) == 1
+end`
+  const file=fixture(t,'Keys',source)
+  let result
+  const run=()=>cli(['check',file,'--suggest','--json'],{log:s=>result=JSON.parse(s),error:assert.fail})
+  assert.equal(await run(),1)
+  const [issue]=result.diagnostics
+  assert.equal(issue.code,'MISSING_PAIR_ORDER')
+  assert.match(issue.message,/Ord\(Pair\(Text, Text\)\).*ordering/)
+  assert.match(issue.suggestion,/unique/)
+  writeFileSync(file,source.replace('Set.size(Set.from_list','length(unique'))
+  assert.equal(await run(),0,JSON.stringify(result))
+})

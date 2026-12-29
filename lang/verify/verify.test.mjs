@@ -421,3 +421,23 @@ end`)
   assert.equal(skipped.skipped,2)
   assert.equal(skipped.groups.example.passed,0)
 })
+
+test('missing provider contract has one origin and strict verification is opt-in',async t=>{
+  const path=file(t,programs[8].replace('contract Store with Store = in_memory',''))
+  async function run(target,flags,status) {
+    let report
+    assert.equal(await cli(['verify',target,'--cases','6','--json',...flags],
+      {log:s=>report=JSON.parse(s),error:assert.fail}),status)
+    return report
+  }
+  const ordinary=await run(path,['--summary','--fresh'],0)
+  assert.equal(ordinary.summary.groups.contract.uncovered,1)
+  assert.equal(ordinary.summary.groups.other.uncovered,0)
+  assert.equal(ordinary.checks.find(c=>c.name==='in_memory').origin,'contract')
+  assert.equal((await run(path,['--strict-contracts'],1)).ok,false)
+  const project=await run(join(path,'..'),['--strict-contracts','--summary'],1)
+  assert.equal(project.summary.groups.contract.uncovered,1)
+  assert.equal(project.results[0].ok,false)
+  writeFileSync(path,programs[8])
+  assert.equal((await run(path,['--strict-contracts','--summary'],0)).summary.groups.contract.uncovered,0)
+})

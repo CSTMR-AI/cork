@@ -51,3 +51,9 @@ When a law fails, the verifier tries to shrink the input and reports a counterex
 Turn the small failing case into an example, fix the implementation and run the whole selection again. For another check on the tests, try `cork mutate Charges.crk --cases 20`. Read surviving mutations before assuming every survivor is a bug.
 
 See [the verification reference](../lang/verify/README.md) for budgets, caching, selection and replay. For side effects, [test cleanup with a simulated clock](services.md).
+
+## Require provider contracts
+
+Run `cork verify --all --fresh --summary --json --strict-contracts` in CI to fail when a provider for a service with laws has no contract. Inspect `summary.groups.contract.uncovered` and the individual checks with origin `contract` and status `Not covered`. In a project, each verification root has its own checks under `results`. A missing contract counts once per root that reports it. Earlier summaries counted this warning under `other`.
+
+By default this warning still permits exit 0. Strict mode returns 1 for an uncovered contract and marks the affected report unsuccessful. Run integration tests separately. Strict mode cannot establish that the laws cover every behaviour or that a live provider works.

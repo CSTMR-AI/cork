@@ -7,7 +7,7 @@ import { doctor } from './doctor.mjs'
 
 const commands = new Set(['build','check','roundtrip','run','verify'])
 const valueFlags = new Set(['--project','--template','--out','--path','--max-frames','--cases','--draws','--shrinks','--seed','--timeout-ms'])
-const verification = new Set(['--summary','--changed','--all','--fresh','--integration','--cases','--draws','--shrinks','--seed','--timeout-ms'])
+const verification = new Set(['--strict-contracts','--summary','--changed','--all','--fresh','--integration','--cases','--draws','--shrinks','--seed','--timeout-ms'])
 
 function parseArgs([command,...args]) {
   const options = {paths:[]}, forwarded = [], positional = []

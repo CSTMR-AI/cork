@@ -3,6 +3,7 @@ export const origins = ['example','law','contract','derived','library','builtin'
 export const positive = new Set(['Passed','Sampled','Exhaustive'])
 export function origin(job,standardDirectory) {
   if (job.builtin) return 'builtin'
+  if (job.missingContract) return 'contract'
   if (job.warning) return 'other'
   if (job.sites?.[0]?.file?.startsWith(standardDirectory)) return 'library'
   if (job.example) return 'example'

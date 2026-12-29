@@ -133,7 +133,7 @@ export function plan(bundle,options,gen) {
   for (const d of tree.filter(d => d.kind === 'provider')) {
     const service = tree.find(s => s.kind === 'service' && s.id === d.service)
     if (service.methods.some(m => m.kind === 'law') && !covered.has(d.id))
-      jobs.push({name:d.id,warning:'provider has no contract'})
+      jobs.push({name:d.id,missingContract:true,warning:'provider has no contract'})
   }
 
   // Register by instantiated implementation, so a diamond of parents runs once.

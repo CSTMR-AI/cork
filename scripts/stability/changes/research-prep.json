@@ -1,0 +1,18 @@
+[
+  {
+    "class":"C",
+    "impact":"Missing provider warnings move from other to contract in summaries. Missing Ord for pairs gains MISSING_PAIR_ORDER. Accepted programs and default exit policy are unchanged.",
+    "evidence":"Synthetic provider deletion and pair key tests distinguish absent evidence from a passing check.",
+    "migration":"Read contract.uncovered on this version. Retain checks of other on older versions. Handle the more specific diagnostic code.",
+    "rollback":"Restore the pinned toolchain and interpret older summaries by their individual warnings.",
+    "regression":"lang/verify/verify.test.mjs"
+  },
+  {
+    "class":"B",
+    "impact":"Optional --strict-contracts gate and standalone local synthetic intake rehearsal.",
+    "evidence":"A missing provider contract can otherwise be overlooked in CI.",
+    "migration":"Run strict verification separately from integration tests. No service is started by Cork.",
+    "rollback":"Remove the opt-in flag and stop the local rehearsal.",
+    "regression":"lang/verify/cycle.test.mjs"
+  }
+]
