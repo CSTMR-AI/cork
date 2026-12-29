@@ -17,7 +17,8 @@ text_lower text_upper text_slice text_join text_starts_with text_ends_with text_
 const baseArities = new Map(Object.entries({ Int:0, Decimal:0, Float:0, Bool:0, Text:0, Unit:0, Duration:0,
   Exit:0, List:1, Pair:2, Result:2, Maybe:1 }))
 const preludeNames = new Set([...baseArities.keys(),'Timeout','JsError','BadData','Js','None','Some',
-  'Err','Ok','Completed','Failed','Cancelled','Crashed',...parse(prelude).map(d => d.id)])
+  'Err','Ok','Completed','Failed','Cancelled','Crashed',
+  ...parse(prelude).flatMap(d => [d.id,...(d.methods || []).map(m=>m.id)])])
 const unit = type('Unit'), bool = type('Bool'), int = type('Int')
 const effects = () => ({ needs:new Set(), fails:new Set() })
 function include(dst, src) {

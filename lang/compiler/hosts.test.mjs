@@ -231,3 +231,32 @@ test('the typed client example runs as shipped and accepts checked application o
   assert.deepEqual(prices,[598n,500n])
   if (process.env.CRK_TSC) typecheck(root,'shop.mts','checks.mts')
 })
+
+test('single-module foreign methods colliding with prelude operations retain wire names in every phase',async t=>{
+  const source=`module Client export (read)
+foreign "host:api" do
+  decode : Int -> Int needs Js fails JsError, BadData
+end
+read : Int -> Int needs Js fails JsError, BadData
+read(n) = decode(n)
+test "pure" do
+  expect 1 == 1
+end`
+  const {file,root,load}=fixture(t,source)
+  const command=async (...args)=>{
+    const lines=[]
+    const status=await cli([...args,'--json'],{log:s=>lines.push(s),error:assert.fail})
+    const result=JSON.parse(lines[0])
+    assert.equal(status,0,JSON.stringify(result.diagnostics))
+    return result
+  }
+  await command('check',root)
+  await command('check',file)
+  await command('build',file,'--out',join(root,'out'))
+  const {start}=await load('Client')
+  const {real_js,unwrap}=await load('crk_runtime')
+  const app=await start({Js:real_js},{host:{api:{decode:n=>n+1n}}})
+  try { assert.equal(unwrap(await app.read(2)),3n) } finally { await app.stop() }
+  for (const target of [root,file]) await command('verify',target,'--all','--fresh')
+  assert.throws(()=>check(source.replace('end','  decode : Int -> Int needs Js fails JsError, BadData\nend'),{filename:file}),/duplicate declaration decode/)
+})
