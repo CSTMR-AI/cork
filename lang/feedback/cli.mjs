@@ -1,3 +1,4 @@
+import { backlog,proposal } from './proposals.mjs'
 import { readFileSync } from 'node:fs'
 import { fingerprint } from '../verify/identity.mjs'
 import { bundle,codes,finding,validate } from './schema.mjs'
@@ -31,7 +32,8 @@ function archive(format,file) {
 function execute([action,...args],json) {
   const [a,b]=args
   switch(action) {
-    case 'schema': return {bundle,finding}
+    case 'schema': return {bundle,finding,proposal}
+    case 'propose': case 'backlog': case 'advance': return backlog([action,...args])
     case 'start': {
       const names=args.filter(x=>x!=='--synthetic')
       if (names.length>5) break
