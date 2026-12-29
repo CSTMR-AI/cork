@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-preview.3
+
+- The homepage shows how a callback report led to a regression test. Review [upgrade and rollback steps](docs/migration.md#evaluate-preview-3) before changing a pin.
+- Optional [local feedback sessions](docs/feedback.md) for developers and coding agents. Collection is disabled by default. Review exports before sharing.
 
 - [Stability Charter](docs/stability.md) and offline compatibility gate for preview changes.
 - Standalone foreign callbacks named like prelude methods now keep their wire names during verification.

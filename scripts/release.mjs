@@ -50,7 +50,7 @@ for (const name of [download.filename,'cork-playground.html',download.extension]
 const snapshot = Object.fromEntries(Object.entries(source).filter(([path])=>!path.endsWith('/')).map(([path,bytes])=>
   [path,[bytes,{os:3,attrs:(/^cork\/lang\/(?:cork|crk)$/.test(path)?0o100755:0o100644)<<16}]]))
 const intro = [
-  '# Cork '+pkg.version,'','Unscrew your application.','',
+  '# Cork '+pkg.version,'','Cork evolves. You set the pace.','',
   '## Try it in the browser','',
   'Open [the website](cork-docs/dist/index.html) or [the standalone playground](cork-docs/dist/downloads/cork-playground.html).',
   'If your browser blocks local files, [serve the docs on localhost](cork-docs/README.txt).','',

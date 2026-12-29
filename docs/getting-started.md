@@ -58,10 +58,10 @@ The npm package named `cork` belongs to an unrelated project. This preview ships
 npm pack --ignore-scripts
 ~~~
 
-If you have the complete kit, you can use the ready-made archive in `cork-docs/dist/downloads`. Copy `cstmr-ai-cork-0.1.0-preview.2.tgz` into a `vendor` directory inside your application. From the application directory containing `package.json`, run the following commands.
+If you have the complete kit, you can use the ready-made archive in `cork-docs/dist/downloads`. Copy `cstmr-ai-cork-0.1.0-preview.3.tgz` into a `vendor` directory inside your application. From the application directory containing `package.json`, run the following commands.
 
 ~~~sh
-npm install --save-dev ./vendor/cstmr-ai-cork-0.1.0-preview.2.tgz
+npm install --save-dev ./vendor/cstmr-ai-cork-0.1.0-preview.3.tgz
 npx --no-install cork --version
 npx --no-install cork init rules --template library
 npx --no-install cork build rules

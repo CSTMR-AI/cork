@@ -10,7 +10,7 @@ export function reviewDiff(added,modified) {
     if (path.startsWith(baseline) || path.startsWith(records) || path==='scripts/stability/Adapter.crk')
       throw Error('Protected history changed: '+path)
   }
-  const surfaces=[...added,...modified].filter(p=>/^(lang\/|package\.json$|docs\/|AGENTS.md$)/.test(p))
+  const surfaces=[...added,...modified].filter(p=>/^(lang\/|site\/|package\.json$|docs\/|AGENTS.md$)/.test(p))
   if (surfaces.length && !added.some(p=>p.startsWith(records) && /^[a-z0-9-]+\.json$/.test(p.slice(records.length))))
     throw Error('Add a compatibility record for '+surfaces[0])
 }

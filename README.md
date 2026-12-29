@@ -3,7 +3,7 @@
 </p>
 
 <h1 align="center">Cork</h1>
-<p align="center"><strong>Unscrew your application.</strong></p>
+<p align="center"><strong>Cork evolves. You set the pace.</strong></p>
 
 <p align="center">
   A typed language that compiles to JavaScript.<br>
@@ -17,6 +17,7 @@
   <a href="docs/getting-started.md">Get started</a> ·
   <a href="lang/playground/README.md">Playground</a> ·
   <a href="docs/README.md">Docs</a> ·
+  <a href="docs/stability.md">Stability Charter</a> ·
   <a href="docs/adoption.md">Use with TypeScript</a> ·
   <a href="CONTRIBUTING.md">Contribute</a>
 </p>

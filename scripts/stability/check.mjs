@@ -16,7 +16,9 @@ if (args[0]==='--capture' && args.length===3) {
   const records=policy(root,args[1])
   const folder=join(root,'scripts/stability/baselines')
   const names=readdirSync(folder).filter(f=>f.endsWith('.json')).sort()
-  if (!names.includes('ce0e59f.json')) throw Error('Missing pilot baseline')
+  for (const required of ['5750611.json','ce0e59f.json']) {
+    if (!names.includes(required)) throw Error('Missing compatibility baseline '+required)
+  }
   const candidate=await capture(root)
   const results=names.map(name=>({name,...compare(JSON.parse(readFileSync(join(folder,name))),candidate)}))
   const ok=results.every(r=>r.ok)

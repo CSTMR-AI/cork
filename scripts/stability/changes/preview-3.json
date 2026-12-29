@@ -1,0 +1,18 @@
+[
+  {
+    "class": "A",
+    "impact": "Identify preview 3 archives separately and document migration, local collection and rollback.",
+    "evidence": "Preview 2 main and pilot shared a version despite distinct compiler identities.",
+    "migration": "Use the exact preview 3 archive for evaluation. Existing pins remain valid.",
+    "rollback": "Keep the old archive and generated files together.",
+    "regression": "scripts/package-test.mjs"
+  },
+  {
+    "class": "B",
+    "impact": "Optional local feedback commands and session-scoped observations from the research pilot.",
+    "evidence": "The preview 2 main contract lacks the pilot feedback command. The session tests exercise opt-in and export boundaries.",
+    "migration": "No action by default. Use separate authorised sessions to collect evidence.",
+    "rollback": "Stop the session and unset CORK_FEEDBACK_SESSION. Preserve a compatible reader for retained exports.",
+    "regression": "lang/feedback/feedback.test.mjs"
+  }
+]

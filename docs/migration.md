@@ -12,6 +12,14 @@ Cork now has its own distribution. The compiler still reads the same source file
 | Generated code | Keep imports of `crk_runtime.js` and existing host conventions. Rebuild the entire output together. |
 | Tools | Existing `crk_` MCP tool names and the `CRK_TSC` validation override are retained. |
 
+## Evaluate preview 3
+
+Keep existing source and manifests unchanged for the first comparison. Record the exact compiler digest with `cork version --json`, especially for preview 2 and research builds that share a version. Compare both toolchains on identical inputs in separate copies. Run fresh verification and independent application tests. Check generated host bindings, failure results and the order of external calls. The fix for a foreign method named `decode` keeps the JavaScript callback name intact.
+
+Try `cork verify --all --fresh --summary` separately to see which checks came from application examples. Keep ordinary verification for consumers of the original output. Feedback stays off unless enabled. In a feedback session the summary can produce v2 evidence. Keep a v2 reader with those exports. The new reader also accepts v1 evidence.
+
+To roll back, remove any new `Trace` imports and summary flags, then restore the old lockfile, compiler and complete generated tree together. Repeat the same behavioural tests. See the [Stability Charter](stability.md) for the limits of preview compatibility.
+
 ## Move from the first standalone preview
 
 Cork moved from the local `@dgroch/cork` archive to `@cstmr-ai/cork`. Replace the old development dependency and update the lockfile together. Both packages provide the same commands, so keep only one compiler installed. The current VS Code extension also recognizes the earlier archive.

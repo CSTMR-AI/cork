@@ -21,6 +21,7 @@ test('history is append-only and compatible releases need evidence and migration
   const record='scripts/stability/changes/addition.json'
   reviewDiff([record],['lang/verify/cli.mjs'])
   assert.throws(()=>reviewDiff([],['lang/compiler/cli.mjs']))
+  assert.throws(()=>reviewDiff([],['site/home.mjs']))
   assert.throws(()=>reviewDiff([record],['scripts/stability/baselines/ce0e59f.json']))
   assert.throws(()=>reviewDiff([], [record]))
   const [row]=JSON.parse(readFileSync(new URL('changes/cycle-01.json',import.meta.url)))
