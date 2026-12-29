@@ -63,3 +63,11 @@ Keep examples small enough to modify. Explain a surprising result and show the n
 4. Update user-facing help, the [design record](lang/DECISIONS.md) for semantic or compatibility decisions, and the [changelog](CHANGELOG.md) for visible changes.
 
 Remove private paths, credentials and customer data from examples and logs. Follow the [code of conduct](CODE_OF_CONDUCT.md). For sensitive reports, read [the security policy](SECURITY.md).
+
+## Protect existing applications
+
+Follow the [Stability Charter](docs/stability.md). Add a class A–E assessment
+with a sanitised before-and-after case in `scripts/stability/changes/` for each
+user-facing pull request. Record migration and rollback even when the action is
+to retain the current pin. Run `npm run test:compat` and `npm run test:all`.
+Preserve historical contracts. A passing snapshot is one input to review.

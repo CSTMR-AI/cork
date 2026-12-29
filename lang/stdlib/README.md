@@ -21,6 +21,7 @@ Save as `Tags.crk` and run `cork verify Tags.crk`. Inspect `cork show Dict.frequ
 
 | Module | What to use it for | Details |
 |---|---|---|
+| [Trace](Trace.crk) | Check event order, forbidden operations and exactly-once counts in provider snapshots | Pass a list of values supporting Eq. Use list equality for an exact trace. |
 | [Text](Text.crk) | Unicode casing, NFC and NFKD, literal replacement, split and join, categories, searching | Scalar offsets start at zero. End offsets are exclusive. Negative slice indices count from the end. Combining sequences and emoji clusters can span multiple scalars. Case mappings are locale independent. `digits` keeps ASCII digits. |
 | [List](List.crk) | Indexing, ranges, batches, partitions, scanning, reduction, fallible traversal | `range` excludes the upper bound. `chunks` returns an empty list for nonpositive size. `sequence` preserves the first error. `unique_by` requires Eq and compares against earlier keys. Use Set for ordered keys in large collections. |
 | [Maybe](Maybe.crk) | Optional values, lazy fallbacks, combining two inputs, conversion to Result | Supply a zero-argument function for deferred work. Use `default_to` when already holding the fallback. |

@@ -14,3 +14,12 @@ Keep synthetic controls separate from field sessions. Validate the evidence
 contract and privacy boundaries with `node --test --test-isolation=none lang/feedback/*.test.mjs`.
 Run `node lang/evaluation/trials/run.mjs controls` after changing the trial suite.
 Never commit field bundles or launch paid model runs as part of routine tests.
+
+## Compatibility before speed
+
+Apply the [Stability Charter](docs/stability.md) to every user-facing change.
+Preserve supported source, behaviour, diagnostics, generated public contracts and
+existing pins. Include a new assessment under scripts/stability/changes for a
+pull request. Never overwrite a historical snapshot to clear a failure.
+Run `npm run test:compat` and the relevant negative controls. Keep experiments
+opt-in. A rejected program or changed meaning needs a separate migration decision.

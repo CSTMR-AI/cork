@@ -9,6 +9,7 @@ Cork is a typed language for JavaScript applications. You can read a function’
 - [Get started](getting-started.md) runs a first program and breaks it twice.
 - [Why Cork?](why-cork.md) weighs the benefits against the cost of a second language.
 - [Adopt one rule](adoption.md) adds a module to an existing JavaScript or TypeScript app.
+- [Cork Stability Charter](stability.md) explains compatibility gates and safe upgrades.
 - [Move from Crk](migration.md) keeps existing files and builds working.
 
 ## Learn by changing a card order

@@ -546,3 +546,19 @@ Check that the first prompt in the README stays aligned with the guide. Exercise
 Use [CSTMR-AI/cork](https://github.com/CSTMR-AI/cork) for the source and the `@cstmr-ai/cork` package name for the preview archive. Keep the original ISC notice and history. Continue to support earlier compiler locations in the editor. The executable is `cork`. The unscoped npm package named `cork` is unrelated.
 
 Publishing rights for the npm scope and VS Code Marketplace publisher are independent of GitHub. Distribute local archives until a release is published and verified. Keep previews on the `next` npm tag.
+
+## 50. Preserve supported programs while iterating
+
+Adopt the [Stability Charter](../docs/stability.md). Keep the draft and manifest
+unchanged. Protect historical source and observable results with frozen contracts,
+negative controls and consumer tests. Assess public changes before release.
+Separate agent and tooling experiments from mandatory source migrations.
+
+## 51. Verify consequences with explicit evidence
+
+A service requirement permits an operation. A test must assert the required
+sequence and prohibited calls. Use simulated providers and Trace before adding
+syntax. The optional summary classifies jobs at the verifier, before formatting.
+Keep ordinary CLI output compatible and avoid inferring independent behavioural
+coverage from successful properties. Qualify colliding foreign methods with the
+existing linker so standalone and project verification retain the same wire names.

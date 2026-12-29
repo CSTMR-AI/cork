@@ -20,6 +20,7 @@ const chapters = [
   ['Develop', [
     ['tooling','Editors and agents'],
     ['feedback','Development evidence'],
+    ['stability','Stability Charter'],
     ['troubleshooting','Troubleshooting']
   ]],
   ['Reference', [
@@ -55,6 +56,7 @@ export const guides = chapters.flatMap(([group,items])=>items.map(([key,label,fi
   ({group,key,label,file,path:'docs/'+key+'.html',guide:file?.startsWith('docs/') && key!=='index'})))
 
 export const descriptions = {
+  Trace:'Check required order, forbidden calls and repeated effects in recorded provider events.',
   Prelude:'Functions available without an import. Start with comparisons, arithmetic, traversal and composition.',
   Text:'Trim a greeting, split words, search a string and normalize characters.',
   List:'Build ordered collections, group entries and select values by position.',

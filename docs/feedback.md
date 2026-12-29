@@ -94,3 +94,9 @@ node lang/evaluation/trials/run.mjs controls
 ~~~
 
 The first command uses two synthetic projects and a temporary queue. Optionally supply an absolute path to a trusted older lang/cork to measure the signature hint before and after. The second compares alternating fresh processes. The third checks paired Cork and TypeScript solutions and known faulty starters. Use the [research guide](../lang/feedback/README.md) for trial isolation, reporting limits and release review.
+
+## Compatibility and verification detail
+
+A proposal can include an assessment with class, impact, evidence, migration, rollback and regression as defined in the [Stability Charter](stability.md). Older proposals remain readable and show as unassessed. The public change record is separate. Do not copy private findings into it.
+
+Ordinary sessions retain the original bundle format. In a new session, use `cork verify --summary --json` to record per-origin counts. A bundle containing these details uses cork.feedback/2. Use a reader from this version or later. Keep the pilot reader and v1 bundles for existing work. Reports accept both versions. The original checksPassed field counts all non-built-in passes, including generated laws. Consult byOrigin for detailed runs and unclassifiedVerificationRuns for historical gaps. Do not infer missing historical splits.

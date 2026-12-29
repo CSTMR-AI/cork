@@ -12,7 +12,7 @@ Read the [developer workflow](../../docs/feedback.md) for consent, commands, qua
 
 ## Contracts and interpretation
 
-Run `node lang/cork feedback schema --json` to export the closed schemas from schema.mjs and proposals.mjs. Events reside under bundle.properties.events.items. The bundle version is cork.feedback/1. Reject unknown fields and versions. Preserve the original and write a new explicit conversion for each incompatible revision. Record old code meanings alongside a migration. Combine only comparable definitions. Importing a reviewed and a stripped copy with the same ID and different contents fails explicitly. Keep one representation per analysis.
+Run `node lang/cork feedback schema --json` to export the closed schemas from schema.mjs and proposals.mjs. Events reside under bundle.properties.events.items. The original bundle is cork.feedback/1. Opt-in verification detail uses cork.feedback/2 and the detailedBundle schema. Reject unknown fields and versions. Preserve the original and write a new explicit conversion for each incompatible revision. Record old code meanings alongside a migration. Combine only comparable definitions. Importing a reviewed and a stripped copy with the same ID and different contents fails explicitly. Keep one representation per analysis.
 
 | Evidence | Interpretation |
 | --- | --- |

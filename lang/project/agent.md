@@ -24,6 +24,10 @@ send it automatically.
 
 ## Verify a change
 
+Keep the pinned compiler and host contract. Use closed variants for finite commands and exhaustive host dispatch. Validate external IDs into distinct opaque types. Check actual ownership separately. After a wait, recheck permission and ownership at the point of action. Use an atomic conditional claim where another worker can race the check.
+
+Record service calls in provider state. Use `Trace.in_order`, `Trace.excludes` and `Trace.exactly_once` on snapshots. Test a competing claim, withdrawal, timeout and failures before and after the write. Check the resulting state and failure class. Run `cork verify --summary --all --fresh` and independent behaviour tests. Keep generated laws, examples, skips and parity results separate.
+
 1. Write a claim that demonstrates the intended result. Keep signatures explicit, including `needs` and `fails`.
 2. Use `cork check --suggest --json`. Preview a source replacement with `cork edit FILE --patch REQUEST.json`. Review changed contracts before using `--write`.
 3. Run `cork verify --changed --cases 20` for fast local feedback and `cork verify --all --fresh` for a complete ordinary run. Skipped tests supply no fresh evidence.

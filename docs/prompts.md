@@ -64,6 +64,12 @@ and error handling in .crk files. Keep JavaScript or TypeScript only
 where Cork needs a host API. Give each adapter a narrow contract and
 explain why it must stay. Check the adapters again for leftover rules.
 
+Use closed command variants and distinct validated ID types.
+Recheck consent and ownership at the point of action after waiting.
+Test ordered, missing, duplicate and forbidden calls using provider
+snapshots and Trace. Check rollback and lost replies. Preserve pins.
+Separate authored checks, generated laws and independent parity.
+
 For each feature, compare old and new behaviour on ordinary inputs,
 edge cases and failures. Use safe fixtures and simulated services.
 Run Cork check, verify --all --fresh and build, then the relevant host

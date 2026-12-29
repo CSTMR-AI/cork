@@ -67,6 +67,7 @@ export function learn([command,...args],output) {
         '  cork learn feedback            optional local evidence collection',
         '  cork watch [check|build|verify]   repeat on save',
         '  cork verify --all --fresh      final ordinary checks',
+        '  cork verify --summary          distinguish authored, library and generated checks',
         '  cork build                     emit JS and .d.ts files',
         '',
         examples[0].source.trimEnd(),

@@ -53,6 +53,7 @@ try {
     problem:'Missing signature hint lacks a worked example in the baseline.',layer:'diagnostics',
     reproduction:missing,workaround:'Look up syntax separately.',hypothesis:'An example may aid repair.',
     solution:'Show a matching declaration and equation.',alternatives:'Link to the guide.',
+    assessment:{class:'A',impact:'Hint wording only',evidence:'Missing worked example',migration:'No change',rollback:'Restore prior wording',regression:'feedback.test.mjs'},
     compatibility:'Same diagnostic code and syntax.',alignment:'Learnability without syntax changes.',
     expected:'Example present on both controls.',acceptance:'Example checks and verifies.',
     regression:'feedback.test.mjs',related:[]}))
@@ -62,5 +63,6 @@ try {
     feedback('advance','queue',key,state,reason)
   const queue=feedback('backlog','queue')
   assert.equal(queue[0].state,'verified')
+  assert.equal(queue[0].compatibilityClass,'A')
   console.log(queue)
 } finally { rmSync(dir,{recursive:true,force:true}) }

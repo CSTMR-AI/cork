@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- [Stability Charter](docs/stability.md) and offline compatibility gate for preview changes.
+- Standalone foreign callbacks named like prelude methods now keep their wire names during verification.
+- Optional verification summaries, detailed feedback and [ordered effect checks](lang/verify/README.md#test-consequential-effects).
+
 ## 0.1.0-preview.2
 
 - Cork now lives in [CSTMR-AI/cork](https://github.com/CSTMR-AI/cork). The local npm archive is `@cstmr-ai/cork`. [Switch from the first preview](docs/migration.md#move-from-the-first-standalone-preview) without changing your `.crk` files.

@@ -3,7 +3,7 @@ name: cork-language
 description: Write, check, run and verify .crk source modules with the Cork compiler for Node.js.
 ---
 
-# Cork agent guide · version 9
+# Cork agent guide · version 10
 
 This guide targets draft 3 of [the specification](SPEC.md). Use `cork` or the compatible `crk` command. Work from the repository root using Node.js 24. The compiler needs no npm install. Only projects importing external packages need those packages available to Node.
 
@@ -242,6 +242,10 @@ Only build trusted adapters. The build loads JavaScript to check callable named 
 Sample 6's checked fixture uses a temporary local JavaScript adapter. It exercises interoperability but makes no live payment. A provider written entirely in Cork cannot test the JavaScript boundary. Run real integration checks only against the intended, authorized service.
 
 ## Interpret evidence
+
+Keep the pinned compiler and host contract. Use closed variants for finite commands and exhaustive host dispatch. Validate external IDs into distinct opaque types. Check actual ownership separately. After a wait, recheck permission and ownership at the point of action. Use an atomic conditional claim where another worker can race the check.
+
+Record service calls in provider state. Use `Trace.in_order`, `Trace.excludes` and `Trace.exactly_once` on snapshots. Test a competing claim, withdrawal, timeout and failures before and after the write. Check the resulting state and failure class. Run `cork verify --summary --all --fresh` and independent behaviour tests. Keep generated laws, examples, skips and parity results separate.
 
 Passed applies to an example. Exhaustive covers the known finite product within the enumeration cutoff. Sampled means the accepted target was reached. Default sampling requests 1,000 accepted cases within 10,000 draws. Failed includes a counterexample. Incomplete, Timed out and Crashed block a clean result. Not covered is a warning. Inspect uncovered providers even when the exit code is zero.
 
