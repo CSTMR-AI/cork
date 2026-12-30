@@ -284,6 +284,8 @@ Use `--out DIR` to match a custom build location. With `--json`, read `stub.rela
 
 With `cork build --batch`, exported concrete data types that have `from` also have `fromMany`. Use it when JavaScript needs a validated copy of a collection. In the shop starter, `Item.fromMany(items)` returns copied records with exact BigInt prices. Pass the original rows directly to `$batch.cents` if you only need the prices. Preconverting them would copy them twice.
 
+For flat records of up to 32 `Int`, `Text` and `Bool` fields, `fromMany` validates the input and constructs the final host record in one pass. Each output is a separate writable copy. Numeric inputs must be safe integers or BigInts. Getters, extra keys and malformed text still fail. Nested records use the general conversion path.
+
 Variant types with `match` gain `matchMany`. For example, suppose an inventory module exposes `Add(Item)`, `Remove(Text)` and `Reset` as variants of `Action`.
 
 ~~~js

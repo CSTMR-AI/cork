@@ -81,3 +81,27 @@ Item.matchMany([], {})
     ['--strict','--noEmit','--module','NodeNext','--target','ES2022','use.mts'],{cwd:out,stdio:'inherit'})
   else t.diagnostic('Set CRK_TSC for strict checks')
 })
+
+test('single-pass host records preserve descriptors, proxy reads and first failures',async t=>{
+  const {api:{Item,Marker}}=await fixture(t)
+  const traps=[]
+  const observed=new Proxy(row,{
+    get(){assert.fail('unexpected property read')},
+    ownKeys(target){traps.push('keys');return Reflect.ownKeys(target)},
+    getOwnPropertyDescriptor(target,key){traps.push(key);return Object.getOwnPropertyDescriptor(target,key)}
+  })
+  const [a,b]=Item.fromMany([observed,observed])
+  assert.deepEqual(traps,['keys','price','available','title','keys','price','available','title'])
+  assert.deepEqual(a,Item.from(row))
+  assert.equal(Object.getPrototypeOf(a),Object.prototype)
+  assert.deepEqual(Object.getOwnPropertyDescriptors(a),Object.getOwnPropertyDescriptors(Item.from(row)))
+  a.title='other'
+  assert.equal(b.title,row.title)
+  const marker={tag:'x',units:3}
+  assert.deepEqual(Object.getOwnPropertyDescriptors(Marker.fromMany([marker])[0]),
+    Object.getOwnPropertyDescriptors(Marker.from(marker)))
+  const late={...row,get title(){assert.fail('accessor executed')}}
+  assert.throws(()=>Item.fromMany([late]),/own data property title/)
+  assert.throws(()=>Item.fromMany([{...row,price:NaN,title:'bad',available:1}]),/Item\[0\].price/)
+  assert.throws(()=>Item.fromMany([Object.defineProperty({...row},'hidden',{value:1})]),/shape/)
+})

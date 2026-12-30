@@ -19,7 +19,7 @@ function flatShape(value,n) {
   return batchGetter
 }
 
-function batchCopy(type,defs,input,label,flat,owned,parsed=false) {
+function batchCopy(type,defs,input,label,flat,owned,parsed=false,hostRecord=false) {
   function scalar(value,t,i,field='',index) {
     if (t.name==='Text' && typeof value==='string' && value.isWellFormed() ||
         t.name==='Bool' && typeof value==='boolean' ||
@@ -150,14 +150,15 @@ function batchCopy(type,defs,input,label,flat,owned,parsed=false) {
         return result
       }
       shape(v,node.entries.length)
-      const row=input ? Object.create(null) : {}
+      const internal=input && !hostRecord
+      const row=internal ? Object.create(null) : {}
       for (const field of node.entries) {
         const {id,child}=field, value=own(v,id), key=path+field.path
         const x=child.scalar ? scalar(value,child.scalar,i,key) : visit(child,value,i,key,ancestors)
-        if (input) row[id]=x
+        if (internal) row[id]=x
         else Object.defineProperty(row,id,{value:x,enumerable:true,writable:true})
       }
-      return input && node.brand ? record(row) : row
+      return internal && node.brand ? record(row) : row
     } catch (e) {
       if (!(e instanceof InvalidData)) throw e
       throw new TypeError(label+'['+i+']'+path+': '+e.message)
@@ -330,14 +331,19 @@ export function batchCodecs(type,declarations,label) {
   const [encode,decode,scalar]=codecs(type,declarations,label)
   const tools=Object.assign(Object.create(null),scalar)
   const defs=new Map(declarations.map(d=>[d.id,d]))
-  const read=batchCopy(type,defs,true,label)
+  // Flat scalar records have no mutable children or tag conversions.
+  // Build final host descriptors during validation, preserving field
+  // order, including for __proto__ and runtime marker names.
+  const fields=defs.get(type.name)?.fields
+  const flatRecord=fields?.length<=32 && fields.every(f=>['Int','Text','Bool'].includes(f.value.name))
+  const read=batchCopy(type,defs,true,label,null,false,false,flatRecord)
   const write=batchCopy(type,defs,false,label)
   const constructors=defs.get(type.name)?.constructors
   // Input transfer already produced a fresh, canonical host-shaped value
   // when no tag needs shortening and every payload is an immutable scalar.
   const canonical=constructors?.length && constructors.every(c=>(!c.short || c.id===c.short) &&
     c.args.every(t=>['Int','Text','Bool'].includes(t.name)))
-  const convert=canonical ? read : (value,i)=>write(read(value,i),i)
+  const convert=canonical || flatRecord ? read : (value,i)=>write(read(value,i),i)
   const fromMany=values=>snapshotRows(values,convert)
   tools.fromMany=fromMany
   if (constructors?.length) {

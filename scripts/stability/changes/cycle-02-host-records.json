@@ -1,0 +1,10 @@
+[
+  {
+    "class":"C",
+    "impact":"Batch fromMany constructs small flat scalar records directly with host descriptors during validation.",
+    "evidence":"Synthetic proxies log each trap. Accessors, hidden keys, numeric failures, descriptor equality, marker fields and copy isolation are checked.",
+    "migration":"Keep existing calls and field types. No change to ordinary output.",
+    "rollback":"Rebuild with the preceding batch compiler and its runtime.",
+    "regression":"lang/compiler/collections.test.mjs"
+  }
+]
