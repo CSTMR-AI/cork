@@ -736,3 +736,69 @@ The focused filter repeat instead measured 8.62 to 8.06 ms. Negative search and 
 A second isolated worker comparison moved elapsed from 13.39 to 11.29 ms and p95 from 6.78 to 7.93 (copy 11.78). Candidate p50/p99/maximum were 1.90/14.94/15.42 ms, peak 94.39 MiB. Both isolated trials saw a p95 increase. The copy reached a 144.6 ms maximum. Do not promise hard deadlines.
 
 **Council recommendation.** Retain the opt-in ranking change for evaluation. Keep Unicode timing and scheduling under review. Investigate interrupted record sources and incremental validation before any adoption decision.
+
+## C18 council evidence — cancellation and stream controls
+
+Synthetic Node 24.19.0 trials compared C17 at 1b0ba2e with C18. The [stream procedure](../../lang/compiler/README.md#confirm-record-stream-behaviour) checks delayed reads, late rejection, cleanup and concurrent worker availability. A native abort signal or worker shutdown can interrupt an asynchronous record pull even when the producer never settles it. Cork discards the partial snapshot and requests upstream cleanup. A producer that ignores cancellation can retain its own resources. The host must still stop its upstream I/O.
+
+### Worker conditions
+
+Six fresh processes per arm, 24 measured seven-query passes each. Gaps are per-pass maxima. Same-build copies and the unchanged JS oracle ran in the same balanced comparison. Elapsed and gap values use milliseconds, peak uses MiB. The [contention procedure](../../lang/compiler/README.md#compare-single-record-ingestion-and-worker-contention) ran before the other checks.
+
+| Condition | Arm | Elapsed | Gap p50 | p95 | p99 | Maximum | Peak |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Two CPUs | C17 | 13.81 | 1.97 | 6.66 | 14.20 | 15.74 | 111.76 |
+| Two CPUs | C18 | 11.73 | 1.81 | 5.60 | 10.44 | 28.96 | 95.74 |
+| Two CPUs | C18 copy | 11.92 | 1.89 | 8.04 | 27.97 | 106.56 | 96.00 |
+| One CPU | C17 | 11.06 | 2.36 | 8.33 | 18.53 | 21.46 | 95.48 |
+| One CPU | C18 | 9.13 | 1.88 | 7.59 | 17.49 | 18.22 | 95.70 |
+| One CPU | C18 copy | 8.75 | 1.71 | 6.55 | 14.16 | 15.17 | 95.86 |
+| Contended | C17 | 19.06 | 5.20 | 16.87 | 21.17 | 29.62 | 95.87 |
+| Contended | C18 | 18.41 | 4.93 | 12.26 | 25.30 | 43.55 | 96.39 |
+| Contended | C18 copy | 17.68 | 5.01 | 14.70 | 28.58 | 31.79 | 96.20 |
+
+C18 elapsed was 1.08×, 0.96× and 1.20× JS respectively. The separate automatic screen measured 13.10 to 11.65 ms overall with lower p95 in both blocks. The sustained fixture does not exercise the new interrupted-read path. Treat these differences as compatibility observations. Contention raised execution including packing from 8.46 to 12.86 ms, reply delivery from 0.82 to 3.36 and median runnable wait during the largest gap from 0.31 to 3.22. Result reconstruction remained near 0.2 ms. Contended p99 and the worst gap increased. Keep hard deadlines out of the adoption guidance.
+
+### C18 memory and query checks
+
+The extended automatic comparison added row streams to both confirmation blocks. Peak RSS across candidate slots including copies was 209.1 MiB for global pages, 165.5 for chunks, 216.5 for synchronous records and 218.3 for asynchronous records. All budgets passed. Row elapsed rose from 504.1 to 565.4 ms synchronous and 439.2 to 461.2 ms asynchronous. Both elapsed signals were inconclusive under the registered rule. Compare them with the separate component trials below.
+
+The original matrix and query tests used separate CPUs from the other local checks. Six fresh Archive processes per mode, forward and reverse, exact ordered IDs. The row input used the same generated record values with a preflight equality assertion. JS used one list for global operations (617.8 ms) and separate pages for independent filtering (259.4 ms).
+
+| Input | C17 ms | C18 ms | C18 / JS | C18 peak MiB |
+| --- | ---: | ---: | ---: | ---: |
+| Whole message | 763.1 | 559.3 | 0.91 | 380.0 |
+| Paged transfer of giant string | — | 674.6 | 1.09 | 322.2 |
+| Global pages | 589.4 | 563.4 | 0.91 | 208.3 |
+| Independent chunks | 415.6 | 639.7 | 2.47 | 171.8 |
+| Individual records | — | 533.9 | 0.86 | 213.0 |
+
+The chunk timing increase needs separate review. Automated comparison blocks were much closer (428.4/441.2 and 460.2/472.7 ms). Neither giant-string arm qualifies for 256 MiB.
+
+| Workload | JS ms | C17 ms | C18 ms | C18 / JS |
+| --- | ---: | ---: | ---: | ---: |
+| Ordinary filter | 1.74 | 8.42 | 9.75 | 5.61 |
+| Ranked search | 2.99 | 9.50 | 9.59 | 3.21 |
+| Four fresh | 8.76 | 36.93 | 37.58 | 4.29 |
+| Four prepared | 9.36 | 14.87 | 16.01 | 1.71 |
+| Unicode | 530.4 | 634.7 | 531.7 | 1.00 |
+| Negative search | 377.8 | 640.9 | 614.3 | 1.63 |
+| Large result | 320.8 | 761.9 | 1092.5 | 3.41 |
+| Stable ties | 474.7 | 1477.2 | 1297.4 | 2.73 |
+
+Ordinary filtering and four prepared calls were inconclusive. The other two query checks showed no sustained slowdown. C18 changes are specific to streamed input and do not alter the ordinary field checks. The four stress cases peaked at 210.4, 197.3, 214.9 and 204.3 MiB respectively. All matched independent oracles.
+
+### C18 isolated checks and recommendation
+
+After the other checks exited, the Archive child ran eight fresh processes per slot in rotated and reversed order. In temporary directories substitute only the C18 worker or only the C18 runtime into the C17 Archive build. Use `current-rows` and `async-rows` as child modes. Maximum RSS in the complete candidate was 217.5 and 219.1 MiB respectively.
+
+| Producer | C17 | C18 worker only | C18 runtime only | C18 |
+| --- | ---: | ---: | ---: | ---: |
+| Synchronous | 371.9 | 400.7 | 366.2 | 382.4 |
+| Asynchronous | 345.8 | 397.9 | 354.9 | 372.2 |
+
+The isolated increases of 2.8% and 7.6% are smaller than the largest block differences. Worker-only timing suggests further work on the cost of cancellable pulls. The synchronous producer does not await the interruptible iterator wrapper. Avoid attributing its entire timing change to that wrapper.
+
+A separate six-process-per-slot check of chunks measured 377.1/376.1/409.5 ms for C17/C18/C18 copy. Large results gave 607.4/513.5/592.6. Neither initial increase persisted. Focused filtering moved from 5.43 to 5.61 ms. Unicode measured 422.3/450.3/550.9 ms across C16/C17/C18 and 509.8/431.1/468.8 across C17/C18/C18 copy on a separate repeat. The direction reversed. Keep the timing question open.
+
+**Council recommendation.** Continue synthetic opt-in evaluation. Use lazy pages when available and individual records when that matches the producer. Keep the 256 MiB restriction on whole strings, upstream cancellation responsibilities and the absence of hard deadline guarantees explicit. Prioritise reducing cancellable pull overhead and measuring producer sizes and delay distributions. Preview.4 remains unapproved.
