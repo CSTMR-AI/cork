@@ -377,6 +377,12 @@ export function batchPrimitives() {
   return p
 }
 
+export function batchFilterField(xs,test,field) {
+  const values=array(xs), out=[]
+  for (const row of values) if (test(row)) out.push(row[field])
+  return out
+}
+
 export function batchMap(xs,fn) {
   const values=array(xs), out=new Array(values.length)
   for (let i=0;i<values.length;i++) out[i]=fn(values[i])

@@ -113,3 +113,19 @@ test('Unicode 17 non-ASCII mappings into literal ASCII words are exhaustive',()=
   }
   if(process.versions.unicode==='17.0') assert.deepEqual(mappings,[['İ','i\u0307'],['K','k']])
 })
+
+test('batch filter projection fuses only total fields and respects frame limits',async t=>{
+  const root=temp(t)
+  const file=fileURLToPath(new URL('../../scripts/benchmarks/Gallery.crk',import.meta.url))
+  const rows=Array.from({length:400},(_,key)=>({key,rank:0,title:'BLUE',visible:key%3===0}))
+  for(const maxFrames of [1,64]) {
+    const {path}=build(file,{out:join(root,String(maxFrames)),batch:true,maxFrames})
+    const m=await import(pathToFileURL(path))
+    assert.equal(readFileSync(path,'utf8').includes('R.batchFilterField('),maxFrames===64)
+    const run=fn=>{try{return fn()} catch(e){assert.equal(e.name,'FrameLimit');return e.message}}
+    for(const input of [[],rows]) for(const q of ['blue','absent']) {
+      const prepared=m.$batch.filter_keys.prepare(input)
+      assert.deepEqual(run(()=>prepared(q)),run(()=>m.filter_keys(input,q)))
+    }
+  }
+})

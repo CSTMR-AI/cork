@@ -328,6 +328,19 @@ export function emitDefinitions(items, library = false, verify = false, scope = 
       if (!['filter','sort_by','map'].includes(id) || callback?.kind!=='lambda' ||
           callback.params.length!==1 || callback.params[0]==='_') return
       frames++
+      // A checked record projection is total and invokes no user code.
+      // Keep arbitrary maps separate so later predicate failures stay first.
+      const field=callback.body
+      if (id==='map' && builtinCall(input,'filter') && field.kind==='select' &&
+          field.value.kind==='ref' && field.value.slot!==undefined && field.value.id===callback.params[0]) {
+        const [rows,test]=input.args
+        if (test.kind==='lambda' && test.params.length===1 && test.params[0]!=='_') {
+          frames+=2
+          const list=lower(rows), predicate=lower(test.body)
+          if (!list || !predicate) return
+          return 'R.batchFilterField('+list+','+local(test.params[0])+'=>'+predicate+','+q(field.field)+')'
+        }
+      }
       const xs=lower(input), value=lower(callback.body)
       if (!xs || !value) return
       const fn=local(callback.params[0])+'=>'+value
