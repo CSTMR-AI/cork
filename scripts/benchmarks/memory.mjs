@@ -85,6 +85,7 @@ else {
       assert.ok(process.argv.includes('--ingest'),'pass --ingest with --global-budget and a C12 or later checkout')
       modes.push('previous-stream')
     }
+    if (process.argv.includes('--reverse')) modes.reverse()
     const runs=Object.fromEntries(modes.map(name=>[name,[]]))
     for(let i=0;i<3;i++) {
       for(const name of modes) runs[name].push(JSON.parse(execFileSync(process.execPath,

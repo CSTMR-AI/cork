@@ -404,3 +404,5 @@ For an existing giant input, add `--transfer` to the memory command to include t
 ~~~sh
 taskset -c 2,3 node scripts/benchmarks/memory.mjs "$C13" --ingest --global-budget --transfer
 ~~~
+
+For confirmation repeat the same number of blocks with `--reverse` appended to reverse the starting order of the arms. Preserve both sets of results, including the RSS maximum in each. Timing comparisons under differing machine load are provisional.
