@@ -1,0 +1,74 @@
+# Review council assessment · Cycle 02 through C21
+
+**Recommendation — proceed only to a controlled, opt-in preview.4 evaluation candidate if separately approved.** Keep ordinary compilation as the default. Hold release and automatic adoption. This assessment grants no authority to tag, distribute, change application pins or deploy. The numbers below are local synthetic evidence on Node 24.19.0, Linux. They cannot establish production equivalence or an application speedup.
+
+## Admission and rollback
+
+1. Pin both compilers and capture a clean baseline. Use a disposable checkout, independent expected results and a separate generated directory. Compare every public output, order and failure before comparing performance. Keep ordinary output byte-identical.
+2. Start with a pure operation. Use fresh batch for a single call, prepared snapshots when repeating queries on unchanged data and worker isolation when caller responsiveness matters. Prefer direct batch calls over preconverting inputs twice. Use `fromMany` when a caller needs a validated copy.
+3. For global order or filtering, supply lazy complete JSON records or pages to a single prepared snapshot. Publish only after successful completion. Use independent partitions only when earlier results can safely be consumed before a late failure. Supply upstream cancellation and release snapshots and workers in `finally`.
+4. Exclude hard deadlines, giant pre-existing strings in a 256 MiB budget and untested input distributions. Stop on any behavioural difference, partial publication, stalled cleanup, compatibility change, repeated timing breach or memory-budget failure. Keep the failing reproduction locally.
+5. Roll back by stopping submissions, cancelling producers, releasing snapshots and closing workers. Restore the earlier compiler pin, lockfile and ordinary host entry point. Regenerate the entire output tree from the original source at that pin without `--batch`. Never mix worker and runtime versions. Repeat clean generation, contract checks and the independent behavioural suite before adoption resumes.
+
+## Evidence standard
+
+Compare C18 (`26a5d3a`) to C21 (`403d155` code). Follow [the compiler measurement guide](../../lang/compiler/README.md#adoption-measurements). Keep raw JSONL private. Use CPU affinity, fresh processes, balanced orders, same-build copies and two independent blocks. Run `confirm.mjs` separately with `--records` and `--stress`. Timing confirmation requires an increase beyond both 10% and the control spread in two blocks with at least four of six paired increases per block beyond that limit. The search harness uses its own 5% rule and reversed module loading. An inconclusive result remains an open question. Each bounded candidate peak must independently meet 256 MiB.
+
+The checker now points to a reserved `end` or `cleanup` binding on an existing layout failure and suggests renaming it. Genuine unmatched endings retain their block guidance. The existing pair diagnostic already suggests a named record. Tests exercise both the signature and the return expression.
+
+## Throughput and latency
+
+Pooled medians in milliseconds include fresh-process variation. The two ranking matrix runs cover 10,000 and 100,000 rows with five cardinalities each. The 100,000-row workload retains the prepared ranking advantage. At 10,000 rows and 1,024 distinct ranks it took 1.29× JS.
+
+| Operation | JS | C18 | C21 | C21 / JS |
+|---|---:|---:|---:|---:|
+| Ordinary-object filter | 2.04 | 9.19 | 9.95 | 4.88 |
+| Fresh ranked search | 3.52 | 11.22 | 11.33 | 3.22 |
+| Four fresh queries | 8.88 | 38.99 | 37.52 | 4.22 |
+| Four prepared queries | 9.16 | 15.24 | 15.19 | 1.66 |
+| Prepared ranking, 100,000 rows and 257 ranks | 27.14 | 9.70 | 10.12 | 0.37 |
+
+Filter time rose 8.3%. Its paired block ratios were 1.027 and 1.141 against controls of 1.183 and 1.134. The four-fresh comparison also remained inconclusive. Neither ranked search nor prepared queries showed sustained slowdown.
+
+Archive confirmation measured synchronous ingestion at 516.40 → 492.35 ms and asynchronous ingestion at 573.25 → 477.24 ms. C19's direct comparison against C18 went the other way for asynchronous records. Count the reduction of two promises per async pull as reproducible. Leave the throughput gain open. Global page time rose 533.43 → 585.38 ms and independent chunk time rose 495.10 → 559.22 ms. Both increases reversed in the second block.
+
+| Worker environment | Elapsed ms | Gap p50 | p95 | p99 | Max | Peak MiB | Copy p95 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Two CPUs | 14.35 | 2.14 | 11.05 | 37.25 | 43.96 | 93.76 | 9.99 |
+| One CPU | 11.60 | 2.14 | 11.35 | 17.95 | 21.18 | 96.00 | 11.74 |
+| One CPU plus synthetic contention | 19.91 | 5.27 | 13.61 | 36.02 | 41.64 | 95.71 | 16.61 |
+
+Under contention C18 measured p95 15.27 and p99 27.35 ms. In a separate C21 probe, five of eight contended tail intervals spent more than half their time waiting for scheduling. Four overlapped a host GC event. The categories can overlap. These observations cannot establish a single cause.
+
+## Bounded memory and independent references
+
+The forward/reverse Archive runs measured 209.9 MiB global pages, 165.8 MiB partitions and 214.3 MiB synchronous rows. Across the separate automated candidate runs the respective peaks were 216.36, 168.08 and 214.60 MiB, with asynchronous records reaching 220.69 MiB. Whole-message input reached 380.1 MiB and splitting a pre-existing giant string reached 316.5 MiB. Neither qualifies. Budget conclusions are fixture-specific.
+
+| Workload | First JS / C18 / C21 ms | Confirmation pool C18 / C21 ms | Highest C21 MiB across both methods |
+|---|---:|---:|---:|
+| Unicode | 1315.5 / 642.4 / 972.0 | 740.6 / 824.8 | 210.9 |
+| Negative search | 416.0 / 590.8 / 811.9 | 604.9 / 663.5 | 211.52 |
+| Large delivery | 450.0 / 668.3 / 534.1 | 872.0 / 956.2 | 213.98 |
+| Stable ties | 350.5 / 672.3 / 612.0 | 850.8 / 804.7 | 207.82 |
+
+All four confirmation **timings were inconclusive**. The first run used three fresh processes per arm with an independent JS implementation. The two confirmation blocks used six fresh processes per arm each, verified every returned identifier and included a candidate copy in the second block. Unicode and large delivery warrant investigation because the candidate median rose in both blocks. The negative and stable-ties effects changed direction between blocks. No bounded peak breached the cap.
+
+## Conversion and cancellation
+
+The cumulative bulk conversion comparison measured 62.27 → 40.67 ms for 25,000 records, versus 59.50 for the candidate copy and 1.90 for the trusted mapper in the candidate process. Use [the dedicated C20 comparison](preview-4.md) for allocation evidence. Caller-owned objects still require shape, descriptor, numeric and Unicode checks. Preserve first-error order and output ownership before optimising any further.
+
+Repeated asynchronous preparation reduced promise initialisations from 82,190 to 65,804 for 8,192 records. One abort listener stayed active per iterator. No listener remained at completion. Cancellation tests cover a stalled source, late rejection, shutdown, abort during a pull, both sides of the 128-row boundary, throwing result accessors and subsequent worker reuse. A synchronous producer can still block its caller.
+
+In a separate local probe, measure elapsed time around each worker JSON parse and each validation plus push inside `appendRows`. Sum by snapshot, then take medians over six fresh processes for the async producer. Instrumented C21 medians were 6.17/3.66 ms for 8,192 rows with 64 characters of padding, 11.37/3.90 ms with 1,024 characters and 14.75/0.57 ms for 1,024 rows with 16,384 characters. The first two inputs required 64 transfers each and the last required 16. Timers add overhead. Parsing private JSON and validating caller-owned objects have different cost profiles. No throughput guarantee follows from lower promise counts.
+
+## Verification
+
+The full offline suite passed, including 319 core tests, 40 strict workflows, seven performance gates, confirmation controls, 270 playground examples, site build and browser checks, editor and pilot tests. Both compatibility baselines matched with zero differences (451 mainline and 455 pilot). All 256 ordinary generated fixture files matched C18 with source maps both on and off.
+
+## Independent follow-up and decision
+
+After the other local jobs finished, the same two-CPU worker comparison gave 11.50 → 11.41 ms elapsed versus JS 10.84 ms. Candidate gaps were 1.83/5.86/8.70/8.99 ms (p50/p95/p99/max) with 96.57 MiB peak. Baseline p95 was 6.96 ms and candidate-copy p95 was 7.00 ms. The earlier p95 increase reversed. Retain both results and exclude latency guarantees.
+
+A second complete stress confirmation without the concurrent suite classified all four timings as showing no sustained slowdown. Pooled C18 → C21 times in ms were Unicode 461.3 → 472.5, negative 390.0 → 393.4, large 501.4 → 477.8 and ties 545.1 → 455.0. Corresponding candidate peaks including copies were 216.41, 202.59, 214.40 and 207.59 MiB. The first comparison remains evidence of uncertainty under changing machine load.
+
+**Remaining blockers for broader adoption** include the cost of checking ordinary records, variable tail latency and the high-water mark of whole-string producers. Require independent opt-in compatibility trials and a separate approval decision before any release. Prioritise ordinary array shape checks, record descriptor construction and workload-specific tail budgets next.

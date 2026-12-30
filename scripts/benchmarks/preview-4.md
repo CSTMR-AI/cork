@@ -1,5 +1,7 @@
 # Cycle 02 assessment for an opt-in preview.4
 
+[Read the latest C21 council assessment](council-cycle-02.md) for the cumulative evidence, restrictions and rollback plan.
+
 **Draft decision.** Suitable for a bounded opt-in evaluation of pure collection operations. Keep ordinary generation as the default. Hold general adoption on latency-sensitive paths. This assessment changes no version, pin, tag or release status.
 
 The compiler under test is 1762b6d. The [measurement procedure](../../lang/compiler/README.md#adoption-measurements) and [adoption guide](../../docs/adoption.md#evaluate-batch-mode-on-a-pinned-compiler) describe the fixtures and rollback. These are synthetic results from one Linux environment with Node 24.19.0. They establish neither application performance nor production memory requirements.
