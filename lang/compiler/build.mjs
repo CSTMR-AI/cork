@@ -244,12 +244,15 @@ function emitModule(m,tree,items,imports,options,graph,mapping) {
       const item=params[0].name==='List' && params[0].args[0]
       const fields=item && !item.args.length && defs.get(item.name)?.fields
       const flat=fields && fields.length<=32 && fields.every(f=>['Int','Text','Bool'].includes(f.value.name))
-        ? '(v,own,scalar,fields,i,j,get)=>({'+fields.map((f,k)=>{
+        ? '(v,own,scalar,fields,i,j,get)=>{let x;return {'+fields.map((f,k)=>{
           const key=q(f.id)
           const read='get&&Object.hasOwn(v,'+key+')&&get(v,'+key+')===undefined&&v['+key+']!==undefined?v['+key+']:own(v,'+key+')'
-          return '['+key+']:scalar('+read+',fields['+k+'].child.scalar,i,'+q('.'+f.id)+',j)'
-        }).join(',')+'})'
-        : 'null'
+          // Inline only successful scalar paths. Failures still use the
+          // ordinary indexed diagnostic before reading the next field.
+          const fast=f.value.name==='Int' ? 'typeof x==="bigint"?x:Number.isSafeInteger(x)?BigInt(x)'
+            : f.value.name==='Text' ? 'typeof x==="string"&&x.isWellFormed()?x' : 'typeof x==="boolean"?x'
+          return '['+key+']:(x='+read+','+fast+':scalar(x,fields['+k+'].child.scalar,i,'+q('.'+f.id)+',j))'
+        }).join(',')+'}}' : 'null'
       const extra=','+(leaf || 'null')+','+flat+','+!!(leaf && fast.owned)
       batches.push('['+key+']:R.batchWrapper($entry['+key+'],'+q(params)+','+q(result)+','+q(d.fails)+',$g.$types,'+(options.maxFrames ?? 1000000)+extra+','+key+')')
       const output=ts(ret,false,defs)

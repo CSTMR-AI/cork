@@ -346,3 +346,5 @@ A real AbortSignal can interrupt a pending asynchronous read. A polling-only obj
 ### Preserve host method-call order
 
 Keep a JavaScript call such as `target.client.send(input.value)` intact inside the host adapter when property reads may fail. A null receiver or a throwing method getter fails before the argument getter runs. If lookup returns `undefined`, JavaScript still evaluates the arguments before reporting a non-callable method. Moving the argument read earlier can change which exception escapes. Extracting the method can also lose its receiver. Exercise each path in a host parity test.
+
+When a batch input fails, follow the row index and field in the diagnostic. Check the first invalid field before later ones. An `Int` input can use an exact BigInt or a safe integer Number. Converting a rounded unsafe Number to BigInt cannot recover lost digits. Supply the original exact value instead.

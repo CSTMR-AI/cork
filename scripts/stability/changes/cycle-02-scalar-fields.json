@@ -1,0 +1,10 @@
+[
+  {
+    "class":"C",
+    "impact":"Opt-in list readers specialise successful scalar checks. Proxies retain descriptor-based access.",
+    "evidence":"Tests cover numeric boundaries, malformed text, hidden and symbol keys, first-error paths, access order and proxy trap counts.",
+    "migration":"Keep the existing opt-in flag and input contracts.",
+    "rollback":"Rebuild ordinary modules or restore the previous batch compiler and runtime together.",
+    "regression":"lang/compiler/worker.test.mjs"
+  }
+]

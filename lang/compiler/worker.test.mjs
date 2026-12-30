@@ -607,3 +607,28 @@ test('chunk cancellation preserves producer errors and rejects malformed close r
     assert.equal(calls,2)
   } finally {await worker.close()}
 })
+
+test('flat batch readers check each field before later reads and keep indexed errors',async t=>{
+  const {m}=await fixture(t)
+  const read=items=>m.$batch.filter_keys.prepare(items)('blue')
+  const seen=[]
+  const item=new Proxy({...tile,title:'\ud800'},{
+    get(){assert.fail('unexpected get')},
+    getOwnPropertyDescriptor(target,key){seen.push(key);return Reflect.getOwnPropertyDescriptor(target,key)}
+  })
+  assert.throws(()=>read([tile,item]),/\[1\]\.title/)
+  assert.deepEqual(seen,['key','title'])
+  const huge=2n**100n
+  assert.deepEqual(read([{...tile,key:huge}]),[huge])
+  for(const [key,value] of [['key',2**53],['rank',0.5],['visible',1],['title',false]])
+    assert.throws(()=>read([{...tile,[key]:value}]),e=>e instanceof TypeError && e.message.includes('[0].'+key))
+  const hidden=Object.defineProperty([tile],'other',{value:true})
+  assert.throws(()=>read(hidden),/shape/)
+  let traps=0
+  const rows=new Proxy([tile],{
+    get(){assert.fail('unexpected get')},
+    ownKeys(target){traps++;return Reflect.ownKeys(target)}
+  })
+  assert.deepEqual(read(rows),[1n])
+  assert.equal(traps,1)
+})
