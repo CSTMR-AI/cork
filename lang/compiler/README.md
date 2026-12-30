@@ -429,3 +429,17 @@ On Linux the diagnostic worker arm samples thread scheduling counters at each he
 The transfer diagnostic varies only the temporary worker's page target on the same giant JSON input. Targets are UTF-16 code units. The six rotated and reversed runs per target retain exact-result assertions. Volume profiling adds cumulative process peaks after preparation, delivery and release. A high-water mark cannot measure memory freed on release.
 
 Append `--whole-inputs` to the confirmation command to include both whole-message and optional paged transfer from the same giant JSON string. These arms receive the same paired timing and peak regression checks. They remain outside the absolute 256 MiB budget for lazy global and partitioned ingestion.
+
+### Compare single-record ingestion and worker contention
+
+Use a trusted C15 or newer checkout and fresh output files. On Linux first run attribution alone on CPUs 2 and 3. Then pin both threads to CPU 2 for the single-core control and contention trial. The latter adds a local child on that CPU that alternates five milliseconds of computation with a five millisecond timer. Its actual duty cycle depends on scheduling. The child exits when the controller disconnects. No external traffic or input is involved.
+
+~~~sh
+taskset -c 2,3 node scripts/benchmarks/worker-cost.mjs "$BASE" --attribute . > "$RESULTS/isolated.jsonl"
+taskset -c 2 node scripts/benchmarks/worker-cost.mjs "$BASE" --attribute . > "$RESULTS/single.jsonl"
+taskset -c 2 node scripts/benchmarks/contention.mjs "$BASE" > "$RESULTS/busy.jsonl"
+taskset -c 2,3 node scripts/benchmarks/memory.mjs "$BASE" --ingest --global-budget --transfer --rows > "$RESULTS/forward.json"
+taskset -c 2,3 node scripts/benchmarks/memory.mjs "$BASE" --ingest --global-budget --transfer --rows --reverse > "$RESULTS/reverse.json"
+~~~
+
+The row producer encodes the same Archive values independently, with a preflight equality check against the page producer. Each child checks the complete ordered IDs. Both existing budget assertions remain active and the additional row arm also enforces 256 MiB. Compare elapsed medians and the maximum process RSS over both directions.

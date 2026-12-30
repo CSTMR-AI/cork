@@ -219,6 +219,28 @@ The worker validates each page before requesting another. Only a successfully co
 
 Supply pages lazily to avoid producing one giant JSON string. This bounds the size of each transfer. The worker still retains the complete validated list, and a global sort needs working memory. Check peak memory before use. Under a fixed budget, prefer independent partitions if the operation permits them.
 
+### Stream individual records
+
+Use `prepareRows` when the source yields individual JSON values, such as a line reader over newline-delimited records. Each string must encode exactly one list element. Split arbitrary network chunks into complete records upstream. Pass the same abort signal to the reader and to Cork.
+
+~~~js
+const worker = createBatchWorker('Gallery.js')
+try {
+  const snapshot = await worker.prepareRows('rank_keys', lines, signal)
+  try {
+    await consume(await snapshot.run())
+  } finally {
+    await snapshot.release()
+  }
+} finally {
+  await worker.close()
+}
+~~~
+
+The client pauses the producer after 128 records or once buffered text reaches 1,048,576 UTF-16 code units, whichever comes first. A single record can exceed that target. The worker validates each group before the next pull. Failed input discards the partial snapshot. Errors identify the zero-based row. Cancellation is cooperative at record and transfer boundaries. The producer must honour cancellation during its own pending reads.
+
+This keeps the complete validated list for global operations, including stable sorts. If the source already supplies pages, use `preparePages`. When each partition is independent, `chunks` avoids retaining the global list.
+
 ### Filter large text fields
 
 On opt-in batch builds, eligible list pipelines can avoid a temporary lowercase copy for expressions such as `is_some(text_index(text_lower(page.body), "blue"))`. This optimisation covers fixed lowercase ASCII words of 1–32 letters in fields of at least 1,024 UTF-16 code units. A match on ASCII letters survives lowercasing. On Node hosts reporting Unicode 17.0, the generated match also handles the Kelvin sign (`K` → `k`) and dotted capital I (`İ` → `i` plus a combining dot). For example, `InK` matches `ink`, while `İnk` does not. Other Unicode versions and hosts without version information use native whole-string lowercasing on non-ASCII text. Dynamic queries retain the ordinary membership path.
