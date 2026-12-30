@@ -84,14 +84,14 @@ project(xs, factor) = map(xs, n -> n * factor)
 
 test('literal lowercase membership preserves whole-string Unicode and literal semantics',async t=>{
   const root=temp(t), file=join(root,'Letters.crk')
-  const needles=['blue','i','Blue','b.ue','', 'ος', 'a'.repeat(33)]
+  const needles=['blue','i','k','s','Blue','b.ue','', 'ος', 'a'.repeat(33)]
   writeFileSync(file,'module Letters export ('+needles.map((_,i)=>'pick'+i).join(', ')+')\n'+
     needles.map((q,i)=>`pick${i} : List(Text) -> List(Text)
 pick${i}(xs) = filter(xs, s -> is_some(text_index(text_lower(s), "${q}")))
 `).join(''))
   const pad='x'.repeat(8192)
   const rows=['', 'BLUE', pad+'BlUe', 'bLUE'+pad, pad+'b.UE',pad+'bXue',
-    pad+'İ',pad+' ΟΣ',pad+'𐐀Blue',pad+'A'.repeat(34),pad+'blu',pad+'i']
+    pad+'İ',pad+'K',pad+'ſ',pad+' ΟΣ',pad+'𐐀Blue',pad+'A'.repeat(34),pad+'blu',pad+'i']
   for(const batch of [false,true]) {
     const {path}=build(file,{out:join(root,String(batch)),batch})
     const m=await import(pathToFileURL(path))

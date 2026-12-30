@@ -383,10 +383,12 @@ function scalarCount(s,end=s.length) {
 }
 export function batchLength(s) { return BigInt(scalarCount(s)) }
 // Avoid materializing long lowercase temporaries in literal membership
-// filters. Non-ASCII needs whole-string casing (expansion, final sigma).
+// filters. A non-Unicode /i pattern containing only ASCII letters can
+// match only ASCII letters. Such a match survives whole-string lowercasing.
+// On misses, check Unicode expansions such as dotted I and Kelvin sign.
 export function batchLowerContains(text,needle,pattern) {
-  if (text.length<1024 || /[^\x00-\x7f]/.test(text)) return text.toLowerCase().includes(needle)
-  return pattern.test(text)
+  if (text.length<1024) return text.toLowerCase().includes(needle)
+  return pattern.test(text) || /[^\x00-\x7f]/.test(text) && text.toLowerCase().includes(needle)
 }
 export function batchIndex(s,needle) {
   const i=s.indexOf(needle)
