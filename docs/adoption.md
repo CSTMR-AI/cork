@@ -93,7 +93,7 @@ For code that really needs a service, [supply it from TypeScript](javascript.md)
 
 ## Evaluate batch mode on a pinned compiler
 
-**Draft for the experimental research build.** The compiler you use must support `--batch`. Keep your current compiler pin and ordinary generated files intact. Try the experiment on a separate copy of the project and use the same source, inputs and Node version in both builds.
+**Draft for the experimental research build.** Read the [batch adoption assessment](../scripts/benchmarks/preview-4.md) for measured trade-offs. The compiler you use must support `--batch`. Keep your current compiler pin and ordinary generated files intact. Try the experiment on a separate copy of the project and use the same source, inputs and Node version in both builds.
 
 1. Choose a pure operation with a reference implementation. Save synthetic cases for empty input, duplicates, ties, Unicode boundaries, malformed data and failures. Record the expected values, ordering and failure positions.
 2. Build the ordinary copy with `cork build`. In the experimental copy run `cork build --batch` and `cork build --batch --check`. Keep each runtime, module set and declarations together. Run your strict TypeScript and independent behaviour tests against both.
