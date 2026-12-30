@@ -1,4 +1,6 @@
-# Review council assessment · Cycle 02 through C26
+# Review council assessment · Cycle 02 through C27
+
+[Current C27 assessment and adoption boundaries](#c27-decision)
 
 **Recommendation — proceed only to a controlled, opt-in preview.4 evaluation candidate if separately approved.** Keep ordinary compilation as the default. Hold release and automatic adoption. This assessment grants no authority to tag, distribute, change application pins or deploy. The numbers below are local synthetic evidence on Node 24.19.0, Linux. They cannot establish production equivalence or an application speedup.
 
@@ -175,3 +177,44 @@ Focused ordinary filtering measured 6.60 → 5.76 ms and 6.19 → 5.68 ms. Benef
 Prepared 100,000-row ranking with 257 distinct ranks measured 10.21 → 10.14 ms versus JS 28.32. With 100,000 unique keys the pooled result increased from 34.06 to 37.70 ms versus JS 58.36. Individual comparisons moved in opposite directions (30.40 → 36.30 and 39.56 → 38.91). Retain that risk.
 
 All confirmation gates passed, including large delivery at 884 → 699 ms. Contended callback p99 was 21.06 ms versus 29.76 previously and 22.86 in the candidate copy. Seven of eight sampled tails spent over half their interval waiting for scheduling. Ordinary outputs (256 files), both compatibility sets, 326 core tests and 40 strict workflows passed. Keep the opt-in boundary.
+
+## C27 decision
+
+**Recommend a separately authorised evaluation candidate.** Ordinary compilation remains the default. Do not approve general adoption, a release or any pin changes on this evidence. Preserve the admission and rollback steps above. Treat wide Unicode pages of 512, giant whole strings, strict latency targets and workloads without an independent behavioural reference as out of scope for a constrained evaluation.
+
+The C24 → C27 comparison used the C24 baseline at `33c5538`, Node 24.19.0, pinned CPUs, fresh processes, balanced loading and identical-build controls. All times are pooled milliseconds. Filtering benefited more in focused comparisons than in the mixed comparison. Four fresh queries were essentially unchanged. The typed host-copy operation did not change in these cycles. Its medians illustrate ordinary variation between builds.
+
+| Operation | JS | C24 | C27 | C27 / JS |
+|---|---:|---:|---:|---:|
+| Filter | 1.67 | 7.67 | 7.43 | 4.45 |
+| Ranked search | 3.08 | 9.94 | 9.80 | 3.18 |
+| Four fresh | 8.43 | 33.20 | 33.22 | 3.94 |
+| Four prepared | 8.39 | 13.64 | 12.87 | 1.53 |
+| Rank 100,000 rows, 257 keys | 26.43 | 10.24 | 10.10 | 0.38 |
+| Rank 100,000 rows, unique keys | 58.64 | 33.73 | 34.91 | 0.60 |
+
+At 10,000 unique keys the prepared result cost 2.51 ms versus JS 2.23. Do not assume ranking wins at smaller sizes. Initial automated comparisons measured global pages at 477 → 426 ms, independent chunks at 500 → 408, synchronous records at 658 → 562 and async records at 567 → 487. These estimates are environment-sensitive. Whole input peaked at 380.0 MiB and pre-existing split input at 312.8 MiB. Keep using lazy input where memory matters.
+
+### Worker latency
+
+| Environment | C24 p99 | C27 p50 | p95 | p99 | Max | Copy p99 | C27 elapsed | Peak MiB |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Isolated | 10.19 | 2.00 | 6.88 | 16.07 | 23.40 | 13.31 | 13.45 | 94.79 |
+| Contended | 34.31 | 5.01 | 18.72 | 44.15 | 44.17 | 19.55 | 17.44 | 96.40 |
+| Contended repeat | 43.81 | 5.26 | 12.21 | 21.26 | 27.36 | 29.15 | 18.43 | 94.96 |
+
+The contended direction reversed. Scheduler wait exceeded half the gap in eight of eight diagnostic tails and seven of eight on repeat. Four in each run overlapped host GC. Median overlap with reconstruction was 0.04 and 0.03 ms. The current evidence does not justify changing worker cancellation or packing. Keep measuring under workload-specific CPU pressure.
+
+### Preparation and delivery
+
+The 131,072-identifier case at 128 rows per page took 487 and 624 ms preparing the input versus 24 and 28 ms executing and returning the query in the first two diagnostic studies. Serialization took 113 and 121 ms, sending through receipt 122 and 173, JSON parsing 71 and 95, validation and append 36 and 46, and acknowledgements 62 and 92. Result reconstruction took 4.22 and 3.23 ms. These are elapsed medians. Follow the [phase study procedure](../../lang/compiler/README.md#separate-preparation-from-result-delivery) and avoid summing overlapping measurements.
+
+| Unicode rows per page | Control median ms, first / repeat | Control peak MiB, first / repeat | Highest instrumented MiB |
+|---|---:|---:|---:|
+| 32 | 522 / 517 | 191.26 / 192.28 | 192.11 |
+| 128 | 428 / 557 | 210.78 / 216.12 | 211.62 |
+| 512 | 481 / 390 | 252.53 / 252.36 | 257.45 |
+
+One supplemental 512-row diagnostic exceeded 256 MiB at preparation. The unmodified controls leave under 4 MiB of headroom. Exclude that setting. The two standard 128-row stress confirmations passed. Large delivery measured 767 → 693 ms and then 469 → 471 with the latter timing inconclusive. The separate 7,000-record projection with 16-row independent chunks peaked at 126.7 and 129.4 MiB. Use small independent windows only when partial results are acceptable.
+
+**Verification and next decision.** All 256 ordinary outputs matched C24. C27 passed 326 core tests, 40 strict workflows, seven performance gates, 270 offline examples and the 451 and 455 contract sets without differences. Prioritise reducing producer serialization and transfer costs within a byte budget. Require independent confirmation of both memory headroom and exact behaviour before widening adoption.
