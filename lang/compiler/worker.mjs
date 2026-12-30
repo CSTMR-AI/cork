@@ -1,5 +1,6 @@
 // Node-only companion for generated batch modules. Start a dedicated worker
 // only on explicit request. JSON text avoids invoking host getters during IPC.
+import {addAbortListener} from 'node:events'
 import {Worker,parentPort,workerData} from 'node:worker_threads'
 
 // Avoid cloning thousands of individual BigInts. A single value outside
@@ -80,10 +81,13 @@ export function createBatchWorker(file) {
   const thread=new Worker(new URL(import.meta.url),{workerData:{corkEntry:import.meta.url,file},execArgv:[]})
   let serial=0, stopped, closing
   const pending=new Map()
+  const readers=new Set()
   function stop(reason) {
     stopped??=reason
     for (const {reject} of pending.values()) reject(stopped)
     pending.clear()
+    for (const cancel of readers) cancel(stopped)
+    readers.clear()
   }
   thread.on('error',stop)
   thread.on('exit',()=>stop(new Error('batch worker exited')))
@@ -113,6 +117,65 @@ export function createBatchWorker(file) {
       } else { thread.postMessage({id,op,key,name,json}) }
       pending.set(id,{resolve:op==='prepare'||op==='begin'?()=>resolve(id):resolve,reject})
     })
+  }
+  // Keep at most one pending pull per reader. Cancellation releases our
+  // worker state even if an external iterator never settles next() or return().
+  function recordSource(source,signal,check) {
+    const open=source[Symbol.asyncIterator]
+    if (open==null) return source
+    return {
+      [Symbol.asyncIterator]() {
+        const it=open.call(source)
+        let rejectPull,finished=false
+        const cancel=reason=>rejectPull?.(reason)
+        const listener=typeof signal?.addEventListener==='function'
+          ? addAbortListener(signal,()=>cancel(signal.reason)) : null
+        readers.add(cancel)
+        function finish() {
+          finished=true
+          readers.delete(cancel)
+          listener?.[Symbol.dispose]()
+        }
+        async function wait(fn) {
+          try {
+            check()
+            return await new Promise((resolve,reject)=>{
+              rejectPull=reject
+              resolvePull(fn,resolve,reject)
+            })
+          } finally { rejectPull=undefined }
+        }
+        function resolvePull(fn,resolve,reject) {
+          // Resolve through then so an outstanding promise can still be
+          // interrupted. Its eventual rejection must also be observed.
+          Promise.resolve(fn.call(it)).then(resolve,reject)
+        }
+        async function close() {
+          if (finished) return
+          try {
+            const end=it.return
+            if (end) {
+              if (stopped || signal?.aborted) Promise.resolve(end.call(it)).catch(()=>{})
+              else await wait(end)
+            }
+          } finally { finish() }
+        }
+        return {
+          async next() {
+            try {
+              const step=await wait(it.next)
+              if (!step || typeof step!=='object') throw new TypeError('expected iterator result')
+              if (step.done) { finish(); return {done:true} }
+              return {done:false,value:step.value}
+            } catch (e) {
+              try { await close() } catch { /* preserve the original error */ }
+              throw e
+            }
+          },
+          async return() { await close(); return {done:true} }
+        }
+      }
+    }
   }
   function snapshot(key,name) {
     let releasing
@@ -161,7 +224,7 @@ export function createBatchWorker(file) {
       }
       try {
         check()
-        for await (const line of source) {
+        for await (const line of recordSource(source,signal,check)) {
           check()
           if (typeof line!=='string') throw new TypeError('expected JSON record text')
           lines.push(line)

@@ -422,3 +422,42 @@ test('adaptive ranking keeps wide keys, ties and independent results across each
     assert.deepEqual(m.$batch.filter_keys.reuse(snapshot)('blue'),rows.map(r=>BigInt(r.key)))
   }
 })
+
+test('stalled async record pulls reject promptly on abort or worker close', {timeout:10000},async t=>{
+  const {out}=await fixture(t)
+  const {createBatchWorker}=await import(pathToFileURL(join(out,'crk_worker.js')))
+  const {getEventListeners}=await import('node:events')
+  const worker=createBatchWorker('Gallery.js')
+  try {
+    for(const action of ['abort','close']) {
+      const controller=new AbortController()
+      const {signal}=controller
+      const started=Promise.withResolvers(),pending=Promise.withResolvers()
+      let pulls=0,returns=0
+      const stalled={
+        [Symbol.asyncIterator]() {return this},
+        next() {
+          if (pulls++<128) return Promise.resolve({value:JSON.stringify(tile),done:false})
+          started.resolve()
+          return pending.promise
+        },
+        return() {returns++;return new Promise(()=>{})}
+      }
+      const result=worker.prepareRows('rank_keys',stalled,signal)
+      const rejected=assert.rejects(result,action==='abort'?{name:'AbortError'}:/closed/)
+      await started.promise
+      if(action==='abort') controller.abort()
+      else await worker.close()
+      await rejected
+      assert.equal(returns,1)
+      assert.equal(pulls,129)
+      assert.equal(getEventListeners(signal,'abort').length,0)
+      pending.reject(new Error('late upstream failure'))
+      if(action==='abort') {
+        const snap=await worker.prepareRows('rank_keys',[JSON.stringify(tile)])
+        assert.deepEqual(await snap.run(),[1n])
+        await snap.release()
+      }
+    }
+  } finally {await worker.close()}
+})
