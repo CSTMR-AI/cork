@@ -1,0 +1,36 @@
+module Studio export (Part(..), Kit(..), Quote(..), Tile(..), Audit(..), quote, search, publish, audit)
+import Trace
+
+type Part = { units: Int, cost: Int }
+type Kit = { label: Text, parts: List(Part), discount: Int, archived: Bool }
+type Quote = { label: Text, total: Int, quantities: List(Int), eligible: Bool }
+
+quote : Kit -> Quote
+quote(kit) = do
+  gross = sum(map(kit.parts, part -> part.units * part.cost))
+  net = if gross > kit.discount then gross - kit.discount else 0
+  { label: text_upper(kit.label), total: net, quantities: map(kit.parts, part -> part.units), eligible: not kit.archived and net > 0 }
+end
+
+type Tile = { key: Int, title: Text, rank: Int, visible: Bool }
+search : (List(Tile), Text) -> List(Int)
+search(tiles, needle) = do
+  hits = filter(tiles, tile -> tile.visible and is_some(text_index(text_lower(tile.title), needle)))
+  map(sort_by(hits, tile -> tile.rank), tile -> tile.key)
+end
+
+foreign "host:gallery" do
+  store : Int -> Int needs Js fails JsError, BadData
+end
+publish : Int -> Int needs Js fails JsError, BadData
+publish(key) = retry(attempts(2)) do
+  store(key)
+end
+
+type Audit = { ordered: Bool, once: Bool, clean: Bool }
+audit : List(Text) -> Audit
+audit(events) = {
+  ordered: Trace.in_order(events, ["open", "paint", "seal"]),
+  once: Trace.exactly_once(events, "paint"),
+  clean: Trace.excludes(events, ["erase", "discard"])
+}

@@ -43,7 +43,9 @@ function group(eqs) {
   return groups
 }
 
-export function emitDefinitions(items, library = false, verify = false, scope = items, mapping, direct) {
+export function emitDefinitions(items, library = false, verify = false, scope = items, mapping, direct, batch = !!direct) {
+  const optimize = batch && !verify
+  const shared = []
   const mark = node => mapping ? mapping.mark(node) : ''
   const global = library ? '$p' : '$g'
   const declarations = [...prelude,...scope].filter(d => d.kind === 'sig')
@@ -55,13 +57,21 @@ export function emitDefinitions(items, library = false, verify = false, scope = 
     .flatMap(d => d.methods.filter(m => m.kind === 'sig').map(m => m.id)))
   let serial = 0
 
+  const concrete = type => !!type && /^[A-Z]/.test(type.name) && type.args?.every(concrete)
   function reference(x) {
     if (x.slot !== undefined) return local(x.id)
     if (x.proofs?.length) {
       const keys = x.proofs.map(p => p.key)
       const operation = operations.has(x.id) && !equations.has(x.id)
       const vars = operation ? [] : requirements.get(x.id)
-      return 'R.select('+global+',$env,'+q(x.id)+','+q(keys)+','+q(vars || [])+','+operation+','+q(x.proofs.map(p=>p.type))+')'
+      const select = 'R.select('+global+',$env,'+q(x.id)+','+q(keys)+','+q(vars || [])+','+operation+','+q(x.proofs.map(p=>p.type))+')'
+      // A fully concrete constraint cannot depend on the caller's type
+      // variables. Bind lazily after installation, once per site per program.
+      if (!optimize || operation || !x.proofs.every(p=>concrete(p.type) && p.key.endsWith('/'+p.type.name)))
+        return select
+      const name = '$selected'+shared.length
+      shared.push('let '+name+';')
+      return '('+name+'??='+select+')'
     }
     if (x.id.startsWith('state.')) return '$cell['+q(x.id.slice(6))+']'
     if (x.id.includes('.') && !['Clock','Console'].includes(x.id.split('.')[0]))
@@ -127,7 +137,15 @@ export function emitDefinitions(items, library = false, verify = false, scope = 
         const positions = x.callee.kind === 'ref' && x.callee.slot === undefined ? blocks.get(x.callee.id) : []
         return '(yield R.call('+e(x.callee)+',['+x.args.map(e).join(',')+'],$env,'+q(tail)+','+q(positions || [])+'))'
       }
-      case 'lambda': return gen('return '+expr(x.body,true),['$env',...x.params.map(n => n === '_' ? '$unused'+serial++ : local(n))].join(','))
+      case 'lambda': {
+        const fn = gen('return '+expr(x.body,true),['$env',...x.params.map(n => n === '_' ? '$unused'+serial++ : local(n))].join(','))
+        // A closed projection or arithmetic callback needs no per-row closure.
+        // Never share callbacks that read a surrounding binding or dictionary.
+        if (!optimize || !leaf(x.body,new Set(x.params))) return fn
+        const name = '$callback'+shared.length
+        shared.push('const '+name+'='+fn+';')
+        return name
+      }
       case 'unary': return x.op === 'not' ? '(!'+e(x.value)+')' : 'R.negate('+e(x.value)+')'
       case 'binary': {
         const a = e(x.left), b = e(x.right)
@@ -175,14 +193,14 @@ export function emitDefinitions(items, library = false, verify = false, scope = 
   // Only expressions that cannot emit a yield, inspect ambient state or
   // invoke a user implementation can skip the scheduler. Reuse expr for
   // the actual arithmetic and projection semantics.
-  function leaf(x) {
+  function leaf(x,locals) {
     if (x.proofs?.length) return false
     switch (x.kind) {
       case 'literal': return true
-      case 'ref': return x.slot!==undefined
-      case 'select': case 'unary': return leaf(x.value)
-      case 'binary': return leaf(x.left) && leaf(x.right)
-      case 'if': return leaf(x.test) && x.branches.every(leaf)
+      case 'ref': return x.slot!==undefined && (!locals || locals.has(x.id))
+      case 'select': case 'unary': return leaf(x.value,locals)
+      case 'binary': return leaf(x.left,locals) && leaf(x.right,locals)
+      case 'if': return leaf(x.test,locals) && x.branches.every(v=>leaf(v,locals))
       default: return false
     }
   }
@@ -209,12 +227,18 @@ export function emitDefinitions(items, library = false, verify = false, scope = 
   }
   for (const [id,eqs] of group(items.filter(d => d.kind === 'eq'))) {
     if (library && primitiveLoops.has(id)) continue
-    if (direct && !verify && eqs.length===1) {
-      const {params,body}=eqs[0]
-      if (params?.length && params.every(p=>p.binders?.length===1 && p.binders[0].id===p.name) && leaf(body))
-        direct.set(id,'('+params.map(p=>local(p.name)).join(',')+')=>'+expr(body))
-    }
     const name = mark(eqs[0])+global+'['+q(id)+']'
+    const {params,body}=eqs[0]
+    if (optimize && eqs.length===1 && params?.length &&
+        params.every(p=>p.binders?.length===1 && p.binders[0].id===p.name)) {
+      const args=params.map(p=>local(p.name)).join(',')
+      if (direct && leaf(body)) direct.set(id,'('+args+')=>'+expr(body))
+      // These parameters always match. Keep the scheduler frame and lexical
+      // block, but avoid the argument matcher and a second do-block generator.
+      const code=body.kind==='body' ? '{'+mark(body)+steps(body.steps,true)+'}' : 'return '+expr(body,true)
+      lines.push(name+'='+gen(code,'$env,'+args)+';')
+      continue
+    }
     if (constants.has(id)) lines.push(name+'=R.constant('+gen('return '+expr(eqs[0].body),'$env')+');')
     else lines.push(name+'='+definition(eqs)+';')
   }
@@ -234,9 +258,9 @@ export function emitDefinitions(items, library = false, verify = false, scope = 
       }
     }
   }
-  return lines.join('\n')
+  return [...shared,...lines].join('\n')
 }
 
-export function librarySource() {
-  return 'export function library(R){const $p=R.primitives();\n'+emitDefinitions(prelude,true)+'\nconst $g=Object.create($p);$p.$instances=$g;return $g}\n'
+export function librarySource(batch = false) {
+  return 'export function library(R){const $p=R.primitives();\n'+emitDefinitions(prelude,true,false,prelude,undefined,undefined,batch)+'\nconst $g=Object.create($p);$p.$instances=$g;return $g}\n'
 }

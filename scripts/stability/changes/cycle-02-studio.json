@@ -1,0 +1,10 @@
+[
+  {
+    "class":"C",
+    "impact":"Batch builds reuse closed callbacks and concrete dictionary bindings and simplify single-equation function entry.",
+    "evidence":"Synthetic transformations, stable search, retry receipts and trace checks match independent references in both modes.",
+    "migration":"Rebuild opt-in modules with their runtime. Default builds are unchanged.",
+    "rollback":"Rebuild with the previous pinned batch compiler and restore its runtime and declarations together.",
+    "regression":"lang/compiler/studio.test.mjs"
+  }
+]

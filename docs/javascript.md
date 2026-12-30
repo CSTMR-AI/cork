@@ -100,6 +100,12 @@ Only direct synchronous exports with at least one argument participate. The star
 
 Use the same flag with `cork build shop --batch --check` and `cork watch build shop --batch`. Keep the generated runtime and declarations together. Removing batch calls and rebuilding without the flag restores the ordinary API.
 
+### Choosing a batch boundary
+
+Batch independent rows when each needs the same transformation, such as computing one quote per kit from a nested list of parts. A search that filters and ranks a whole catalogue already crosses the boundary once. Keep the sort inside that call and measure the full query before changing the interface. Check ties and ordering as well as result counts.
+
+Batch builds can reuse closed callbacks and concrete type bindings between rows. A callback that reads a row-specific value still captures that value. Retrying a write still needs an explicit idempotency policy. Use a stable key and test the case where a write succeeds but its reply is lost. For workflow traces, check forbidden events and duplicate writes alongside order.
+
 ## Generate a complete host table
 
 Run `cork interop shop/src/Prices.crk --host` to print a JavaScript template that includes imported host callbacks. Save it beside the entry source as a new `.mjs` file. Replace each throwing body, preserve the signal parameter and check with TypeScript using `--allowJs --checkJs --strict --noEmit` and your normal module settings. Import the generated `host` and pass it to `start({ Js: real_js }, { host })`. A successful type check alone cannot establish that the bodies have been implemented.

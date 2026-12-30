@@ -163,3 +163,16 @@ In batch builds the conversion plan also handles concrete nested records and lis
 For a single equation with simple bindings and no failures, the batch compiler can emit a direct expression using the same operations as the scalar wrapper. Local values, projections, literals, primitive operators and conditionals are eligible. Calls, user-defined operator implementations, recursion, pattern dispatch and verification retain the ordinary scheduler. Application operations remain outside the synchronous batch API.
 
 Run `node scripts/benchmarks/nested.mjs` to check the synthetic workloads. Append the path to a trusted checkout of 0fcf418 to compare both compilers. The command loads that checkout's code. Run three times in fresh Node processes and pool the twelve measured rounds from each after four warm-ups. Order alternates each round. The JSON reports milliseconds for complete calls including conversion. Equality checks run outside the timed interval. The leaf workload includes validation and arithmetic, so its timings cannot isolate scheduler time alone. The dispatch comparison uses the previous compiler's conversion helper with a handwritten serial loop, the same handler checks and the same immediately resolving callbacks. It excludes network and storage latency.
+
+### Studio application benchmarks
+
+Run `node scripts/benchmarks/studio.mjs` for default and batch timings. For a three-way comparison, append the absolute directory of a trusted local checkout at 7b55be4. This executes the older compiler on the same synthetic source. With that directory supplied, an optional second argument selects `transform`, `search`, `orchestration` or `trace`.
+
+Use three fresh Node processes on an idle machine. Each workload rotates mode order through four warm-ups and twelve timed rounds per process, balancing all six three-mode permutations. Pool the 36 durations per mode and compare medians. Inspect the individual process medians too. Each call includes conversion. Compilation, fixture setup and independent reference checks are outside the timer. The small test runs the same checks without performance thresholds.
+
+* Transform 2,500 nested kits into quotes, including sums and line quantities.
+* Search 12,000 tiles in one call per mode, preserving stable sort ties.
+* Run 400 serial application requests including duplicates, permanent failures and lost replies. Compare attempts, committed keys and receipts. Both builds use the application API with an in-memory asynchronous host. The timing includes startup and shutdown and excludes real I/O.
+* Check 600 traces including missing, reversed, repeated and forbidden events.
+
+Batch builds simplify entry for single equations with plain parameters. The scheduler still owns calls. Closed leaf callbacks can be installed once, and fully concrete constrained function references are resolved lazily per installation. Captured values and polymorphic dictionary lookups remain dynamic. Verification keeps its original instrumentation.
