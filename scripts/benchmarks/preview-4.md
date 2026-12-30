@@ -703,3 +703,36 @@ All stress oracles passed. Unicode, negative searches, large results and stable 
 The first interleaved comparison moved filtering from 9.40 to 10.33 ms (5.31× JS), fresh search from 10.57 to 11.52 (3.37×), four fresh queries from 39.24 to 38.01 (4.01×), and four prepared from 19.60 to 17.79 (1.67×). Two focused filter trials moved from 10.14 to 9.13 and 10.24 to 10.06. The independent balanced repeat gave 10.81 to 11.02 for filtering and no sustained slowdown for any query. Treat the single-pass projection as an allocation change with uncertain elapsed benefit. Investigate eliminating the sorted intermediate before broader adoption.
 
 **Council recommendation.** Evaluate individual record ingestion when callers already have a record iterator. Keep the existing page interface for native pages. Preserve the release gate and investigate cancellation during stalled upstream reads, sorted output construction and scheduling variance.
+
+## C17 council evidence — stable ranking
+
+Synthetic Node 24.19.0 trials against C16 at 6cc801a. The [ranking procedure](../../lang/compiler/README.md#ranking-across-the-grouping-limit) ran twice on CPUs 2 and 3, with eight fresh processes and 48 measured calls per slot overall. Timed ranking starts after preparation. Every returned ID sequence matched an oracle with explicit source-index tie breaking. These measurements do not include boundary conversion.
+
+| Rows | Distinct ranks | JS ms | C16 ms | C17 ms | C17 / JS |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 10,000 | 43 | 1.68 | 0.98 | 0.98 | 0.58 |
+| 10,000 | 256 | 2.10 | 3.67 | 1.24 | 0.59 |
+| 10,000 | 257 | 1.54 | 2.19 | 0.70 | 0.46 |
+| 10,000 | 1,024 | 1.55 | 2.28 | 1.81 | 1.17 |
+| 10,000 | 10,000 | 1.94 | 2.31 | 2.01 | 1.03 |
+| 100,000 | 43 | 21.50 | 11.06 | 9.83 | 0.46 |
+| 100,000 | 256 | 25.70 | 30.94 | 10.62 | 0.41 |
+| 100,000 | 257 | 28.12 | 28.49 | 10.34 | 0.37 |
+| 100,000 | 1,024 | 34.09 | 35.71 | 13.61 | 0.40 |
+| 100,000 | 100,000 | 48.31 | 45.73 | 37.64 | 0.78 |
+
+The earlier fixed threshold sent moderately repetitive workloads to a full comparison sort. The adaptive limit keeps those ranks grouped. High-cardinality ranking reuses exact keys and sorts indices. An immediate map now consumes its private sorted result in place. At 10,000 rows the 43-key and all-distinct cases varied in direction between trials. Both 100,000-row all-distinct trials improved.
+
+### C17 broader checks
+
+The first two-CPU worker comparison had nearly unchanged elapsed medians (12.58 to 12.56 ms, JS 10.46), but p95 rose from 6.27 to 12.00 ms. The candidate copy measured 7.13 ms. On a shared core under deliberate contention elapsed fell from 19.58 to 15.92 ms (JS 19.70) and p95 from 16.57 to 10.12 ms. Candidate p50/p99/maximum in the contended arm were 4.90/19.21/21.65 ms, peak 95.49 MiB. The automatic screen did not confirm a regression. The two p95 block pairs were 8.03/5.77 and 7.21/7.93 ms.
+
+Fresh search moved from 10.45 to 10.42 ms, four fresh calls from 38.18 to 36.07 and four prepared calls from 13.98 to 14.89 (3.12×, 4.04× and 1.69× JS). The prepared change was within the control spread. The ordinary filter moved from 8.20 to 9.30 ms (5.26× JS). Its two same-compiler differences were 14.2% and 11.0%. The filtering path does not call the changed ranking code. Estimated allocations across twelve sorting passes fell from 54.0 to 51.3 MB.
+
+The Archive trials yielded peak RSS of 217.4 MiB for global pages, 212.3 for record iteration and 162.6 for independent chunks. Whole messages and split transfers remained over budget at 380.2 and 345.3 MiB. Row ingestion took 459.4 ms against 525.7 for pages, 411.4 for independent chunks and 386.0 for whole-input JS. The automated memory controls also passed.
+
+The focused filter repeat instead measured 8.62 to 8.06 ms. Negative search and global ties reversed direction on repeat. All stress oracles passed. Maximum C17 RSS across both sets was 197.2 MiB for Unicode, 200.2 for negative, 213.7 for large results and 206.8 for ties. Unicode took longer in both sets (522.1 to 583.4 and 482.0 to 698.5 ms). After other checks stopped, six rotated and reversed runs per slot with an identical candidate copy gave Unicode medians 433.0, 475.4 and 488.3 ms respectively, with a candidate peak of 206.4 MiB. Keep the timing signal open even though this fixture does not rank.
+
+A second isolated worker comparison moved elapsed from 13.39 to 11.29 ms and p95 from 6.78 to 7.93 (copy 11.78). Candidate p50/p99/maximum were 1.90/14.94/15.42 ms, peak 94.39 MiB. Both isolated trials saw a p95 increase. The copy reached a 144.6 ms maximum. Do not promise hard deadlines.
+
+**Council recommendation.** Retain the opt-in ranking change for evaluation. Keep Unicode timing and scheduling under review. Investigate interrupted record sources and incremental validation before any adoption decision.
