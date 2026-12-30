@@ -35,12 +35,21 @@ export function assess(rows,metric) {
   return {metric,blocks,status}
 }
 
+// The first block copies the baseline, the second copies the candidate.
+// The absolute budget is independent of the timing noise classification.
+const bounded=new Set(['global','chunks','rows','asyncRows','unicode','negative','large','ties'])
+export function exceedsBudget(rows) {
+  return rows.some(r=>bounded.has(r.kind) &&
+    (r.current.peak[0]>256 || r.block===1 && r.copy.peak[0]>256))
+}
+
 async function confirm(base,flag) {
-  assert.ok(!flag || ['--whole-inputs','--records'].includes(flag),'expected --whole-inputs or --records')
+  assert.ok(!flag || ['--whole-inputs','--records','--stress'].includes(flag),'expected --whole-inputs, --records or --stress')
   const archive={global:'current-stream',chunks:'current-parts'}
   if(flag==='--records') Object.assign(archive,{rows:'current-rows',asyncRows:'async-rows'})
   if(flag==='--whole-inputs') Object.assign(archive,{whole:'current',transfer:'current-transfer'})
-  const kinds=['worker',...Object.keys(archive)]
+  const stress=flag==='--stress'
+  const kinds=stress?['unicode','negative','large','ties']:['worker',...Object.keys(archive)]
   assert.ok(base,'pass trusted C14 checkout')
   const root=mkdtempSync(join(tmpdir(),'cork-confirm-'))
   const here=fileURLToPath(new URL('.',import.meta.url))
@@ -51,7 +60,7 @@ async function confirm(base,flag) {
       const dir=join(root,String(block))
       for(const [slot,path] of [['previous',base],['current','.']]) {
         const {build}=await import(pathToFileURL(resolve(path,'lang/compiler/build.mjs')))
-        for(const name of ['Gallery','Archive']) build(join(here,name+'.crk'),{out:join(dir,slot,name),batch:true})
+        for(const name of stress?['Volumes']:['Gallery','Archive']) build(join(here,name+'.crk'),{out:join(dir,slot,name),batch:true})
       }
       cpSync(join(dir,block?'current':'previous'),join(dir,'copy'),{recursive:true})
       for(const kind of kinds) {
@@ -61,12 +70,13 @@ async function confirm(base,flag) {
           const row={block,round,kind,slots,synthetic:true,node:process.version}
           for(const slot of slots) {
             const worker=kind==='worker'
-            const args=worker?['worker-cost.mjs',join(dir,slot,'Gallery'),'10000','steady',slot]:
+            const args=stress?['volumes.mjs',join(dir,slot,'Volumes'),kind,slot,'--profile']:
+              worker?['worker-cost.mjs',join(dir,slot,'Gallery'),'10000','steady',slot]:
               ['memory.mjs',join(dir,slot,'Archive'),archive[kind]]
             args[0]=join(here,args[0])
             const result=JSON.parse(execFileSync(process.execPath,args,{encoding:'utf8'}))
             row[slot]=worker?{ms:result.samples.map(s=>s.ms),gap:result.samples.map(s=>s.gap),peak:[result.peak]}:
-              {ms:[result.ms],peak:[result.peakMiB]}
+              {ms:[result.ms],peak:[stress?result.peak:result.peakMiB],...(stress?{stages:result.stages,returned:result.returned}:{})}
           }
           report(row)
           rows.push(row)
@@ -81,7 +91,7 @@ async function confirm(base,flag) {
         report({kind,...result})
         if(result.status==='confirmed') process.exitCode=1
       }
-      if(['global','chunks','rows','asyncRows'].includes(kind) && subset.some(r=>r.current.peak[0]>256 || r.block===1&&r.copy.peak[0]>256)) {
+      if(exceedsBudget(subset)) {
         report({kind,error:'candidate exceeded 256 MiB'})
         process.exitCode=1
       }

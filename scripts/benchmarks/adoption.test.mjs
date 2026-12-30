@@ -64,7 +64,7 @@ test('search confirmation requires repeated, balanced effects beyond same-build 
   assert.throws(()=>decision(bad))
 })
 
-import {assess} from './confirm.mjs'
+import {assess,exceedsBudget} from './confirm.mjs'
 test('worker and Archive confirmation need two complete blocks beyond same-build spread',()=>{
   const rows=Array.from({length:12},(_,i)=>({
     block:Number(i>=6),round:i%6,kind:'worker',
@@ -90,4 +90,13 @@ test('Archive confirmation retains separate elapsed and peak decisions',()=>{
   assert.equal(assess(rows,'peak').status,'no sustained slowdown')
   rows[7].current.peak=[NaN]
   assert.throws(()=>assess(rows,'peak'))
+})
+
+test('absolute stress and Archive budgets include the candidate copy even on noisy runs',()=>{
+  for(const kind of ['global','chunks','rows','asyncRows','unicode','negative','large','ties']) {
+    const row={kind,block:0,current:{peak:[256]},copy:{peak:[257]}}
+    assert.equal(exceedsBudget([row]),false)
+    assert.equal(exceedsBudget([{...row,block:1}]),true)
+    assert.equal(exceedsBudget([{...row,current:{peak:[256.01]}}]),true)
+  }
 })
