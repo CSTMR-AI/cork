@@ -133,22 +133,18 @@ export function createBatchWorker(file) {
         readers.add(cancel)
         function finish() {
           finished=true
+          rejectPull=undefined
           readers.delete(cancel)
           listener?.[Symbol.dispose]()
         }
-        async function wait(fn) {
-          try {
-            check()
-            return await new Promise((resolve,reject)=>{
-              rejectPull=reject
-              resolvePull(fn,resolve,reject)
-            })
-          } finally { rejectPull=undefined }
-        }
-        function resolvePull(fn,resolve,reject) {
-          // Resolve through then so an outstanding promise can still be
-          // interrupted. Its eventual rejection must also be observed.
-          Promise.resolve(fn.call(it)).then(resolve,reject)
+        function wait(fn) {
+          check()
+          // Exactly one outstanding pull or return per iterator. Keep the
+          // interruptible promise, without a second async frame per record.
+          return new Promise((resolve,reject)=>{
+            rejectPull=reject
+            Promise.resolve(fn.call(it)).then(resolve,reject)
+          })
         }
         async function close() {
           if (finished) return
@@ -164,6 +160,7 @@ export function createBatchWorker(file) {
           async next() {
             try {
               const step=await wait(it.next)
+              rejectPull=undefined
               if (!step || typeof step!=='object') throw new TypeError('expected iterator result')
               if (step.done) { finish(); return {done:true} }
               return {done:false,value:step.value}

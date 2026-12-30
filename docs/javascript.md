@@ -221,6 +221,8 @@ Supply pages lazily to avoid producing one giant JSON string. This bounds the si
 
 ### Stream individual records
 
+For a slow producer, keep one pull outstanding. Cork installs one abort listener per active asynchronous iterator and waits for each transfer acknowledgement before requesting the next group. Cancellation can interrupt an outstanding asynchronous read. Synchronous JavaScript that blocks inside a pull must return before cancellation can run.
+
 Use `prepareRows` when the source yields individual JSON values, such as a line reader over newline-delimited records. Each string must encode exactly one list element. Split arbitrary network chunks into complete records upstream. Pass the same abort signal to the reader and to Cork.
 
 ~~~js

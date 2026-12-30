@@ -480,3 +480,32 @@ test('async record snapshots keep first-error order and clean up signal listener
     await snapshot.release()
   } finally {await worker.close()}
 })
+
+test('record abort during pull and thrown result accessors leave the worker reusable',async t=>{
+  const {out}=await fixture(t)
+  const {createBatchWorker}=await import(pathToFileURL(join(out,'crk_worker.js')))
+  const {getEventListeners}=await import('node:events')
+  const worker=createBatchWorker('Gallery.js')
+  try {
+    for(const at of [0,127,128,255,null]) {
+      const controller=new AbortController()
+      let pulls=0,returns=0
+      const source={
+        [Symbol.asyncIterator]() {return this},
+        next() {
+          if(at===null) return {get done(){throw Error('producer failure')}}
+          if(pulls++===at) controller.abort()
+          return Promise.resolve({done:false,value:JSON.stringify(tile)})
+        },
+        return() { returns++; throw Error('secondary failure') }
+      }
+      await assert.rejects(worker.prepareRows('rank_keys',source,controller.signal),
+        at===null?/producer failure/:{name:'AbortError'})
+      assert.equal(returns,1)
+      assert.equal(getEventListeners(controller.signal,'abort').length,0)
+    }
+    const snap=await worker.prepareRows('rank_keys',[JSON.stringify(tile)])
+    assert.deepEqual(await snap.run(),[1n])
+    await snap.release()
+  } finally {await worker.close()}
+})
