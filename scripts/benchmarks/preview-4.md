@@ -590,3 +590,72 @@ Whole-message timing changed from 558.3 to 726.4 ms forward and 710.7 to 601.4 m
 **Council recommendation.** Continue opt-in evaluations with explicit budgets. Prioritise isolated Archive confirmation with same-build controls, Unicode-heavy headroom and per-interval scheduling attribution. Keep whole-string processing outside the 256 MiB recommendation. Hold hard-deadline adoption and preview.4 approval.
 
 **Isolated confirmation.** After all other checks stopped, an additional six fresh runs per slot on CPUs 2 and 3 rotated and reversed C13, C14 and a second C14 build. Run the memory child with each generated Archive directory and `current-stream`, then repeat with `current-parts`, using identical mode names for all slots. Global medians were 489.4, 430.2 and 444.2 ms, reversing the earlier increase. Chunk medians were 315.8, 413.5 and 311.4 ms. The two identical C14 slots differed by more than the candidate increase. No repeatable causal regression was established. The second C14 slot reached 179.6 MiB for chunks. This still passed the budget but exceeded the earlier historical peak.
+
+## C15 council evidence — synthetic evaluation
+
+Linux, Node 24.19.0, C14 baseline 66a734e. Use the [confirmation and scheduling procedure](../../lang/compiler/README.md#confirm-worker-and-archive-signals). Each timing is in milliseconds. Use ratios within a run. CPU affinity does not reserve a physical core. The first confirmation and attribution blocks ran separately on CPUs 2 and 3. Other trials could overlap on disjoint CPU sets. Raw measurements stay local.
+
+### Worker responsiveness
+
+Two attribution blocks, each with six fresh processes per arm and 24 measured seven-query passes per process. Report the largest heartbeat gap of each pass. These are uninstrumented arms.
+
+| Arm | Median elapsed | Gap p50 | p95 | p99 | Maximum | Peak MiB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| JS | 11.09 | 11.22 | 24.38 | 64.25 | 77.83 | 69.38 |
+| C14 | 12.51 | 1.93 | 7.17 | 15.53 | 77.49 | 108.17 |
+| C15 | 11.96 | 1.86 | 7.53 | 15.12 | 21.95 | 111.76 |
+| Identical C15 | 13.61 | 2.09 | 7.69 | 14.12 | 28.26 | 99.37 |
+| Structured clone | 16.74 | 2.44 | 10.43 | 18.02 | 49.94 | 104.99 |
+
+C15 elapsed was 1.08× JS. P95 rose 5.0% relative to C14. The automated comparison separately recorded p95 of 7.54/7.37 and 5.19/6.45 for C14/C15. The second increase warrants review. It did not repeat across both blocks.
+
+The Linux probe reads both boundaries of each interval. Among the eight largest gaps in each block, median runnable wait was 3.97 and 5.81 ms versus zero median over all passes. Wait accounted for more than half of nine of sixteen tail intervals. Host GC overlapped six. These observations can overlap, and reading counters adds overhead. Scheduling accounts for some tail variability. A hard deadline guarantee remains unsupported.
+
+### Memory and result delivery
+
+Three rotated fresh processes per implementation, 128-row pages, one global query, independent exact ordered IDs. RSS is the maximum across runs including the worker. The JS arm runs on the caller thread.
+
+| Workload | JS | C14 | C15 | C15 / JS | C14 peak MiB | C15 peak MiB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Unicode | 591.7 | 1036.5 | 776.4 | 1.31 | 241.0 | 199.3 |
+| Long misses | 313.3 | 603.8 | 445.7 | 1.42 | 196.6 | 190.4 |
+| 131,072 IDs | 481.7 | 937.1 | 722.1 | 1.50 | 212.4 | 213.0 |
+| Stable ties | 240.1 | 680.2 | 685.5 | 2.86 | 204.1 | 205.7 |
+
+For Unicode, C14 rose from 191.0 MiB after preparation to 240.6 MiB after delivery. C15 stayed at 199.3 MiB. On Unicode 17 the compiler handles both non-ASCII mappings into lowercase ASCII words without materialising a lowercase copy. Other versions keep native Unicode fallback. The large ID result added about 4.5 MiB from preparation to delivery, and the stable sort added about 7.1 MiB. Peak measurements cannot tell how much was freed at release. The sort was 0.8% slower. No sorting or result transport change was made.
+
+The giant string itself brought process RSS to about 249.5 MiB before preparation. Temporary transfers targeting 256 Ki, 1 Mi and 4 Mi UTF-16 code units peaked at 320.9, 322.8 and 333.7 MiB over six balanced processes each. Shrinking transfers saved little given the retained input and global snapshot. Keep the existing default. Prefer a lazy producer under a memory limit.
+
+### Ordinary inputs
+
+The CPU sample identified array descriptor reads and shape checks alongside record conversion. The candidate retains exact key counts and rejects holes and accessors. Eligible non-proxy arrays use an own-index and getter check before reading. Undefined elements and ambiguous hosts keep descriptor handling. The array still gets copied. Estimated transient allocations across twelve profiling passes fell from 68.4 to 55.0 MB for filtering and from 276.2 to 215.8 MB for four fresh calls. Filtering in two separate object trials improved from 8.42 to 7.32 and 8.71 to 6.97 ms.
+
+The permanent query harness used eight candidate processes, eight same-build comparisons, balanced import order, rotated timing and independent reference equality. Both blocks improved in every row. Ratios use unrounded pooled medians.
+
+| Operation | JS | C14 | C15 | C15 / JS |
+| --- | ---: | ---: | ---: | ---: |
+| Ordinary filter | 1.64 | 10.51 | 8.84 | 5.38 |
+| Fresh ranked search | 2.98 | 11.40 | 9.08 | 3.04 |
+| Four fresh | 8.04 | 39.78 | 33.83 | 4.21 |
+| Four prepared | 9.42 | 19.69 | 14.21 | 1.51 |
+
+Timing includes runtime and JIT effects. Do not attribute the entire change to descriptor savings. The largest remaining ratio is ordinary filtering.
+
+### Archive reference matrix
+
+Eighteen fresh processes per arm with both starting directions. Median elapsed time and maximum RSS. JS took 473.5 ms on the full input and 252.8 ms on independent partitions.
+
+| Input | C14 ms | C15 ms | C15 / JS | C14 peak MiB | C15 peak MiB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Whole message | 638.5 | 533.8 | 1.13 | 379.9 | 379.8 |
+| Whole string, paged transfer | — | 605.8 | 1.28 | — | 335.6 |
+| Lazy global | 626.8 | 581.1 | 1.23 | 211.7 | 201.7 |
+| Independent chunks | 626.7 | 456.3 | 1.80 | 166.6 | 173.2 |
+
+The separate automated screen gave global medians of 369.1/505.3 and 404.5/462.4 for C14/C15. Paired process agreement fell short of confirmation. The reference matrix reversed that increase. Chunk medians improved in both automated blocks, though the matrix showed a higher peak than the baseline. Retain all observations.
+
+The extended confirmation repeated all three workloads and added both whole-input strategies. Global and chunk medians moved from 532.3 to 525.8 and 415.6 to 407.6 ms respectively. The largest observed candidate peaks across the matrix and both screens including candidate copies were 215.7 MiB global and 188.6 MiB partitioned. These exceed the prior reported primary peaks but remain within budget. The giant-string transfer timing reversed direction between blocks. No memory regression met the confirmation rule.
+
+Worker timing warrants further investigation. The extended run overlapped other checks on separate CPUs. Elapsed time rose from 14.48 to 16.94 ms. P95 moved from 7.87 to 13.56 ms in one block and from 9.99 to 7.38 ms in the other. The earlier isolated automated run also saw higher elapsed time (10.34 to 11.62 ms), while the attribution runs showed a decrease. No signal repeated with the required paired agreement in both blocks. The worker transport is unchanged.
+
+**Council recommendation.** Keep batch execution and workers opt-in. The Unicode headroom and ordinary array results justify further synthetic evaluation. Keep hard deadlines and pre-encoded giant strings under a 256 MiB budget outside recommendations. Recheck worker throughput under controlled contention, ordinary shape validation and retained snapshot memory before considering broader adoption. Preview.4 remains unapproved.
