@@ -79,7 +79,11 @@ export function layout(all) {
     } else if (!field && (s === 'end' || s === 'cleanup')) {
       // Only refine an existing layout failure. An apparent binding in a
       // block can consume its opener and leave the real end unmatched.
-      const next=all[t.index+1]?.kind==='space' ? all[t.index+2] : all[t.index+1]
+      let following=t.index+1
+      if (top==='(') {
+        while (['space','newline','comment'].includes(all[following]?.kind)) following++
+      } else if (all[following]?.kind==='space') following++
+      const next=all[following]
       if (next?.text==='=' || top==='do' && next?.text===':') mistakenBinding ??= t
       if (top !== 'do') {
         const name=mistakenBinding || (next?.text===':' || top==='(' &&

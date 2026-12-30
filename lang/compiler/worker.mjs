@@ -3,6 +3,12 @@
 import {addAbortListener} from 'node:events'
 import {Worker,parentPort,workerData} from 'node:worker_threads'
 
+const abortState=Object.getOwnPropertyDescriptor(AbortSignal.prototype,'aborted').get
+function isAbortSignal(signal) {
+  if (signal==null) return false
+  try { Reflect.apply(abortState,signal,[]); return true } catch { return false }
+}
+
 // Avoid cloning thousands of individual BigInts. A single value outside
 // signed 64-bit range sends the original array through structured clone.
 function pack(value) {
@@ -139,17 +145,23 @@ export function createBatchWorker(file) {
           if (interrupt) interrupt(reason)
           else void close(true)
         }
-        const listener=typeof signal?.addEventListener==='function'
-          ? addAbortListener(signal,()=>cancel(signal.reason)) : null
+        let listener
         readers.add(cancel)
+        try {
+          if (isAbortSignal(signal)) listener=addAbortListener(signal,()=>cancel(signal.reason))
+        } catch (e) {
+          void close(true)
+          throw e
+        }
         function detach() {
           readers.delete(cancel)
-          listener?.[Symbol.dispose]()
+          try { listener?.[Symbol.dispose]() } catch { /* preserve the operation outcome */ }
         }
         function wait(work) {
           return new Promise((resolve,reject)=>{
             interrupt=reject
             Promise.resolve(work()).then(resolve,reject)
+            check()
           })
         }
         function cancelled() {
@@ -172,11 +184,7 @@ export function createBatchWorker(file) {
           ended=true
           try {
             if (failed || cancelled()) void cleanup().catch(()=>{})
-            else {
-              const closing=wait(cleanup)
-              if (cancelled()) void closing.catch(()=>{})
-              else await closing
-            }
+            else await wait(cleanup)
           } catch (e) {
             if (!cancelled()) throw e
           } finally {
@@ -184,10 +192,18 @@ export function createBatchWorker(file) {
             detach()
           }
         }
-        function readSync() {
-          const step=Reflect.apply(pull,it,[])
+        function readDone(step) {
           if (!isIteratorResult(step)) throw new TypeError('expected iterator result')
           const done=Boolean(step.done)
+          // An accessor can cancel the operation. Do not read its value
+          // or treat the producer as naturally exhausted in that case.
+          check()
+          return done
+        }
+        function readSync() {
+          const step=Reflect.apply(pull,it,[])
+          check()
+          const done=readDone(step)
           return Promise.resolve(step.value).then(value=>({done,value}))
         }
         return {
@@ -201,8 +217,7 @@ export function createBatchWorker(file) {
               const step=await wait(sync?readSync:()=>Reflect.apply(pull,it,[]))
               interrupt=undefined
               check()
-              if (!isIteratorResult(step)) throw new TypeError('expected iterator result')
-              if (step.done) {
+              if (readDone(step)) {
                 ended=true
                 detach()
                 return {done:true}

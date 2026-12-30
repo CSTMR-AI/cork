@@ -974,3 +974,104 @@ for (const method of ['prepareRows','preparePages']) test(`${method} preserves t
     assert.deepEqual([releases,returns],[1,1])
   } finally {await worker.close()}
 })
+
+for (const method of ['prepareRows','preparePages','chunks']) for (const mode of ['sync','async']) {
+  test(`${method} ${mode} does not read value after cancellation in done getter`,async t=>{
+    const {out}=await fixture(t)
+    const {createBatchWorker}=await import(pathToFileURL(join(out,'crk_worker.js')))
+    const worker=createBatchWorker('Gallery.js')
+    t.after(()=>worker.close())
+    const controller=new AbortController(), reason=Error('cancelled in done getter')
+    for (const polling of [false,true]) {
+      let reads=0,returns=0,aborted=false
+      const signal=polling?{throwIfAborted(){if(aborted) throw reason}}:controller.signal
+      const parts={
+        [mode==='sync'?Symbol.iterator:Symbol.asyncIterator](){return this},
+        next(){return {
+          get done(){if (polling) aborted=true; else controller.abort(reason); return false},
+          get value(){reads++; throw Error('read after cancellation')}
+        }},
+        return(){returns++;return {done:true}}
+      }
+      const result=method==='chunks'?worker.chunks('rank_keys',parts,'[]',signal).next():worker[method]('rank_keys',parts,signal)
+      await assert.rejects(result,e=>e===reason)
+      assert.deepEqual([reads,returns],[0,1])
+    }
+  })
+}
+
+test('a polling-only signal can have unrelated EventTarget methods',async t=>{
+  const {out}=await fixture(t)
+  const {createBatchWorker}=await import(pathToFileURL(join(out,'crk_worker.js')))
+  const worker=createBatchWorker('Gallery.js')
+  const reason=Error('polled cancellation')
+  let cancelled=false,returns=0
+  const signal=Object.assign(new EventTarget(),{throwIfAborted(){if(cancelled) throw reason}})
+  const parts={
+    [Symbol.asyncIterator](){return this},
+    async next(){cancelled=true;return {done:false,value:'[]'}},
+    return(){returns++;return {done:true}}
+  }
+  try {
+    await assert.rejects(worker.preparePages('rank_keys',parts,signal),e=>e===reason)
+    assert.equal(returns,1)
+  } finally {await worker.close()}
+})
+
+test('polling-only cancellation after a sync value getter interrupts its pending value',async t=>{
+  const {out}=await fixture(t)
+  const {createBatchWorker}=await import(pathToFileURL(join(out,'crk_worker.js')))
+  const worker=createBatchWorker('Gallery.js')
+  t.after(()=>worker.close())
+  const reason=Error('cancelled in value getter')
+  let cancelled=false,returns=0,timer
+  const signal={throwIfAborted(){if(cancelled) throw reason}}
+  const parts={
+    [Symbol.iterator](){return this},
+    next(){return {done:false,get value(){cancelled=true;return new Promise(()=>{})}}},
+    return(){returns++;return {done:true}}
+  }
+  try {
+    const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('still waiting for value')),1000)})
+    await assert.rejects(Promise.race([worker.prepareRows('rank_keys',parts,signal),timeout]),e=>e===reason)
+    assert.equal(returns,1)
+  } finally {clearTimeout(timer)}
+})
+
+test('a listener setup failure closes an already-opened producer',async t=>{
+  const {out}=await fixture(t)
+  const {createBatchWorker}=await import(pathToFileURL(join(out,'crk_worker.js')))
+  const worker=createBatchWorker('Gallery.js')
+  t.after(()=>worker.close())
+  const {signal}=new AbortController(), reason=Error('cannot install listener')
+  t.mock.method(signal,'addEventListener',()=>{throw reason})
+  let returns=0
+  const parts={
+    [Symbol.iterator](){return this},
+    next(){assert.fail('unexpected pull')},
+    return(){returns++;return {done:true}}
+  }
+  await assert.rejects(worker.preparePages('rank_keys',parts,signal),e=>e===reason)
+  assert.equal(returns,1)
+})
+
+test('abort listener disposal cannot obscure a producer failure',async t=>{
+  const {out}=await fixture(t)
+  const {createBatchWorker}=await import(pathToFileURL(join(out,'crk_worker.js')))
+  const worker=createBatchWorker('Gallery.js')
+  t.after(()=>worker.close())
+  const {signal}=new AbortController(), reason=Error('producer failed')
+  const remove=signal.removeEventListener
+  t.mock.method(signal,'removeEventListener',function(...args){
+    Reflect.apply(remove,this,args)
+    throw Error('listener disposal failed')
+  })
+  let returns=0
+  const parts={
+    [Symbol.asyncIterator](){return this},
+    next(){throw reason},
+    return(){returns++;return {done:true}}
+  }
+  await assert.rejects(worker.preparePages('rank_keys',parts,signal),e=>e===reason)
+  assert.equal(returns,1)
+})
