@@ -443,3 +443,4 @@ taskset -c 2,3 node scripts/benchmarks/memory.mjs "$BASE" --ingest --global-budg
 ~~~
 
 The row producer encodes the same Archive values independently, with a preflight equality check against the page producer. Each child checks the complete ordered IDs. Both existing budget assertions remain active and the additional row arm also enforces 256 MiB. Compare elapsed medians and the maximum process RSS over both directions.
+For C15 comparisons only, the previous-runtime substitution copies the missing batchFilterField helper from the candidate into the temporary runtime. All shared runtime operations in that arm are still from C15. The paired baseline and candidate are unmodified.

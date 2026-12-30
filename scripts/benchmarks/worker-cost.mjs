@@ -181,6 +181,17 @@ else {
         cpSync(join(root,'current'),join(root,name),{recursive:true})
       for(const [name,file] of [['oldWorker','crk_worker.js'],['oldRuntime','crk_runtime.js']])
         copyFileSync(join(root,'previous',file),join(root,name,file))
+      // C16 Gallery can call a new runtime helper. Retain the C15
+      // implementation of every shared operation in this diagnostic arm.
+      const old=join(root,'oldRuntime','crk_runtime.js')
+      const previous=readFileSync(old,'utf8')
+      const current=readFileSync(join(root,'current','crk_runtime.js'),'utf8')
+      const helper='export function batchFilterField('
+      if (current.includes(helper) && !previous.includes(helper)) {
+        const start=current.indexOf(helper),end=current.indexOf('\n}',start)
+        assert.ok(end>start)
+        writeFileSync(old,previous+'\n'+current.slice(start,end+2)+'\n')
+      }
       // Shift source positions without changing any executable operation.
       const runtime=join(root,'layout','crk_runtime.js')
       writeFileSync(runtime,'/*'+' '.repeat(4096)+'*/\n'+readFileSync(runtime,'utf8'))
