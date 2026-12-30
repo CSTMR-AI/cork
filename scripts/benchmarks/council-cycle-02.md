@@ -1,4 +1,4 @@
-# Review council assessment · Cycle 02 through C22
+# Review council assessment · Cycle 02 through C23
 
 **Recommendation — proceed only to a controlled, opt-in preview.4 evaluation candidate if separately approved.** Keep ordinary compilation as the default. Hold release and automatic adoption. This assessment grants no authority to tag, distribute, change application pins or deploy. The numbers below are local synthetic evidence on Node 24.19.0, Linux. They cannot establish production equivalence or an application speedup.
 
@@ -82,3 +82,18 @@ C21 and C22 matched byte for byte across 256 ordinary and 340 opt-in fixture out
 Isolated callback p95 was 6.62 ms. With deliberate contention it was 18.07 ms versus 14.11 previously and 15.30 for the candidate copy. Global pages peaked at 221.48 MiB across confirmation blocks. All bounded fixtures stayed within budget. Whole and split pre-existing inputs reached 379.7 and 315.7 MiB. Stable ties and several Archive timings were inconclusive. The identical outputs demonstrate why timing changes alone cannot establish compiler causation.
 
 Private local component substitutions on the synthetic bulk fixture reduced 45.06 to 33.96 ms and 46.23 to 31.35 ms when ordinary array and field reads shared the guarded approach already used for prepared lists. Reusing an output descriptor alone was inconsistent. Test proxy trap order, mutating earlier elements, accessor rejection and ownership before adopting either change.
+
+## C23 addendum — ordinary host copies
+
+The opt-in bulk converter checks each ordinary slot and scalar field for ownership and getters immediately before reading. It falls back to descriptors for proxies, missing proxy detection and ambiguous reads. Exact keys, hidden fields, symbols, value validation and independent host output descriptors remain mandatory. A proxy test changes a later array slot to an accessor before it is read. No getter executes.
+
+| 25,000 items | C22 | C23 | Candidate copy | Trusted JS |
+|---|---:|---:|---:|---:|
+| First pooled median ms | 45.67 | 31.18 | 28.45 | 2.25 |
+| Independent repeat ms | 47.85 | 28.39 | 25.88 | 2.04 |
+
+The repeat still cost 13.9× the trusted mapper. Twelve bulk calls allocated an estimated 311.8 → 119.0 MiB, then 311.1 → 118.3 MiB in reverse profiling order. This removes temporary descriptors while preserving the independent writable copies. The next profile target is final record construction.
+
+Filtering rose from 8.73 to 9.37 ms (5.28× JS). A focused repeat measured 9.44 → 9.84 ms. The two confirmation blocks were inconclusive. Keep monitoring this path. Ranked search, four fresh and four prepared queries measured 3.09×, 3.87× and 1.72× JS. Prepared ranking at 100,000 unique keys measured 39.57 ms versus 40.79 previously and 71.35 in JS. At 10,000 unique keys it took 3.09 ms versus 2.73 in JS.
+
+The isolated worker callback p95 measured 6.37 ms and the contended p95 was 12.42 ms. The contended p99 reached 42.57 ms. No latency guarantee is proposed. All bounded confirmation peaks stayed below 217 MiB. Stress timing remained inconclusive for Unicode, negative search and stable ties. Ordinary outputs (256 files) and both compatibility sets were unchanged. Roll back by rebuilding with C22.
