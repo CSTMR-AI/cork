@@ -124,6 +124,9 @@ export function createBatchWorker(file) {
       signal?.throwIfAborted()
     }
   }
+  function isIteratorResult(value) {
+    return value!==null && (typeof value==='object' || typeof value==='function')
+  }
   // Keep one interruptible pull per async producer.
   function recordSource(source,signal,check,loop={}) {
     const open=source[Symbol.asyncIterator]
@@ -152,7 +155,6 @@ export function createBatchWorker(file) {
           listener?.[Symbol.dispose]()
         }
         function wait(fn) {
-          check()
           // Exactly one outstanding pull or return per iterator. Keep the
           // interruptible promise, without a second async frame per record.
           return new Promise((resolve,reject)=>{
@@ -165,13 +167,18 @@ export function createBatchWorker(file) {
           finished=true
           try {
             const end=it.return
-            if (end) {
-              if (failed || stopped || signal?.aborted) Promise.resolve(Reflect.apply(end,it,[])).catch(()=>{})
-              else {
-                const result=await wait(end)
-                if (!result || !['object','function'].includes(typeof result))
-                  throw new TypeError('expected iterator result')
-              }
+            if (end==null) return
+            let detached=failed || stopped || signal?.aborted
+            if (!detached) {
+              // Polling-only signals report cancellation by throwing, not via .aborted.
+              try { check() } catch { detached=true }
+            }
+            if (detached) {
+              // Request cleanup even when cancellation or failure prevents waiting for it.
+              try { Promise.resolve(Reflect.apply(end,it,[])).catch(()=>{}) }
+              catch { /* do not replace cancellation or failure with a cleanup error */ }
+            } else if (!isIteratorResult(await wait(end))) {
+              throw new TypeError('expected iterator result')
             }
           } finally { finish() }
         }
@@ -179,9 +186,10 @@ export function createBatchWorker(file) {
           async next() {
             try {
               pull??=it.next
+              check()
               const step=await wait(pull)
               rejectPull=undefined
-              if (!step || typeof step!=='object') throw new TypeError('expected iterator result')
+              if (!isIteratorResult(step)) throw new TypeError('expected iterator result')
               if (step.done) { finish(); return {done:true} }
               return {done:false,value:step.value}
             } catch (e) {
@@ -238,7 +246,8 @@ export function createBatchWorker(file) {
       }
       try {
         check()
-        for await (const line of recordSource(source,signal,check)) {
+        // This loop only closes early on failure.
+        for await (const line of recordSource(source,signal,check,{failed:true})) {
           check()
           if (typeof line!=='string') throw new TypeError('expected JSON record text')
           lines.push(line)

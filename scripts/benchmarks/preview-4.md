@@ -1,6 +1,6 @@
 # Cycle 02 assessment for an opt-in preview.4
 
-[Read the latest C21 council assessment](council-cycle-02.md) for the cumulative evidence, restrictions and rollback plan.
+[Read the latest C27 council assessment](council-cycle-02.md) for the cumulative evidence, restrictions and rollback plan.
 
 **Draft decision.** Suitable for a bounded opt-in evaluation of pure collection operations. Keep ordinary generation as the default. Hold general adoption on latency-sensitive paths. This assessment changes no version, pin, tag or release status.
 

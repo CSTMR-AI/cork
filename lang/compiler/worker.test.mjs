@@ -633,7 +633,7 @@ test('flat batch readers check each field before later reads and keep indexed er
   assert.equal(traps,1)
 })
 
-for(const method of ['preparePages','chunks']) {
+for(const method of ['prepareRows','preparePages','chunks']) {
   test(`${method} closes the producer on polling-only cancellation`,async t=>{
     const {out}=await fixture(t)
     const {createBatchWorker}=await import(pathToFileURL(join(out,'crk_worker.js')))
@@ -642,13 +642,13 @@ for(const method of ['preparePages','chunks']) {
     let cancelled=false,cleaned=0
     const signal={throwIfAborted(){if(cancelled) throw reason}}
     async function* pages(){
-      try {cancelled=true;yield '[]'} finally {cleaned++}
+      try {cancelled=true;yield method==='prepareRows'?JSON.stringify(tile):'[]'} finally {cleaned++}
     }
     const parts=pages()
     const end=t.mock.method(parts,'return')
     try {
       const result=method==='chunks'?worker.chunks('rank_keys',parts,'[]',signal).next()
-        :worker.preparePages('rank_keys',parts,signal)
+        :worker[method]('rank_keys',parts,signal)
       await assert.rejects(result,error=>error===reason)
       assert.deepEqual([end.mock.callCount(),cleaned],[1,1])
     } finally {await worker.close()}
@@ -663,25 +663,115 @@ for(const method of ['preparePages','chunks']) {
     let returns=0,timer
     const parts={
       [Symbol.asyncIterator](){return this},
-      async next(){return {done:false,value:'[broken'}},
+      async next(){return {done:false,value:method==='prepareRows'?'broken':'[broken'}},
       return(){returns++;return new Promise(()=>{})}
     }
     try {
       const result=method==='chunks'?worker.chunks('rank_keys',parts).next()
-        :worker.preparePages('rank_keys',parts)
+        :worker[method]('rank_keys',parts)
       const timeout=new Promise((_,reject)=>{
         timer=setTimeout(()=>reject(Error('still waiting for producer cleanup')),2000)
       })
-      await assert.rejects(Promise.race([result,timeout]),/^Error: invalid JSON$/)
+      await assert.rejects(Promise.race([result,timeout]),
+        method==='prepareRows'?/^Error: invalid JSON at row 0$/:/^Error: invalid JSON$/)
       assert.equal(returns,1)
-      if(method==='preparePages') {
+      if(method!=='chunks') {
         const messages=post.mock.calls.map(call=>call.arguments[0])
-        assert.deepEqual(messages.map(m=>m.op),['begin','append','release'])
+        assert.deepEqual(messages.map(m=>m.op),['begin',method==='prepareRows'?'rows':'append','release'])
         assert.equal(messages[2].key,messages[0].id)
       }
     } finally {clearTimeout(timer);await worker.close()}
   })
 }
+
+test('breaking chunks after polling-only cancellation closes the producer once without throwing',async t=>{
+  const {out}=await fixture(t)
+  const {createBatchWorker}=await import(pathToFileURL(join(out,'crk_worker.js')))
+  const worker=createBatchWorker('Gallery.js')
+  const reason=Error('cancelled by consumer')
+  let cancelled=false,cleaned=0,breakError
+  const signal={throwIfAborted(){if(cancelled) throw reason}}
+  async function* pages(){
+    try {yield JSON.stringify([tile])} finally {cleaned++}
+  }
+  const parts=pages()
+  const end=t.mock.method(parts,'return')
+  try {
+    for await (const result of worker.chunks('rank_keys',parts,'[]',signal)) {
+      assert.deepEqual(result,[1n])
+      cancelled=true
+      break
+    }
+  } catch (error) {breakError=error}
+  finally {await worker.close()}
+  assert.deepEqual([breakError,end.mock.callCount(),cleaned],[undefined,1,1])
+})
+
+for(const cleanup of ['stalled','throwing']) test(`cancelled chunk return detaches ${cleanup} producer cleanup`,async t=>{
+  const {out}=await fixture(t)
+  const {createBatchWorker}=await import(pathToFileURL(join(out,'crk_worker.js')))
+  const worker=createBatchWorker('Gallery.js')
+  const reason=Error('cancelled by consumer')
+  let cancelled=false,returns=0,timer
+  const signal={throwIfAborted(){if(cancelled) throw reason}}
+  const parts={
+    [Symbol.asyncIterator](){return this},
+    async next(){return {done:false,value:'[]'}},
+    return(){
+      returns++
+      if(cleanup==='throwing') throw Error('cleanup failed')
+      return new Promise(()=>{})
+    }
+  }
+  try {
+    const iter=worker.chunks('rank_keys',parts,'[]',signal)
+    assert.deepEqual(await iter.next(),{done:false,value:[]})
+    cancelled=true
+    const timeout=new Promise((_,reject)=>{
+      timer=setTimeout(()=>reject(Error('still waiting for producer cleanup')),2000)
+    })
+    assert.deepEqual(await Promise.race([iter.return(),timeout]),{done:true,value:undefined})
+  } finally {clearTimeout(timer);await worker.close()}
+  assert.equal(returns,1)
+})
+
+for(const method of ['preparePages','chunks']) test(`${method} accepts callable async iterator results`,async t=>{
+  const {out}=await fixture(t)
+  const {createBatchWorker}=await import(pathToFileURL(join(out,'crk_worker.js')))
+  const worker=createBatchWorker('Gallery.js')
+  const steps=[Object.assign(()=>{},{done:false,value:JSON.stringify([tile])}),
+    Object.assign(()=>{},{done:true})]
+  const parts={
+    [Symbol.asyncIterator](){return this},
+    async next(){return steps.shift()}
+  }
+  try {
+    if(method==='chunks') assert.deepEqual(await Array.fromAsync(worker.chunks('rank_keys',parts)),[[1n]])
+    else {
+      const snapshot=await worker.preparePages('rank_keys',parts)
+      try {assert.deepEqual(await snapshot.run(),[1n])} finally {await snapshot.release()}
+    }
+  } finally {await worker.close()}
+})
+
+test('chunks rejects a non-callable async return unless it is null or undefined',async t=>{
+  const {out}=await fixture(t)
+  const {createBatchWorker}=await import(pathToFileURL(join(out,'crk_worker.js')))
+  const worker=createBatchWorker('Gallery.js')
+  try {
+    for(const end of [null,undefined,false,0,'']) {
+      const parts={
+        [Symbol.asyncIterator](){return this},
+        async next(){return {done:false,value:'[]'}},
+        return:end
+      }
+      const iter=worker.chunks('rank_keys',parts)
+      assert.deepEqual(await iter.next(),{done:false,value:[]})
+      if(end==null) assert.deepEqual(await iter.return(),{done:true,value:undefined})
+      else await assert.rejects(iter.return(),TypeError)
+    }
+  } finally {await worker.close()}
+})
 
 for(const method of ['preparePages','chunks']) test(`${method} propagates a failed pull despite stalled cleanup`,async t=>{
   const {out}=await fixture(t)
