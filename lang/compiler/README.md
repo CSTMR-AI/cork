@@ -358,3 +358,25 @@ taskset -c 2,3 node scripts/benchmarks/memory.mjs "$C11" --ingest
 ~~~
 
 Compare global page ingestion against the whole-list query and compare independent chunks against the previous iterator. The existing partition budget check still runs. Keep the high-water mark for global queries separate from that check.
+
+### Sustained callback attribution and global memory budget
+
+Use trusted local C11 and C12 archives, an empty local results directory and CPUs available on the test host. Keep each block separate. Run the same commands with C11 and C12 in place of C12 and the working tree to investigate the earlier change.
+
+~~~sh
+for i in 1 2; do
+  taskset -c 0,1 node scripts/benchmarks/worker-cost.mjs "$C12" --attribute . > "$RESULTS/worker-$i.jsonl"
+done
+taskset -c 0 node scripts/benchmarks/worker-cost.mjs "$C12" --attribute . > "$RESULTS/shared.jsonl"
+for i in 1 2 3; do
+  taskset -c 2,3 node scripts/benchmarks/memory.mjs "$C12" --ingest --global-budget > "$RESULTS/memory-$i.json"
+done
+taskset -c 2,3 node scripts/benchmarks/memory.mjs "$C12" --ingest --global-budget --profile > "$RESULTS/stages.json"
+taskset -c 2,3 node scripts/benchmarks/reliability.mjs "$C12" . > "$RESULTS/search.jsonl"
+~~~
+
+The steady worker harness runs six fresh processes per arm, reversing launch order in each pair and rotating between pairs. Each process warms up once, then checks every result of 24 passes of seven queries against the same oracle. Report p50, p95, p99 and maximum of the **largest** 1 ms heartbeat gap in each pass, median pass time and maximum process RSS including the worker. Compare the candidate with its identical copy, baseline, previous worker only, previous runtime only, a 4 KiB source offset, structured cloning instead of packed transfer, and direct JS. Use only builds sharing the steady API for the substitutions.
+
+The separate probe timestamps send, receipt, execution including packing, response delivery and host reconstruction. Worker GC durations are observer deltas delivered asynchronously. Host GC overlap counts indicate coincidence with the largest gaps at or above p95. Neither attributes a stall solely to GC. Restricting both threads to one CPU tests scheduling sensitivity. Probes and substitutions apply only to temporary benchmark builds.
+
+The additional global budget gate needs a C12 or later baseline. It checks the maximum RSS of the current single global query prepared from pages, separately from independent partitions. The unpaged comparison remains uncapped. No result or memory samples are dropped.
