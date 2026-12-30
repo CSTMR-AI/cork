@@ -49,3 +49,22 @@ Reduce the issue to a small source file. Include the command, expected and actua
 `MISSING_PAIR_ORDER` means Cork cannot compare pairs in order. For example, `Set.from_list([("ink", "pen")])` needs `Ord(Pair(Text, Text))`. The two text values each have an order, but the pair has no built-in order.
 
 For membership use `contains(pairs, key)`. For distinct values use `unique(pairs)`. Both use equality on lists and offer no sorted traversal guarantee. For ordered keys define a local key type and implement Ord with a comparison that breaks ties on the second field. Avoid combining arbitrary text with a separator that can also appear in a field.
+
+## A reserved name looks like a block ending
+
+In a parameter list or local binding, `end` and `cleanup` can look like block terminators. Run `cork check FILE --suggest --json` and follow the location. For example, rename `read(end) = end` to `read(end_value) = end_value`. Record fields such as `row.end` remain valid. A genuine extra `end` after an `if` expression should be removed.
+
+## Returning three values
+
+A pair has exactly two elements. To return three values, name the fields. Export the record alongside a public function that returns it.
+
+~~~cork
+module Three export (Triple(..), three)
+
+type Triple = { first: Int, second: Int, third: Int }
+
+three : (Int, Int, Int) -> Triple
+three(a, b, c) = { first: a, second: b, third: c }
+~~~
+
+The three function parameters are valid. A nested pair such as `(a, (b, c))` also works with the return type `(Int, (Int, Int))`.

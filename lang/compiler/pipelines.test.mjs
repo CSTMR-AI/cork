@@ -32,6 +32,8 @@ test('return triples explain the pair limit and both suggested shapes check',asy
   assert.doesNotMatch(bad.suggestion,/parameter/)
   const body=await check('three : '+args+'(Int, Int)\nthree(a,b,c) = (a,b,c)',1)
   assert.equal(body.code,'SOURCE_ERROR')
+  assert.match(body.suggestion,/type Triple/)
+  assert.doesNotMatch(body.suggestion,/parameter/)
   assert.match(body.message,/pair holds exactly two values/)
   await check('three : '+args+'(Int, (Int, Int))\nthree(a,b,c) = (a, (b, c))',0)
   await check('type Triple = { first: Int, second: Int, third: Int }\nthree : '+args+
@@ -154,4 +156,29 @@ ordered(xs) = map(sort_by(xs, x -> x), x -> x + 1)
     assert.deepEqual(snapshot(),expected)
   }
   assert.deepEqual(input,[9n,2n,-3n,2n,10n**31n])
+})
+
+test('reserved block names explain renaming while stray end keeps the block hint',async t=>{
+  const file=join(temp(t),'Names.crk')
+  async function check(source,status=1) {
+    writeFileSync(file,'module Names export ('+(source.startsWith('type Row')?'Row(..), ':'')+'read)\n'+source+'\n')
+    const lines=[]
+    const log=s=>lines.push(s)
+    assert.equal(await cli(['check',file,'--suggest','--json'],{log,error:log}),status,lines.join('\n'))
+    return JSON.parse(lines.join('\n')).diagnostics?.[0]
+  }
+  for(const name of ['end','cleanup']) {
+    for(const text of ['read('+name+') = 1','read(x) = do\n  '+name+' = x\n  x\nend']) {
+      const bad=await check('read : Int -> Int\n'+text)
+      assert.equal(bad.code,name==='cleanup' && !text.includes('do')?'SOURCE_ERROR':'UNEXPECTED_END')
+      assert.equal(bad.line,text.includes('do')?4:3)
+      assert.match(bad.message,new RegExp('reserved name '+name))
+      assert.ok(bad.suggestion.includes(name+'_value'))
+    }
+    await check('read : Int -> Int\nread('+name+'_value) = '+name+'_value',0)
+    await check('type Row = { '+name+': Int }\nread : Row -> Int\nread(x) = x.'+name,0)
+  }
+  const stray=await check('read : Int -> Int\nread(x) = x\nend')
+  assert.equal(stray.code,'UNEXPECTED_END')
+  assert.match(stray.suggestion,/do block/)
 })

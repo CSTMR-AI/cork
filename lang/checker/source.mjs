@@ -53,7 +53,7 @@ export function tokenize(source) {
 
 export function layout(all) {
   const out = [], stack = []
-  let prev, newline, signature = false
+  let prev, newline, mistakenBinding, signature = false
   for (const t of all) {
     if (t.kind === 'newline') newline = t
     if (t.kind !== 'token' && t.kind !== 'eof') continue
@@ -77,7 +77,19 @@ export function layout(all) {
       if (signature && top === '(' && ['(',',',':'].includes(prev?.text)) t.marker = true
       else { stack.push('do'); signature = false }
     } else if (!field && (s === 'end' || s === 'cleanup')) {
-      if (top !== 'do') error(t,`unexpected ${s} without opener. if … then … else has no end`)
+      // Only refine an existing layout failure. An apparent binding in a
+      // block can consume its opener and leave the real end unmatched.
+      const next=all[t.index+1]?.kind==='space' ? all[t.index+2] : all[t.index+1]
+      if (next?.text==='=') mistakenBinding ??= t
+      if (top !== 'do') {
+        const name=mistakenBinding || (next?.text===':' || top==='(' &&
+          ['(',','].includes(prev?.text) && [',',')','->'].includes(next?.text) ? t : null)
+        if (name) error(name,'reserved name '+name.text+' cannot be used as an identifier',{
+          code:s==='end'?'UNEXPECTED_END':'SOURCE_ERROR',
+          suggestion:'Rename '+name.text+' and its uses to a non-reserved name such as '+name.text+'_value.'
+        })
+        error(t,`unexpected ${s} without opener. if … then … else has no end`)
+      }
       stack.pop()
     }
     out.push(t)

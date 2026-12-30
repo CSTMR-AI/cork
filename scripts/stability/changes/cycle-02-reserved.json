@@ -1,0 +1,10 @@
+[
+  {
+    "class":"A",
+    "impact":"On existing unmatched block failures, recognise end or cleanup used as a parameter or binding and point to the reserved identifier.",
+    "evidence":"Synthetic cases preserve prior diagnostic codes, record fields and genuine unmatched-end guidance. Named record repairs for three results are also checked.",
+    "migration":"No source change for valid programs. Rename an invalid identifier and its uses.",
+    "rollback":"Restore the prior pinned checker.",
+    "regression":"lang/compiler/pipelines.test.mjs"
+  }
+]
