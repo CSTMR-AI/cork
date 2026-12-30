@@ -240,3 +240,18 @@ The direct expression planner can expand nonrecursive first-order helpers from t
 Run `node scripts/benchmarks/responsive.mjs` separately from the other benchmarks. It runs the Gallery mixed operation on the same fixtures, with a new Node process per mode, size and trial. Three processes per cell each warm up once and measure three runs. All outputs match the independent oracle or the command fails. The worker measurement includes startup, encoding stable synthetic data in 1,000-row chunks, message transfer, preparation, result delivery and shutdown. Parsing and validation occur inside the worker. The synchronous path uses the original objects directly.
 
 A 1 ms interval samples the largest gap between callbacks throughout each operation, including the final turn. Report the median of those nine maxima and the worst observation. This captures work after the initial yield that a single queued callback can miss. Elapsed time and callback gaps exclude the reference comparison. Process peak RSS includes the worker, test fixtures and checks. The JSON Lines output retains raw samples.
+
+### Snapshot reuse and paired trials
+
+Run these separately, passing trusted local compiler trees exported from the indicated revisions. The harness imports and executes their build modules.
+
+~~~sh
+node scripts/benchmarks/paired.mjs /tmp/5866cf8 /tmp/b92b2c0
+node scripts/benchmarks/worker-cost.mjs /tmp/b92b2c0
+node scripts/benchmarks/worker-cost.mjs /tmp/b92b2c0 --cold
+node scripts/benchmarks/worker-cost.mjs /tmp/b92b2c0 --cold
+~~~
+
+Pool the raw samples per mode and size. The first worker run provides three fresh trials for each cell. The two cold repeats bring the cold total to nine. The cold clock starts at dynamic import with fixtures ready and ends after termination. Warm samples time the seven queries on two prepared catalogues after one untimed pass. Each process runs one mode. The 1 ms heartbeat includes the final turn. Peak RSS covers the whole process including fixtures and reference checks. A separate instrumented pass measures launch through module load, host encoding, request transport after readiness, parsing, preparation, execution including packing, response transport to handler entry and shutdown. Host reconstruction counts in elapsed time. Startup overlaps encoding.
+
+Paired normalization and JSON filtering rotate through every order in three fresh processes. Label trials compare two equivalent pipelines on prepared workers with a direct JS reference. Every timed result is checked outside the clock. Keep other CPU-intensive jobs idle during measurement.

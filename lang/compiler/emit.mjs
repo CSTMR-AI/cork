@@ -268,6 +268,14 @@ export function emitDefinitions(items, library = false, verify = false, scope = 
         const a=lower(x.left), b=lower(x.right)
         return a && b && binary(x,a,b)
       }
+      if (x.kind==='if') {
+        const test=lower(x.test), yes=lower(x.branches[0]), no=lower(x.branches[1])
+        return test && yes && no && '('+test+'?'+yes+':'+no+')'
+      }
+      if (x.kind==='binary' && x.proofs?.[0]?.key==='Ord/Int' && ['<','>','<=','>='].includes(x.op)) {
+        const a=lower(x.left), b=lower(x.right)
+        return a && b && '('+a+x.op+b+')'
+      }
       if (x.kind==='record' && !x.base) {
         const fields=x.fields.map(f=>lower(f.value))
         if (fields.every(Boolean)) return 'R.record({'+x.fields.map((f,i)=>'['+q(f.id)+']:'+fields[i]).join(',')+'})'
@@ -287,6 +295,13 @@ export function emitDefinitions(items, library = false, verify = false, scope = 
         return values.every(Boolean) && 'R.'+fn+'('+values.join(',')+')'
       }
       const [input,callback]=x.args
+      // A literal fallback cannot change the evaluation order of user code.
+      if (id==='default_to' && builtinCall(input,'parse_int') &&
+          (callback.kind==='literal' || callback.kind==='unary' && callback.value.kind==='literal')) {
+        frames++
+        const text=lower(input.args[0]), fallback=lower(callback)
+        return text && fallback && 'R.batchIntOr('+text+','+fallback+')'
+      }
       if (id==='is_some' && builtinCall(input,'text_index')) {
         frames++
         const [text,query]=input.args.map(lower)

@@ -121,9 +121,21 @@ const blue = search('blue')   // [1n]
 const amber = search('amber') // [2n]
 ~~~
 
-Preparation validates and copies the list immediately. Later edits to the original list or its records have no effect. Each call checks the remaining arguments and returns one independent result, including the usual tag for fallible operations. The snapshot belongs to that function. Prepare a new one to reflect updates and drop references to the old closure to allow garbage collection.
+Preparation validates and copies the list immediately. Later edits to the original list or its records have no effect. Each call checks the remaining arguments and returns one independent result, including the usual tag for fallible operations. Prepare a new one to reflect updates and drop references to the old closure to allow garbage collection.
 
 The closure retains the copied list in memory. It does not cache query results or build a search index. Each invocation still runs the Cork function synchronously. Measure setup and queries together before adopting it.
+
+If the input already arrives as JSON text, use `prepareJSON`. It parses without a reviver and validates the private result. On flat lists it can reuse the parsed storage. Keep using `prepare` for JavaScript objects. Stringifying them first can invoke getters, omit invalid fields and lose precision. JSON numbers follow JavaScript parsing rules. Use safe whole numbers for Int fields and use `prepare` with BigInts for larger integers.
+
+~~~js
+const find = $batch.search.prepareJSON('[{"key":1,"title":"Blue","rank":2,"visible":true}]')
+const rank = $batch.rank_keys.reuse(find)
+rank() // [1n]
+~~~
+
+`reuse` accepts a prepared query from the same generated module with the same first List type. It checks compatibility at runtime. Each derived query retains the original snapshot until you drop it. No query exposes the underlying rows.
+
+Cork Text requires well-formed Unicode. Both build modes reject a lone surrogate at the boundary. If replacement is appropriate, call JavaScript’s `toWellFormed()` before passing the string to Cork. For example, an isolated high surrogate followed by U+10400 becomes U+FFFD followed by U+10400. Lowercasing then maps U+10400 to U+10428. NFC alone does not repair malformed UTF-16.
 
 For highlighting, Cork text offsets count Unicode scalars. Lowercasing and normalization can change the number of scalars. Apply offsets to the same transformed string that you searched. JavaScript string offsets count UTF-16 code units, and a displayed grapheme can contain multiple scalars.
 
@@ -149,7 +161,7 @@ try {
 }
 ~~~
 
-`prepare` takes the export name and JSON text for its first List argument. The worker parses, validates and owns a snapshot. `run` takes JSON text for the remaining positional arguments, defaulting to `[]`. It returns an independent structured clone, including BigInt results. The dynamic TypeScript API returns `unknown`. Check the result shape before use. Bad input rejects the request. Typed failures keep the ordinary tagged result.
+`prepare` takes the export name and JSON text for its first List argument. The worker parses, validates and owns a snapshot. `run` takes JSON text for the remaining positional arguments, defaulting to `[]`. Use `await search.runWith('rank_keys')` to run a compatible List-first export on the same worker snapshot. Supply any remaining arguments as a JSON array string in the second parameter. Both methods return independent results, including exact BigInts. The dynamic TypeScript API returns `unknown`. Check the result shape before use. Bad input rejects the request. Typed failures keep the ordinary tagged result.
 
 Use this path for JSON-compatible inputs. Numbers follow JavaScript JSON parsing rules. Use the synchronous API for exact integer inputs beyond the safe number range or host values with no JSON representation. Never stringify untrusted host objects to bypass descriptor checks. Serialization can invoke getters, omit fields or round numbers before validation. Prefer an existing JSON payload. If encoding trusted rows yourself, measure that work too and yield between chunks.
 

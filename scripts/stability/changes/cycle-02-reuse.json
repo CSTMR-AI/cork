@@ -1,0 +1,18 @@
+[
+  {
+    "class":"B",
+    "impact":"Opt-in batch exports accept JSON lists and reuse snapshots across compatible queries, including in workers.",
+    "evidence":"Synthetic checks cover malformed rows, wrong types, result isolation and release.",
+    "migration":"Rebuild the runtime and companion with the module. Existing prepare and run calls remain supported.",
+    "rollback":"Prepare each query separately with the earlier build.",
+    "regression":"lang/compiler/snapshots.test.mjs"
+  },
+  {
+    "class":"C",
+    "impact":"Batch builds specialise conditional integer keys and private JSON conversion. Large worker integer arrays can use transferable buffers.",
+    "evidence":"Synthetic signed keys, malformed text, rounding and wide integers agree with reference values.",
+    "migration":"Keep all generated outputs together.",
+    "rollback":"Restore the previous generated directory.",
+    "regression":"lang/compiler/snapshots.test.mjs"
+  }
+]

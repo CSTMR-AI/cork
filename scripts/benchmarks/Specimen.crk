@@ -1,0 +1,40 @@
+module Specimen export (Label(..), repeated, indexed, even_cents, away_cents, lower, nfc)
+import Number
+
+even_cents : Decimal -> Int
+even_cents(amount) = Number.to_cents(amount)
+
+away_cents : Decimal -> Int
+away_cents(amount) = if amount < 0d then -decimal_floor(-amount * 100d + 0.5d) else decimal_floor(amount * 100d + 0.5d)
+
+lower : Text -> Text
+lower(s) = text_lower(s)
+
+nfc : Text -> Text
+nfc(s) = text_nfc(s)
+
+type Label = { code: Text, caption: Text, id: Int }
+type Entry = { rank: Int, id: Int }
+
+rank : Label -> Int
+rank(row) = default_to(parse_int(row.code), -1)
+
+repeated : List(Label) -> List(Int)
+repeated(rows) = do
+  visible = filter(rows, row -> is_some(text_index(text_lower(row.caption), "ink")) and is_some(text_index(text_lower(row.caption), "blue")) and rank(row) >= 0)
+  first = sort_by(visible, row -> rank(row))
+  map(sort_by(first, row -> rank(row)), row -> row.id)
+end
+
+index_row : Label -> Entry
+index_row(row) = do
+  text = text_lower(row.caption)
+  visible = is_some(text_index(text, "ink")) and is_some(text_index(text, "blue"))
+  { id: row.id, rank: if visible then rank(row) else -1 }
+end
+
+indexed : List(Label) -> List(Int)
+indexed(rows) = do
+  entries = filter(map(rows, row -> index_row(row)), row -> row.rank >= 0)
+  map(sort_by(entries, row -> row.rank), row -> row.id)
+end

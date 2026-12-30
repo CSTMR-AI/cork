@@ -2,6 +2,19 @@
 // only on explicit request. JSON text avoids invoking host getters during IPC.
 import {Worker,parentPort,workerData} from 'node:worker_threads'
 
+// Avoid cloning thousands of individual BigInts. A single value outside
+// signed 64-bit range sends the original array through structured clone.
+function pack(value) {
+  if (!Array.isArray(value) || value.length<4096 || typeof value[0]!=='bigint') return
+  const buffer=new BigInt64Array(value.length)
+  for (let i=0;i<value.length;i++) {
+    if (typeof value[i]!=='bigint') return
+    buffer[i]=value[i]
+    if (buffer[i]!==value[i]) return
+  }
+  return buffer
+}
+
 if (parentPort && workerData?.corkEntry===import.meta.url) {
   const {$batch}=await import(new URL(workerData.file,import.meta.url))
   const snapshots=new Map()
@@ -11,16 +24,22 @@ if (parentPort && workerData?.corkEntry===import.meta.url) {
       if (op==='prepare') {
         const fn=$batch?.[name]
         if (typeof fn?.prepare!=='function') throw new TypeError('expected a List-first batch export')
-        snapshots.set(id,fn.prepare(JSON.parse(json)))
+        snapshots.set(id,fn.prepareJSON(json))
       } else if (op==='release') snapshots.delete(key)
       else {
         const query=snapshots.get(key)
         if (!query) throw new Error('released snapshot')
         const args=JSON.parse(json)
         if (!Array.isArray(args)) throw new TypeError('expected an argument array')
-        value=query(...args)
+        if (op==='runWith') {
+          const fn=$batch[name]
+          if (!fn?.reuse) throw new TypeError('expected a List-first batch export')
+          value=fn.reuse(query)(...args)
+        } else value=query(...args)
       }
-      parentPort.postMessage({id,value})
+      const packed=pack(value)
+      if (packed) value=packed
+      parentPort.postMessage({id,value},packed?[packed.buffer]:[])
     } catch (error) {
       // JSON parse errors may contain private input excerpts.
       parentPort.postMessage({id,error:error instanceof SyntaxError?'invalid JSON':error.message})
@@ -46,7 +65,13 @@ export function createBatchWorker(file) {
     if (!action) return
     pending.delete(id)
     if (error!==undefined) action.reject(new Error(error))
-    else action.resolve(value)
+    else if (value instanceof BigInt64Array) {
+      try {
+        const rows=new Array(value.length)
+        for (let i=0;i<rows.length;i++) rows[i]=value[i]
+        action.resolve(rows)
+      } catch (e) { action.reject(e) }
+    } else action.resolve(value)
   })
   function send(op,key,name,json) {
     return new Promise((resolve,reject)=>{
@@ -65,6 +90,10 @@ export function createBatchWorker(file) {
         run(args='[]') {
           if (releasing) return Promise.reject(new Error('released snapshot'))
           return send('run',key,name,args)
+        },
+        runWith(target,args='[]') {
+          if (releasing) return Promise.reject(new Error('released snapshot'))
+          return send('runWith',key,target,args)
         },
         release() { return releasing??=send('release',key,name,'') }
       })

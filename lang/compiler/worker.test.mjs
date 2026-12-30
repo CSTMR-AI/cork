@@ -106,6 +106,9 @@ flags(xs, flag) = map(xs, s -> pick(text_index(s, "x"), flag))
   const copy=m.$batch.copy.prepare([{units:9,title:'A'}])
   copy()[0].title='B'
   assert.deepEqual(copy(),[{units:9n,title:'A'}])
+  const json=m.$batch.copy.prepareJSON('[{"title":"A","units":9}]')
+  json()[0].units=0n
+  assert.deepEqual(json(),[{units:9n,title:'A'}])
   const pick=m.$batch.flags.prepare(['🌱x','z'])
   assert.deepEqual(pick(false),[0n,0n])
   assert.deepEqual(pick(true),[1n,0n])
@@ -114,9 +117,15 @@ flags(xs, flag) = map(xs, s -> pick(text_index(s, "x"), flag))
 test('worker declarations require JSON text and narrowable results',async t=>{
   const {out}=await fixture(t)
   writeFileSync(join(out,'use.mts'),`import {createBatchWorker} from './crk_worker.js'
+import {$batch} from './Gallery.js'
+const prepared=$batch.search.prepareJSON('[]')
+const ranked: ReadonlyArray<bigint>=$batch.rank_keys.reuse(prepared)()
 const client=createBatchWorker('Gallery.js')
 const query=await client.prepare('search','[]')
 const result: unknown=await query.run('["blue"]')
+const other: unknown=await query.runWith('rank_keys')
+// @ts-expect-error arguments must be JSON text
+await query.runWith('filter_keys',[])
 // @ts-expect-error data must be encoded
 await client.prepare('search',[])
 // @ts-expect-error dynamic module results require narrowing

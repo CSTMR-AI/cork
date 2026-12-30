@@ -85,3 +85,19 @@ end
 ~~~
 
 When the grouping matters, a nested pair is also valid. For the result type `(Int, (Int, Int))`, return `(a, (b, c))` and use the same grouping when matching it.
+
+## Choose a rounding rule for cents
+
+`Number.to_cents` rounds ties to even. For example, 1.005d gives 100 cents and −1.005d gives −100. When the contract calls for rounding half cents away from zero, use a local Decimal helper.
+
+~~~crk
+away_cents : Decimal -> Int
+away_cents(amount) = if amount < 0d then -decimal_floor(-amount * 100d + 0.5d) else decimal_floor(amount * 100d + 0.5d)
+
+test "round half cents away from zero" do
+  expect away_cents(1.005d) == 101
+  expect away_cents(-1.005d) == -101
+end
+~~~
+
+This gives 101 and −101 respectively. Keep the amount in Decimal through the calculation and test both signs at the half-cent boundary.

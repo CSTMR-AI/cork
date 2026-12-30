@@ -251,7 +251,9 @@ function emitModule(m,tree,items,imports,options,graph,mapping) {
       batches.push('['+key+']:R.batchWrapper($entry['+key+'],'+q(params)+','+q(result)+','+q(d.fails)+',$g.$types,'+(options.maxFrames ?? 1000000)+extra+')')
       const output=ts(ret,false,defs)
       const signature='('+bulk.join(', ')+') => ReadonlyArray<'+output+'>'
-      const prepare='prepare(rows: '+ts(params[0],true,defs)+'): ('+bulk.slice(1).join(', ')+') => '+output
+      const query='('+bulk.slice(1).join(', ')+') => '+output
+      const prepare='prepare(rows: '+ts(params[0],true,defs)+'): '+query+
+        '; prepareJSON(text: string): '+query+'; reuse(snapshot: (...args: never[]) => unknown): '+query
       batchTypes.push('  readonly '+key+': '+(params[0].name==='List' ?
         '('+signature+') & { '+prepare+' }' : signature)+';')
     }

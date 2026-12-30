@@ -30,7 +30,7 @@ export function cases(small,count=small?96:12000,textCount=small?16:2500,mixed=f
       const search=m.$batch?.search.prepare?.(tiles) ?? (q=>single(m,'search',q))
       return queries.map(q=>search(q))
     },expected:repeated},
-    normalise:{count:texts.length,run:m=>m.$batch?m.$batch.normalise(texts):texts.map(s=>m.normalise(s)),
+    normalise:{texts,count:texts.length,run:m=>m.$batch?m.$batch.normalise(texts):texts.map(s=>m.normalise(s)),
       expected:texts.map(normalise)},
     highlight:{count:texts.length,run:m=>m.$batch?m.$batch.highlight(texts,query):texts.map(s=>m.highlight(s,query)),
       expected:texts.map(s=>highlighted(s,query))}

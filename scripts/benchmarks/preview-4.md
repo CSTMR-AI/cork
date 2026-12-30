@@ -135,3 +135,78 @@ Run `node scripts/benchmarks/responsive.mjs` for the [worker protocol and method
 | 100,000 | Worker | 1190.59 | 70.80 | 110.44 | 552 |
 
 At 100,000 rows, isolation cut the median largest callback gap by 87.7%. End-to-end time more than doubled and median peak process memory rose by about 200 MiB. The maximum measured worker process peak was 577 MiB. Serialization, scheduling and cloning still affect the caller. Use the worker selectively where this responsiveness trade-off fits the host budget. The results do not establish frame-rate guarantees or justify changing compiler defaults.
+
+## C09 • Sharing validated lists
+
+These synthetic trials compare C08 (b92b2c0) and C09 on Node 24.19.0. All measured outputs matched independent expectations. See the [reproduction commands](../../lang/compiler/README.md#snapshot-reuse-and-paired-trials). The new cold protocol includes the first import and ends after worker shutdown. Earlier worker measurements used a different warm-up protocol.
+
+### Paired text and filter measurements
+
+Each of three fresh processes cycled through all 24 orders after four warm-ups. Values are pooled medians of 72 calls per implementation.
+
+| Lowercase and NFC, 2,500 strings | Process medians ms | Pooled ms | Ratio to JS |
+|---|---|---:|---:|
+| JS | 4.66 / 4.40 / 3.90 | 4.32 | 1.00 |
+| C07 | 6.75 / 5.16 / 5.29 | 5.54 | 1.28 |
+| C08 | 6.54 / 5.36 / 4.81 | 5.62 | 1.30 |
+| C09 | 5.90 / 5.03 / 4.71 | 5.27 | 1.22 |
+
+C08 took 1.35% longer than C07 in the pool and was faster in two processes. The previous 31% difference did not reproduce. Three processes leave small changes unresolved. Normalization semantics stay unchanged.
+
+For 12,000 rows already encoded as JSON, parsing and filtering took JS 4.83 ms, C08 with separate parsing 15.14 ms (3.13×), C09 with separate parsing 16.96 ms (3.51×) and C09 with `prepareJSON` 7.61 ms (1.58×). Private parsed arrays allow in-place scalar conversion and exact key validation without another descriptor walk or copy. Existing object inputs still need full descriptor checks. Encoding existing objects adds cost and can change their semantics.
+
+### Numeric keys and repeated text checks
+
+The synthetic 4,000-label workload compares repeated lowercase checks, parsing and stable sorting with a pipeline that stores a numeric key and sorts once. Each worker prepares the rows once. Each cell has three fresh processes, four warm-ups and twelve timed calls per process. Direct JS uses the same fixed data in memory. Peak RSS is the largest process high-water mark including fixtures.
+
+| Pipeline | C08 ms / JS ratio | C09 ms / JS ratio | Peak MiB C08 / C09 |
+|---|---:|---:|---:|
+| Repeated | 34.54 / 20.24× | 4.10 / 2.40× | 117 / 66 |
+| Indexed | 26.00 / 15.23× | 4.97 / 2.91× | 125 / 68 |
+
+JS took 1.71 ms and peaked at 44 MiB. C09 can directly evaluate bounded conditionals, integer comparisons and integer parsing with literal defaults. The indexed version allocates intermediate records and did not win here. The compiler preserves both sorts in the repeated pipeline. This fixture stayed below 256 MiB in both versions. It cannot certify a memory budget for other data or hosts.
+
+### Worker stage timings
+
+Three separate instrumented cold trials per version at 100,000 rows yielded these median milliseconds. Startup overlaps encoding. Medians do not sum to elapsed time.
+
+| Stage | C08 | C09 |
+|---|---:|---:|
+| Worker launch through module load | 73.70 | 94.69 |
+| Host JSON encoding in chunks | 156.50 | 181.38 |
+| Request transfer and queue after readiness | 126.41 | 87.15 |
+| Parsing | 216.10 | 124.96 |
+| Snapshot validation and preparation | 620.83 | 109.64 |
+| Execution including packing | 213.27 | 249.53 |
+| Reply transport to handler entry | 106.31 | 4.95 |
+| Host handling including reconstruction | 0.13 | 6.95 |
+| Shutdown | 6.62 | 7.76 |
+
+C09 prepares two catalogue versions once each. C08 also prepared the original for filtering and ranking separately. Large integer arrays travel in transferred buffers when every value fits signed 64 bits. Wider results retain exact values via structured cloning. Packing shifts some cost into execution.
+
+### Cold and repeated operation
+
+Each operation runs seven queries. Cold timings include import, startup, serialization, validation, responses and shutdown. Warm timings cover queries and responses on prepared data. JS uses trusted direct objects and copies both catalogues at setup. Cold cells use nine fresh processes. Warm cells pool three measured passes in each of three fresh processes after one warm-up. Gaps are the largest intervals between callbacks per operation. Process RSS includes the harness, reference data and results.
+
+| Phase | Rows | Mode | Median ms | Ratio to JS | Gap ms median / worst | Peak RSS MiB median / max |
+|---|---:|---|---:|---:|---:|---:|
+| Cold | 1,000 | JS | 4.02 | 1.00 | 4.47 / 10.34 | 35 / 35 |
+| Cold | 1,000 | C08 | 148.60 | 37.00 | 15.36 / 203.83 | 58 / 59 |
+| Cold | 1,000 | C09 | 109.18 | 27.18 | 11.25 / 25.88 | 55 / 56 |
+| Cold | 10,000 | JS | 18.78 | 1.00 | 18.91 / 28.85 | 47 / 47 |
+| Cold | 10,000 | C08 | 265.37 | 14.13 | 7.55 / 22.26 | 102 / 111 |
+| Cold | 10,000 | C09 | 157.82 | 8.41 | 8.46 / 87.20 | 82 / 89 |
+| Cold | 100,000 | JS | 252.13 | 1.00 | 252.30 / 369.75 | 164 / 167 |
+| Cold | 100,000 | C08 | 2116.85 | 8.40 | 66.51 / 298.61 | 461 / 476 |
+| Cold | 100,000 | C09 | 806.70 | 3.20 | 42.60 / 80.18 | 330 / 331 |
+| Warm | 1,000 | JS | 2.17 | 1.00 | 2.72 / 10.21 | 37 / 37 |
+| Warm | 1,000 | C08 | 6.42 | 2.96 | 1.76 / 4.05 | 58 / 58 |
+| Warm | 1,000 | C09 | 5.28 | 2.44 | 1.50 / 1.79 | 55 / 56 |
+| Warm | 10,000 | JS | 24.20 | 1.00 | 24.50 / 64.32 | 59 / 59 |
+| Warm | 10,000 | C08 | 30.87 | 1.28 | 2.63 / 4.73 | 112 / 112 |
+| Warm | 10,000 | C09 | 26.89 | 1.11 | 2.54 / 6.04 | 92 / 92 |
+| Warm | 100,000 | JS | 181.82 | 1.00 | 181.98 / 421.57 | 243 / 252 |
+| Warm | 100,000 | C08 | 315.08 | 1.73 | 20.34 / 37.61 | 480 / 500 |
+| Warm | 100,000 | C09 | 312.28 | 1.72 | 5.14 / 28.33 | 382 / 383 |
+
+At 100,000 rows, cold time fell 62% and median process peak fell 28%. Warm throughput was nearly unchanged while the median largest callback gap fell 75%. The worst 10,000-row cold gap grew to 87 ms. These trials cannot establish a latency bound. Keep workers opt-in, reuse them across requests and measure callback tails and peak memory on the target host.

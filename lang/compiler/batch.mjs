@@ -44,18 +44,32 @@ function batchCopy(type,defs,input,label,flat,owned) {
   // Build indexed diagnostic paths only on failure in these flat list loops.
   if (root.item?.entries?.every(f=>f.child.scalar) || root.item?.scalar) {
     const {entries,brand,scalar:item}=root.item
-    return (v,i)=>{
+    // Only the private result of JSON.parse without a reviver qualifies.
+    // These arrays are dense and their objects have only own data fields.
+    // Validate keys and scalars before exposing a query, reusing parsed storage.
+    return (v,i,parsed=false)=>{
       let k
       try {
         const xs=input ? v : array(v)
         if (!Array.isArray(xs)) invalid('List')
-        const n=own(xs,'length')
-        shape(xs,n,true)
-        const out=new Array(n)
+        const n=parsed ? xs.length : own(xs,'length')
+        if (!parsed) shape(xs,n,true)
+        const out=parsed ? xs : new Array(n)
         for (let j=0;j<n;j++) {
-          const value=own(xs,j)
+          const value=parsed ? xs[j] : own(xs,j)
           if (item) { out[j]=scalar(value,item,i,'',j); continue }
           k=j
+          if (parsed) {
+            if (!value || typeof value!=='object' || Array.isArray(value)) invalid('plain data')
+            if (Object.keys(value).length!==entries.length) invalid('exact data shape')
+            for (const f of entries) {
+              if (!Object.hasOwn(value,f.id)) invalid('own data property '+f.id)
+              value[f.id]=scalar(value[f.id],f.child.scalar,i,f.path,j)
+            }
+            if (brand) record(value)
+            k=undefined
+            continue
+          }
           if (xs===value) throw new TypeError(label+'['+i+']['+j+']: expected acyclic data')
           shape(value,entries.length)
           if (input && flat) {
@@ -125,6 +139,9 @@ function snapshotRows(values,copy) {
   return inputs
 }
 
+// Never expose raw snapshots. The registry identity also distinguishes two
+// modules with equally named, independently declared types.
+const batchSnapshots=new WeakMap()
 export function batchWrapper(fn,params,result,fails,defs,maxFrames,direct,flat,owned) {
   const read=batchCopy(params[0],defs,true,'argument 1',flat)
   const write=batchCopy(result,defs,false,'result',null,owned)
@@ -133,14 +150,30 @@ export function batchWrapper(fn,params,result,fails,defs,maxFrames,direct,flat,o
     if (arguments.length!==params.length) throw new TypeError('wrong number of arguments')
     return execute(snapshotRows(values,read),shared)
   }
-  // One owned list, scoped to this export. The private snapshot never crosses
-  // back to the caller. Each invocation still validates arguments and copies results.
-  if (params[0].name==='List') batch.prepare=function prepare(rows) {
-    if (arguments.length!==1) throw new TypeError('wrong number of arguments')
-    const inputs=[read(rows,0)]
-    return (...shared)=>{
-      if (shared.length!==params.length-1) throw new TypeError('wrong number of arguments')
-      return execute(inputs,shared)[0]
+  if (params[0].name==='List') {
+    const type=JSON.stringify(params[0])
+    function bind(inputs) {
+      const query=(...shared)=>{
+        if (shared.length!==params.length-1) throw new TypeError('wrong number of arguments')
+        return execute(inputs,shared)[0]
+      }
+      batchSnapshots.set(query,{defs,type,inputs})
+      return query
+    }
+    batch.prepare=function prepare(rows) {
+      if (arguments.length!==1) throw new TypeError('wrong number of arguments')
+      return bind([read(rows,0)])
+    }
+    batch.prepareJSON=function prepareJSON(text) {
+      if (arguments.length!==1 || typeof text!=='string') throw new TypeError('expected JSON text')
+      let rows
+      try { rows=JSON.parse(text) } catch { throw new SyntaxError('invalid JSON') }
+      return bind([read(rows,0,true)])
+    }
+    batch.reuse=function reuse(query) {
+      const source=batchSnapshots.get(query)
+      if (!source || source.defs!==defs || source.type!==type) throw new TypeError('incompatible snapshot')
+      return bind(source.inputs)
     }
   }
   return batch
@@ -284,4 +317,10 @@ export function batchRank(xs,key) {
   const rows=array(xs).map(x=>({x,key:key(x)}))
   rows.sort((a,b)=>a.key<b.key ? -1 : a.key>b.key ? 1 : 0)
   return rows.map(row=>row.x)
+}
+
+// Same accepted decimal integer syntax as parse_int. Avoid an intermediate
+// Maybe only when the caller immediately consumes it with a literal fallback.
+export function batchIntOr(text,fallback) {
+  return /^-?\d+$/.test(text) ? BigInt(text) : fallback
 }
