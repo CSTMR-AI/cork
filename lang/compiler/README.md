@@ -271,3 +271,64 @@ The object trial balances all six orders across six processes. Each implementati
 The steady trial rotates modes across six processes per mode. Each warms once then runs 24 seven-query operations over two 10,000-row catalogues without restarting the worker. Use the raw samples to pool repeated runs. Report median duration and p50, nearest-rank p95 and maximum of the largest 1 ms heartbeat gap per operation. Include the final turn. Setup and shutdown are outside steady timings. RSS includes both.
 
 The memory trial is local and opt-in. Allow ample headroom for the deliberately unbounded baselines. It measures process high-water RSS including fixture generation, JSON, worker, output and reference checks. It fails if any of three partitioned candidate runs exceeds 256 MiB. This is a measurement after execution, not a hard allocation limit. It does not configure the machine, launch a service or run in CI.
+
+### Reproduce the C11 review on Linux
+
+Use Node 24.19.0 and trusted local source trees. Set C10 to an absolute path for 1a8365d and C07 to one for 5866cf8. Use a fresh results directory outside the repository. Compiler comparisons load executable modules from these trees. The following example matches the two CPU sets on the measurement host. Choose available logical cores on a different host and record the topology. Affinity is inherited by Node subprocesses and threads. It does not reserve the CPUs or control other tenants.
+
+~~~sh
+set -eu
+mkdir "$RESULTS"
+for tree in "$C10" "$PWD"; do
+  for mode in timing scale; do
+    file="$RESULTS/$(basename "$tree")-$mode.jsonl"
+    (cd "$tree" && taskset -c 2,3 node scripts/benchmarks/adoption.mjs "$mode") > "$file"
+    node scripts/benchmarks/adoption-report.mjs "$file"
+  done
+done
+~~~
+
+Run the complementary lane on CPUs 0 and 1. Keep each lane sequential. The two lanes can overlap. Use distinct checkout basenames. Repeat the short worker trial independently if the proposed p95 review trigger fires.
+
+~~~sh
+set -eu
+trial() {
+  output=$1
+  script=$2
+  shift 2
+  taskset -c 0,1 node "scripts/benchmarks/$script.mjs" "$@" > "$RESULTS/$output.jsonl"
+}
+trial ranks ranks "$C10"
+trial objects objects "$C10"
+trial adapters adapters
+trial profile profile "$C10"
+trial allocations gallery-profile
+for i in 1 2 3; do
+  for job in batch nested studio; do trial "$job-$i" "$job" "$C10"; done
+done
+trial paired paired "$C07" "$C10"
+trial tails worker-cost "$C10" --tails
+trial steady worker-cost "$C10" --steady
+trial workers worker-cost "$C10"
+trial checkpoints memory "$C10" --profile
+trial memory memory "$C10"
+trial responsive responsive
+trial compare adoption compare "$C10"
+trial steady-repeat worker-cost "$C10" --steady
+trial memory-repeat-2 memory "$C10"
+trial memory-repeat-3 memory "$C10"
+~~~
+
+In the historical paired harness the second checkout is labelled c08 and the working tree c09. Record the actual revisions with the output. The ranking harness prevalidates records, exercises three distinct key counts at each size and balances six orders after three warm-ups. Pool six samples from each of three fresh processes. The tails option rotates 21 processes per size and mode, one cold or three warm measurements each. Gap p95 uses nearest rank on per-operation maxima. High-water memory checkpoints are cumulative, include both threads and cannot attribute allocations to individual objects. Use separate uninstrumented trials for elapsed time.
+
+Use the compare run for matched timings. Each of six fresh processes runs JS and both batch compilers on identical inputs. The three execution slots rotate and reverse through all six orders over 12 timed rounds after four warm-ups. Pool each label’s `times.js`, `times.previous` and `times.batch` separately. Unlike the independent timing and scale runs, this controls for much of the host drift between compilers.
+
+For the independent load-order check, stop other benchmark jobs and run the following in the same shell. The second compare argument changes import order only. Pool all 12 processes for the isolated result. Report the final worker repetition separately from the first two sustained trials.
+
+~~~sh
+trial isolated-reverse adoption compare "$C10" reverse
+trial isolated-forward adoption compare "$C10" forward
+trial isolated-steady worker-cost "$C10" --steady
+~~~
+
+For a same-compiler control, make two temporary copies of the C10 checkout. Copy only the candidate’s `adoption.mjs` and `adoption-worker.mjs` benchmark drivers into both copies. From one copy run `taskset -c 0,1 node scripts/benchmarks/adoption.mjs compare /absolute/path/to/other-copy`. Both output directories now use C10. Treat any difference as measurement variability.

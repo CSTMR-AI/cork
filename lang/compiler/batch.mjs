@@ -166,7 +166,40 @@ function snapshotRows(values,copy) {
 // Never expose raw snapshots. The registry identity also distinguishes two
 // modules with equally named, independently declared types.
 const batchSnapshots=new WeakMap()
-export function batchWrapper(fn,params,result,fails,defs,maxFrames,direct,flat,owned) {
+// Advisory only. Accept workload properties, never the rows themselves.
+function batchGuide(name,list,options={}) {
+  const keys=['repeated','responsive','node','json','bounded','independent']
+  if (!options || typeof options!=='object' || Array.isArray(options))
+    throw new TypeError('expected workload flags')
+  const flags=Object.create(null)
+  for (const k of Reflect.ownKeys(options)) {
+    if (!keys.includes(k)) throw new TypeError('expected workload flags: '+keys.join(', '))
+    const v=own(options,k)
+    if (typeof v!=='boolean') throw new TypeError('expected boolean '+k)
+    flags[k]=v
+  }
+  const {repeated,responsive,node,json,bounded,independent}=flags
+  const key=JSON.stringify(name)
+  const result=(mode,reason,example)=>({mode,reason,example})
+  const blocked=reason=>result('blocked',reason,null)
+  if (bounded || responsive) {
+    if (!list) return blocked('Expose a synchronous function taking a List first.')
+    if (bounded && !independent)
+      return blocked('Confirm independent pages first. Global sorting or aggregation needs a merge strategy.')
+    if (!node || !json)
+      return blocked('The worker needs Node and JSON-compatible inputs. Keep exact large integers on the synchronous path.')
+    if (bounded) return result('partitioned','Use lazy bounded pages. Earlier results can arrive before a later failure.',
+      'for await (const part of worker.chunks('+key+', pages, argsJson)) await consume(part)')
+    return result('worker','Reuse the worker and release the snapshot. Include startup and transfer in measurements.',
+      'const query = await worker.prepare('+key+', rowsJson)\ntry { await consume(await query.run(argsJson)) } finally { await query.release() }')
+  }
+  if (list && (repeated || json)) return result('prepared','Retain one snapshot. Prepare again when the data changes.',
+    'const query = app.$batch['+key+'].'+(json?'prepareJSON(rowsJson)':'prepare(rows)')+'\nquery(...args)')
+  return result('ordinary','Start with the ordinary export for a single call. Measure before adding isolation.',
+    'app['+key+'](input, ...args)')
+}
+
+export function batchWrapper(fn,params,result,fails,defs,maxFrames,direct,flat,owned,name) {
   const read=batchCopy(params[0],defs,true,'argument 1',flat)
   const write=batchCopy(result,defs,false,'result',null,owned)
   const errors={name:'Errors',args:fails.map(name=>({name,args:[]}))}
@@ -174,6 +207,7 @@ export function batchWrapper(fn,params,result,fails,defs,maxFrames,direct,flat,o
     if (arguments.length!==params.length) throw new TypeError('wrong number of arguments')
     return execute(snapshotRows(values,read),shared)
   }
+  batch.guide=options=>batchGuide(name,params[0].name==='List',options)
   if (params[0].name==='List') {
     const type=JSON.stringify(params[0])
     function bind(inputs) {
@@ -190,7 +224,7 @@ export function batchWrapper(fn,params,result,fails,defs,maxFrames,direct,flat,o
     }
     let readJSON
     batch.prepareJSON=function prepareJSON(text) {
-      if (arguments.length!==1 || typeof text!=='string') throw new TypeError('expected JSON text')
+      if (arguments.length!==1 || typeof text!=='string') throw new TypeError('expected JSON text: use prepare(rows) for JavaScript objects')
       let rows
       try { rows=JSON.parse(text) } catch { throw new SyntaxError('invalid JSON') }
       readJSON??=batchCopy(params[0],defs,true,'argument 1',flat,false,true)
@@ -198,7 +232,7 @@ export function batchWrapper(fn,params,result,fails,defs,maxFrames,direct,flat,o
     }
     batch.reuse=function reuse(query) {
       const source=batchSnapshots.get(query)
-      if (!source || source.defs!==defs || source.type!==type) throw new TypeError('incompatible snapshot')
+      if (!source || source.defs!==defs || source.type!==type) throw new TypeError('incompatible snapshot: prepare a List of the same type from this module')
       return bind(source.inputs)
     }
   }
@@ -358,11 +392,20 @@ export function batchRank(xs,key) {
       for (const x of groups.get(k)) out[j++]=x
     return out
   }
-  const rows=[]
-  for (const [k,bucket] of groups) for (const x of bucket) rows.push({x,key:k})
-  for (;i<input.length;i++) rows.push({x:input[i],key:key(input[i])})
+  // For many distinct ranks, convert each exact safe key once instead of
+  // comparing BigInts at every sort step. Wide keys stay BigInts. Relational
+  // comparisons between BigInts and integral Numbers preserve exact order.
+  const rows=new Array(input.length)
+  let next=0
+  function save(x,k) {
+    const n=Number(k)
+    rows[next++]={x,key:Number.isSafeInteger(n)?n:k}
+  }
+  for (const [k,bucket] of groups) for (const x of bucket) save(x,k)
+  for (;i<input.length;i++) save(input[i],key(input[i]))
   rows.sort((a,b)=>compare(a.key,b.key))
-  return rows.map(row=>row.x)
+  for (let j=0;j<rows.length;j++) rows[j]=rows[j].x
+  return rows
 }
 
 // Same accepted decimal integer syntax as parse_int. Avoid an intermediate

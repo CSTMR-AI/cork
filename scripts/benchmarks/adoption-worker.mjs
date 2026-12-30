@@ -37,13 +37,15 @@ const scale=kind==='scale', gate=kind==='gate'
 const suite=scale?cases(false,+size,0,true):gate?cases(false,3000,600):cases(false)
 async function load(name) {
   if (name==='js') return js
-  const m=await import(pathToFileURL(join(root,name==='default'?'default':'batch','Gallery.js')))
+  const m=await import(pathToFileURL(join(root,name==='fresh'?'batch':name,'Gallery.js')))
   if (name==='fresh') return {$batch:{...m.$batch,search:(...args)=>m.$batch.search(...args)}}
   return m
 }
-const modes=scale?[mode]:['js','default','batch']
+const modes=scale?[mode]:kind==='compare'?['js','previous','batch']:['js','default','batch']
 const modules={}
-for (const name of modes) modules[name]=await load(name)
+// Reverse module loading independently of the balanced timed order.
+const loading=kind==='compare' && process.argv[7]==='reverse' ? modes.toReversed() : modes
+for (const name of loading) modules[name]=await load(name)
 const results={}
 for (const [label,{run,expected,count}] of Object.entries(suite)) {
   if (scale!==(label==='mixed')) continue

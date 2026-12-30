@@ -122,13 +122,13 @@ else {
       build(source,{out:join(root,name),batch:true})
     }
     writeFileSync(join(root,'package.json'),'{"type":"module"}')
-    const steady=size==='--steady'
-    for(const phase of steady?['steady']:size==='--cold' ? ['cold'] : ['cold','warm','profile']) {
+    const steady=size==='--steady', tails=size==='--tails'
+    for(const phase of steady?['steady']:tails?['cold','warm']:size==='--cold' ? ['cold'] : ['cold','warm','profile']) {
       const modes=phase==='profile'?['previous','current']:['js','previous','current']
       if (phase==='profile') for(const mode of modes) instrument(join(root,mode))
-      for(const size of steady?[10000]:phase==='profile'?[100000]:[1000,10000,100000]) {
+      for(const size of steady?[10000]:tails?[1000,10000]:phase==='profile'?[100000]:[1000,10000,100000]) {
         const data=Object.fromEntries(modes.map(name=>[name,[]]))
-        for(let i=0;i<(steady?6:3);i++) {
+        for(let i=0;i<(steady?6:tails?21:3);i++) {
           for(const name of modes) data[name].push(JSON.parse(execFileSync(process.execPath,
             [fileURLToPath(import.meta.url),join(root,name),String(size),phase,name],{encoding:'utf8'})))
           modes.push(modes.shift())

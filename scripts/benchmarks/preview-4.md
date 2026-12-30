@@ -264,3 +264,142 @@ The C09 slowdown did not reproduce consistently across runs. Repeated sorting wa
 | Warm | 100,000 | 183.76 | 350.80 / 1.91 | 235.91 / 1.28 | 25.31 / 66.15 / 66.15 | 5.49 / 26.90 / 26.90 |
 
 Cold includes module import, startup, data preparation, delivery and shutdown. Short warm trials use three measured passes per process. Their worst gaps increased at 1,000 and 10,000 rows despite lower medians. These are observations on one machine, with no tail-latency guarantee. Keep workers opt-in and measure each host’s real page and result sizes before adoption.
+
+## Review council proposal for an opt-in evaluation
+
+**Decision requested.** Authorize a limited evaluation of the experimental batch path on a pinned compiler revision after the checks below pass. Keep ordinary generation and all existing pins unchanged. This draft grants no release, publication, deployment or application migration authority.
+
+The first evaluation should cover pure collection transformations on synthetic data. Select the execution path for each operation using the [generated guide](../../docs/javascript.md#ask-the-generated-function-which-mode-fits). A reviewer should record the reason, expected behavioural result, latency and memory budgets, baseline revision and rollback owner before testing. Keep data local. A successful evaluation applies only to the workload and host tested.
+
+### Proposed acceptance criteria
+
+1. **Compatibility.** Both frozen surfaces must have zero differences across 451 mainline and 455 pilot contracts. Rebuild ordinary reference and benchmark modules with and without source maps. Require byte equality with the baseline and an ordinary build without batch exports or worker files.
+2. **Behaviour.** Require the full test suite, strict TypeScript consumers, existing performance gates and every independent oracle to pass. Include tied, negative, unsafe and arbitrarily wide integer keys. Check rejection of getters, malformed records and invalid JSON, snapshot isolation, concurrent requests, cancellation, release and shutdown. A faster wrong result fails.
+3. **Selection.** Execute generated examples for all four paths. Reject unsupported worker inputs and unconfirmed partition independence. Check that ordinary callers need no new dependency. Restrict partitioning to independently verified operations. Never replay external effects to obtain benchmark results.
+4. **Reliability.** Run the pinned matrix on one host. Compare cold calls, short bursts and sustained reuse independently. Report elapsed time, p50, p95 and worst callback gaps, memory and dispersion across processes. Require the selected mode to meet the predeclared host budgets. For a sustained p95 slowdown above 10% against the baseline, require an independent repeat and council review before adopting that mode. Investigate individual deadline misses regardless of percentile.
+5. **Memory.** Require every candidate partitioned archive trial to stay at or below 256 MiB process peak RSS and return the exact complete result. Exclude whole-list execution on that budget unless it separately passes. Measure the actual page size, input width, concurrency and result retention planned for each evaluation.
+6. **Recovery.** Demonstrate the rollback below on an isolated copy. Attach the revision, commands, synthetic results and any exclusions to the decision. A failed gate holds the affected path. Changing a threshold requires a separate decision.
+
+### Rollback drill
+
+1. Before evaluation, retain the pinned compiler identity, lockfile, ordinary output tree and manifest. Run ordinary checks, fresh verification, independent tests and a clean build. Record the generated file list and hashes.
+2. Build the candidate in a second clean directory with `cork build --batch`. Repeat with `cork build --batch --check`. Keep modules, runtime, declarations and worker companion together. Exercise one caller at a time behind an explicit host choice.
+3. On rollback stop submitting requests, drain or cancel outstanding work, release snapshots and close workers in finally blocks. Discard partial page results. Restore the ordinary caller and its original pin. Rebuild into a clean directory without `--batch` or restore the complete saved output tree. Overlaying files can leave a stale worker behind.
+4. Run `cork check`, `cork verify --all --fresh`, `cork build --check`, the strict consumer and independent behaviour tests. Compare output names and bytes with the saved baseline, confirm worker files and batch exports are absent and keep the original lockfile unchanged. Keep the candidate isolated if anything differs.
+
+The compiler tests exercise a clean ordinary → batch → ordinary rebuild, run generated guidance examples and compare mixed-width ranks across modes. Application-specific rollback still requires its own separate drill.
+
+## C11 • Controlled synthetic evaluation
+
+The [reproduction procedure](../../lang/compiler/README.md#reproduce-the-c11-review-on-linux) pins the adoption matrix to logical CPUs 2 and 3 and the complementary trials to 0 and 1 on this Linux host. The CPU allowance was four cores, with no exclusive reservation. Processes were fresh, trials within a lane ran sequentially, and the two lanes could overlap. All figures use Node 24.19.0, synthetic inputs and independent output checks. C10 is 1a8365d. Timing ratios above one mean slower than the comparison implementation.
+
+### Prepared ranking by number of distinct keys
+
+Milliseconds are pooled medians over 18 measured operations per implementation after preparing each input. JS receives trusted rows. Three processes per cell balance all six call orders.
+
+| Rows | Distinct ranks | JS | C10 | C11 | C11 / JS |
+|---:|---:|---:|---:|---:|---:|
+| 10,000 | 43 | 1.76 | 1.23 | 0.91 | 0.52 |
+| 10,000 | 256 | 2.29 | 3.89 | 3.87 | 1.69 |
+| 10,000 | 10,000 | 2.09 | 4.93 | 3.65 | 1.75 |
+| 100,000 | 43 | 30.28 | 16.25 | 16.46 | 0.54 |
+| 100,000 | 256 | 28.97 | 46.91 | 44.38 | 1.53 |
+| 100,000 | 100,000 | 50.54 | 91.40 | 57.71 | 1.14 |
+
+Repeated ranks benefit from grouping. At 256 groups with input remaining, the fallback comparison sort pays for repeated key comparisons. C11 fills a preallocated array, converts only exactly representable safe integers for comparisons and retains BigInt for all other ranks. It reuses the temporary array for results. At 100,000 distinct ranks the elapsed time fell 36.9%. At 43 ranks the algorithm was unchanged. Mixed ranks around both safe-integer limits and above 100 bits require exact stable order.
+
+### Application-shaped and conversion checks
+
+Three processes per cell, with 12 timed calls each, produced these pooled median milliseconds. The dispatch baseline uses manual serial dispatch with generated validation. The adapter size check still measured 25 handwritten lines versus five with generated helpers.
+
+| Workload | C10 | C11 |
+|---|---:|---:|
+| Transformation | 70.46 | 70.18 |
+| Ranked search | 10.94 | 10.81 |
+| Retry and idempotency | 10.90 | 10.56 |
+| Trace pipeline | 71.58 | 70.27 |
+| Leaf arithmetic | 7.26 | 8.23 |
+| Nested records | 75.88 | 71.98 |
+| Round trip | 30.45 | 30.47 |
+| Async dispatch | 13.15 | 11.94 |
+
+A separate ordinary-object filter comparison measured JS 1.60 ms, C10 11.34 ms and C11 10.95 ms. Scalar conversion remains expensive. The arithmetic result also needs a repeat before drawing a trend from these small samples.
+
+### Short worker tails
+
+Each short cell rotates 21 fresh processes per implementation. Each cold trial measures one complete seven-query operation, including setup and shutdown. Short warm trials measure three passes per process on already prepared data. Callback figures are the median, nearest-rank p95 and maximum of each operation’s largest 1 ms heartbeat gap in milliseconds.
+
+| Phase | Rows | JS ms | C10 ms | C11 ms | C10 p50 / p95 / max | C11 p50 / p95 / max |
+|---|---:|---:|---:|---:|---:|---:|
+| Cold | 1,000 | 3.69 | 107.35 | 89.20 | 6.78 / 38.97 / 108.30 | 7.77 / 21.50 / 39.51 |
+| Cold | 10,000 | 25.71 | 202.78 | 204.57 | 9.10 / 27.39 / 28.17 | 11.68 / 24.91 / 60.95 |
+| Warm | 1,000 | 2.22 | 5.62 | 4.99 | 1.75 / 4.37 / 7.31 | 1.64 / 4.58 / 6.05 |
+| Warm | 10,000 | 25.16 | 29.02 | 29.58 | 4.45 / 18.41 / 173.33 | 4.35 / 10.20 / 22.96 |
+
+The earlier short warm maximum increases did not recur in this larger sample. Cold 10,000-row maximum delay increased to 60.95 ms despite a lower p95. A single extreme value can dominate a nine-pass trial. The worker code changed diagnostic wording only. The gallery uses 43 ranks, below the new comparison path. These observations cannot attribute tail variation to a compiler change.
+
+A separate 100,000-row control prepared the original catalogue separately for each function and restarted the worker every pass. Its median largest gap fell from 680.95 ms synchronous to 57.37 ms isolated, at a cost of 982.55 ms elapsed versus 680.54 ms and median process peak 512 versus 346 MiB. Prefer snapshot reuse for compatible repeated queries.
+
+### Whole-list memory
+
+Nine uninstrumented processes per cell processed 8,192 records with roughly 8 KiB of text each. Milliseconds cover generation through shutdown. The ratios use the JS implementation with the same page size. Process RSS includes the host, worker and verification harness.
+
+| Mode | Median ms | Ratio to JS | Peak RSS MiB median / max |
+|---|---:|---:|---:|
+| JS whole list | 485.01 | 1.00 | 348 / 353 |
+| C10 whole list | 577.33 | 1.19 | 439 / 439 |
+| C11 whole list | 538.48 | 1.11 | 438 / 439 |
+| JS partitions | 253.24 | 1.00 | 116 / 117 |
+| C10 partitions | 639.09 | 2.52 | 157 / 172 |
+| C11 partitions | 511.23 | 2.02 | 157 / 161 |
+
+In three separate profiled C11 runs, the median cumulative process peak was 30 MiB initially, 32 MiB at worker launch, 249 MiB after whole-list serialization, 379 MiB after preparation and 438 MiB on receiving results. C10 showed the same pattern. Host encoding alone nearly used the entire budget. Worker preparation crossed it before a query ran. These checkpoints cannot separate transient copies, retained inputs and garbage collection. Use lazy 128-row pages on this fixture. A complete encoded list split only after construction misses much of the benefit.
+
+### Scale and blocking
+
+Pooled medians of nine calls per cell. The synchronous mixed workload runs seven queries over two catalogue versions. Fresh converts inputs on every query. Batch reuses a prepared snapshot for searches. The delay column measures a single queued callback. It is separate from the worker heartbeat above. Peaks are process maxima across three processes.
+
+| Rows | Mode | C10 ms | C11 ms | C11 / JS | C11 delay ms | C11 peak MiB |
+|---:|---|---:|---:|---:|---:|---:|
+| 1000 | js | 2.37 | 1.84 | 1.00 | 1.88 | 36 |
+| 1000 | default | 90.01 | 168.76 | 91.73 | 168.86 | 93 |
+| 1000 | fresh | 13.71 | 11.86 | 6.45 | 12.60 | 42 |
+| 1000 | batch | 13.36 | 10.53 | 5.72 | 11.11 | 43 |
+| 10000 | js | 30.19 | 24.34 | 1.00 | 25.90 | 69 |
+| 10000 | default | 627.88 | 562.17 | 23.10 | 562.25 | 202 |
+| 10000 | fresh | 132.06 | 99.88 | 4.10 | 99.95 | 94 |
+| 10000 | batch | 78.04 | 86.45 | 3.55 | 90.20 | 87 |
+| 100000 | js | 221.60 | 244.64 | 1.00 | 244.78 | 273 |
+| 100000 | default | 9534.15 | 8889.75 | 36.34 | 8889.95 | 581 |
+| 100000 | fresh | 929.24 | 886.18 | 3.62 | 886.33 | 388 |
+| 100000 | batch | 562.14 | 547.42 | 2.24 | 547.51 | 347 |
+
+Even byte-identical ordinary builds varied between runs. At 1,000 rows the median moved from 90 to 169 ms. Separate runs of the seven gallery workloads also moved unchanged JavaScript timings substantially. Use the paired observations below for comparisons between compilers.
+
+### Matched gallery comparison
+
+The first interleaved trial showed a slower median for four fresh calls in five of six processes. We repeated with all other benchmark jobs stopped, reversing the module load order for half the processes. The table gives pooled medians from 12 fresh processes, with four warm-ups and 12 timed calls per implementation in each process. The last column counts processes where the C11 median was lower.
+
+| Workload | JS ms | C10 ms | C11 ms | C10 / JS | C11 / JS | C11 faster |
+|---|---:|---:|---:|---:|---:|---:|
+| filter | 1.21 | 8.39 | 8.01 | 6.94 | 6.63 | 9/12 |
+| sort | 1.69 | 7.63 | 7.46 | 4.51 | 4.42 | 7/12 |
+| search | 2.62 | 9.33 | 10.59 | 3.56 | 4.04 | 2/12 |
+| repeated | 6.55 | 32.10 | 35.74 | 4.91 | 5.46 | 1/12 |
+| prepared | 6.60 | 12.46 | 12.24 | 1.89 | 1.85 | 7/12 |
+| normalise | 3.90 | 5.00 | 5.13 | 1.28 | 1.31 | 4/12 |
+| highlight | 5.07 | 13.75 | 13.02 | 2.71 | 2.57 | 6/12 |
+
+Search rose 13.5% and four fresh calls rose 11.3%. Prepared searches showed little change. This workload has only 43 distinct ranks, so it never executes the new high-cardinality fallback. Treat fresh search as an open regression signal. Do not extrapolate the distinct-key improvement to ordinary search.
+
+### Sustained worker review
+
+In two six-process repetitions, each worker performed 24 measured passes after warm-up. Across 288 passes per implementation, C10 and C11 elapsed medians were 13.49 and 13.48 ms against JS 14.10 ms. Callback gap p50 / p95 / max was 2.04 / 8.24 / 29.62 ms for C10 and 2.07 / 9.18 / 30.30 ms for C11. The pooled p95 increase of 11.4% crossed the proposed review threshold.
+
+The separate repeat after other measurements stopped gave elapsed medians of JS 11.76 ms, C10 12.91 ms and C11 10.96 ms. C10 callback gaps were 2.05 / 16.02 / 54.28 ms and C11 gaps were 1.89 / 7.90 / 32.97 ms. The slowdown did not repeat. The direction reversal and the individual spikes warrant review before selecting a latency-sensitive host.
+
+### Council recommendation
+
+A six-process control using C10 for both comparison slots produced 12.23 versus 12.43 ms for search and 36.89 versus 40.20 ms for four fresh calls. The harness therefore showed a 9% spread for repeated calls even with identical compiler code. This limits attribution, especially for repeated calls. It does not explain away the single-search signal.
+
+Recommend a gated, synthetic evaluation of prepared data, high-cardinality ranking and independent partitions. Hold general adoption of fresh search and deadline-sensitive workers pending targeted profiling and host-budget review. Exclude whole-list processing from the 256 MiB trial. Keep the existing compiler pin and default generation. This proposal changes no release status.

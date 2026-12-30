@@ -118,6 +118,9 @@ test('worker declarations require JSON text and narrowable results',async t=>{
   const {out}=await fixture(t)
   writeFileSync(join(out,'use.mts'),`import {createBatchWorker} from './crk_worker.js'
 import {$batch} from './Gallery.js'
+const tip: string | null=$batch.search.guide({node:true,json:true,responsive:true}).example
+// @ts-expect-error explicit boolean confirmation required
+$batch.search.guide({independent:'true'})
 const prepared=$batch.search.prepareJSON('[]')
 const ranked: ReadonlyArray<bigint>=$batch.rank_keys.reuse(prepared)()
 const client=createBatchWorker('Gallery.js')
@@ -192,4 +195,70 @@ test('worker partitions respect backpressure, release on failure and allow reuse
     assert.deepEqual(await consume(source()),[[0n],[1n],[2n],[3n]])
     assert.deepEqual(await consume([]),[])
   } finally {await worker.close()}
+})
+
+test('batch guidance is advisory, type-aware and rejects unsafe partition assumptions',async t=>{
+  const {m,out}=await fixture(t)
+  const guide=m.$batch.filter_keys.guide
+  const host={node:true,json:true}
+  assert.equal(guide().mode,'ordinary')
+  assert.equal(guide({repeated:true}).mode,'prepared')
+  assert.equal(guide({responsive:true}).mode,'blocked')
+  assert.equal(guide({...host,bounded:true}).mode,'blocked')
+  assert.equal(m.$batch.rank_keys.guide({...host,bounded:true}).example,null)
+  assert.equal(m.$batch.highlight.guide({...host,responsive:true}).mode,'blocked')
+  assert.throws(()=>guide({independent:1}),/boolean/)
+  assert.throws(()=>guide({get node(){throw Error('getter')}}),/own data property/)
+  assert.throws(()=>guide({rows:[]}),/workload flags/)
+  const examples=[
+    guide(),guide({repeated:true}),guide({json:true}),
+    guide({...host,responsive:true}),guide({...host,bounded:true,independent:true})
+  ]
+  assert.deepEqual(examples.map(x=>x.mode),['ordinary','prepared','prepared','worker','partitioned'])
+  // Run the compiler's own example fragments as isolated ESM blocks.
+  const path=join(out,'examples.mjs')
+  writeFileSync(path,`import * as app from './Gallery.js'
+import {createBatchWorker} from './crk_worker.js'
+const input=[${JSON.stringify(tile)}], rows=input, rowsJson=JSON.stringify(rows), pages=[rowsJson]
+const args=['blue'], argsJson=JSON.stringify(args)
+export const results=[]
+const consume=x=>results.push(x)
+const worker=createBatchWorker('Gallery.js')
+try {
+${examples.map(({example},i)=>{
+    const lines=example.split('\n')
+    if(i<3) lines.push('consume('+lines.pop()+')')
+    return '{'+lines.join('\n')+'}'
+  }).join('\n')}
+} finally { await worker.close() }`)
+  const {results}=await import(pathToFileURL(path))
+  assert.deepEqual(results,Array.from({length:5},()=>[1n]))
+})
+
+test('ordinary, batch and clean rollback agree on mixed exact ranks and errors',async t=>{
+  const root=mkdtempSync(join(tmpdir(),'cork-roll-'))
+  t.after(()=>rmSync(root,{recursive:true,force:true}))
+  const wide=2n**100n
+  const ranks=[...Array.from({length:300},(_,i)=>BigInt(300-i)),
+    wide+1n,wide,100n,-wide,2n**53n,2n**53n-1n,-wide-1n,wide,2n**53n+1n]
+  const rows=ranks.map((rank,key)=>({...tile,key,rank}))
+  const want=rows.toSorted((a,b)=>a.rank<b.rank?-1:a.rank>b.rank?1:0).map(x=>BigInt(x.key))
+  const snapshots=[]
+  for(const phase of ['ordinary','batch','rollback']) {
+    const out=join(root,phase),batch=phase==='batch'
+    const {path}=build(source,{out,batch})
+    writeFileSync(join(out,'package.json'),'{"type":"module"}')
+    const api=await import(pathToFileURL(path))
+    assert.deepEqual(api.rank_keys(rows),want)
+    assert.throws(()=>api.rank_keys([{...tile,rank:0.25}]),TypeError)
+    assert.equal(existsSync(join(out,'crk_worker.js')),batch)
+    if(batch) {
+      assert.deepEqual(api.$batch.rank_keys.prepare(rows)(),want)
+      assert.throws(()=>api.$batch.rank_keys.prepare([{...tile,rank:0.25}]),TypeError)
+    } else {
+      assert.equal(api.$batch,undefined)
+      snapshots.push(['Gallery.js','Gallery.d.ts','crk_runtime.js','crk_runtime.d.ts'].map(f=>readFileSync(join(out,f))))
+    }
+  }
+  assert.deepEqual(snapshots[0],snapshots[1])
 })

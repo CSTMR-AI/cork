@@ -23,17 +23,17 @@ if (parentPort && workerData?.corkEntry===import.meta.url) {
       let value
       if (op==='prepare') {
         const fn=$batch?.[name]
-        if (typeof fn?.prepare!=='function') throw new TypeError('expected a List-first batch export')
+        if (typeof fn?.prepare!=='function') throw new TypeError('expected a List-first batch export: check the generated $batch declaration or use the ordinary export')
         snapshots.set(id,fn.prepareJSON(json))
       } else if (op==='release') snapshots.delete(key)
       else {
         const query=snapshots.get(key)
         if (!query) throw new Error('released snapshot')
         const args=JSON.parse(json)
-        if (!Array.isArray(args)) throw new TypeError('expected an argument array')
+        if (!Array.isArray(args)) throw new TypeError('expected an argument array: encode only the remaining arguments, for example []')
         if (op==='runWith') {
           const fn=$batch[name]
-          if (!fn?.reuse) throw new TypeError('expected a List-first batch export')
+          if (!fn?.reuse) throw new TypeError('expected a List-first batch export: check the generated $batch declaration or use the ordinary export')
           value=fn.reuse(query)(...args)
         } else value=query(...args)
       }
@@ -101,7 +101,7 @@ export function createBatchWorker(file) {
     // Backpressure: validate and run one independent partition at a time.
     // Release before yielding, including on query failure or early return.
     async *chunks(name,partitions,args='[]') {
-      if (typeof partitions==='string') throw new TypeError('expected a sequence of JSON lists')
+      if (typeof partitions==='string') throw new TypeError('expected a sequence of JSON lists: use prepare for one list')
       for await (const json of partitions) {
         const query=await client.prepare(name,json)
         let result

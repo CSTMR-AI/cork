@@ -106,6 +106,33 @@ Batch independent rows when each needs the same transformation, such as computin
 
 Batch builds can reuse closed callbacks and concrete type bindings between rows. A callback that reads a row-specific value still captures that value. Retrying a write still needs an explicit idempotency policy. Use a stable key and test the case where a write succeeds but its reply is lost. For workflow traces, check forbidden events and duplicate writes alongside order.
 
+### Ask the generated function which mode fits
+
+An experimental `--batch` build gives each generated batch function a synchronous `guide()` method. Pass only boolean workload flags. The result contains `mode`, `reason` and an illustrative `example`. It reads no rows, starts no worker and never changes the chosen execution path. A blocked request has a null example. Inspect the reason and resolve the constraint before proceeding.
+
+~~~js
+import * as app from './out/Gallery.js'
+
+const guide = app.$batch.filter_keys.guide
+guide()                                         // ordinary
+guide({ repeated: true })                       // prepared
+const host = { node: true, json: true }
+guide({ ...host, responsive: true })             // worker
+guide({ ...host, bounded: true })                // blocked
+guide({ ...host, bounded: true, independent: true }) // partitioned
+~~~
+
+| Workload | Choose | Check before use |
+|---|---|---|
+| One call, acceptable blocking | Ordinary export | Measure complete call time |
+| Many calls on the same List or already encoded JSON | Prepared query | Keep a snapshot only while current |
+| CPU work delays callbacks | Node worker | Include launch, serialization and shutdown in cold measurements |
+| Whole inputs exceed memory and pages are independent | Partitioned worker | Limit page bytes and release consumed results |
+
+Set `node` only for a Node host and `json` only for data that can cross the JSON boundary exactly. For prepared calls that flag selects `prepareJSON` with already encoded input. Use `independent` only after a test shows that joining page results gives the intended whole result, including ordering and failure semantics. The compiler cannot infer that fact from a List type. For example, never set it just to silence a blocked global sort.
+
+Examples use the imported module `app`, the first ordinary argument `input`, a List `rows` or its JSON string `rowsJson`, and the remaining positional arguments `args` or their JSON array string `argsJson`. For worker examples create `worker` as shown below, supply a result consumer `consume`, and close the worker in a finally block. Partitioned examples also expect a lazy source `pages`. Treat snippets as documentation and check the generated declarations for exact types.
+
 ### Reuse a validated list
 
 With `--batch`, a synchronous batch function whose first argument is a Cork `List` also has a `prepare` method. For a function `search : (List(Tile), Text) -> List(Int)`, prepare one catalogue and supply a different query each time.

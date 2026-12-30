@@ -1,0 +1,18 @@
+[
+  {
+    "class":"B",
+    "impact":"Opt-in batch exports gain typed, advisory workload guidance and more specific worker diagnostics.",
+    "evidence":"Generated examples execute across four modes and unsupported workload combinations return blocked guidance.",
+    "migration":"Rebuild optional modules, declarations and worker together. No host automatically changes mode.",
+    "rollback":"Restore ordinary imports and the previous clean output directory.",
+    "regression":"lang/compiler/worker.test.mjs"
+  },
+  {
+    "class":"C",
+    "impact":"Batch comparison sorting uses safe numeric ranks where exact and preserves arbitrary precision for larger values.",
+    "evidence":"Mixed integer boundaries, stable equal keys and a clean rollback are compared against an independent ranking.",
+    "migration":"No source change required.",
+    "rollback":"Use the original compiler and rebuild without the opt-in flag.",
+    "regression":"lang/compiler/worker.test.mjs"
+  }
+]

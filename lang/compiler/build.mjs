@@ -248,14 +248,15 @@ function emitModule(m,tree,items,imports,options,graph,mapping) {
           '['+q(f.id)+']:scalar(own(v,'+q(f.id)+'),fields['+k+'].child.scalar,i,'+q('.'+f.id)+',j)').join(',')+'})'
         : 'null'
       const extra=','+(leaf || 'null')+','+flat+','+!!(leaf && fast.owned)
-      batches.push('['+key+']:R.batchWrapper($entry['+key+'],'+q(params)+','+q(result)+','+q(d.fails)+',$g.$types,'+(options.maxFrames ?? 1000000)+extra+')')
+      batches.push('['+key+']:R.batchWrapper($entry['+key+'],'+q(params)+','+q(result)+','+q(d.fails)+',$g.$types,'+(options.maxFrames ?? 1000000)+extra+','+key+')')
       const output=ts(ret,false,defs)
       const signature='('+bulk.join(', ')+') => ReadonlyArray<'+output+'>'
       const query='('+bulk.slice(1).join(', ')+') => '+output
       const prepare='prepare(rows: '+ts(params[0],true,defs)+'): '+query+
         '; prepareJSON(text: string): '+query+'; reuse(snapshot: (...args: never[]) => unknown): '+query
-      batchTypes.push('  readonly '+key+': '+(params[0].name==='List' ?
-        '('+signature+') & { '+prepare+' }' : signature)+';')
+      batchTypes.push('  /** Call .guide() for ordinary, prepared, worker or partitioned examples. */',
+        '  readonly '+key+': $BatchGuide & ('+(params[0].name==='List' ?
+        '('+signature+') & { '+prepare+' }' : signature)+');')
     }
     types.push('declare function $export_'+d.id+'('+args+'): '+ts(ret,false,defs)+';',
       'export { $export_'+d.id+' as '+exported.get(d.id)+' };')
@@ -264,7 +265,8 @@ function emitModule(m,tree,items,imports,options,graph,mapping) {
   }
   if (batches.length) {
     js.push('export const $batch=Object.freeze({__proto__:null,'+batches.join(',')+'});')
-    types.push('export declare const $batch: {',...batchTypes,'};')
+    types.push('type $BatchGuide = { guide(options?: { repeated?: boolean; responsive?: boolean; node?: boolean; json?: boolean; bounded?: boolean; independent?: boolean }): { mode: "ordinary" | "prepared" | "worker" | "partitioned" | "blocked"; reason: string; example: string | null } };',
+      'export declare const $batch: {',...batchTypes,'};')
   }
   if (methods.length) {
     js.push('export const start=R.application($entry,'+q(methods)+',$types,'+(options.maxFrames ?? 1000000)+',__load,$hostKeys);')

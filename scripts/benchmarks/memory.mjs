@@ -24,7 +24,13 @@ function select(json) {
   return JSON.parse(json).filter(p=>p.body.toLowerCase().includes('blue') &&
     p.body.toLowerCase().includes('ink') && p.title.toLowerCase().includes('folio')).map(p=>BigInt(p.id))
 }
-async function trial(dir,mode) {
+async function trial(dir,mode,profile) {
+  // Process-wide high-water marks capture temporary peaks between checkpoints.
+  const stages={}
+  const mark=label=>{
+    if (profile) stages[label]={rss:process.memoryUsage.rss()/1048576,peak:process.resourceUsage().maxRSS/1024}
+  }
+  mark('start')
   const start=performance.now(), output=[]
   const parts=pages(mode.endsWith('-parts')?width:count)
   if (mode.startsWith('js')) {
@@ -32,25 +38,29 @@ async function trial(dir,mode) {
   } else {
     const {createBatchWorker}=await import(pathToFileURL(join(dir,'crk_worker.js')))
     const worker=createBatchWorker('Archive.js')
+    mark('launch')
     try {
       if (mode==='current-parts') {
         for await(const ids of worker.chunks('select_ids',parts)) output.push(...ids)
       } else {
         for(const text of parts) {
+          mark('encoded')
           const query=await worker.prepare('select_ids',text)
-          try {output.push(...await query.run())}
+          mark('prepared')
+          try {output.push(...await query.run()); mark('result')}
           finally {await query.release()}
         }
       }
     } finally {await worker.close()}
   }
+  mark('closed')
   const ms=performance.now()-start
   assert.deepEqual(output,expected)
-  return {ms,peakMiB:process.resourceUsage().maxRSS/1024}
+  return {ms,stages,peakMiB:process.resourceUsage().maxRSS/1024}
 }
 
 const [, ,base,mode]=process.argv
-if (mode) console.log(JSON.stringify(await trial(base,mode)))
+if (mode && mode!=='--profile') console.log(JSON.stringify(await trial(base,mode,process.argv[4])))
 else {
   assert.ok(base,'pass trusted C09 checkout')
   const root=mkdtempSync(join(tmpdir(),'cork-memory-'))
@@ -64,7 +74,7 @@ else {
     const runs=Object.fromEntries(modes.map(name=>[name,[]]))
     for(let i=0;i<3;i++) {
       for(const name of modes) runs[name].push(JSON.parse(execFileSync(process.execPath,
-        [fileURLToPath(import.meta.url),join(root,name.split('-')[0]),name],{encoding:'utf8'})))
+        [fileURLToPath(import.meta.url),join(root,name.split('-')[0]),name,...(mode?['profile']:[])],{encoding:'utf8'})))
       modes.push(...modes.splice(0,2))
     }
     const summary={}
