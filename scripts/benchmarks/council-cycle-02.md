@@ -1,4 +1,4 @@
-# Review council assessment · Cycle 02 through C23
+# Review council assessment · Cycle 02 through C24
 
 **Recommendation — proceed only to a controlled, opt-in preview.4 evaluation candidate if separately approved.** Keep ordinary compilation as the default. Hold release and automatic adoption. This assessment grants no authority to tag, distribute, change application pins or deploy. The numbers below are local synthetic evidence on Node 24.19.0, Linux. They cannot establish production equivalence or an application speedup.
 
@@ -97,3 +97,44 @@ The repeat still cost 13.9× the trusted mapper. Twelve bulk calls allocated an 
 Filtering rose from 8.73 to 9.37 ms (5.28× JS). A focused repeat measured 9.44 → 9.84 ms. The two confirmation blocks were inconclusive. Keep monitoring this path. Ranked search, four fresh and four prepared queries measured 3.09×, 3.87× and 1.72× JS. Prepared ranking at 100,000 unique keys measured 39.57 ms versus 40.79 previously and 71.35 in JS. At 10,000 unique keys it took 3.09 ms versus 2.73 in JS.
 
 The isolated worker callback p95 measured 6.37 ms and the contended p95 was 12.42 ms. The contended p99 reached 42.57 ms. No latency guarantee is proposed. All bounded confirmation peaks stayed below 217 MiB. Stress timing remained inconclusive for Unicode, negative search and stable ties. Ordinary outputs (256 files) and both compatibility sets were unchanged. Roll back by rebuilding with C22.
+
+## C24 addendum — page cancellation and memory
+
+The opt-in worker accepts an optional abort signal for `preparePages` and `chunks`. Tests exercise a stalled next read, stalled return, late rejection, paused delivery, signal disposal, iterator hooks, backpressure, shutdown and subsequent reuse. Earlier chunks can have visible effects. Use global preparation and wait for success when publication must be atomic. Supply the same signal upstream. Cancellation cannot preempt synchronous work. To roll back, remove the extra arguments, keep upstream cancellation and regenerate all files at C23.
+
+Two independent [window studies](../../lang/compiler/README.md#projection-window-study) used twelve fresh processes per mode per study. Each worker handled 1,000 then 1,950 then 7,000 synthetic Unicode records. The last case used empty labels, short fallback text and 4,096 padding characters per record. Times below include serialization and delivery. Memory is process high-water RSS over the sequence.
+
+| Mode | 7,000 rows median ms, first / repeat | Peak MiB, first / repeat |
+|---|---:|---:|
+| JS pages | 608.4 / 443.6 | 78.7 / 78.6 |
+| Global records | 320.8 / 303.9 | 205.1 / 211.0 |
+| Global pages of 64 | 433.4 / 373.1 | 193.2 / 201.0 |
+| Independent chunks of 16 | 446.2 / 346.8 | 126.4 / 126.9 |
+| Independent chunks of 64 | 346.9 / 366.4 | 140.2 / 141.5 |
+| Independent chunks of 256 | 339.1 / 263.6 | 191.2 / 196.6 |
+
+At 1,000 rows, 64-row chunks cost 16.5 and 17.4 ms versus 9.5 and 7.0 in JS. At 1,950 they cost 53.7 and 57.3 ms versus 85.5 and 63.2. Smaller windows consistently reduced high-water memory on the wide case. The timing trade-off varied. Check partition independence before choosing a window and keep global ranking on a single snapshot.
+
+For 100,000 rows at 257 ranks, C23 → C24 measured 10.18 → 10.75 ms versus 28.75 in JS. At 100,000 distinct ranks the comparison was 42.59 → 41.14 ms versus 67.91 in JS. Across the four benchmark modules the only generated changes relative to C23 were the worker and its declaration. In-process filtering and four prepared timings still rose about 12% in that comparison. Neither met the confirmation rule.
+
+The first stress confirmation measured Unicode 669 → 569 ms, negative search 556 → 519, large delivery 638 → 852 and stable ties 763 → 659. Large delivery was inconclusive. The separate three-process comparison measured C24 delivery at 619 ms. Whole messages and split giant strings remained over budget at 380.0 and 320.4 MiB.
+
+## C21 to C24 decision
+
+**Recommend a separately approved, synthetic, opt-in evaluation only.** Keep ordinary compilation as the default. Do not select a general window size, promise deadline compliance or adopt whole-string processing under a 256 MiB budget. Require independent compatibility trials before a release decision. No application pins changed.
+
+The isolated cumulative comparison used the C21 compiler and C24 code at `9b85c67`. Every result matched the independent reference.
+
+| Operation | C21 ms | C24 ms | Trusted JS ms | C24 / JS |
+|---|---:|---:|---:|---:|
+| Flat record copies | 37.37 | 24.09 | 2.28 | 10.57 |
+| Ordinary filter | 7.84 | 8.92 | 1.54 | 5.81 |
+| Ranked search | 9.90 | 9.64 | 3.09 | 3.12 |
+| Four fresh | 33.37 | 34.13 | 8.04 | 4.24 |
+| Four prepared | 14.17 | 13.90 | 8.63 | 1.61 |
+
+Ratios use unrounded samples. Copying improved by 35.5% and the candidate copy measured 25.49 ms. The trusted JS mapper omits boundary guarantees. The broader filter increase warrants further profiling. A focused repeat measured 6.10 → 6.18 ms versus JS 1.09. Neither comparison establishes a general filtering improvement.
+
+The initial C23 → C24 confirmation measured async records at 416 → 471 ms, then 428 → 377 in an independent repeat. Global pages measured 412 → 450 and 520 → 529. Independent chunks measured 443 → 506 and 352 → 377. Neither global nor chunk timing cleared both noise controls. Contended callback p95 increased from 13.69 to 19.90 ms initially and fell from 12.07 to 10.28 on repeat. Contended p99 increased in both runs, 18.56 → 53.56 and 24.57 → 33.90. Prioritise this tail risk alongside filtering. Every bounded fixture stayed within budget.
+
+All 256 ordinary fixture outputs matched C21. C24 passed 324 core tests, 40 strict workflows, 270 offline examples, seven performance gates and both compatibility sets with zero differences. Keep the existing rollback procedure and restore the earlier worker call signatures before reverting the compiler.
