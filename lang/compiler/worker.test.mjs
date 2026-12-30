@@ -126,6 +126,9 @@ const ranked: ReadonlyArray<bigint>=$batch.rank_keys.reuse(prepared)()
 const client=createBatchWorker('Gallery.js')
 for await(const part of client.chunks('rank_keys',['[]'])) { const checked: unknown=part }
 const query=await client.prepare('search','[]')
+await (await client.prepare('search','[]','paged')).release()
+// @ts-expect-error reject unsupported transfer policies
+await client.prepare('search','[]','other')
 const paged=await client.preparePages('search',['[]'])
 await paged.release()
 // @ts-expect-error pages require JSON strings
@@ -331,15 +334,19 @@ test('large worker inputs retain exact parsing, global errors, order and cleanup
   try {
     for(const suffix of ['', '},{"nested":true},{', '},{']) {
       rows[0].title+='x'+suffix
-      const snapshot=await worker.prepare('rank_keys',JSON.stringify(rows))
+      const snapshot=await worker.prepare('rank_keys',JSON.stringify(rows),'paged')
       try { assert.deepEqual(await snapshot.run(),[0n,2n,4n,6n,8n,1n,3n,5n,7n,9n]) }
       finally {await snapshot.release()}
     }
     const text=JSON.stringify(rows)
-    await assert.rejects(worker.prepare('rank_keys',text.slice(0,-1)+',]'),/^Error: invalid JSON$/)
+    const whole=await worker.prepare('rank_keys',text)
+    try { assert.deepEqual(await whole.run(),[0n,2n,4n,6n,8n,1n,3n,5n,7n,9n]) }
+    finally { await whole.release() }
+    await assert.rejects(worker.prepare('rank_keys',text.slice(0,-1)+',]','paged'),/^Error: invalid JSON$/)
     rows[9].rank=0.25
-    await assert.rejects(worker.prepare('rank_keys',JSON.stringify(rows)),/\[9\].rank/)
-    const empty=await worker.prepare('rank_keys','[]')
+    await assert.rejects(worker.prepare('rank_keys',JSON.stringify(rows),'paged'),/\[9\].rank/)
+    await assert.rejects(worker.prepare('rank_keys','[]','other'),/transfer/)
+    const empty=await worker.prepare('rank_keys','[]','paged')
     assert.deepEqual(await empty.run(),[])
     await empty.release()
   } finally {await worker.close()}

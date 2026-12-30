@@ -32,7 +32,7 @@ async function trial(dir,mode,profile) {
   }
   mark('start')
   const start=performance.now(), output=[]
-  const parts=pages(mode.includes('-')?width:count)
+  const parts=pages(mode.includes('-') && mode!=='current-transfer'?width:count)
   if (mode.startsWith('js')) {
     for(const text of parts) output.push(...select(text))
   } else {
@@ -50,7 +50,9 @@ async function trial(dir,mode,profile) {
       } else {
         for(const text of parts) {
           mark('encoded')
-          const query=await worker.prepare('select_ids',text)
+          const query=mode==='current-transfer'
+            ? await worker.prepare('select_ids',text,'paged')
+            : await worker.prepare('select_ids',text)
           mark('prepared')
           try {output.push(...await query.run()); mark('result')}
           finally {await query.release()}
@@ -77,6 +79,7 @@ else {
     }
     const modes=['js','previous','current','js-parts','previous-parts','current-parts']
     if (process.argv.includes('--ingest')) modes.push('previous-chunks','current-stream')
+    if (process.argv.includes('--transfer')) modes.push('current-transfer')
     const globalBudget=process.argv.includes('--global-budget')
     if (globalBudget) {
       assert.ok(process.argv.includes('--ingest'),'pass --ingest with --global-budget and a C12 or later checkout')

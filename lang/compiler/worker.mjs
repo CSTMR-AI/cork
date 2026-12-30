@@ -126,8 +126,9 @@ export function createBatchWorker(file) {
     })
   }
   const client=Object.freeze({
-    async prepare(name,json) {
-      if (typeof json==='string' && json.length>8*pageSize && typeof name==='string') {
+    async prepare(name,json,transfer='whole') {
+      if (transfer!=='whole' && transfer!=='paged') throw new TypeError('expected whole or paged transfer')
+      if (transfer==='paged' && typeof json==='string' && json.length>8*pageSize && typeof name==='string') {
         const cut=json.indexOf('},{',pageSize)
         if (cut>=0) {
           try { return await client.preparePages(name,recordPages(json,cut)) }

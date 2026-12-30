@@ -4,7 +4,8 @@ export interface BatchSnapshot {
   release(): Promise<void>
 }
 export interface BatchWorker {
-  prepare(name: string, rowsJson: string): Promise<BatchSnapshot>
+  /** Use paged to trade additional exchanges for smaller transfers of compact JSON records. */
+  prepare(name: string, rowsJson: string, transfer?: 'whole' | 'paged'): Promise<BatchSnapshot>
   /** One snapshot for global queries. Retains the validated rows of every page. */
   preparePages(name: string, partitions: Iterable<string> | AsyncIterable<string>): Promise<BatchSnapshot>
   /** One independent result per page. Never use as a global sort. */

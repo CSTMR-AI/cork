@@ -398,3 +398,9 @@ taskset -c 2,3 node scripts/benchmarks/reliability.mjs "$C13" . > "$RESULTS/quer
 The Linux probe reads per-thread CPU time, runnable wait and slice counts from `/proc/thread-self/schedstat` when available. Compare median host wait over all passes with the passes whose maximum heartbeat gap reaches each block's p95. Wait covers the whole pass. It cannot locate a specific stall. GC overlap uses the heartbeat interval itself. Keep probe samples separate from ordinary timing.
 
 Volumes uses 128-row pages, one global query and three fresh rotated processes per arm. Every output is checked against an independent ordered ID list. Compare maximum RSS including worker cleanup and median elapsed time. The additional fixtures are observations. Keep both original Archive memory checks active.
+
+For an existing giant input, add `--transfer` to the memory command to include the optional paged transfer alongside the original whole message. Both receive the same complete encoded string. The transfer arm pays for tentative cuts and validation. It cannot provide the space bounds of a lazy producer.
+
+~~~sh
+taskset -c 2,3 node scripts/benchmarks/memory.mjs "$C13" --ingest --global-budget --transfer
+~~~
