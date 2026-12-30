@@ -451,32 +451,36 @@ export function batchRank(xs,key) {
   // Group repeated Int keys in encounter order. Cap the number of buckets
   // and reuse every computed key when reverting to a comparison sort.
   const groups=new Map()
+  const limit=Math.max(256,Math.min(4096,input.length>>>5))
   let i=0
-  while (i<input.length && groups.size<256) {
+  while (i<input.length && groups.size<limit) {
     const x=input[i++], k=key(x), bucket=groups.get(k)
-    if (bucket) bucket.push(x)
-    else groups.set(k,[x])
+    if (bucket) bucket.push(i-1)
+    else groups.set(k,[i-1])
   }
   if (i===input.length) {
     const out=new Array(i)
     let j=0
     for (const k of [...groups.keys()].sort(compare))
-      for (const x of groups.get(k)) out[j++]=x
+      for (const index of groups.get(k)) out[j++]=input[index]
     return out
   }
   // For many distinct ranks, convert each exact safe key once instead of
   // comparing BigInts at every sort step. Wide keys stay BigInts. Relational
   // comparisons between BigInts and integral Numbers preserve exact order.
-  const rows=new Array(input.length)
-  let next=0
-  function save(x,k) {
+  // Keep the original indices, including for previously grouped keys.
+  // Stable sorting then preserves encounters even across the cutoff.
+  const keys=new Array(input.length), order=new Uint32Array(input.length)
+  function save(index,k) {
     const n=Number(k)
-    rows[next++]={x,key:Number.isSafeInteger(n)?n:k}
+    keys[index]=Number.isSafeInteger(n)?n:k
+    order[index]=index
   }
-  for (const [k,bucket] of groups) for (const x of bucket) save(x,k)
-  for (;i<input.length;i++) save(input[i],key(input[i]))
-  rows.sort((a,b)=>compare(a.key,b.key))
-  for (let j=0;j<rows.length;j++) rows[j]=rows[j].x
+  for (const [k,bucket] of groups) for (const index of bucket) save(index,k)
+  for (;i<input.length;i++) save(i,key(input[i]))
+  order.sort((a,b)=>compare(keys[a],keys[b]))
+  const rows=new Array(input.length)
+  for (let j=0;j<rows.length;j++) rows[j]=input[order[j]]
   return rows
 }
 

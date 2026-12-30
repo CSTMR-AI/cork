@@ -1,0 +1,10 @@
+[
+  {
+    "class":"C",
+    "impact":"Opt-in integer ranking groups repeated keys adaptively and uses stable index sorting beyond the grouping limit. Immediate maps may reuse the private sorted array.",
+    "evidence":"Independent oracles cover boundary cardinalities, source order, wide signed keys, snapshot reuse and mutated outputs.",
+    "migration":"Rebuild batch runtime and generated modules together. No source changes.",
+    "rollback":"Rebuild with the previous compiler or without --batch.",
+    "regression":"lang/compiler/worker.test.mjs"
+  }
+]

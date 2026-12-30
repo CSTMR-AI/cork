@@ -405,3 +405,20 @@ test('row streams are bounded, atomic, ordered, cancellable and reusable after e
     await empty.release()
   } finally {await worker.close()}
 })
+
+test('adaptive ranking keeps wide keys, ties and independent results across each cutoff',async t=>{
+  const {m}=await fixture(t)
+  for(const [count,distinct] of [[8192,257],[16384,511],[16384,512],[16384,513],[16384,16384]]) {
+    const rows=Array.from({length:count},(_,key)=>{
+      const r=BigInt((key*7919)%distinct)-128n
+      return {...tile,key,rank:r%3n===0n?r*10n**31n:r}
+    })
+    const expected=rows.toSorted((a,b)=>a.rank<b.rank?-1:a.rank>b.rank?1:a.key-b.key).map(r=>BigInt(r.key))
+    const snapshot=m.$batch.rank_keys.prepare(rows)
+    const result=snapshot()
+    assert.deepEqual(result,expected)
+    result.reverse()
+    assert.deepEqual(snapshot(),expected)
+    assert.deepEqual(m.$batch.filter_keys.reuse(snapshot)('blue'),rows.map(r=>BigInt(r.key)))
+  }
+})
