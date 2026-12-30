@@ -5,6 +5,9 @@ export interface BatchSnapshot {
 }
 export interface BatchWorker {
   prepare(name: string, rowsJson: string): Promise<BatchSnapshot>
+  /** One snapshot for global queries. Retains the validated rows of every page. */
+  preparePages(name: string, partitions: Iterable<string> | AsyncIterable<string>): Promise<BatchSnapshot>
+  /** One independent result per page. Never use as a global sort. */
   chunks(name: string, partitions: Iterable<string> | AsyncIterable<string>, argumentsJson?: string): AsyncIterableIterator<unknown>
   close(): Promise<void>
 }

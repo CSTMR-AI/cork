@@ -17,19 +17,30 @@ function pack(value) {
 
 if (parentPort && workerData?.corkEntry===import.meta.url) {
   const {$batch}=await import(new URL(workerData.file,import.meta.url))
+  const {batchPageCollector}=await import('./crk_runtime.js')
   const snapshots=new Map()
-  parentPort.on('message',({id,op,key,name,json})=>{
+  const incoming=new Map()
+  function prepare(name,text) {
+    const fn=$batch?.[name]
+    if (typeof fn?.prepare!=='function') throw new TypeError('expected a List-first batch export: check the generated $batch declaration or use the ordinary export')
+    return fn.prepareJSON(text)
+  }
+  parentPort.on('message',({id,op,key,name,json,argumentsJson})=>{
     try {
       let value
-      if (op==='prepare') {
-        const fn=$batch?.[name]
-        if (typeof fn?.prepare!=='function') throw new TypeError('expected a List-first batch export: check the generated $batch declaration or use the ordinary export')
-        snapshots.set(id,fn.prepareJSON(json))
-      } else if (op==='release') snapshots.delete(key)
-      else {
-        const query=snapshots.get(key)
+      if (op==='prepare') snapshots.set(id,prepare(name,json))
+      else if (op==='begin') incoming.set(id,batchPageCollector($batch?.[name]))
+      else if (op==='append') incoming.get(key).append(json)
+      else if (op==='finish') {
+        snapshots.set(key,incoming.get(key).finish())
+        incoming.delete(key)
+      } else if (op==='release') {
+        incoming.delete(key)
+        snapshots.delete(key)
+      } else {
+        const query=op==='chunk'?prepare(name,json):snapshots.get(key)
         if (!query) throw new Error('released snapshot')
-        const args=JSON.parse(json)
+        const args=op==='chunk'?JSON.parse(argumentsJson):JSON.parse(json)
         if (!Array.isArray(args)) throw new TypeError('expected an argument array: encode only the remaining arguments, for example []')
         if (op==='runWith') {
           const fn=$batch[name]
@@ -73,42 +84,52 @@ export function createBatchWorker(file) {
       } catch (e) { action.reject(e) }
     } else action.resolve(value)
   })
-  function send(op,key,name,json) {
+  function send(op,key,name,json,argumentsJson) {
     return new Promise((resolve,reject)=>{
       if (stopped) throw stopped
       if (typeof json!=='string' || typeof name!=='string') throw new TypeError('expected string inputs')
       const id=++serial
-      thread.postMessage({id,op,key,name,json})
-      pending.set(id,{resolve:op==='prepare'?()=>resolve(id):resolve,reject})
+      if (op==='chunk') {
+        if (typeof argumentsJson!=='string') throw new TypeError('expected JSON argument string')
+        thread.postMessage({id,op,key,name,json,argumentsJson})
+      } else { thread.postMessage({id,op,key,name,json}) }
+      pending.set(id,{resolve:op==='prepare'||op==='begin'?()=>resolve(id):resolve,reject})
+    })
+  }
+  function snapshot(key,name) {
+    let releasing
+    return Object.freeze({
+      run(args='[]') {
+        if (releasing) return Promise.reject(new Error('released snapshot'))
+        return send('run',key,name,args)
+      },
+      runWith(target,args='[]') {
+        if (releasing) return Promise.reject(new Error('released snapshot'))
+        return send('runWith',key,target,args)
+      },
+      release() { return releasing??=send('release',key,name,'') }
     })
   }
   const client=Object.freeze({
     async prepare(name,json) {
-      const key=await send('prepare',0,name,json)
-      let releasing
-      return Object.freeze({
-        run(args='[]') {
-          if (releasing) return Promise.reject(new Error('released snapshot'))
-          return send('run',key,name,args)
-        },
-        runWith(target,args='[]') {
-          if (releasing) return Promise.reject(new Error('released snapshot'))
-          return send('runWith',key,target,args)
-        },
-        release() { return releasing??=send('release',key,name,'') }
-      })
+      return snapshot(await send('prepare',0,name,json),name)
     },
-    // Backpressure: validate and run one independent partition at a time.
-    // Release before yielding, including on query failure or early return.
+    async preparePages(name,partitions) {
+      if (typeof partitions==='string') throw new TypeError('expected a sequence of JSON lists')
+      const key=await send('begin',0,name,'')
+      try {
+        for await (const json of partitions) await send('append',key,name,json)
+        await send('finish',key,name,'')
+        return snapshot(key,name)
+      } catch (e) {
+        if (!stopped) await send('release',key,name,'')
+        throw e
+      }
+    },
+    // A one-shot page never enters the persistent snapshot registry.
     async *chunks(name,partitions,args='[]') {
       if (typeof partitions==='string') throw new TypeError('expected a sequence of JSON lists: use prepare for one list')
-      for await (const json of partitions) {
-        const query=await client.prepare(name,json)
-        let result
-        try { result=await query.run(args) }
-        finally { if (!stopped) await query.release() }
-        yield result
-      }
+      for await (const json of partitions) yield await send('chunk',0,name,json,args)
     },
     close() {
       stop(new Error('batch worker closed'))

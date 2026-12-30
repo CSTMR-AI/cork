@@ -1,0 +1,18 @@
+[
+  {
+    "class":"B",
+    "impact":"Opt-in batch workers accept a lazy sequence of JSON lists for a single globally validated snapshot.",
+    "evidence":"Synthetic checks cover global ordering, release, invalid late pages, isolated results and concurrent ingestion.",
+    "migration":"Keep each worker beside its generated runtime and modules. Use preparePages only when the validated collection fits memory.",
+    "rollback":"Restore the pinned generated directory and use prepare with a single JSON list.",
+    "regression":"lang/compiler/worker.test.mjs"
+  },
+  {
+    "class":"C",
+    "impact":"Independent partition requests validate and execute in a single worker exchange.",
+    "evidence":"Tests cover rejected inputs, backpressure, early exit, validation and continued worker use.",
+    "migration":"Existing chunks calls keep their per-page result semantics.",
+    "rollback":"Restore the previous generated directory.",
+    "regression":"lang/compiler/worker.test.mjs"
+  }
+]

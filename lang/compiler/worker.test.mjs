@@ -126,6 +126,10 @@ const ranked: ReadonlyArray<bigint>=$batch.rank_keys.reuse(prepared)()
 const client=createBatchWorker('Gallery.js')
 for await(const part of client.chunks('rank_keys',['[]'])) { const checked: unknown=part }
 const query=await client.prepare('search','[]')
+const paged=await client.preparePages('search',['[]'])
+await paged.release()
+// @ts-expect-error pages require JSON strings
+await client.preparePages('search',[{}])
 const result: unknown=await query.run('["blue"]')
 const other: unknown=await query.runWith('rank_keys')
 // @ts-expect-error arguments must be JSON text
@@ -261,4 +265,42 @@ test('ordinary, batch and clean rollback agree on mixed exact ranks and errors',
     }
   }
   assert.deepEqual(snapshots[0],snapshots[1])
+})
+
+test('paged ingestion publishes only a completed global snapshot, including across sort boundaries',async t=>{
+  const {out}=await fixture(t)
+  const {createBatchWorker}=await import(pathToFileURL(join(out,'crk_worker.js')))
+  const worker=createBatchWorker('Gallery.js')
+  const rows=[3,1,2,1].map((rank,key)=>({...tile,key,rank}))
+  const pages=[JSON.stringify(rows.slice(0,2)),'[]',JSON.stringify(rows.slice(2))]
+  try {
+    const [a,b]=await Promise.all([worker.preparePages('rank_keys',pages),worker.preparePages('rank_keys',[])])
+    assert.deepEqual(await a.run(),[1n,3n,2n,0n])
+    assert.deepEqual(await b.run(),[])
+    const copy=await a.runWith('echo')
+    copy[0].rank=0n
+    assert.deepEqual(await a.run(),[1n,3n,2n,0n])
+    await Promise.all([a.release(),a.release(),b.release()])
+    await assert.rejects(a.run(),/released/)
+    let ended=false
+    async function* invalid() {
+      try {yield pages[0];yield '[broken';throw Error('read past invalid page')}
+      finally {ended=true}
+    }
+    await assert.rejects(worker.preparePages('rank_keys',invalid()),/^Error: invalid JSON$/)
+    assert.equal(ended,true)
+    await assert.rejects(worker.preparePages('rank_keys',pages[0]),/sequence/)
+    await assert.rejects(worker.preparePages('rank_keys',[pages[0],'[{}]']),/shape/)
+    await assert.rejects(worker.preparePages('highlight',[]),/List-first/)
+    await assert.rejects(worker.preparePages('rank_keys',[JSON.stringify([{...tile,rank:0.25}])]),/rank/)
+    await assert.rejects(worker.preparePages('rank_keys',[JSON.stringify([{...tile,title:'\ud800'}])]),/Text/)
+    async function* failed(){yield pages[0];throw Error('source stopped')}
+    await assert.rejects(worker.preparePages('rank_keys',failed()),/source stopped/)
+    let reads=0
+    const unsafe={get title(){reads++;return 'hidden'}}
+    await assert.rejects(worker.preparePages('rank_keys',[unsafe]),/string/)
+    await assert.rejects(Array.fromAsync(worker.chunks('rank_keys',[unsafe])),/string/)
+    assert.equal(reads,0)
+    assert.deepEqual(await Array.fromAsync(worker.chunks('rank_keys',pages)),[[1n,0n],[],[3n,2n]])
+  } finally {await worker.close()}
 })

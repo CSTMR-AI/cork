@@ -32,7 +32,7 @@ async function trial(dir,mode,profile) {
   }
   mark('start')
   const start=performance.now(), output=[]
-  const parts=pages(mode.endsWith('-parts')?width:count)
+  const parts=pages(mode.includes('-')?width:count)
   if (mode.startsWith('js')) {
     for(const text of parts) output.push(...select(text))
   } else {
@@ -40,7 +40,12 @@ async function trial(dir,mode,profile) {
     const worker=createBatchWorker('Archive.js')
     mark('launch')
     try {
-      if (mode==='current-parts') {
+      if (mode==='current-stream') {
+        const query=await worker.preparePages('select_ids',parts)
+        mark('prepared')
+        try {output.push(...await query.run()); mark('result')}
+        finally {await query.release()}
+      } else if (mode==='current-parts' || mode==='previous-chunks') {
         for await(const ids of worker.chunks('select_ids',parts)) output.push(...ids)
       } else {
         for(const text of parts) {
@@ -60,9 +65,9 @@ async function trial(dir,mode,profile) {
 }
 
 const [, ,base,mode]=process.argv
-if (mode && mode!=='--profile') console.log(JSON.stringify(await trial(base,mode,process.argv[4])))
+if (mode && !mode.startsWith('--')) console.log(JSON.stringify(await trial(base,mode,process.argv[4])))
 else {
-  assert.ok(base,'pass trusted C09 checkout')
+  assert.ok(base,'pass trusted C11 checkout')
   const root=mkdtempSync(join(tmpdir(),'cork-memory-'))
   try {
     writeFileSync(join(root,'package.json'),'{"type":"module"}')
@@ -71,10 +76,11 @@ else {
       build(fileURLToPath(new URL('./Archive.crk',import.meta.url)),{out:join(root,name),batch:true})
     }
     const modes=['js','previous','current','js-parts','previous-parts','current-parts']
+    if (process.argv.includes('--ingest')) modes.push('previous-chunks','current-stream')
     const runs=Object.fromEntries(modes.map(name=>[name,[]]))
     for(let i=0;i<3;i++) {
       for(const name of modes) runs[name].push(JSON.parse(execFileSync(process.execPath,
-        [fileURLToPath(import.meta.url),join(root,name.split('-')[0]),name,...(mode?['profile']:[])],{encoding:'utf8'})))
+        [fileURLToPath(import.meta.url),join(root,name.split('-')[0]),name,...(process.argv.includes('--profile')?['profile']:[])],{encoding:'utf8'})))
       modes.push(...modes.splice(0,2))
     }
     const summary={}

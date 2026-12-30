@@ -166,6 +166,15 @@ function snapshotRows(values,copy) {
 // Never expose raw snapshots. The registry identity also distinguishes two
 // modules with equally named, independently declared types.
 const batchSnapshots=new WeakMap()
+// Worker-only accumulator. Neither tentative rows nor their mutable backing
+// array escape. Sealing transfers ownership to a normal prepared closure.
+const pageFactories=new WeakMap()
+export function batchPageCollector(fn) {
+  const create=pageFactories.get(fn)
+  if (!create) throw new TypeError('expected a List-first batch export')
+  return create()
+}
+
 // Advisory only. Accept workload properties, never the rows themselves.
 function batchGuide(name,list,options={}) {
   const keys=['repeated','responsive','node','json','bounded','independent']
@@ -223,13 +232,35 @@ export function batchWrapper(fn,params,result,fails,defs,maxFrames,direct,flat,o
       return bind([read(rows,0)])
     }
     let readJSON
-    batch.prepareJSON=function prepareJSON(text) {
+    function parseRows(text) {
       if (arguments.length!==1 || typeof text!=='string') throw new TypeError('expected JSON text: use prepare(rows) for JavaScript objects')
       let rows
       try { rows=JSON.parse(text) } catch { throw new SyntaxError('invalid JSON') }
       readJSON??=batchCopy(params[0],defs,true,'argument 1',flat,false,true)
-      return bind([readJSON(rows,0)])
+      return readJSON(rows,0)
     }
+    batch.prepareJSON=function prepareJSON(text) {
+      if (arguments.length!==1) throw new TypeError('expected JSON text')
+      return bind([parseRows(text)])
+    }
+    pageFactories.set(batch,()=>{
+      let rows=[]
+      return {
+        append(text) {
+          if (!rows) throw new Error('closed ingestion')
+          try {
+            const page=parseRows(text)
+            for (let i=0;i<page.length;i++) rows.push(page[i])
+          } catch (e) { rows=null; throw e }
+        },
+        finish() {
+          if (!rows) throw new Error('closed ingestion')
+          const snapshot=bind([rows])
+          rows=null
+          return snapshot
+        }
+      }
+    })
     batch.reuse=function reuse(query) {
       const source=batchSnapshots.get(query)
       if (!source || source.defs!==defs || source.type!==type) throw new TypeError('incompatible snapshot: prepare a List of the same type from this module')
