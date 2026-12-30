@@ -1,4 +1,4 @@
-# Review council assessment · Cycle 02 through C25
+# Review council assessment · Cycle 02 through C26
 
 **Recommendation — proceed only to a controlled, opt-in preview.4 evaluation candidate if separately approved.** Keep ordinary compilation as the default. Hold release and automatic adoption. This assessment grants no authority to tag, distribute, change application pins or deploy. The numbers below are local synthetic evidence on Node 24.19.0, Linux. They cannot establish production equivalence or an application speedup.
 
@@ -158,3 +158,20 @@ A separate compatibility test exercises JavaScript receiver resolution, method l
 C25 matched all 256 ordinary and 340 batch fixture outputs byte for byte against C24. The first automated large-delivery comparison nevertheless failed its timing gate at 740 → 1,040 ms. The unchanged isolated repeat passed the gate at 486 → 532 ms with an inconclusive timing classification. A separate direct comparison gave 530 → 464 ms. Retain the initial failure. Machine-load sensitivity limits attribution, and the gate remains unchanged. Both bounded memory evaluations passed.
 
 A 131,072-element packing substitution measured 0.61 ms for the existing signed round trip versus 0.81 for explicit range comparisons and 0.67 for signed-width casting. Neither alternative justified replacing the current code. In two focused filtering comparisons, specialising successful scalar reads reduced 8.84 → 8.17 and 6.02 → 5.61 ms. Changing array key enumeration alone did not consistently help. Investigate the scalar change independently.
+
+## C26 addendum — specialised successful scalar reads
+
+Only opt-in generated readers for small flat lists changed. Each field takes the existing guarded data path, then checks the declared scalar directly. Invalid inputs retain the original indexed diagnostic before later fields are read. Tests cover throwing proxy reads, malformed Unicode, exact large BigInts, unsafe numbers, hidden keys and proxy trap counts. Restore C25 and rebuild the entire batch module to roll back.
+
+| Pooled operation | C25 ms | C26 ms | JS ms | C26 / JS |
+|---|---:|---:|---:|---:|
+| Ordinary filtering | 7.72 | 7.59 | 1.64 | 4.63 |
+| Ranked search | 8.61 | 8.18 | 2.76 | 2.97 |
+| Four fresh | 33.77 | 30.59 | 7.99 | 3.83 |
+| Four prepared | 13.55 | 13.44 | 8.41 | 1.60 |
+
+Focused ordinary filtering measured 6.60 → 5.76 ms and 6.19 → 5.68 ms. Benefits varied across harnesses. Repeated-query allocation sampling measured 204.84 → 203.85 MiB, while filtering rose from 51.17 to 55.24 MiB. No general allocation improvement is established. Caller-owned array validation and record construction remain material. Alternative output descriptor allocation and array key enumeration did not yield consistent gains.
+
+Prepared 100,000-row ranking with 257 distinct ranks measured 10.21 → 10.14 ms versus JS 28.32. With 100,000 unique keys the pooled result increased from 34.06 to 37.70 ms versus JS 58.36. Individual comparisons moved in opposite directions (30.40 → 36.30 and 39.56 → 38.91). Retain that risk.
+
+All confirmation gates passed, including large delivery at 884 → 699 ms. Contended callback p99 was 21.06 ms versus 29.76 previously and 22.86 in the candidate copy. Seven of eight sampled tails spent over half their interval waiting for scheduling. Ordinary outputs (256 files), both compatibility sets, 326 core tests and 40 strict workflows passed. Keep the opt-in boundary.
