@@ -523,3 +523,68 @@ C13 took 1.11× JS elapsed. Block p95 moved from 10.86 to 12.19 ms and from 7.97
 Stage probes gave block medians of 0.64–1.48 ms sending, 10.31–13.05 ms executing including packing, 1.15–2.51 ms delivering and 0.26–0.29 ms reconstructing per pass. Asynchronously reported worker GC medians were near 0.27 ms. Host GC overlapped 6 of 16 probe gaps at or above each block's p95. The clone substitution increased elapsed time in both blocks. Retain packed transfer. Layout shifts changed direction between blocks. Neither host reconstruction nor GC explains all outliers.
 
 **Council recommendation.** Keep batch and workers opt-in. Accept the measured global paged fixture for continued evaluation under 256 MiB. Keep hard deadlines, giant single inputs and general memory guarantees out of scope. Repeat on quiet cores with scheduler traces and negative Unicode searches. Preview.4 remains unapproved.
+
+## C14 council evidence — local synthetic trials
+
+Use the [pressure and scheduling procedure](../../lang/compiler/README.md#c14-pressure-and-scheduling-checks). Linux, Node 24.19.0, C13 baseline 0d03c90. All times are milliseconds. No exclusive CPU reservation. The search and Archive trials can overlap on disjoint CPU pairs. Worker attribution blocks ran separately. Keep preview approval pending.
+
+### Additional paged workloads
+
+Each path ingested the complete collection from 128-row pages. Three rotated fresh processes per implementation. Median elapsed time includes generation, parsing, execution and cleanup. The maximum RSS includes worker memory. Each result was checked against independent ordered IDs after sampling.
+
+| Workload | JS | C13 | C14 | C14 / JS | C13 peak MiB | C14 peak MiB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 8,192 Unicode bodies | 512.2 | 868.6 | 820.1 | 1.60 | 249.1 | 242.9 |
+| 8,192 long misses | 381.3 | 636.0 | 665.0 | 1.74 | 196.9 | 200.5 |
+| 131,072 returned IDs | 501.1 | 701.0 | 716.2 | 1.43 | 212.2 | 212.7 |
+| 65,536 IDs with 257 sort keys | 317.0 | 717.0 | 507.2 | 1.60 | 205.6 | 205.2 |
+
+The Unicode oracle distinguishes dotted and dotless I, the Kelvin sign and ASCII matches. It returned 4,915 IDs. Global ties retained source order across pages. All four samples stayed below 256 MiB. The narrow Unicode margin warrants larger trials. Misses took 4.6% longer and large results 2.2% longer. The sort implementation was unchanged, so do not project its observed timing improvement onto other workloads.
+
+### Ordinary objects and repeated conversion
+
+The profile sampled transient allocations including collected objects across twelve calls, separately from timing. Estimated filter allocations fell from 122.3 to 67.8 MB and four-fresh allocations from 481.8 to 268.7 MB. Descriptor allocations alone fell from 276.3 to 55.2 MB for the latter. An initial dynamic lookup reduced allocations but took 8.31 versus 7.91 ms. The candidate uses field-specific checks on non-proxy flat inputs with a descriptor fallback. Repeated queries can still avoid conversion entirely by retaining an owned snapshot.
+
+| Operation | JS | C13 | C14 | C14 / JS | Assessment |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Filter | 1.58 | 9.44 | 9.12 | 5.79 | No sustained slowdown |
+| Fresh ranked search | 2.96 | 10.10 | 10.45 | 3.53 | Inconclusive |
+| Four fresh | 8.22 | 41.80 | 38.71 | 4.71 | No sustained slowdown |
+| Four prepared | 8.17 | 14.90 | 14.98 | 1.83 | Inconclusive |
+
+Two interleaved blocks, eight fresh paired processes plus eight same-compiler controls. Ratios use unrounded pooled medians. Four fresh calls improved in both blocks (5.4% and 8.9%). The earlier increase did not recur. Fresh ranked timing moved in opposite directions (+7.8% and −5.8%). Prepared timing moved −2.1% and +8.3%. Keep both under observation.
+
+### Worker tail attribution
+
+Two isolated confirmation blocks, CPUs 2 and 3. Each arm ran six fresh processes per block with balanced launch order and one warm-up per process. Statistics pool 288 passes of seven queries each on 10,000 rows. Gaps are the largest heartbeat interval per pass.
+
+| Arm | Elapsed | Gap p50 | p95 | p99 | Maximum | Peak MiB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| JS | 11.15 | 11.22 | 23.87 | 36.91 | 56.79 | 69.38 |
+| C13 | 10.70 | 1.79 | 6.12 | 11.80 | 51.17 | 109.30 |
+| C14 | 11.06 | 1.82 | 5.85 | 10.96 | 19.79 | 108.22 |
+| Identical C14 | 12.83 | 1.94 | 6.99 | 17.11 | 29.39 | 95.58 |
+| Structured clone | 17.50 | 2.57 | 8.19 | 12.11 | 17.85 | 97.14 |
+
+Elapsed time was 0.99× JS. C13/C14 p95 moved from 6.36 to 5.74 in block one and 5.78 to 6.58 in block two. The latter exceeds the 10% review threshold. Identical C14 copies gave 6.58 and 7.21. Separate baseline-only blocks gave pooled p95 of 6.17, 6.98 and 6.23 for three identical C13 slots. Compare within blocks before comparing against historical peaks.
+
+Linux scheduling probes gave median host runnable wait of 0.073 and 0.105 ms per pass. In the slowest eight passes by heartbeat gap in each block the corresponding medians were 9.80 and 6.93 ms. Two baseline-only probes also showed elevated waits of 9.20 and 10.94 ms. Host GC overlapped six of sixteen candidate probe tails. Median observed worker GC for those tail passes was 0.30 and 0.37 ms. Scheduling delay is associated with large gaps. The counters cover entire passes, so exact attribution remains open. Retain packed transfer and avoid a hard deadline promise.
+
+### Archive confirmation and transfer policy
+
+The original 8,192 records, JSON producer and exact ordered IDs remain unchanged. The large-message experiment reduced peak RSS but an early trial increased median whole-input latency by 26%. The default therefore retains one message. Callers with an existing giant string can request `'paged'` transfers explicitly. Use lazy `preparePages` for the lower peak.
+
+Final trials used 18 fresh processes per arm, nine in each starting direction, CPUs 2 and 3. Other checks ran on separate cores. Compare C13 and C14 median times and maximum RSS. JS used one list for global operations (554.6 ms) and separate pages for independent filtering (274.3 ms).
+
+| Path | C13 ms | C14 ms | C14 / JS | C13 peak MiB | C14 peak MiB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Whole message | 583.1 | 643.4 | 1.16 | 379.9 | 379.9 |
+| Whole string, paged transfer | — | 667.4 | 1.20 | — | 326.2 |
+| Lazy pages, global query | 497.6 | 564.8 | 1.02 | 206.9 | 205.9 |
+| Independent chunks | 466.9 | 487.1 | 1.78 | 170.6 | 168.6 |
+
+Both original 256 MiB gates passed every block. The independent peak exceeded the historical 164.2 MiB by 4.4 MiB. Both whole-string paths remain over budget. The transfer option reduced maximum RSS by 14.1% versus the whole message and cost 3.7% in pooled elapsed time.
+
+Whole-message timing changed from 558.3 to 726.4 ms forward and 710.7 to 601.4 ms reversed. Global lazy ingestion increased from 490.2 to 588.6 ms forward and 505.0 to 531.5 ms reversed. Independent chunks went from 467.9 to 517.8 ms and 465.8 to 476.2 ms. Treat the pooled increases of 10.3%, 13.5% and 4.3% as open signals. The first reversed direction. The latter two increased in both orders, with much smaller effects in reverse. The parsed input path does not use the new host object field checks.
+
+**Council recommendation.** Continue opt-in evaluations with explicit budgets. Prioritise isolated Archive confirmation with same-build controls, Unicode-heavy headroom and per-interval scheduling attribution. Keep whole-string processing outside the 256 MiB recommendation. Hold hard-deadline adoption and preview.4 approval.
