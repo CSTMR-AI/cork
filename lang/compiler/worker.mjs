@@ -127,73 +127,90 @@ export function createBatchWorker(file) {
   function isIteratorResult(value) {
     return value!==null && (typeof value==='object' || typeof value==='function')
   }
-  // Keep one interruptible pull per async producer.
-  function recordSource(source,signal,check,loop={}) {
-    const open=source[Symbol.asyncIterator]
-    if (open==null) return { [Symbol.iterator]() {
-      const it=source[Symbol.iterator]()
-      return loop.wrapSync?loop.wrapSync(it):it
-    } }
+  function recordSource(source,signal,check,loop) {
     return {
       [Symbol.asyncIterator]() {
-        const it=Reflect.apply(open,source,[])
-        let pull
-        let rejectPull,finished=false
+        const open=source[Symbol.asyncIterator]
+        const sync=open==null
+        const it=sync?source[Symbol.iterator]():Reflect.apply(open,source,[])
+        if (!isIteratorResult(it)) throw new TypeError('expected iterator')
+        let pull, interrupt, ended=false
         const cancel=reason=>{
-          if (rejectPull) rejectPull(reason)
-          // The consumer may be paused at a yielded chunk indefinitely.
-          // Detach now rather than waiting for its next pull.
-          else close().catch(()=>{})
+          if (interrupt) interrupt(reason)
+          else void close(true)
         }
         const listener=typeof signal?.addEventListener==='function'
           ? addAbortListener(signal,()=>cancel(signal.reason)) : null
         readers.add(cancel)
-        function finish() {
-          finished=true
-          rejectPull=undefined
+        function detach() {
           readers.delete(cancel)
           listener?.[Symbol.dispose]()
         }
-        function wait(fn) {
-          // Exactly one outstanding pull or return per iterator. Keep the
-          // interruptible promise, without a second async frame per record.
+        function wait(work) {
           return new Promise((resolve,reject)=>{
-            rejectPull=reject
-            Promise.resolve(Reflect.apply(fn,it,[])).then(resolve,reject)
+            interrupt=reject
+            Promise.resolve(work()).then(resolve,reject)
           })
         }
-        async function close(failed=false) {
-          if (finished) return
-          finished=true
+        function cancelled() {
+          try { check(); return false } catch { return true }
+        }
+        async function cleanup() {
+          const end=it.return
+          if (end==null) return
+          const result=Reflect.apply(end,it,[])
+          const step=sync?result:await result
+          if (!isIteratorResult(step)) throw new TypeError('expected iterator result')
+          // Async iterator close uses the result object only; sync iterator
+          // close through for-await also assimilates its value.
+          if (sync) { void step.done; await step.value }
+        }
+        // A natural end needs no return hook. Every early exit shares this
+        // one attempt; only an uncancelled consumer break waits for cleanup.
+        async function close(failed) {
+          if (ended) return
+          ended=true
           try {
-            const end=it.return
-            if (end==null) return
-            let detached=failed || stopped || signal?.aborted
-            if (!detached) {
-              // Polling-only signals report cancellation by throwing, not via .aborted.
-              try { check() } catch { detached=true }
+            if (failed || cancelled()) void cleanup().catch(()=>{})
+            else {
+              const closing=wait(cleanup)
+              if (cancelled()) void closing.catch(()=>{})
+              else await closing
             }
-            if (detached) {
-              // Request cleanup even when cancellation or failure prevents waiting for it.
-              try { Promise.resolve(Reflect.apply(end,it,[])).catch(()=>{}) }
-              catch { /* do not replace cancellation or failure with a cleanup error */ }
-            } else if (!isIteratorResult(await wait(end))) {
-              throw new TypeError('expected iterator result')
-            }
-          } finally { finish() }
+          } catch (e) {
+            if (!cancelled()) throw e
+          } finally {
+            interrupt=undefined
+            detach()
+          }
+        }
+        function readSync() {
+          const step=Reflect.apply(pull,it,[])
+          if (!isIteratorResult(step)) throw new TypeError('expected iterator result')
+          const done=Boolean(step.done)
+          return Promise.resolve(step.value).then(value=>({done,value}))
         }
         return {
           async next() {
             try {
-              pull??=it.next
               check()
-              const step=await wait(pull)
-              rejectPull=undefined
+              if (pull===undefined) {
+                pull=it.next
+                check()
+              }
+              const step=await wait(sync?readSync:()=>Reflect.apply(pull,it,[]))
+              interrupt=undefined
+              check()
               if (!isIteratorResult(step)) throw new TypeError('expected iterator result')
-              if (step.done) { finish(); return {done:true} }
+              if (step.done) {
+                ended=true
+                detach()
+                return {done:true}
+              }
               return {done:false,value:step.value}
             } catch (e) {
-              try { await close(true) } catch { /* preserve the original error */ }
+              interrupt=undefined
+              await close(true)
               throw e
             }
           },
@@ -260,7 +277,7 @@ export function createBatchWorker(file) {
         check()
         return snapshot(key,name)
       } catch (e) {
-        if (!stopped) await send('release',key,name,'')
+        if (!stopped) await send('release',key,name,'').catch(()=>{})
         throw e
       }
     },
@@ -282,7 +299,7 @@ export function createBatchWorker(file) {
         check()
         return snapshot(key,name)
       } catch (e) {
-        if (!stopped) await send('release',key,name,'')
+        if (!stopped) await send('release',key,name,'').catch(()=>{})
         throw e
       }
     },
@@ -291,40 +308,13 @@ export function createBatchWorker(file) {
       if (typeof partitions==='string') throw new TypeError('expected a sequence of JSON lists: use prepare for one list')
       const check=guard(signal)
       check()
-      let cancel
-      function wrapSync(it) {
-        const next=it.next
-        let closed=false
-        function end() {
-          if (closed) return {done:true}
-          closed=true
-          const fn=it.return
-          return fn==null?{done:true}:Reflect.apply(fn,it,[])
-        }
-        cancel=()=>{
-          detach()
-          try { Promise.resolve(end().value).catch(()=>{}) } catch { /* preserve cancellation */ }
-        }
-        return {next:()=>Reflect.apply(next,it,[]),return:end}
-      }
-      let listener
-      function detach() {
-        readers.delete(cancel)
-        listener?.[Symbol.dispose]()
-      }
-      const loop={wrapSync,failed:false}
+      const loop={failed:false}
       for await (const json of recordSource(partitions,signal,check,loop)) {
         try {
           check()
           const result=await send('chunk',0,name,json,args)
           check()
-          if (cancel) {
-            // A paused synchronous producer has no pending pull to interrupt.
-            if (typeof signal?.addEventListener==='function')
-              listener=addAbortListener(signal,cancel)
-            readers.add(cancel)
-            try { yield result } finally { detach() }
-          } else yield result
+          yield result
           check()
         } catch (e) {
           // Explicit consumer return at yield bypasses this catch and awaits cleanup.

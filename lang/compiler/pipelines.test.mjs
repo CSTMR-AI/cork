@@ -168,7 +168,7 @@ test('reserved block names explain renaming while stray end keeps the block hint
     return JSON.parse(lines.join('\n')).diagnostics?.[0]
   }
   for(const name of ['end','cleanup']) {
-    for(const text of ['read('+name+') = 1','read(x) = do\n  '+name+' = x\n  x\nend']) {
+    for(const text of ['read('+name+') = 1','read(x) = do\n  '+name+' = x\n  x\nend','read(x) = do\n  '+name+' : Int = x\n  x\nend']) {
       const bad=await check('read : Int -> Int\n'+text)
       assert.equal(bad.code,name==='cleanup' && !text.includes('do')?'SOURCE_ERROR':'UNEXPECTED_END')
       assert.equal(bad.line,text.includes('do')?4:3)

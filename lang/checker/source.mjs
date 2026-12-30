@@ -80,7 +80,7 @@ export function layout(all) {
       // Only refine an existing layout failure. An apparent binding in a
       // block can consume its opener and leave the real end unmatched.
       const next=all[t.index+1]?.kind==='space' ? all[t.index+2] : all[t.index+1]
-      if (next?.text==='=') mistakenBinding ??= t
+      if (next?.text==='=' || top==='do' && next?.text===':') mistakenBinding ??= t
       if (top !== 'do') {
         const name=mistakenBinding || (next?.text===':' || top==='(' &&
           ['(',','].includes(prev?.text) && [',',')','->'].includes(next?.text) ? t : null)

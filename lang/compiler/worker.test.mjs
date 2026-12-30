@@ -836,3 +836,141 @@ for(const action of ['abort','close','complete']) test(`sync chunks clean up on 
     assert.equal(end.mock.callCount(),action==='complete'?0:1)
   } finally {await worker.close()}
 })
+
+for (const method of ['prepareRows','preparePages','chunks']) {
+  test(`${method} producer cleanup matrix`,async t=>{
+    const {out}=await fixture(t)
+    const {createBatchWorker}=await import(pathToFileURL(join(out,'crk_worker.js')))
+    const {Worker}=await import('node:worker_threads')
+    const {getEventListeners}=await import('node:events')
+    const worker=createBatchWorker('Gallery.js')
+    const post=t.mock.method(Worker.prototype,'postMessage')
+    const chunks=method==='chunks', rows=method==='prepareRows'
+    const outcomes=['normal end','abort','polling-only','pull failure','input failure',
+      ...(chunks?['consumer break','polling-only break']:[])]
+    try {
+      for (const mode of ['sync','async']) for (const outcome of outcomes)
+        for (const cleanup of ['returns','throws','throwing getter','never settles','pending value','non-object']) {
+          await t.test(`${mode} / ${outcome} / ${cleanup}`,async ()=>{
+            const start=post.mock.callCount()
+            const controller=new AbortController(), cancelled=Error('cancelled'), failure=Error('read failed')
+            const cleanupFailure=Error('cleanup failed')
+            const closing=Promise.withResolvers(), pending=new Promise(()=>{})
+            const polling=outcome.startsWith('polling-only'), breaking=outcome.endsWith('break')
+            const normal=outcome==='normal end'
+            let polled=false, reads=0, lookups=0, returns=0, timer
+            const signal=polling?{throwIfAborted(){if(polled) throw cancelled}}:controller.signal
+            const page=rows?JSON.stringify(tile):JSON.stringify([tile])
+            const parts={
+              [mode==='sync'?Symbol.iterator:Symbol.asyncIterator](){return this},
+              next(){
+                if (reads++ && normal) return {done:true}
+                if (outcome==='pull failure') throw failure
+                if (outcome==='abort') controller.abort(cancelled)
+                if (outcome==='polling-only') polled=true
+                return {done:false,value:outcome==='input failure'?'broken':page}
+              },
+              get return(){
+                lookups++
+                if (cleanup==='throwing getter') throw cleanupFailure
+                return function(){
+                  assert.equal(this,parts)
+                  returns++
+                  closing.resolve()
+                  if (cleanup==='throws') throw cleanupFailure
+                  if (cleanup==='non-object') return 0
+                  if (cleanup==='never settles' && mode==='async') return pending
+                  return {done:true,value:['pending value','never settles'].includes(cleanup)?pending:undefined}
+                }
+              }
+            }
+            function bounded(result){
+              return Promise.race([result,new Promise((_,reject)=>{
+                timer=setTimeout(()=>reject(Error('still waiting for producer cleanup')),1000)
+              })]).finally(()=>clearTimeout(timer))
+            }
+            const iter=chunks?worker.chunks('rank_keys',parts,'[]',signal):null
+            if (normal) {
+              if (iter) assert.deepEqual(await Array.fromAsync(iter),[[1n]])
+              else {
+                const snap=await worker[method]('rank_keys',parts,signal)
+                try {assert.deepEqual(await snap.run(),[1n])} finally {await snap.release()}
+              }
+            } else if (breaking) {
+              assert.deepEqual(await iter.next(),{done:false,value:[1n]})
+              polled=polling
+              const result=iter.return()
+              if (!polling && ['throwing getter','throws'].includes(cleanup))
+                await assert.rejects(bounded(result),err=>err===cleanupFailure)
+              else if (!polling && cleanup==='non-object') await assert.rejects(bounded(result),TypeError)
+              else {
+                if (!polling && (cleanup==='never settles' || mode==='sync' && cleanup==='pending value')) {
+                  await bounded(closing.promise)
+                  controller.abort(cancelled)
+                }
+                assert.deepEqual(await bounded(result),{done:true,value:undefined})
+              }
+            } else {
+              const result=iter?iter.next():worker[method]('rank_keys',parts,signal)
+              const expected=outcome==='input failure'?/invalid JSON/:err=>err===(outcome==='pull failure'?failure:cancelled)
+              await assert.rejects(bounded(result),expected)
+              if (!iter) {
+                const messages=post.mock.calls.slice(start).map(call=>call.arguments[0])
+                assert.equal(messages[0].op,'begin')
+                assert.deepEqual(messages.filter(m=>m.op==='release').map(m=>m.key),[messages[0].id])
+                assert.ok(!messages.some(m=>m.op==='finish'))
+              }
+            }
+            assert.equal(getEventListeners(controller.signal,'abort').length,0)
+            controller.abort()
+            if (iter) await iter.return()
+            assert.equal(lookups,normal?0:1)
+            assert.equal(returns,normal || cleanup==='throwing getter'?0:1)
+          })
+        }
+    } finally {await worker.close()}
+  })
+}
+
+for (const mode of ['sync','async']) test(`${mode} cancellation during next lookup does not pull`,async t=>{
+  const {out}=await fixture(t)
+  const {createBatchWorker}=await import(pathToFileURL(join(out,'crk_worker.js')))
+  const worker=createBatchWorker('Gallery.js')
+  const controller=new AbortController(), reason=Error('cancelled in next getter')
+  let reads=0,returns=0
+  const parts={
+    [mode==='sync'?Symbol.iterator:Symbol.asyncIterator](){return this},
+    get next(){
+      controller.abort(reason)
+      return ()=>{ reads++; return {done:false,value:'[]'} }
+    },
+    return(){ returns++; return {done:true} }
+  }
+  try {
+    await assert.rejects(worker.preparePages('rank_keys',parts,controller.signal),e=>e===reason)
+    assert.deepEqual([reads,returns],[0,1])
+  } finally {await worker.close()}
+})
+
+for (const method of ['prepareRows','preparePages']) test(`${method} preserves the original failure if release fails`,async t=>{
+  const {out}=await fixture(t)
+  const {createBatchWorker}=await import(pathToFileURL(join(out,'crk_worker.js')))
+  const {Worker}=await import('node:worker_threads')
+  const worker=createBatchWorker('Gallery.js')
+  const post=Worker.prototype.postMessage
+  const failure=Error('original pull failure')
+  let releases=0,returns=0
+  t.mock.method(Worker.prototype,'postMessage',function(message,...rest){
+    if (message.op==='release') { releases++; throw Error('worker disconnected during release') }
+    return Reflect.apply(post,this,[message,...rest])
+  })
+  const parts={
+    [Symbol.iterator](){return this},
+    next(){throw failure},
+    return(){returns++;return {done:true}}
+  }
+  try {
+    await assert.rejects(worker[method]('rank_keys',parts),e=>e===failure)
+    assert.deepEqual([releases,returns],[1,1])
+  } finally {await worker.close()}
+})
