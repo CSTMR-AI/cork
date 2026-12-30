@@ -365,9 +365,9 @@ Use trusted local C11 and C12 archives, an empty local results directory and CPU
 
 ~~~sh
 for i in 1 2; do
-  taskset -c 0,1 node scripts/benchmarks/worker-cost.mjs "$C12" --attribute . > "$RESULTS/worker-$i.jsonl"
+  taskset -c 2,3 node scripts/benchmarks/worker-cost.mjs "$C12" --attribute . > "$RESULTS/worker-$i.jsonl"
 done
-taskset -c 0 node scripts/benchmarks/worker-cost.mjs "$C12" --attribute . > "$RESULTS/shared.jsonl"
+taskset -c 2 node scripts/benchmarks/worker-cost.mjs "$C12" --attribute . > "$RESULTS/shared.jsonl"
 for i in 1 2 3; do
   taskset -c 2,3 node scripts/benchmarks/memory.mjs "$C12" --ingest --global-budget > "$RESULTS/memory-$i.json"
 done

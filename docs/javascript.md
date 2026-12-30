@@ -217,6 +217,12 @@ The worker validates each page before requesting another. Only a successfully co
 
 Supply pages lazily to avoid producing one giant JSON string. This bounds the size of each transfer. The worker still retains the complete validated list, and a global sort needs working memory. Check peak memory before use. Under a fixed budget, prefer independent partitions if the operation permits them.
 
+### Filter large text fields
+
+On opt-in batch builds, eligible list pipelines can avoid a temporary lowercase copy for expressions such as `is_some(text_index(text_lower(page.body), "blue"))`. This optimisation covers fixed lowercase ASCII words of 1–32 letters in fields of at least 1,024 UTF-16 code units. A match on ASCII letters survives lowercasing. On a miss with non-ASCII input, Cork checks the whole lowercase string so that Unicode mappings such as `K` to `k` still work. Dynamic queries retain the ordinary membership path.
+
+This reduces temporary storage on some workloads. It can cost more CPU on long misses. Measure peak RSS and elapsed time on representative inputs. A successful memory check on one fixture gives no guarantee for larger inputs, Unicode-heavy data or a large result.
+
 ### Process independent partitions
 
 For a large filter or map, feed the worker a lazy sequence of JSON lists. The experimental `chunks` iterator accepts synchronous or asynchronous sources. It pulls one partition at a time, validates and runs it in one worker exchange, and yields an independent result without retaining a snapshot. Keep the same worker open across partitions.

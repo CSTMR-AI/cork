@@ -470,3 +470,56 @@ In the first 10,000-row sustained worker trial, elapsed time fell from 11.10 to 
 The independent repeat also exceeded the threshold. C11 / C12 p95 was 7.17 / 8.40 ms, with elapsed medians of 10.89 / 11.33 ms. The same-worker control using C11 twice gave p95 of 7.24 / 6.23 ms. Each trial uses six fresh processes per mode and 24 measured passes per process. Report the two increases for review despite the substantial variation in the control. This workload exercises prepared queries, separate from the new ingestion operations.
 
 **Recommendation.** Continue synthetic evaluation of prepared data and independent partitions. Hold deadline-sensitive worker adoption pending latency attribution. Keep fresh search under observation. Neither the global snapshot nor whole-list processing qualifies for the 256 MiB budget. No preview approval is implied.
+
+## C13 council evidence — synthetic evaluation only
+
+See the [compiler reproduction instructions](../../lang/compiler/README.md#sustained-callback-attribution-and-global-memory-budget). All measurements use Node 24 on one Linux host. Keep the existing gates and review increases above 10%. These observations do not authorise a release.
+
+### Global and partitioned memory
+
+Nine fresh processes per path, three rotated blocks, unchanged 8,192 records with long bodies, exact ordered IDs checked every time. Times are pooled medians in milliseconds. RSS is the maximum across the nine processes including worker memory.
+
+| Path | C12 ms | C13 ms | C12 MiB | C13 MiB |
+| --- | ---: | ---: | ---: | ---: |
+| One giant JSON list | 876.2 | 561.6 | 439.1 | 379.9 |
+| Paged input, one global query | 716.3 | 620.6 | 293.2 | 222.7 |
+| Independent chunks | 472.9 | 498.4 | 162.3 | 164.2 |
+
+Direct JS took 551.9 ms for the full input and 279.7 ms for partitions. The paged global query was 1.12× full-input JS, and independent chunks were 1.78× partitioned JS. The JS baselines run on the calling thread. Partition time increased 5.4%. Host load varied, so treat elapsed changes as observations only.
+
+Separate checkpoint runs found a 197.6 to 286.2 MiB rise from preparation to execution on C12. C13 went from 194.9 to 195.2 MiB. The same validated rows remain live through the single global invocation. For fixed lowercase ASCII words the filter can now short-circuit positive matches without creating long lowercase strings. On misses requiring Unicode casing it still lowers the entire string. The small ordered ID result fits alongside the snapshot. One giant input already reached 379.2 MiB at preparation. Prefer lazy pages for this global fixture. Keep testing Unicode-heavy data, larger results and global sorts before extending that recommendation.
+
+### Fresh and repeated queries
+
+Two independent confirmation blocks on CPUs 2 and 3. Pooled milliseconds across the eight candidate processes, with eight additional same-compiler controls and balanced import and timing orders.
+
+| Operation | JS | C12 | C13 | C13 / JS | Control-adjusted assessment |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Ordinary filter | 1.95 | 12.55 | 12.42 | 6.38 | No sustained slowdown |
+| Fresh ranked search | 3.10 | 12.40 | 12.56 | 4.05 | Inconclusive |
+| Four fresh | 8.62 | 43.57 | 45.85 | 5.32 | Inconclusive |
+| Four prepared | 8.63 | 16.54 | 16.36 | 1.90 | Inconclusive |
+
+Fresh search ratios reversed between blocks (1.086 and 0.840). Four fresh calls were 5.2% slower overall. The second block's 9.1% increase was within the same-compiler spread of 10.0%. The prepared ratio reached 1.069 in only one block. The ordinary object validation boundary remains unchanged. This workload uses dynamic queries and does not invoke the new literal shortcut.
+
+### Sustained worker latency
+
+The C11/C12 p95 increase did not recur consistently. On CPUs 2 and 3, paired blocks gave 6.04/5.43 and 6.34/6.38 ms. Identical C12 copies measured 5.49 and 5.80 ms. Replacing the worker alone produced 7.11 and 5.54 ms, and replacing only the runtime produced 5.99 and 5.24 ms. Neither change isolated a repeatable cause.
+
+C12 and C13 use byte-identical Gallery and worker modules. The runtime grew by 516 bytes. The table pools two final blocks on CPUs 2 and 3, each with six fresh processes per arm and 24 measured seven-query passes per process on 10,000 rows. The strict suite ran separately on CPU 4. Times are milliseconds. Each gap is the largest heartbeat interval within one pass. Peak is the largest process RSS in MiB.
+
+| Arm | Median elapsed | Gap p50 | p95 | p99 | Max | Peak |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Direct JS | 13.23 | 13.37 | 27.67 | 32.96 | 95.81 | 72.62 |
+| C12 | 17.59 | 2.37 | 9.78 | 19.18 | 44.17 | 96.59 |
+| C13 | 14.64 | 2.20 | 8.43 | 18.63 | 46.33 | 102.68 |
+| Identical C13 | 16.39 | 2.45 | 9.62 | 25.41 | 47.22 | 94.12 |
+| C12 runtime | 14.08 | 2.16 | 8.38 | 24.09 | 31.72 | 100.36 |
+| Shift runtime source | 15.98 | 2.44 | 10.24 | 20.50 | 37.48 | 94.90 |
+| Structured clone | 21.77 | 3.22 | 15.12 | 33.65 | 38.34 | 94.18 |
+
+C13 took 1.11× JS elapsed. Block p95 moved from 10.86 to 12.19 ms and from 7.97 to 6.89 ms. Identical C13 controls gave 9.62 and 8.89 ms. The first increase warrants monitoring. On the alternate CPU pair during concurrent benchmarks, C12/C13/control p95 reached 10.59/18.63/8.42 ms. A separate single-CPU run on CPU 2 gave 12.57/7.27/9.26 ms. Scheduling conditions and outliers matter. No stable causal estimate follows from these differences.
+
+Stage probes gave block medians of 0.64–1.48 ms sending, 10.31–13.05 ms executing including packing, 1.15–2.51 ms delivering and 0.26–0.29 ms reconstructing per pass. Asynchronously reported worker GC medians were near 0.27 ms. Host GC overlapped 6 of 16 probe gaps at or above each block's p95. The clone substitution increased elapsed time in both blocks. Retain packed transfer. Layout shifts changed direction between blocks. Neither host reconstruction nor GC explains all outliers.
+
+**Council recommendation.** Keep batch and workers opt-in. Accept the measured global paged fixture for continued evaluation under 256 MiB. Keep hard deadlines, giant single inputs and general memory guarantees out of scope. Repeat on quiet cores with scheduler traces and negative Unicode searches. Preview.4 remains unapproved.
