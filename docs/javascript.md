@@ -239,7 +239,7 @@ try {
 }
 ~~~
 
-The client pauses the producer after 128 records or once buffered text reaches 1,048,576 UTF-16 code units, whichever comes first. A single record can exceed that target. The worker validates each group before the next pull. Failed input discards the partial snapshot. Errors identify the zero-based row. With a native `AbortSignal`, aborting interrupts a pending asynchronous pull. Closing the worker also interrupts that pull. Cork requests iterator cleanup and discards any unpublished snapshot. Rejection does not wait for a stalled upstream `return()`. A late upstream failure is observed without changing the outcome. The producer still owns its resources, so pass it the same signal to stop the underlying I/O. Synchronous JavaScript cannot be preempted during a blocking call. A signal-like object with only `throwIfAborted()` is checked at record and transfer boundaries.
+The client pauses the producer after 128 records or once buffered text reaches 1,048,576 UTF-16 code units, whichever comes first. A single record can exceed that target. The worker validates each group before the next pull. Failed input discards the partial snapshot. Errors identify the zero-based row. With a native `AbortSignal`, aborting interrupts a pending asynchronous pull. Closing the worker also interrupts that pull. Cork then discards any unpublished snapshot and requests cleanup with `return()`. It does so only for a producer it has opened and that has not finished by itself. If you abort while the worker is starting, a file or socket that you passed in directly is left untouched. Sharing the signal with it closes it in that case too. Rejection does not wait for a stalled upstream `return()`. A late upstream failure is observed without changing the outcome. The producer still owns its resources, so pass it the same signal to stop the underlying I/O. Synchronous JavaScript cannot be preempted during a blocking call. A signal-like object with only `throwIfAborted()` is checked at record and transfer boundaries.
 
 This keeps the complete validated list for global operations, including stable sorts. If the source already supplies pages, use `preparePages`. When each partition is independent, `chunks` avoids retaining the global list.
 
@@ -339,9 +339,13 @@ async function readPages(worker, pages, signal, consume) {
 }
 ~~~
 
-This example ranks **within** each page. For global ranking, await the complete snapshot before publishing any result and release it in a `finally` block. An abort cannot undo a page already consumed. Breaking the loop requests iterator cleanup. Close the worker when all users are finished.
+This example ranks **within** each page. For global ranking, await the complete snapshot before publishing any result and release it in a `finally` block. An abort cannot undo a page already consumed. Breaking the loop requests iterator cleanup and waits for it. An abort during that wait ends it, even when the cleanup itself made the abort. The rest of the cleanup still runs, but the loop does not wait and does not report its errors. In a `finally` block, finish the cleanup first and abort last. Close the worker when all users are finished.
 
-A real AbortSignal can interrupt a pending asynchronous read. A polling-only object with `throwIfAborted()` is checked between steps. A synchronous pull, a worker operation already in flight or an external resource that ignores cancellation can still take time to finish.
+A real AbortSignal can interrupt a pending asynchronous read. A polling-only object with `throwIfAborted()` is checked between steps. A synchronous pull must return before cancellation can run. An external resource that ignores the signal can keep working after Cork has stopped waiting for it.
+
+An abort does not wait for the worker, but it does not stop the worker either. The page or group already sent is still processed. Later calls to `chunks`, `preparePages` and `prepareRows` wait for that to finish before they send anything, so retries with a deadline do not build up a queue. You can abort that wait too. To stop a long query, close the worker.
+
+An abort that arrives before `prepareRows` or `preparePages` reports success always wins, so an aborted call never leaves you a snapshot to release. With `chunks`, an abort in the last moment before a page is delivered can still deliver that page. The next step of the loop then reports the abort.
 
 ### Preserve host method-call order
 

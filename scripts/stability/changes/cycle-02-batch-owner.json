@@ -1,0 +1,10 @@
+[
+  {
+    "class":"C",
+    "impact":"Aborting prepareRows, preparePages or chunks no longer waits for a starting or busy batch worker. A producer is opened only after the abort listener is installed, so it is left untouched when that fails. A producer that reported its end is never closed. Later calls wait for abandoned requests to drain.",
+    "evidence":"Boundary faults, real files and sockets, bounded queues behind a blocked worker and exact microtask windows. Deliberate faults confirm that the tests can fail.",
+    "migration":"Call shapes and declarations are unchanged. After an abort the worker may still be finishing the abandoned request, so close it if that work must stop. Keep passing the same AbortSignal to the producer.",
+    "rollback":"Rebuild with the preceding batch compiler. No source change is needed.",
+    "regression":"lang/compiler/worker-cancel.test.mjs"
+  }
+]

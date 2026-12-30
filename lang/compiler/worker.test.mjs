@@ -1038,21 +1038,22 @@ test('polling-only cancellation after a sync value getter interrupts its pending
   } finally {clearTimeout(timer)}
 })
 
-test('a listener setup failure closes an already-opened producer',async t=>{
+test('a listener setup failure is reported before the producer is opened',async t=>{
   const {out}=await fixture(t)
   const {createBatchWorker}=await import(pathToFileURL(join(out,'crk_worker.js')))
   const worker=createBatchWorker('Gallery.js')
   t.after(()=>worker.close())
   const {signal}=new AbortController(), reason=Error('cannot install listener')
   t.mock.method(signal,'addEventListener',()=>{throw reason})
-  let returns=0
+  let opens=0, returns=0
   const parts={
-    [Symbol.iterator](){return this},
+    [Symbol.iterator](){opens++;return this},
     next(){assert.fail('unexpected pull')},
     return(){returns++;return {done:true}}
   }
   await assert.rejects(worker.preparePages('rank_keys',parts,signal),e=>e===reason)
-  assert.equal(returns,1)
+  assert.equal(opens,0)
+  assert.equal(returns,0)
 })
 
 test('abort listener disposal cannot obscure a producer failure',async t=>{

@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Optional [local contribution rehearsal](docs/contribute.md), [Feedback Privacy Charter](docs/privacy.md), private statistics and simulated approval gates. Existing bundles remain local. Try `cork feedback demo` with synthetic fixtures.
+- Aborting an experimental batch worker call no longer waits for a busy or starting worker, and retries do not queue up behind it. See [cancelling a page source](docs/javascript.md#cancelling-a-page-source).
 
 ## 0.1.0-preview.3
 
