@@ -403,3 +403,70 @@ The separate repeat after other measurements stopped gave elapsed medians of JS 
 A six-process control using C10 for both comparison slots produced 12.23 versus 12.43 ms for search and 36.89 versus 40.20 ms for four fresh calls. The harness therefore showed a 9% spread for repeated calls even with identical compiler code. This limits attribution, especially for repeated calls. It does not explain away the single-search signal.
 
 Recommend a gated, synthetic evaluation of prepared data, high-cardinality ranking and independent partitions. Hold general adoption of fresh search and deadline-sensitive workers pending targeted profiling and host-budget review. Exclude whole-list processing from the 256 MiB trial. Keep the existing compiler pin and default generation. This proposal changes no release status.
+
+## C12 • Confirmation and ingestion
+
+**Review council evidence, synthetic only.** Linux, Node 24.19.0, processes pinned to CPUs 2 and 3. Fresh children ran sequentially. Every timed call matched its independent reference. The [reproduction procedure](../../lang/compiler/README.md#confirm-a-fresh-search-signal) records individual samples, import order, same-build controls and separate confirmation blocks. All worker and batch APIs remain optional.
+
+### Fresh search remains inconclusive
+
+Replaying the earlier 144-call comparison in both loading orders gave C10 and C11 medians of 11.89 and 12.46 ms for ranked search (+4.8%) and 40.16 and 41.36 ms for four fresh calls (+3.0%). The original increases of 13.5% and 11.3% did not repeat at that magnitude.
+
+The new controlled comparison ran two blocks. Each used four paired processes and four same-compiler processes. A confirmed slowdown must exceed 5% and the observed control spread in both blocks, with agreement from at least three of four paired processes per block. The numbers below are candidate/baseline ratios. The control column compares two copies of C10 in block one and two copies of C11 in block two.
+
+| Workload | Block one | Control one | Block two | Control two | Finding |
+|---|---:|---:|---:|---:|---|
+| Search | 1.092 | 1.007 | 0.956 | 0.989 | Inconclusive |
+| Four fresh | 1.228 | 0.986 | 0.937 | 0.996 | Inconclusive |
+| Four prepared | 0.991 | 0.931 | 0.942 | 1.104 | No sustained slowdown |
+
+Two additional fresh processes per probe isolated specific changes. Times below are pooled median milliseconds, with the C10 reference in the same processes.
+
+| Substitution | Search reference / probe | Four fresh reference / probe |
+|---|---:|---:|
+| C11 generated module with C10 runtime | 8.17 / 9.15 | 31.84 / 33.24 |
+| C11 with C10 ranking function | 8.28 / 8.04 | 27.40 / 28.17 |
+| C10 runtime padded to C11 length | 9.53 / 8.42 | 33.35 / 34.42 |
+| JIT disabled for both C10 and C11 | 33.05 / 36.57 | 133.16 / 144.33 |
+
+Shifting source offsets moved the two workloads in opposite directions. Disabling the JIT increased absolute time and still left a gap. Restoring the previous ranking function did not consistently reverse the differences. No single substitution establishes a cause. The fixture has 43 ranks and never enters the high-cardinality fallback.
+
+The consistent cost was converting the same rows repeatedly. On C11 a timed snapshot took 5.63 ms, and a query after preparation took 1.72 ms. Four fresh calls took 35.83 ms versus 12.87 ms including one preparation. Inspector sampling estimated C10 / C11 allocations of 39.92 / 39.90 MB for four fresh calls and 12.90 / 13.09 MB with preparation. Sampling is approximate. Prepare once for stable inputs, and replace the snapshot on any update. Automatic caching of mutable host objects would violate the ownership contract.
+
+### Memory and delivery
+
+Nine fresh processes per mode used 8,192 records with roughly 8 KiB of text each. Each page contains 128 records. The same selection returned the same complete ordered ID list in every mode. Elapsed time includes generation, serialization, validation, execution, delivery and shutdown.
+
+| Mode | Median ms | Peak RSS MiB median / max |
+|---|---:|---:|
+| JS whole list | 475.82 | 346 / 352 |
+| C11 whole list | 552.79 | 438 / 439 |
+| C12 whole list | 602.52 | 439 / 439 |
+| C12 streamed input, one global query | 614.51 | 283 / 285 |
+| JS independent pages | 274.94 | 114 / 116 |
+| C11 manual pages | 552.13 | 158 / 162 |
+| C11 worker iterator | 561.76 | 160 / 171 |
+| C12 worker iterator | 462.94 | 161 / 167 |
+
+C12 whole-list elapsed time increased 9% in this trial. Streaming pages into one global snapshot cut peak memory by 35% but still exceeded 256 MiB. Separate checkpoints showed a median cumulative high-water mark of 249 MiB at whole-list encoding and 379 MiB after preparation. With streamed input, preparation peaked at 198 MiB and the result stage reached 283 MiB. Streaming avoids one giant serialized input but retains the validated records.
+
+Independent pages now require one request and response per page instead of separate prepare, run and release exchanges. The iterator reduced median time by 17.6% against the previous iterator. All nine candidate runs passed the 256 MiB check. Keep whole-list and global-snapshot paths excluded on this budget. Only independently composable operations qualify for this partitioned result.
+
+### C12 against C11
+
+The same controlled harness measured the following pooled medians across both comparison blocks. The classification is based on process agreement within each block, so it can differ from a simple pooled comparison.
+
+| Operation | JS ms | C11 ms | C12 ms | C12 / JS | Classification |
+|---|---:|---:|---:|---:|---|
+| Filter | 1.37 | 8.20 | 8.43 | 6.15 | No sustained slowdown |
+| Search | 2.62 | 9.02 | 9.04 | 3.45 | No sustained slowdown |
+| Four fresh | 6.40 | 30.55 | 32.32 | 5.05 | Inconclusive |
+| Four prepared | 6.73 | 12.08 | 12.66 | 1.88 | No sustained slowdown |
+
+Four fresh calls were 5.8% slower in the pooled comparison, while the two same-compiler controls showed differences of 10.9% and 11.3%. Retain this as an open measurement question. A separate experiment counting array names and symbols separately won only four of twelve processes. The ordinary array validation path is unchanged.
+
+In the first 10,000-row sustained worker trial, elapsed time fell from 11.10 to 10.63 ms, but p95 of the largest heartbeat gap rose from 5.83 to 7.03 ms. This crossed the proposed 10% review threshold.
+
+The independent repeat also exceeded the threshold. C11 / C12 p95 was 7.17 / 8.40 ms, with elapsed medians of 10.89 / 11.33 ms. The same-worker control using C11 twice gave p95 of 7.24 / 6.23 ms. Each trial uses six fresh processes per mode and 24 measured passes per process. Report the two increases for review despite the substantial variation in the control. This workload exercises prepared queries, separate from the new ingestion operations.
+
+**Recommendation.** Continue synthetic evaluation of prepared data and independent partitions. Hold deadline-sensitive worker adoption pending latency attribution. Keep fresh search under observation. Neither the global snapshot nor whole-list processing qualifies for the 256 MiB budget. No preview approval is implied.

@@ -332,3 +332,29 @@ trial isolated-steady worker-cost "$C10" --steady
 ~~~
 
 For a same-compiler control, make two temporary copies of the C10 checkout. Copy only the candidate’s `adoption.mjs` and `adoption-worker.mjs` benchmark drivers into both copies. From one copy run `taskset -c 0,1 node scripts/benchmarks/adoption.mjs compare /absolute/path/to/other-copy`. Both output directories now use C10. Treat any difference as measurement variability.
+
+### Confirm a fresh-search signal
+
+Use trusted local compiler trees and Node 24. Run one job at a time on the same pair of available cores, with no competing benchmark jobs. The commands below use the CPU affinity of the C12 study. Keep each JSON Lines file in a new private results directory outside the repository. Record the compiler commits alongside the files. Each line contains synthetic data only. The first line identifies the generated runtimes by Git blob ID.
+
+~~~sh
+taskset -c 2,3 node scripts/benchmarks/reliability.mjs "$C10" "$C11" > "$RESULTS/history.jsonl"
+taskset -c 2,3 node scripts/benchmarks/reliability.mjs "$C10" "$C11" --components > "$RESULTS/components.jsonl"
+taskset -c 2,3 node scripts/benchmarks/gallery-profile.mjs "$C10" > "$RESULTS/profile-before.json"
+taskset -c 2,3 node scripts/benchmarks/gallery-profile.mjs "$C11" > "$RESULTS/profile-after.json"
+taskset -c 2,3 node scripts/benchmarks/reliability.mjs "$C11" . > "$RESULTS/candidate.jsonl"
+~~~
+
+The regular command always runs two independent blocks. Each interleaves four fresh candidate comparisons and four same-compiler controls. The control builds use the baseline twice in block one and the candidate twice in block two. Import order reverses in half the processes. JS and both Cork slots rotate through all six timing orders twice after four warm-ups. Every result is checked against an independent oracle. Snapshot timing stops before executing the validation query. Query-only timing excludes preparation. Retain the per-call samples, process medians and control results.
+
+A block signals when the pooled candidate/baseline ratio exceeds both 1.05 and the control ratio in either direction, and at least three of four process ratios exceed the same limit. Both blocks must signal to classify a regression as confirmed and exit nonzero. A pooled increase above 5% in either block without confirmation is inconclusive. This screening rule does not establish significance or replace the seven performance gates. Investigate inconclusive signals before adoption.
+
+The optional component probes are specific to C10 and C11. Each runs in both import orders. They substitute the C11 generated module on the C10 runtime, restore the C10 rank function in C11, pad the C10 runtime to the candidate length and separately disable the V8 JIT. Temporary substitutions never enter a build. These probes are diagnostic and cannot establish causation from a single pair.
+
+For ingestion, repeat the following uninstrumented trial three times in fresh processes, retaining separate outputs. Run an additional trial with `--profile` for cumulative memory checkpoints.
+
+~~~sh
+taskset -c 2,3 node scripts/benchmarks/memory.mjs "$C11" --ingest
+~~~
+
+Compare global page ingestion against the whole-list query and compare independent chunks against the previous iterator. The existing partition budget check still runs. Keep the high-water mark for global queries separate from that check.

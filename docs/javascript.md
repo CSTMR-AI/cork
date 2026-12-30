@@ -194,9 +194,32 @@ Use this path for JSON-compatible inputs. Numbers follow JavaScript JSON parsing
 
 Requests execute serially in each worker. Reuse prepared queries, release old snapshots after their readers finish and close the worker when done. Closing terminates the worker and rejects outstanding requests. A worker isolates CPU execution but is not a security sandbox. Startup, data transfer and delivery of a large result can add latency and memory use. Measure both end-to-end time and callback delay.
 
+### Ingest pages for one global query
+
+When a global operation needs every row, use the experimental worker’s `preparePages` with an iterable or async iterable of JSON array strings. For example, ranking all tiles must preserve ties across page boundaries.
+
+~~~js
+const worker = createBatchWorker('Gallery.js')
+try {
+  const ranked = await worker.preparePages('rank_keys', pages)
+  try {
+    const ids = await ranked.run()
+    await consume(ids)
+  } finally {
+    await ranked.release()
+  }
+} finally {
+  await worker.close()
+}
+~~~
+
+The worker validates each page before requesting another. Only a successfully completed input exposes a snapshot. Failure discards the partial collection. Input order is preserved and `runWith` can reuse the completed snapshot. The JSON rules above still apply to every page.
+
+Supply pages lazily to avoid producing one giant JSON string. This bounds the size of each transfer. The worker still retains the complete validated list, and a global sort needs working memory. Check peak memory before use. Under a fixed budget, prefer independent partitions if the operation permits them.
+
 ### Process independent partitions
 
-For a large filter or map, feed the worker a lazy sequence of JSON lists. The experimental `chunks` iterator accepts synchronous or asynchronous sources. It pulls one partition at a time, validates it and releases its snapshot before yielding the result. Keep the same worker open across partitions.
+For a large filter or map, feed the worker a lazy sequence of JSON lists. The experimental `chunks` iterator accepts synchronous or asynchronous sources. It pulls one partition at a time, validates and runs it in one worker exchange, and yields an independent result without retaining a snapshot. Keep the same worker open across partitions.
 
 ~~~js
 const worker = createBatchWorker('Gallery.js')
