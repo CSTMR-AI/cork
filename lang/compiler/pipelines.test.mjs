@@ -129,3 +129,29 @@ test('batch filter projection fuses only total fields and respects frame limits'
     }
   }
 })
+
+test('only private sorted intermediates can be consumed by a map',async t=>{
+  const root=temp(t), file=join(root,'Ordered.crk')
+  writeFileSync(file,`module Ordered export (bump, ordered)
+bump : List(Int) -> List(Int)
+bump(xs) = map(xs, x -> x + 1)
+ordered : List(Int) -> List(Int)
+ordered(xs) = map(sort_by(xs, x -> x), x -> x + 1)
+`)
+  const {path}=build(file,{out:join(root,'out'),batch:true})
+  const m=await import(pathToFileURL(path))
+  assert.match(readFileSync(path,'utf8'),/R\.batchMap\(R\.batchRank\(.*?,true\)/)
+  const input=[9n,2n,-3n,2n,10n**31n]
+  for(const name of ['bump','ordered']) {
+    const expected=m[name](input)
+    const snapshot=m.$batch[name].prepare(input)
+    const result=snapshot()
+    assert.deepEqual(result,expected)
+    result[0]=0n
+    assert.deepEqual(snapshot(),expected)
+    const other=m.$batch[name==='bump'?'ordered':'bump'].reuse(snapshot)
+    assert.deepEqual(other(),m[name==='bump'?'ordered':'bump'](input))
+    assert.deepEqual(snapshot(),expected)
+  }
+  assert.deepEqual(input,[9n,2n,-3n,2n,10n**31n])
+})

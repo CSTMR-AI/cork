@@ -398,8 +398,8 @@ export function batchFilterField(xs,test,field) {
   return out
 }
 
-export function batchMap(xs,fn) {
-  const values=array(xs), out=new Array(values.length)
+export function batchMap(xs,fn,consume=false) {
+  const values=array(xs), out=consume ? values : new Array(values.length)
   for (let i=0;i<values.length;i++) out[i]=fn(values[i])
   return out
 }

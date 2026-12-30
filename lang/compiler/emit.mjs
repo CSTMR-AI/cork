@@ -344,7 +344,13 @@ export function emitDefinitions(items, library = false, verify = false, scope = 
       const xs=lower(input), value=lower(callback.body)
       if (!xs || !value) return
       const fn=local(callback.params[0])+'=>'+value
-      if (id==='map') return 'R.batchMap('+xs+','+fn+')'
+      if (id==='map') {
+        // A direct built-in Int sort creates a private, fresh result.
+        // Consume it only after sorting completes. No captured value can
+        // refer to this temporary and older runtimes ignore the extra flag.
+        const consume=builtinCall(input,'sort_by') && input.callee.proofs?.[0]?.key==='Ord/Int'
+        return 'R.batchMap('+xs+','+fn+(consume?',true':'')+')'
+      }
       return id==='sort_by' ? 'R.batchRank('+xs+','+fn+')' : 'R.batchList('+xs+').'+id+'('+fn+')'
     }
     function block(body) {
