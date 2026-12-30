@@ -125,9 +125,12 @@ export function createBatchWorker(file) {
     }
   }
   // Keep one interruptible pull per async producer.
-  function recordSource(source,signal,check) {
+  function recordSource(source,signal,check,wrapSync) {
     const open=source[Symbol.asyncIterator]
-    if (open==null) return { [Symbol.iterator]() { return source[Symbol.iterator]() } }
+    if (open==null) return { [Symbol.iterator]() {
+      const it=source[Symbol.iterator]()
+      return wrapSync?wrapSync(it):it
+    } }
     return {
       [Symbol.asyncIterator]() {
         const it=Reflect.apply(open,source,[])
@@ -157,13 +160,13 @@ export function createBatchWorker(file) {
             Promise.resolve(Reflect.apply(fn,it,[])).then(resolve,reject)
           })
         }
-        async function close() {
+        async function close(readFailed=false) {
           if (finished) return
           finished=true
           try {
             const end=it.return
             if (end) {
-              if (stopped || signal?.aborted) Promise.resolve(Reflect.apply(end,it,[])).catch(()=>{})
+              if (readFailed || stopped || signal?.aborted) Promise.resolve(Reflect.apply(end,it,[])).catch(()=>{})
               else {
                 const result=await wait(end)
                 if (!result || !['object','function'].includes(typeof result))
@@ -182,7 +185,7 @@ export function createBatchWorker(file) {
               if (step.done) { finish(); return {done:true} }
               return {done:false,value:step.value}
             } catch (e) {
-              try { await close() } catch { /* preserve the original error */ }
+              try { await close(true) } catch { /* preserve the original error */ }
               throw e
             }
           },
@@ -278,11 +281,38 @@ export function createBatchWorker(file) {
       if (typeof partitions==='string') throw new TypeError('expected a sequence of JSON lists: use prepare for one list')
       const check=guard(signal)
       check()
-      for await (const json of recordSource(partitions,signal,check)) {
+      let cancel
+      function wrapSync(it) {
+        const next=it.next
+        let closed=false
+        function end() {
+          if (closed) return {done:true}
+          closed=true
+          const fn=it.return
+          return fn==null?{done:true}:Reflect.apply(fn,it,[])
+        }
+        cancel=()=>{
+          detach()
+          try { Promise.resolve(end().value).catch(()=>{}) } catch { /* preserve cancellation */ }
+        }
+        return {next:()=>Reflect.apply(next,it,[]),return:end}
+      }
+      let listener
+      function detach() {
+        readers.delete(cancel)
+        listener?.[Symbol.dispose]()
+      }
+      for await (const json of recordSource(partitions,signal,check,wrapSync)) {
         check()
         const result=await send('chunk',0,name,json,args)
         check()
-        yield result
+        if (cancel) {
+          // A paused synchronous producer has no pending pull to interrupt.
+          if (typeof signal?.addEventListener==='function')
+            listener=addAbortListener(signal,cancel)
+          readers.add(cancel)
+          try { yield result } finally { detach() }
+        } else yield result
         check()
       }
       check()

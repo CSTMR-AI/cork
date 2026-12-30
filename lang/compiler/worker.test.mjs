@@ -632,3 +632,67 @@ test('flat batch readers check each field before later reads and keep indexed er
   assert.deepEqual(read(rows),[1n])
   assert.equal(traps,1)
 })
+
+for(const method of ['preparePages','chunks']) test(`${method} propagates a failed pull despite stalled cleanup`,async t=>{
+  const {out}=await fixture(t)
+  const {createBatchWorker}=await import(pathToFileURL(join(out,'crk_worker.js')))
+  const {Worker}=await import('node:worker_threads')
+  const {getEventListeners}=await import('node:events')
+  const worker=createBatchWorker('Gallery.js')
+  const post=t.mock.method(Worker.prototype,'postMessage')
+  const {signal}=new AbortController()
+  const failure=Error('page read failed')
+  let reads=0,returns=0,timer
+  const parts={
+    [Symbol.asyncIterator](){return this},
+    async next(){
+      if(reads++) throw failure
+      return {done:false,value:JSON.stringify([tile])}
+    },
+    return(){returns++;return new Promise(()=>{})}
+  }
+  try {
+    const iter=method==='chunks' && worker.chunks('rank_keys',parts,'[]',signal)
+    if(iter) assert.deepEqual(await iter.next(),{done:false,value:[1n]})
+    const result=iter?iter.next():worker.preparePages('rank_keys',parts,signal)
+    const timeout=new Promise((_,reject)=>{
+      timer=setTimeout(()=>reject(Error('still waiting for producer cleanup')),2000)
+    })
+    await assert.rejects(Promise.race([result,timeout]),error=>error===failure)
+    assert.deepEqual([reads,returns],[2,1])
+    assert.equal(getEventListeners(signal,'abort').length,0)
+    if(!iter) {
+      const messages=post.mock.calls.map(call=>call.arguments[0])
+      assert.deepEqual(messages.map(m=>m.op),['begin','append','release'])
+      assert.equal(messages[2].key,messages[0].id)
+    }
+  } finally {clearTimeout(timer);await worker.close()}
+})
+
+for(const action of ['abort','close','complete']) test(`sync chunks clean up on ${action}`,async t=>{
+  const {out}=await fixture(t)
+  const {createBatchWorker}=await import(pathToFileURL(join(out,'crk_worker.js')))
+  const {getEventListeners}=await import('node:events')
+  const worker=createBatchWorker('Gallery.js')
+  const controller=new AbortController(),{signal}=controller
+  let cleaned=0
+  function* pages(){
+    try {yield JSON.stringify([tile])} finally {cleaned++}
+  }
+  const parts=pages()
+  const end=t.mock.method(parts,'return')
+  const iter=worker.chunks('rank_keys',parts,'[]',signal)
+  try {
+    assert.deepEqual(await iter.next(),{done:false,value:[1n]})
+    assert.equal(cleaned,0)
+    if(action==='abort') controller.abort()
+    else if(action==='close') await worker.close()
+    else assert.equal((await iter.next()).done,true)
+    assert.equal(cleaned,1)
+    assert.equal(getEventListeners(signal,'abort').length,0)
+    if(action!=='complete') await assert.rejects(iter.next(),action==='abort'?{name:'AbortError'}:/closed/)
+    controller.abort()
+    await worker.close()
+    assert.equal(end.mock.callCount(),action==='complete'?0:1)
+  } finally {await worker.close()}
+})
