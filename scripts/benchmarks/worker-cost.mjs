@@ -47,6 +47,15 @@ async function setup(create,fixture) {
   } catch(e) { await worker.close(); throw e }
 }
 
+// Only the diagnostic arm reads Linux per-thread scheduling counters.
+function schedule() {
+  if (process.platform!=='linux') return
+  try {
+    const [cpu,wait,slices]=readFileSync('/proc/thread-self/schedstat','utf8').trim().split(/\s+/).map(Number)
+    if ([cpu,wait,slices].every(Number.isFinite)) return {cpu,wait,slices}
+  } catch { /* procfs may be unavailable */ }
+}
+
 async function measure(dir,n,phase,mode) {
   const fixture=cases(false,n,0,true).mixed
   const samples=[]
@@ -71,6 +80,7 @@ async function measure(dir,n,phase,mode) {
       await tick()
       const beforeGc=profile && globalThis.probe.workerGc
       if (profile) for(const key of Object.keys(globalThis.probe)) globalThis.probe[key]=0
+      const initial=profile && schedule()
       const begin=now()
       let last=begin,gap=0,result,at
       function heartbeat() {
@@ -90,6 +100,11 @@ async function measure(dir,n,phase,mode) {
         const sample={ms:end-begin,gap}
         if (profile) {
           const {startup,workerGc,...stages}=globalThis.probe
+          const final=schedule()
+          if (initial && final) sample.host={
+            cpuMs:(final.cpu-initial.cpu)/1e6,waitMs:(final.wait-initial.wait)/1e6,
+            slices:final.slices-initial.slices
+          }
           sample.at=at
           sample.stages={...stages,workerGc:workerGc-beforeGc}
         }
