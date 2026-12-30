@@ -351,3 +351,16 @@ test('large worker inputs retain exact parsing, global errors, order and cleanup
     await empty.release()
   } finally {await worker.close()}
 })
+
+test('flat batch arrays retain dense own data and proxy semantics',async t=>{
+  const {m}=await fixture(t)
+  const read=rows=>m.$batch.filter_keys.prepare(rows)('blue')
+  const fail=()=>assert.fail('array accessor or proxy get invoked')
+  for(const desc of [{get:fail},{set:fail},{get:undefined,set:undefined}])
+    assert.throws(()=>read(Object.defineProperty([tile],0,desc)),/own data property 0/)
+  const sparse=Object.assign(new Array(1),{extra:tile})
+  assert.throws(()=>read(sparse),/own data property 0/)
+  assert.throws(()=>read(Object.assign([tile],{[Symbol()]:1})),/shape/)
+  assert.deepEqual(read(Object.defineProperty([tile],0,{enumerable:false})),[1n])
+  assert.deepEqual(read(new Proxy([tile],{get:fail})),[1n])
+})

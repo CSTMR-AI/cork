@@ -1,0 +1,18 @@
+[
+  {
+    "class":"C",
+    "impact":"Opt-in batch lists avoid per-index descriptors for validated own elements of ordinary arrays on capable Node hosts.",
+    "evidence":"Synthetic checks cover proxies, hidden elements, holes, symbols and getters. Other hosts retain the descriptor path.",
+    "migration":"Rebuild the opt-in batch modules and runtime together.",
+    "rollback":"Rebuild without --batch or restore the previous compiler and generated files together.",
+    "regression":"lang/compiler/worker.test.mjs"
+  },
+  {
+    "class":"C",
+    "impact":"Batch literal membership can avoid long lowercase copies on Unicode 17 hosts.",
+    "evidence":"Check non-ASCII mappings and compare short, long, expanded, mixed-case and nonliteral results to native whole-string lowercase.",
+    "migration":"Rebuild generated modules with the corresponding runtime.",
+    "rollback":"Restore the previous generated modules and runtime together.",
+    "regression":"lang/compiler/pipelines.test.mjs"
+  }
+]

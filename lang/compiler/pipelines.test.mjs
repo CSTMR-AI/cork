@@ -84,14 +84,14 @@ project(xs, factor) = map(xs, n -> n * factor)
 
 test('literal lowercase membership preserves whole-string Unicode and literal semantics',async t=>{
   const root=temp(t), file=join(root,'Letters.crk')
-  const needles=['blue','i','k','s','Blue','b.ue','', 'ος', 'a'.repeat(33)]
+  const needles=['blue','i','k','s','ink','ki','ii','kk','Blue','b.ue','', 'ος', 'a'.repeat(33)]
   writeFileSync(file,'module Letters export ('+needles.map((_,i)=>'pick'+i).join(', ')+')\n'+
     needles.map((q,i)=>`pick${i} : List(Text) -> List(Text)
 pick${i}(xs) = filter(xs, s -> is_some(text_index(text_lower(s), "${q}")))
 `).join(''))
   const pad='x'.repeat(8192)
   const rows=['', 'BLUE', pad+'BlUe', 'bLUE'+pad, pad+'b.UE',pad+'bXue',
-    pad+'İ',pad+'K',pad+'ſ',pad+' ΟΣ',pad+'𐐀Blue',pad+'A'.repeat(34),pad+'blu',pad+'i']
+    pad+'İ',pad+'K',pad+'ſ',pad+'İnk',pad+'InK',pad+'Kİ',pad+'İi',pad+'KK',pad+'Iİ',pad+' ΟΣ',pad+'𐐀Blue',pad+'A'.repeat(34),pad+'blu',pad+'i']
   for(const batch of [false,true]) {
     const {path}=build(file,{out:join(root,String(batch)),batch})
     const m=await import(pathToFileURL(path))
@@ -102,4 +102,14 @@ pick${i}(xs) = filter(xs, s -> is_some(text_index(text_lower(s), "${q}")))
       if(batch) assert.deepEqual(m.$batch['pick'+i].prepare(rows)(),expected)
     }
   }
+})
+
+test('Unicode 17 non-ASCII mappings into literal ASCII words are exhaustive',()=>{
+  const mappings=[]
+  for(let i=128;i<=0x10ffff;i++) {
+    const ch=String.fromCodePoint(i)
+    const lower=ch.toLowerCase()
+    if(/[a-z]/.test(lower)) mappings.push([ch,lower])
+  }
+  if(process.versions.unicode==='17.0') assert.deepEqual(mappings,[['İ','i\u0307'],['K','k']])
 })

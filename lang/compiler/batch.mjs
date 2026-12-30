@@ -95,9 +95,15 @@ function batchCopy(type,defs,input,label,flat,owned,parsed=false) {
         if (!Array.isArray(xs)) invalid('List')
         const n=own(xs,'length')
         shape(xs,n,true)
+        // The array itself can be a proxy even if its elements are plain.
+        // Never consult its get trap. For ordinary arrays reject holes and
+        // accessors before reading, even if an inherited index exists.
+        const dense=batchGetter && batchProxy && !batchProxy(xs)
         const out=new Array(n)
         for (let j=0;j<n;j++) {
-          const value=own(xs,j)
+          let value
+          if (dense && Object.hasOwn(xs,j) && batchGetter(xs,j)===undefined) value=xs[j]
+          if (value===undefined) value=own(xs,j)
           if (item) { out[j]=scalar(value,item,i,'',j); continue }
           k=j
           if (xs===value) throw new TypeError(label+'['+i+']['+j+']: expected acyclic data')
@@ -388,13 +394,13 @@ function scalarCount(s,end=s.length) {
   return count
 }
 export function batchLength(s) { return BigInt(scalarCount(s)) }
-// Avoid materializing long lowercase temporaries in literal membership
-// filters. A non-Unicode /i pattern containing only ASCII letters can
-// match only ASCII letters. Such a match survives whole-string lowercasing.
-// On misses, check Unicode expansions such as dotted I and Kelvin sign.
+// The emitter specialises ASCII literal membership for Unicode 17.
+// Other Unicode versions still use native whole-string casing on non-ASCII.
+const batchUnicode17=globalThis.process?.versions?.unicode==='17.0'
 export function batchLowerContains(text,needle,pattern) {
-  if (text.length<1024) return text.toLowerCase().includes(needle)
-  return pattern.test(text) || /[^\x00-\x7f]/.test(text) && text.toLowerCase().includes(needle)
+  if (text.length<1024 || !batchUnicode17 && /[^\x00-\x7f]/.test(text))
+    return text.toLowerCase().includes(needle)
+  return pattern.test(text)
 }
 export function batchIndex(s,needle) {
   const i=s.indexOf(needle)

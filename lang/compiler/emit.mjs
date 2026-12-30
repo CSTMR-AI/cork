@@ -310,7 +310,11 @@ export function emitDefinitions(items, library = false, verify = false, scope = 
         if (builtinCall(source,'text_lower') && needle.kind==='literal' && /^"[a-z]{1,32}"$/.test(needle.text)) {
           frames++
           const body=lower(source.args[0])
-          return body && 'R.batchLowerContains('+body+','+needle.text+',/'+needle.text.slice(1,-1)+'/i)'
+          // In Unicode 17 only Kelvin sign and dotted capital I can
+          // lowercase into ASCII letters. The latter also emits a combining
+          // dot, so its i can match only the final letter of an ASCII word.
+          const pattern=needle.text.slice(1,-1).replaceAll('k','[kK]').replace(/i$/,'[iİ]')
+          return body && 'R.batchLowerContains('+body+','+needle.text+',/'+pattern+'/i)'
         }
         const [text,query]=input.args.map(lower)
         return text && query && '('+text+').includes('+query+')'
