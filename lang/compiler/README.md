@@ -224,3 +224,9 @@ The [preview assessment](../../scripts/benchmarks/preview-4.md) records the eval
 The local calibration observed batch/default ratios of 0.22–0.50 for collections and 0.64–0.73 for text. The wider ceilings allow for noisy hosts and shorter runs. JS ceilings guard against large common slowdowns. They are deliberately loose because handwritten JS calls can be very short. These controls cannot establish a user-facing latency budget. The larger memory and delay study stays separate because process peaks depend on the machine and garbage collector.
 
 On failure, retain the ratios and run the complete timing comparison on an idle host with the same Node version, then compare the previous compiler on the same fixtures. Investigate parity failures before interpreting performance. Require a reviewed measurement record and updated negative controls to change budgets. Never regenerate thresholds from the build under test.
+
+### Direct batch pipelines
+
+The batch wrapper can execute a single equation with plain parameters and a checked combination of list filters, List maps, stable integer sorts, lowercase, NFC and a presence check on a text index. Checking presence needs no scalar offset or optional value. The generated code evaluates each sort key once in input order. The wrapper still validates and copies host data. Flat scalar and record lists construct indexed diagnostic paths only on failure.
+
+A direct plan requires resolved prelude operations, concrete supported instances and simple callback expressions. The compiler counts calls and callback frames conservatively. Unsupported expressions, custom functions and insufficient frame budgets retain the scheduler. No change to ordinary output is needed. The same profiler command now also measures normalisation and highlighting. See the [batch assessment](../../scripts/benchmarks/preview-4.md) for measurements and limitations.

@@ -1,0 +1,83 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {mkdtempSync,writeFileSync,rmSync,readFileSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {fileURLToPath,pathToFileURL} from 'node:url'
+import {build} from './build.mjs'
+import {cli} from './cli.mjs'
+
+function temp(t) {
+  const root=mkdtempSync(join(tmpdir(),'cork-pipelines-'))
+  t.after(()=>rmSync(root,{recursive:true,force:true}))
+  return root
+}
+
+test('return triples explain the pair limit and both suggested shapes check',async t=>{
+  const file=join(temp(t),'Three.crk')
+  async function check(source,status) {
+    writeFileSync(file,'module Three export ('+(source.startsWith('type Triple')?'Triple(..), ':'')+'three)\n'+source+'\n')
+    const lines=[]
+    const log=s=>lines.push(s)
+    assert.equal(await cli(['check',file,'--suggest','--json'],{log,error:log}),status,lines.join('\n'))
+    return JSON.parse(lines.join('\n')).diagnostics?.[0]
+  }
+  const args='(Int, Int, Int) -> '
+  const bad=await check('three : '+args+'(Int, Int, Int)\nthree(a,b,c) = (a,b,c)',1)
+  assert.equal(bad.code,'SIGNATURE_SYNTAX')
+  assert.equal(bad.line,2)
+  assert.match(bad.message,/return pair holds exactly two values, found 3/)
+  assert.match(bad.suggestion,/type Triple/)
+  assert.match(bad.suggestion,/\(a, \(b, c\)\)/)
+  assert.doesNotMatch(bad.suggestion,/parameter/)
+  const body=await check('three : '+args+'(Int, Int)\nthree(a,b,c) = (a,b,c)',1)
+  assert.equal(body.code,'SOURCE_ERROR')
+  assert.match(body.message,/pair holds exactly two values/)
+  await check('three : '+args+'(Int, (Int, Int))\nthree(a,b,c) = (a, (b, c))',0)
+  await check('type Triple = { first: Int, second: Int, third: Int }\nthree : '+args+
+    'Triple\nthree(a,b,c) = { first: a, second: b, third: c }',0)
+})
+
+test('batch pipelines keep tiny frame limits, short circuits and snapshot checks',async t=>{
+  const root=temp(t)
+  const file=fileURLToPath(new URL('../../scripts/benchmarks/Gallery.crk',import.meta.url))
+  const tile={key:1,title:'İ🌱blue',rank:4,visible:true}
+  function attempt(fn) {
+    try { return fn() } catch(e) { assert.equal(e.name,'FrameLimit'); return e.message }
+  }
+  for(const maxFrames of [1,2,3,4,5,64]) {
+    const {path}=build(file,{out:join(root,String(maxFrames)),batch:true,sourceMap:true,maxFrames})
+    const m=await import(pathToFileURL(path))
+    for(const xs of [[],[tile],[{...tile,visible:false}]]) {
+      assert.deepEqual(attempt(()=>m.$batch.search.prepare(xs)('blue')),attempt(()=>m.search(xs,'blue')))
+    }
+    const fast=readFileSync(path,'utf8').includes('R.batchRank(')
+    if(maxFrames===64) assert.ok(fast)
+    if(maxFrames===1) assert.ok(!fast)
+    assert.throws(()=>m.$batch.search.prepare([tile,{...tile,rank:0.5}]),/argument 1\[0\]\[1\].rank/)
+    assert.throws(()=>m.$batch.search.prepare([{...tile,[Symbol()]:1}]),TypeError)
+  }
+})
+
+test('batch lowering preserves shadowed functions and unsupported callbacks',async t=>{
+  const root=temp(t)
+  const file=join(root,'Local.crk')
+  writeFileSync(file,`module Local export (titles, changed, project)
+text_lower : Text -> Text
+text_lower(s) = s <> "!"
+titles : List(Text) -> List(Text)
+titles(xs) = map(xs, s -> text_lower(s))
+changed : (List(Text), Text) -> List(Text)
+changed(xs, q) = filter(xs, s -> is_some(text_index(text_lower(s), q)))
+project : (List(Int), Int) -> List(Int)
+project(xs, factor) = map(xs, n -> n * factor)
+`)
+  const {path}=build(file,{out:join(root,'out'),batch:true})
+  const m=await import(pathToFileURL(path))
+  const titles=['Blue','🌱']
+  assert.deepEqual(m.$batch.titles.prepare(titles)(),['Blue!','🌱!'])
+  assert.deepEqual(m.$batch.changed.prepare(titles)('!'),titles)
+  const xs=[3n,-8n,1n<<80n]
+  const scale=m.$batch.project.prepare(xs)
+  for(const k of [-3n,0n,9n]) assert.deepEqual(scale(k),xs.map(x=>x*k))
+})

@@ -83,7 +83,9 @@ export function emitDefinitions(items, library = false, verify = false, scope = 
   function cases(arms, args, tail) {
     return arms.map(({row,body,site}) => {
       const { code,names } = patterns(row)
-      return mark(site)+'{const $m=R.match('+code+','+args+');if($m){const ['+names+']=$m;return '+expr(body,tail)+';}}'
+      const action=optimize && body.kind==='body' ?
+        '{'+mark(body)+steps(body.steps,tail)+'}' : 'return '+expr(body,tail)+';'
+      return mark(site)+'{const $m=R.match('+code+','+args+');if($m){const ['+names+']=$m;'+action+'}}'
     }).join('\n') + '\nthrow new Error("unmatched input")'
   }
 
@@ -106,6 +108,9 @@ export function emitDefinitions(items, library = false, verify = false, scope = 
     if (x.proofs?.length) {
       const op = ['==','!='].includes(x.op) ? 'equal' : x.op === '<>' ? 'concat' : 'lte'
       const key = x.proofs[0].key
+      // The checker forbids replacing a built-in instance. Text concatenation
+      // needs neither dictionary lookup nor an operator generator.
+      if (optimize && key==='Semigroup/Text' && x.op==='<>') return '('+a+'+'+b+')'
       return '(yield* R.operator('+global+',$env,'+q(key)+','+q(op)+','+q(x.op)+','+a+','+b+'))'
     }
     return 'R.binary('+q(x.op)+','+a+','+b+')'
@@ -204,6 +209,60 @@ export function emitDefinitions(items, library = false, verify = false, scope = 
       default: return false
     }
   }
+  // Only fully checked, nonrecursive pipelines over built-in operations.
+  // Count every call plus its callback as an upper bound on frame depth.
+  // A small configured frame limit keeps the ordinary scheduled path.
+  function pipeline(body,args) {
+    let frames=1
+    function builtinCall(x,id) {
+      return x.kind==='call' && x.callee.kind==='ref' && x.callee.slot===undefined &&
+        x.callee.ref==='Prelude.'+id && !equations.has(id)
+    }
+    function lower(x) {
+      if (leaf(x)) return expr(x)
+      if (x.kind==='binary' && ['and','or'].includes(x.op)) {
+        const a=lower(x.left), b=lower(x.right)
+        return a && b && binary(x,a,b)
+      }
+      if (x.kind!=='call' || !builtinCall(x,x.callee.id)) return
+      const id=x.callee.id
+      frames++
+      const [input,callback]=x.args
+      if (id==='is_some' && builtinCall(input,'text_index')) {
+        frames++
+        const [text,query]=input.args.map(lower)
+        return text && query && '('+text+').includes('+query+')'
+      }
+      if (id==='text_lower' || id==='text_nfc') {
+        const text=lower(input)
+        return text && '('+text+')'+(id==='text_lower'?'.toLowerCase()':'.normalize("NFC")')
+      }
+      if (id==='map' && x.callee.proofs?.[0]?.key!=='Functor/List') return
+      if (id==='sort_by' && x.callee.proofs?.[0]?.key!=='Ord/Int') return
+      if (!['filter','sort_by','map'].includes(id) || callback?.kind!=='lambda' ||
+          callback.params.length!==1 || callback.params[0]==='_') return
+      frames++
+      const xs=lower(input), value=lower(callback.body)
+      if (!xs || !value) return
+      const fn=local(callback.params[0])+'=>'+value
+      return id==='sort_by' ? 'R.batchRank('+xs+','+fn+')' : 'R.batchList('+xs+').'+id+'('+fn+')'
+    }
+    const parts=body.kind==='body' ? body.steps : [body]
+    const lines=[]
+    for (const [i,step] of parts.entries()) {
+      if (i===parts.length-1) {
+        const result=lower(step)
+        if (!result) return
+        lines.push('return '+result)
+      } else {
+        if (step.kind!=='bind' || step.pat || step.id==='_') return
+        const value=lower(step.value)
+        if (!value) return
+        lines.push('const '+local(step.id)+'='+value+';')
+      }
+    }
+    if (frames>1 && frames<=64) return {frames,code:'('+args+')=>{{'+lines.join('')+'}}'}
+  }
   function definition(eqs) {
     const hit = verify ? '$env.report?.coverage?.add('+q(eqs[0].id)+');' : ''
     return gen(hit+cases(eqs.map(eq => ({row:eq.params || [],body:eq.body,site:eq})),'$args',true),'$env,...$args')
@@ -232,7 +291,10 @@ export function emitDefinitions(items, library = false, verify = false, scope = 
     if (optimize && eqs.length===1 && params?.length &&
         params.every(p=>p.binders?.length===1 && p.binders[0].id===p.name)) {
       const args=params.map(p=>local(p.name)).join(',')
-      if (direct && leaf(body)) direct.set(id,'('+args+')=>'+expr(body))
+      if (direct) {
+        const fast=leaf(body) ? {frames:1,code:'('+args+')=>'+expr(body)} : pipeline(body,args)
+        if (fast) direct.set(id,fast)
+      }
       // These parameters always match. Keep the scheduler frame and lexical
       // block, but avoid the argument matcher and a second do-block generator.
       const code=body.kind==='body' ? '{'+mark(body)+steps(body.steps,true)+'}' : 'return '+expr(body,true)

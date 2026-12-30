@@ -1,0 +1,18 @@
+[
+  {
+    "class":"C",
+    "impact":"Batch builds evaluate eligible pure list and text pipelines directly and defer flat list diagnostic paths until failure.",
+    "evidence":"Synthetic references check all results. Regression tests exercise low frame limits, malformed snapshots, shadowing and captures.",
+    "migration":"Keep the flag opt-in and rebuild modules and runtime together.",
+    "rollback":"Rebuild with the previous batch compiler.",
+    "regression":"lang/compiler/pipelines.test.mjs"
+  },
+  {
+    "class":"A",
+    "impact":"Explain the two-element pair limit in return types and expressions, retaining existing diagnostic identifiers.",
+    "evidence":"The three-result fixture checks named record and nested pair repairs and a valid three-parameter signature.",
+    "migration":"No source change for valid programs.",
+    "rollback":"Restore the prior compiler to restore previous wording.",
+    "regression":"lang/compiler/pipelines.test.mjs"
+  }
+]

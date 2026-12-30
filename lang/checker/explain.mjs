@@ -22,6 +22,9 @@ export function alternatives(actual,names) {
     .sort((a,b)=>a.rank-b.rank || a.name.length-b.name.length || a.name.localeCompare(b.name)).slice(0,3)
 }
 
+const pairHint = () =>
+  'For three results, declare type Triple = { first: Int, second: Int, third: Int } and return { first: a, second: b, third: c }, or use (Int, (Int, Int)) with (a, (b, c)). Adapt the field types and export Triple(..) for a public function.'
+
 const hints = [
   [/^no evidence for Ord\(Pair\(/,'MISSING_PAIR_ORDER',()=> 'Set.from_list needs Ord. For equality alone use unique(pairs) or contains(pairs, key) on a list when the elements support Eq.'],
   [/unfilled hole \?(\w+)/,'UNFILLED_HOLE',m=>'Inspect the required expression with cork hole '+m[1]+' FILE.'],
@@ -35,6 +38,8 @@ const hints = [
   [/non-exhaustive|missing pattern/,'NON_EXHAUSTIVE',()=> 'Cover the remaining constructors or input shapes.'],
   [/ordinary callback|effectful function requires/,'IMPURE_CALLBACK',()=> 'Use a do parameter for effects, such as each instead of map.'],
   [/block cannot escape/,'BLOCK_ESCAPE',()=> 'Call or forward the block inside the declaring call. Blocks cannot be retained.'],
+  [/^a return pair holds exactly two values/,'SIGNATURE_SYNTAX',pairHint],
+  [/^a pair holds exactly two values/,'SOURCE_ERROR',pairHint],
   [/expected arrow or pair|block parameter/,'SIGNATURE_SYNTAX',()=> 'Use () -> T for a nullary function or (A, do B -> C) -> D for a block parameter.'],
   [/unexpected end without opener/,'UNEXPECTED_END',()=> 'Only a do block needs end. A single if expression ends after its else branch.'],
   [/missing end/,'MISSING_END',()=> 'Close the corresponding do block with end.'],

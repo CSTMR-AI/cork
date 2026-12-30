@@ -115,7 +115,7 @@ function read(tokens, raw, parts) {
     if (block && t.name !== 'Fn') error(pos, 'block parameter requires an arrow')
     return { ...pos, label, block, type:t }
   }
-  function type(signature = false) {
+  function type(signature = false, result = false) {
     const pos = at()
     let params
     if (eat('(')) {
@@ -131,9 +131,11 @@ function read(tokens, raw, parts) {
       }
       params = [{ type:{ ...pos, name:id, args } }]
     }
-    if (eat('->')) return { ...pos, name:'Fn', params, args:[...params.map(p => p.type), type()] }
+    if (eat('->')) return { ...pos, name:'Fn', params, args:[...params.map(p => p.type), type(false,true)] }
     if (params.some(p => p.block || p.label)) error(pos, 'expected signature arrow')
     if (params.length === 1) return params[0].type
+    if (result && params.length > 2)
+      error(pos, 'a return pair holds exactly two values, found '+params.length+'. Use a named record or nested pairs.')
     if (params.length !== 2) error(pos, 'expected arrow or pair')
     return { ...pos, name:'Pair', args:params.map(p => p.type) }
   }
@@ -302,7 +304,7 @@ function read(tokens, raw, parts) {
       if (!items.length) return node('literal', { type:'Unit' })
       if (items.length === 1) return { ...items[0], grouped:true }
       if (items.length === 2) return node('pair', { items })
-      error(pos, 'expected pair')
+      error(pos, 'a pair holds exactly two values, found '+items.length+'. Use a named record or nested pairs.')
     }
     if (/^("|\d|true$|false$)/.test(peek())) {
       i++

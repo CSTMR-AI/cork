@@ -67,3 +67,21 @@ The first call uses `Int` and the second uses `Text`. Try `fallback(Some(2), "a 
 ## Pick a collection
 
 Use `List(a)` when order matters. A pair `(Text, Int)` groups two values. Use `Dict` for keyed lookups and `Set` for membership. Try `cork find "count occurrences"` or read the [library guide](../lang/stdlib/README.md).
+
+## Return several values
+
+A function may take three parameters, but a pair holds exactly two values. To return three related values, give the fields names. Export the record too when the function is public.
+
+~~~text
+module Totals export (Summary(..), summarise)
+
+type Summary = { subtotal: Int, tax: Int, total: Int }
+
+summarise : (Int, Int, Int) -> Summary
+summarise(price, quantity, tax) = do
+  subtotal = price * quantity
+  { subtotal: subtotal, tax: tax, total: subtotal + tax }
+end
+~~~
+
+When the grouping matters, a nested pair is also valid. For the result type `(Int, (Int, Int))`, return `(a, (b, c))` and use the same grouping when matching it.

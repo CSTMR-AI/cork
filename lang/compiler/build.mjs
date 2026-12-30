@@ -237,7 +237,8 @@ function emitModule(m,tree,items,imports,options,graph,mapping) {
     if (options.batch && params.length) {
       const key=q(exported.get(d.id))
       const bulk=params.map((p,i)=>i ? 'arg'+i+': '+ts(p,true,defs) : 'rows: ReadonlyArray<'+ts(p,true,defs)+'>')
-      const leaf=!d.fails.length && direct.get(d.id)
+      const fast=!d.fails.length && direct.get(d.id)
+      const leaf=fast && fast.frames<=(options.maxFrames ?? 1000000) && fast.code
       batches.push('['+key+']:R.batchWrapper($entry['+key+'],'+q(params)+','+q(result)+','+q(d.fails)+',$g.$types,'+(options.maxFrames ?? 1000000)+(leaf ? ','+leaf : '')+')')
       const output=ts(ret,false,defs)
       const signature='('+bulk.join(', ')+') => ReadonlyArray<'+output+'>'

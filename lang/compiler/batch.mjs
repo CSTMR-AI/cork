@@ -2,12 +2,13 @@
 // Resolve the field plan once per wrapper. Immutable scalars can use their
 // native representation. Keep the general stack walker for composite data.
 function batchCopy(type,defs,input,label) {
-  function scalar(value,t,i,field='') {
+  function scalar(value,t,i,field='',index) {
     if (t.name==='Text' && typeof value==='string' && value.isWellFormed() ||
         t.name==='Bool' && typeof value==='boolean' ||
         t.name==='Int' && typeof value==='bigint') return value
     if (input && t.name==='Int' && Number.isSafeInteger(value)) return BigInt(value)
-    return transfer(value,t,defs,input,false,label+'['+i+']'+field)
+    const location=index===undefined ? field : '['+index+']'+field
+    return transfer(value,t,defs,input,false,label+'['+i+']'+location)
   }
   // Bound both depth and total expansion. Recursive, generic and unsupported
   // shapes fall back as a whole so the general walker owns cycle detection.
@@ -33,6 +34,40 @@ function batchCopy(type,defs,input,label) {
   }
   const root=plan(type,0)
   if (!root || root.scalar) return (v,i)=>scalar(v,type,i)
+  // The host boundary still checks prototypes, all own keys and descriptors.
+  // Build indexed diagnostic paths only on failure in these flat list loops.
+  if (root.item?.entries?.every(f=>f.child.scalar) || root.item?.scalar) {
+    const {entries,brand,scalar:item}=root.item
+    return (v,i)=>{
+      let k
+      try {
+        const xs=input ? v : array(v)
+        if (!Array.isArray(xs)) invalid('List')
+        const n=own(xs,'length')
+        shape(xs,n,true)
+        const out=new Array(n)
+        for (let j=0;j<n;j++) {
+          const value=own(xs,j)
+          if (item) { out[j]=scalar(value,item,i,'',j); continue }
+          k=j
+          if (xs===value) throw new TypeError(label+'['+i+']['+j+']: expected acyclic data')
+          shape(value,entries.length)
+          const row=input ? Object.create(null) : {}
+          for (const f of entries) {
+            const x=scalar(own(value,f.id),f.child.scalar,i,f.path,j)
+            if (input) row[f.id]=x
+            else Object.defineProperty(row,f.id,{value:x,enumerable:true,writable:true})
+          }
+          out[j]=input && brand ? record(row) : row
+          k=undefined
+        }
+        return out
+      } catch (e) {
+        if (!(e instanceof InvalidData)) throw e
+        throw new TypeError(label+'['+i+']'+(k===undefined?'':'['+k+']')+': '+e.message)
+      }
+    }
+  }
   const nested=root.item || root.entries.some(f=>!f.child.scalar)
   function visit(node,v,i,path,ancestors) {
     if (ancestors) {
@@ -218,4 +253,13 @@ export function batchPrimitives() {
     return s.slice(left,i)
   })
   return p
+}
+
+// Inputs here have already crossed the checked boundary. Keep sorting stable,
+// independent of the snapshot and evaluate the key once per row.
+export function batchList(xs) { return array(xs) }
+export function batchRank(xs,key) {
+  const rows=array(xs).map(x=>({x,key:key(x)}))
+  rows.sort((a,b)=>a.key<b.key ? -1 : a.key>b.key ? 1 : 0)
+  return rows.map(row=>row.x)
 }

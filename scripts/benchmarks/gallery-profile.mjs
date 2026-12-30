@@ -47,7 +47,7 @@ try {
   const {path}=compiler(source,{out:root,batch:true})
   const m=await import(pathToFileURL(path))
   const results={}
-  for (const name of ['filter','sort','search','repeated','prepared'])
+  for (const name of ['filter','sort','search','repeated','prepared','normalise','highlight'])
     results[name]=await profile(m,fixtures[name])
   console.log(JSON.stringify({synthetic:true,node:process.version,results}))
 } finally { rmSync(root,{recursive:true,force:true}) }
