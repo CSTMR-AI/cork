@@ -406,3 +406,24 @@ taskset -c 2,3 node scripts/benchmarks/memory.mjs "$C13" --ingest --global-budge
 ~~~
 
 For confirmation repeat the same number of blocks with `--reverse` appended to reverse the starting order of the arms. Preserve both sets of results, including the RSS maximum in each. Timing comparisons under differing machine load are provisional.
+
+### Confirm worker and Archive signals
+
+Run the following on an otherwise idle machine with a trusted C14 tree in `C14`, local `RESULTS` directory and the appropriate processor IDs for the machine. Keep each output separately. Retain the C14 Archive budget checks, seven performance gates and search reliability checks.
+
+~~~sh
+taskset -c 2,3 node scripts/benchmarks/confirm.mjs "$C14" > "$RESULTS/confirm.jsonl"
+for i in 1 2; do
+  taskset -c 2,3 node scripts/benchmarks/worker-cost.mjs "$C14" --attribute . > "$RESULTS/interval-$i.jsonl"
+done
+taskset -c 2,3 node scripts/benchmarks/transfers.mjs > "$RESULTS/transfers.jsonl"
+taskset -c 2,3 node scripts/benchmarks/volumes.mjs "$C14" --profile > "$RESULTS/stages.jsonl"
+~~~
+
+The confirmation command always runs two independent blocks with new processes and fresh output directories. Each cycles all six orders of baseline, candidate and a byte copy of the baseline in block one or candidate in block two. Each Archive arm checks one complete result per process. Each steady worker process checks 24 measured passes after warmup. Rows include all measured passes and process peaks.
+
+Compare pooled median time, maximum RSS and worker p95 of per-pass largest gaps. The limit is the larger of 1.10 and the same-build ratio in either direction. A block signals only when the pooled ratio and at least four of six paired process ratios exceed the limit. Both blocks must signal to confirm and return a nonzero exit. An increase above 10% in either block without confirmation is inconclusive. The 256 MiB budget for either candidate Archive path is absolute and also applies to the candidate copy. Preserve the raw measurements even on failure. This screening protocol cannot establish causation.
+
+On Linux the diagnostic worker arm samples thread scheduling counters at each heartbeat. The `interval` field on a pass describes the largest gap, while `host` covers the whole pass. Counter reads slightly perturb timing and can extend past a heartbeat boundary. Missing counters mean unavailable data. Compare GC overlap separately. Use uninstrumented arms for adoption timing.
+
+The transfer diagnostic varies only the temporary worker's page target on the same giant JSON input. Targets are UTF-16 code units. The six rotated and reversed runs per target retain exact-result assertions. Volume profiling adds cumulative process peaks after preparation, delivery and release. A high-water mark cannot measure memory freed on release.
