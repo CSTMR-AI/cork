@@ -1,4 +1,3 @@
-import {study} from './studio.mjs'
 import {fileURLToPath,pathToFileURL} from 'node:url'
 import {resolve} from 'node:path'
 
@@ -10,8 +9,7 @@ function highlighted(s,query) {
   const prefix=title.slice(0,offset)
   return {position:BigInt([...prefix].length),marked:prefix+'['+needle+']'+title.slice(offset+needle.length)}
 }
-export function cases(small) {
-  const count=small?96:12000
+export function cases(small,count=small?96:12000,textCount=small?16:2500,mixed=false) {
   const tiles=Array.from({length:count},(_,i)=>({key:i,rank:i*13%43,visible:i%9!==0,
     title:(i%3?'🌱 Blue ink':'Amber')+' / '+i+' / '+(i%2?'Sky':'clay')}))
   const filtered=q=>tiles.filter(t=>t.visible&&t.title.toLowerCase().includes(q))
@@ -20,10 +18,10 @@ export function cases(small) {
   const queries=['blue','amber','absent','sky']
   const repeated=queries.map(q=>ranked(filtered(q)))
   const single=(m,name,...args)=>m.$batch?m.$batch[name]([tiles],...args)[0]:m[name](tiles,...args)
-  const texts=Array.from({length:small?16:2500},(_,i)=>
+  const texts=Array.from({length:textCount},(_,i)=>
     'İ🌱 こんにちは '.repeat(2+i%20)+(i%3===0?'Cafe\u0301':i%3===1?'CAFÉ':'Tea')+' 🧑‍🎨'.repeat(i%12))
   const query='café'
-  return {
+  const suite={
     filter:{count,run:m=>single(m,'filter_keys','blue'),expected:keys(filtered('blue'))},
     sort:{count,run:m=>single(m,'rank_keys'),expected:ranked(tiles)},
     search:{count,run:m=>single(m,'search','blue'),expected:repeated[0]},
@@ -37,7 +35,23 @@ export function cases(small) {
     highlight:{count:texts.length,run:m=>m.$batch?m.$batch.highlight(texts,query):texts.map(s=>m.highlight(s,query)),
       expected:texts.map(s=>highlighted(s,query))}
   }
+  if (mixed) {
+    const updated=tiles.slice()
+    updated[0]={key:-1,title:'Blue replacement',rank:-1,visible:true}
+    suite.mixed={count,run:m=>{
+      const prepare=xs=>m.$batch?.search.prepare?.(xs) ??
+        (q=>m.$batch?m.$batch.search([xs],q)[0]:m.search(xs,q))
+      const first=prepare(tiles)
+      const blue=first('blue'), sky=first('sky')
+      const next=prepare(updated)
+      return [blue,sky,next('blue'),first('absent'),next('amber'),single(m,'filter_keys','sky'),single(m,'rank_keys')]
+    },expected:[repeated[0],repeated[3],[-1n,...repeated[0]],[],repeated[1],keys(filtered('sky')),ranked(tiles)]}
+  }
+  return suite
 }
-export const gallery=options=>study({...options,source,cases})
+export async function gallery(options) {
+  const {study}=await import('./studio.mjs')
+  return study({...options,source,cases})
+}
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href===import.meta.url)
   console.log(JSON.stringify(await gallery({baseline:process.argv[2],only:process.argv[3]})))

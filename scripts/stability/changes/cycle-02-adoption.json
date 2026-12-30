@@ -1,0 +1,10 @@
+[
+  {
+    "class":"A",
+    "impact":"Add synthetic performance controls to the local suite and document evaluation of opt-in batch builds.",
+    "evidence":"Independent JavaScript references check timing and mixed collection fixtures. Negative controls exercise the regression thresholds.",
+    "migration":"No compiler, generated interface or application changes. Allow additional time for local performance checks.",
+    "rollback":"Revert the evaluation harness and guide together.",
+    "regression":"scripts/benchmarks/adoption.test.mjs"
+  }
+]

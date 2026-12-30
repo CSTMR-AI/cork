@@ -90,3 +90,21 @@ Ship the generated modules, shared runtime and ES module package marker together
 Choose one import in your host to route to the new implementation. Roll out after comparing results and measuring the path on representative workloads. Keep the old implementation available through the trial. To roll back, restore that import, run the host tests and deploy the previous build. A pure rule avoids synchronizing state between the two implementations.
 
 For code that really needs a service, [supply it from TypeScript](javascript.md). See the [project reference](../lang/README.md#build-a-project) for import paths and output management.
+
+## Evaluate batch mode on a pinned compiler
+
+**Draft for the experimental research build.** The compiler you use must support `--batch`. Keep your current compiler pin and ordinary generated files intact. Try the experiment on a separate copy of the project and use the same source, inputs and Node version in both builds.
+
+1. Choose a pure operation with a reference implementation. Save synthetic cases for empty input, duplicates, ties, Unicode boundaries, malformed data and failures. Record the expected values, ordering and failure positions.
+2. Build the ordinary copy with `cork build`. In the experimental copy run `cork build --batch` and `cork build --batch --check`. Keep each runtime, module set and declarations together. Run your strict TypeScript and independent behaviour tests against both.
+3. For many independent calls, [pass a collection](javascript.md#call-cork-once-for-a-collection) to the generated batch function. Preserve the correspondence between rows and results. Validate the entire input before dispatching effects. Batch mode does not turn a write into an idempotent operation.
+4. For repeated searches over a stable list, [prepare a snapshot](javascript.md#reuse-a-validated-list). Account for preparation, replacement and the memory held by overlapping snapshots. Update the closure when the source changes. Discard old closures when their readers finish.
+5. Compare complete calls against handwritten JavaScript and ordinary Cork. Check equality outside the timer. Include conversion, warm up, vary execution order and repeat in fresh processes. Record peak memory and the wait for a queued callback as well as median duration. Set a latency and memory budget for your own host before deciding.
+
+### Decide where the work runs
+
+A batch call is synchronous. In a synthetic exercise with 100,000 rows, even prepared searches combined with filtering and ranking blocked the event loop for more than a second. Preparing data avoids repeated validation but still scans the list. A browser interaction or request handler may need a much smaller budget.
+
+For costly global rankings, use a worker and include message transfer in your measurements. Prepare the collection inside the worker. A closure cannot be transferred between workers. For independent rows you can process bounded chunks and yield between them. Check the entire operation again for ordering and failures. Sorting chunks independently changes global ranking unless you merge them correctly.
+
+Keep the existing host path if correctness, memory or responsiveness misses your budget. To reverse the experiment, switch the host back to its ordinary imports, restore the pinned build and runtime together, and rerun the independent checks.

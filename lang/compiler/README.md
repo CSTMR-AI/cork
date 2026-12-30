@@ -186,3 +186,41 @@ The 12,000-tile workloads cover filtering and projection, integer ranking with t
 Run `node scripts/benchmarks/gallery-profile.mjs` separately, then repeat with the trusted baseline directory. Each invocation profiles one batch compiler. After four warm-ups per workload, the Node inspector samples CPU and allocations over twelve calls, including transient objects collected during profiling. Self hits and estimated bytes are grouped by function name. Anonymous and identically named frames can overlap. Sampling and JIT effects limit precision. Use the unprofiled measurements for latency.
 
 Batch builds use stable native sorting only for built-in Int ordering, materializing each key once in source order. Other orders use the existing dictionary-aware merge sort. Scalar indexing and slicing avoid expanding strings into arrays. A prepared list is a private copy held in an export-specific closure. The normal call path still validates remaining inputs and copies outputs.
+
+### Adoption measurements
+
+Use Node 24 on an otherwise idle machine from the repository root. These commands create temporary builds, run only synthetic fixtures and write JSON Lines to the chosen local files.
+
+~~~sh
+node scripts/benchmarks/adoption.mjs timing > /tmp/cork-timing.jsonl
+node scripts/benchmarks/adoption-report.mjs /tmp/cork-timing.jsonl
+node scripts/benchmarks/adoption.mjs scale > /tmp/cork-scale.jsonl
+node scripts/benchmarks/adoption-report.mjs /tmp/cork-scale.jsonl
+npm run test:performance
+~~~
+
+Timing runs the seven Gallery cases in three fresh processes. Within each process, four warm-up rounds precede twelve timed rounds balancing all six permutations of JavaScript, ordinary Cork and batch Cork. The report divides pooled median durations by the JavaScript median. Smaller ratios are better. The handwritten implementation receives trusted inputs, sorts with native stable ordering and produces BigInt keys. Prepared JavaScript queries own shallow copies of flat records with immutable fields. Cork includes its generated boundary validation. All modes check the same independent expected outputs after each call, including warm-ups.
+
+Scale runs a mixed operation on 1,000, 10,000 and 100,000 rows. Each size and mode gets three separate Node processes, each with one warm-up and three timed operations. The four modes are handwritten JavaScript with snapshots, ordinary Cork, batch with fresh conversion and batch with prepared searches. Each operation runs five searches across two overlapping catalogue versions, filters once and ranks once. Snapshot creation is timed. The original catalogue and changed catalogue differ at their first row.
+
+The report pools the nine durations and callback delays for each mode and size. A queued setImmediate waits across the synchronous operation. Its delay includes scheduling noise and excludes the subsequent result comparison. It is a responsiveness probe, not a server latency percentile. Process peak RSS includes Node, generated modules where applicable, fixtures, reference results, warm-up, assertions and garbage collection. Report both the median and maximum of three process high-water marks. Compare within the same machine. The peak cannot identify the retained size of a snapshot.
+
+The [preview assessment](../../scripts/benchmarks/preview-4.md) records the evaluation and adoption limits.
+
+### Local regression thresholds
+
+`npm run test:all` includes `npm run test:performance`. This smaller check uses 3,000 tiles and 600 titles. Three fresh processes each warm up four times then measure six rounds in balanced order. A timing failure requires the ratio of pooled medians to exceed the limit **and** the ratio of process medians to exceed it in at least two of three processes. Any output mismatch, missing sample or invalid duration fails immediately. Negative controls cover outliers and regressions affecting both builds.
+
+| Operation | Batch / default ceiling | Default / JS ceiling | Batch / JS ceiling |
+|---|---:|---:|---:|
+| Filter | 0.95 | 110 | 60 |
+| Sort | 0.75 | 110 | 60 |
+| Search | 0.90 | 110 | 60 |
+| Four fresh | 0.90 | 110 | 60 |
+| Four prepared | 0.75 | 110 | 60 |
+| Normalise | 1.25 | 10 | 7 |
+| Highlight | 1.15 | 40 | 25 |
+
+The local calibration observed batch/default ratios of 0.22–0.50 for collections and 0.64–0.73 for text. The wider ceilings allow for noisy hosts and shorter runs. JS ceilings guard against large common slowdowns. They are deliberately loose because handwritten JS calls can be very short. These controls cannot establish a user-facing latency budget. The larger memory and delay study stays separate because process peaks depend on the machine and garbage collector.
+
+On failure, retain the ratios and run the complete timing comparison on an idle host with the same Node version, then compare the previous compiler on the same fixtures. Investigate parity failures before interpreting performance. Require a reviewed measurement record and updated negative controls to change budgets. Never regenerate thresholds from the build under test.
