@@ -48,7 +48,7 @@ export async function verify(file,options = {},progress = () => {},directory) {
     const module = await import(pathToFileURL(path))
     if (config.integration) await module.__load()
     const data = tree.filter(x => x.kind === 'data' || x.kind === 'error')
-    const bundle = {...module,tree,data,sites}
+    const bundle = {...module,...module.$verification,tree,data,sites}
     const gen = inputs(bundle,config)
     const jobs = plan(bundle,config,gen)
     if (replay && !jobs[replay.index]) throw new Error('missing replay check')
@@ -59,7 +59,7 @@ export async function verify(file,options = {},progress = () => {},directory) {
         throw new Error('replay counterexample mismatch')
       return token({version,file,revision,config,index,draw,path,fingerprint})
     }
-    const context = { progress,mutation:options.mutation, R:module.runtime,gen,config,replay,replayToken,witnesses:new Set(),
+    const context = { progress,mutation:options.mutation, R:bundle.runtime,gen,config,replay,replayToken,witnesses:new Set(),
       preview:!config.integration && !data.some(d=>d.opaque) }
     const audit = options.audit && !tree.some(d=>d.kind === 'foreign' || d.opaque) &&
       !config.integration && !replay && !options.mutation

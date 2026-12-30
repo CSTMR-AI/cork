@@ -156,7 +156,7 @@ function emitModule(m,tree,items,imports,options,graph,mapping) {
     '$g.$types=new Map($types.map(d=>[d.id,d]));',
     'const $bindings=Object.create(null), $loaders=[];__install($g,$bindings,checks,new Set(),$loaders);',
     'export async function __load(){for(const load of $loaders)await load()}',
-    ...(options.verify ? ['export {checks,$g as definitions,R as runtime};'] : []),
+    ...(options.verify ? ['export const $verification={checks,definitions:$g,runtime:R};'] : []),
     'const $entry=Object.create(null);',
     ...aliases.map(([name,id]) => '$entry['+q(name)+']=$g['+q(id)+'];'),
     'export const __crk=R.program($entry,'+q(aliases.map(([name]) => name))+','+(options.maxFrames ?? 1000000)+');',

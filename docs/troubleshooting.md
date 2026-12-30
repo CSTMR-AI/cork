@@ -68,3 +68,7 @@ three(a, b, c) = { first: a, second: b, third: c }
 ~~~
 
 The three function parameters are valid. A nested pair such as `(a, (b, c))` also works with the return type `(Int, (Int, Int))`.
+
+## Verification reports a duplicate JavaScript export
+
+A public Cork function named `runtime`, `checks` or `definitions` can collide with verification metadata on older compilers. The research checker isolates these names. Test the same source with `cork verify FILE --fresh` and `cork verify FILE --fresh --summary`. Keep the public name and test assertions intact. A genuine duplicate Cork declaration still needs a source fix.

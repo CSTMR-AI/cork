@@ -1,0 +1,10 @@
+[
+  {
+    "class":"A",
+    "impact":"Verification-only metadata cannot collide with public functions named runtime, checks or definitions.",
+    "evidence":"Check execution and assert both fresh verification modes pass correct tests and reject incorrect expectations for each name.",
+    "migration":"Keep existing public names. Ordinary output is unchanged.",
+    "rollback":"Restore the prior pinned verifier. The metadata collision can recur.",
+    "regression":"lang/compiler/pipelines.test.mjs"
+  }
+]

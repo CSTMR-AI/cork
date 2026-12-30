@@ -182,3 +182,32 @@ test('reserved block names explain renaming while stray end keeps the block hint
   assert.equal(stray.code,'UNEXPECTED_END')
   assert.match(stray.suggestion,/do block/)
 })
+
+test('verification metadata cannot collide with public function exports',async t=>{
+  const dir=temp(t)
+  for(const name of ['runtime','definitions','checks']) {
+    const file=join(dir,'Probe.crk')
+    const source=`module Probe export (${name})
+${name} : Int -> Int
+${name}(x) = x + 2
+test "seven" do
+  expect ${name}(5) == 7
+end
+`
+    writeFileSync(file,source)
+    const {path}=build(file,{out:join(dir,name)})
+    const api=await import(pathToFileURL(path))
+    assert.equal(api[name](5n),7n)
+    assert.equal('$verification' in api,false)
+    for(const expected of [7,8]) {
+      writeFileSync(file,source.replace('== 7','== '+expected))
+      for(const flags of [[],['--summary']]) {
+        const lines=[]
+        const log=s=>lines.push(s)
+        const status=await cli(['verify',file,'--fresh',...flags],{log,error:log})
+        assert.equal(status,expected===7?0:1,lines.join('\n'))
+        if(expected===8) assert.match(lines.join('\n'),/seven/)
+      }
+    }
+  }
+})
