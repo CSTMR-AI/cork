@@ -1,0 +1,10 @@
+[
+  {
+    "class":"C",
+    "impact":"Opt-in workers avoid one async frame per record pull while retaining interruptible waits.",
+    "evidence":"Synthetic sources abort across transfer boundaries, throw from result accessors and stall on next and return.",
+    "migration":"No API change. Use an upstream signal to interrupt the producer itself.",
+    "rollback":"Rebuild with the preceding batch compiler.",
+    "regression":"lang/compiler/worker.test.mjs"
+  }
+]
