@@ -48,7 +48,9 @@ async function trial(dir,mode,profile) {
     mark('launch')
     try {
       if (mode.endsWith('-stream') || mode.endsWith('-rows')) {
-        const query=mode.endsWith('-rows')
+        const query=mode==='async-rows'
+          ? await worker.prepareRows('select_ids',(async function*(){yield* records()})())
+          : mode.endsWith('-rows')
           ? await worker.prepareRows('select_ids',records())
           : await worker.preparePages('select_ids',parts)
         mark('prepared')

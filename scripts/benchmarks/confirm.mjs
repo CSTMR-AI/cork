@@ -36,9 +36,10 @@ export function assess(rows,metric) {
 }
 
 async function confirm(base,flag) {
-  assert.ok(!flag || flag==='--whole-inputs','expected --whole-inputs')
+  assert.ok(!flag || ['--whole-inputs','--records'].includes(flag),'expected --whole-inputs or --records')
   const archive={global:'current-stream',chunks:'current-parts'}
-  if(flag) Object.assign(archive,{whole:'current',transfer:'current-transfer'})
+  if(flag==='--records') Object.assign(archive,{rows:'current-rows',asyncRows:'async-rows'})
+  if(flag==='--whole-inputs') Object.assign(archive,{whole:'current',transfer:'current-transfer'})
   const kinds=['worker',...Object.keys(archive)]
   assert.ok(base,'pass trusted C14 checkout')
   const root=mkdtempSync(join(tmpdir(),'cork-confirm-'))
@@ -80,7 +81,7 @@ async function confirm(base,flag) {
         report({kind,...result})
         if(result.status==='confirmed') process.exitCode=1
       }
-      if((kind==='global'||kind==='chunks') && subset.some(r=>r.current.peak[0]>256 || r.block===1&&r.copy.peak[0]>256)) {
+      if(['global','chunks','rows','asyncRows'].includes(kind) && subset.some(r=>r.current.peak[0]>256 || r.block===1&&r.copy.peak[0]>256)) {
         report({kind,error:'candidate exceeded 256 MiB'})
         process.exitCode=1
       }

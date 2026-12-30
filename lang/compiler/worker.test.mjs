@@ -461,3 +461,22 @@ test('stalled async record pulls reject promptly on abort or worker close', {tim
     }
   } finally {await worker.close()}
 })
+
+test('async record snapshots keep first-error order and clean up signal listeners',async t=>{
+  const {out}=await fixture(t)
+  const {createBatchWorker}=await import(pathToFileURL(join(out,'crk_worker.js')))
+  const {getEventListeners}=await import('node:events')
+  const worker=createBatchWorker('Gallery.js')
+  const {signal}=new AbortController()
+  const encode=i=>JSON.stringify({...tile,key:i,rank:-i})
+  async function* lines() { for(let i=0;i<513;i++) yield encode(i) }
+  async function* invalid() { yield encode(0); yield '{}'; yield 'bad syntax' }
+  try {
+    await assert.rejects(worker.prepareRows('rank_keys',invalid(),signal),/row 1: .*shape/)
+    assert.equal(getEventListeners(signal,'abort').length,0)
+    const snapshot=await worker.prepareRows('rank_keys',lines(),signal)
+    assert.equal(getEventListeners(signal,'abort').length,0)
+    assert.deepEqual(await snapshot.run(),Array.from({length:513},(_,i)=>BigInt(512-i)))
+    await snapshot.release()
+  } finally {await worker.close()}
+})

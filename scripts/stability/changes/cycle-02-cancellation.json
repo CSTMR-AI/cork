@@ -1,0 +1,10 @@
+[
+  {
+    "class":"C",
+    "impact":"Abort signals and worker shutdown interrupt pending asynchronous row reads. Per-record validation reuses private scratch storage and keeps first-error ordering.",
+    "evidence":"Synthetic sources stall on the next pull and on return. Tests check prompt rejection, one cleanup attempt, listener removal, late errors, reuse and exact results.",
+    "migration":"Keep passing the same AbortSignal to the source for upstream resource cancellation. No API changes.",
+    "rollback":"Rebuild with the previous batch compiler. Its source must cooperate with cancellation.",
+    "regression":"lang/compiler/worker.test.mjs"
+  }
+]

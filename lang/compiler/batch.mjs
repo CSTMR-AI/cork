@@ -262,13 +262,15 @@ export function batchWrapper(fn,params,result,fails,defs,maxFrames,direct,flat,o
           if (!rows) throw new Error('closed ingestion')
           try {
             readJSON??=batchCopy(params[0],defs,true,'argument 1',flat,false,true)
+            // The one-element input array never escapes into a snapshot.
+            // Reuse it without reordering per-record parse and shape errors.
+            const one=[null]
             for (const line of lines) {
               // Keep parser excerpts private, and never accept two values
               // smuggled into one record by joining JSON fragments.
-              let item
-              try { item=JSON.parse(line) }
+              try { one[0]=JSON.parse(line) }
               catch { throw new TypeError('invalid JSON at row '+rows.length) }
-              try { rows.push(readJSON([item],0)[0]) }
+              try { rows.push(readJSON(one,0)[0]) }
               catch (e) { throw new TypeError('row '+rows.length+': '+e.message) }
             }
           } catch (e) { rows=null; throw e }
