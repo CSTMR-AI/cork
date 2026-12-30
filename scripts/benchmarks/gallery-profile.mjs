@@ -4,7 +4,7 @@ import {Session} from 'node:inspector/promises'
 import {mkdtempSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join,resolve} from 'node:path'
-import {pathToFileURL} from 'node:url'
+import {fileURLToPath,pathToFileURL} from 'node:url'
 import assert from 'node:assert/strict'
 import {source,cases} from './gallery.mjs'
 import {build} from '../../lang/compiler/build.mjs'
@@ -44,10 +44,15 @@ const root=mkdtempSync(join(tmpdir(),'cork-gallery-profile-'))
 try {
   const fixtures=cases(false)
   const compiler=process.argv[2] ? (await import(pathToFileURL(resolve(process.argv[2],'lang/compiler/build.mjs')))).build : build
-  const {path}=compiler(source,{out:root,batch:true})
+  const records=process.argv[3]==='--records'
+  const {path}=compiler(records?fileURLToPath(new URL('./Dispatch.crk',import.meta.url)):source,{out:root,batch:true})
   const m=await import(pathToFileURL(path))
   const results={}
-  for (const name of ['filter','sort','search','repeated','prepared','normalise','highlight'])
+  if (records) {
+    const input=Array.from({length:25000},(_,price)=>({price,available:price%2===0,title:'Ink 🌱 '+price}))
+    const expected=input.map(r=>({...r,price:BigInt(r.price)}))
+    results.bulk=await profile(m,{run:api=>api.Item.fromMany(input),expected})
+  } else for (const name of ['filter','sort','search','repeated','prepared','normalise','highlight'])
     results[name]=await profile(m,fixtures[name])
   console.log(JSON.stringify({synthetic:true,node:process.version,results}))
 } finally { rmSync(root,{recursive:true,force:true}) }

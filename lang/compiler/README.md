@@ -461,3 +461,18 @@ node --test --test-isolation=none lang/compiler/worker.test.mjs
 ~~~
 
 The cancellation test stalls the 129th pull and returns a never-settling cleanup promise. It checks rejection on abort and close, observes late rejection, checks listener removal and verifies that the surviving worker can prepare another snapshot. A separate invalid stream checks that a shape error takes precedence over a later syntax error.
+
+### Host record and producer costs
+
+Use the same Node build and CPU affinity throughout. With a trusted baseline in `$BASE`, run these separately and keep the raw output private.
+
+~~~sh
+node scripts/benchmarks/records.mjs "$BASE"
+node scripts/benchmarks/gallery-profile.mjs "$BASE" --records
+node scripts/benchmarks/gallery-profile.mjs . --records
+node scripts/benchmarks/producers.mjs "$BASE"
+~~~
+
+The record harness rotates and reverses the order of baseline, candidate and candidate copy in fresh processes. Pool five measurements after two warm-ups per process. Each converts 25,000 three-field synthetic items. Field-only checks assume trusted objects and exclude copying. The JavaScript mapper also assumes trusted objects. Scalar and bulk Cork conversions enforce the host boundary. Compare every full result with the independently converted array. Profile the bulk path separately with CPU sampling and transient allocation sampling over twelve calls. Repeat in reverse order. Estimated allocation volume differs from peak RSS.
+
+Producer measurements cover synchronous, asynchronous and timer-delayed record sources over a reused worker. The separate instrumentation run counts promises, listeners and transfer groups. Use the independent Archive confirmation for the end-to-end memory decision.
