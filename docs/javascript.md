@@ -241,6 +241,12 @@ The client pauses the producer after 128 records or once buffered text reaches 1
 
 This keeps the complete validated list for global operations, including stable sorts. If the source already supplies pages, use `preparePages`. When each partition is independent, `chunks` avoids retaining the global list.
 
+### Rank a prepared collection
+
+Use a global query for a stable ranking across all rows. For example, `map(sort_by(tiles, t -> t.rank), t -> t.key)` keeps equal ranks in source order. The opt-in batch implementation can reuse the temporary sorted array for the immediate map. Changing the returned IDs does not change the prepared rows. Integer ranking preserves wide signed keys without rounding.
+
+If the data is already partitioned, `preparePages` or `prepareRows` can build one snapshot before sorting. Sorting each partition independently and concatenating results does not give a global ranking.
+
 ### Filter large text fields
 
 On opt-in batch builds, eligible list pipelines can avoid a temporary lowercase copy for expressions such as `is_some(text_index(text_lower(page.body), "blue"))`. This optimisation covers fixed lowercase ASCII words of 1–32 letters in fields of at least 1,024 UTF-16 code units. A match on ASCII letters survives lowercasing. On Node hosts reporting Unicode 17.0, the generated match also handles the Kelvin sign (`K` → `k`) and dotted capital I (`İ` → `i` plus a combining dot). For example, `InK` matches `ink`, while `İnk` does not. Other Unicode versions and hosts without version information use native whole-string lowercasing on non-ASCII text. Dynamic queries retain the ordinary membership path.

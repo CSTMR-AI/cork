@@ -444,3 +444,9 @@ taskset -c 2,3 node scripts/benchmarks/memory.mjs "$BASE" --ingest --global-budg
 
 The row producer encodes the same Archive values independently, with a preflight equality check against the page producer. Each child checks the complete ordered IDs. Both existing budget assertions remain active and the additional row arm also enforces 256 MiB. Compare elapsed medians and the maximum process RSS over both directions.
 For C15 comparisons only, the previous-runtime substitution copies the missing batchFilterField helper from the candidate into the temporary runtime. All shared runtime operations in that arm are still from C15. The paired baseline and candidate are unmodified.
+
+### Ranking across the grouping limit
+
+Run `taskset -c 2,3 node scripts/benchmarks/ranks.mjs "$BASE"` twice on an idle host and retain each JSON output. Each run uses four fresh processes with reversed import order in two, three warmups and six balanced measured calls per slot. The timed operation ranks an existing prepared list and returns IDs. JS sorts its existing array by rank and converts keys to BigInt. The independent oracle orders matching ranks by original index. Compare 10,000 and 100,000 rows at 43, 256, 257, 1,024 and all-distinct ranks. Include repeated ties across the adaptive cutoff and wide signed integer checks in the compiler suite.
+
+The bucket limit is bounded between 256 and 4,096 and otherwise grows by one per 32 rows. Beyond the limit, computed keys are reused and stable ordering uses a typed array of source indices. Only fresh integer ranking results immediately consumed by a map can be reused. The mapper still runs after key evaluation and sorting. Captured lists and prepared inputs remain independent.
