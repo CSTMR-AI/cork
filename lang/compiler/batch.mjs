@@ -4,6 +4,11 @@
 // Node can identify proxies without invoking traps. Retain the single
 // Reflect.ownKeys operation for proxies and hosts without this capability.
 const batchProxy=globalThis.process?.getBuiltinModule?.('node:util')?.types?.isProxy
+// Only for non-proxy flat records. Guard the read with an own-key and
+// getter check. Setter-only and empty accessors read as undefined, so
+// recheck those descriptors to retain the original rejection and path.
+const batchGetter=typeof Object.prototype.__lookupGetter__==='function'
+  ? Function.call.bind(Object.prototype.__lookupGetter__) : null
 function flatShape(value,n) {
   if (!batchProxy || batchProxy(value)) return shape(value,n)
   if (!value || typeof value!=='object') invalid('object')
@@ -11,6 +16,7 @@ function flatShape(value,n) {
   if (proto!==null && proto!==Object.prototype) invalid('plain data')
   if (Object.getOwnPropertyNames(value).length!==n || Object.getOwnPropertySymbols(value).length)
     invalid('exact data shape')
+  return batchGetter
 }
 
 function batchCopy(type,defs,input,label,flat,owned,parsed=false) {
@@ -95,9 +101,9 @@ function batchCopy(type,defs,input,label,flat,owned,parsed=false) {
           if (item) { out[j]=scalar(value,item,i,'',j); continue }
           k=j
           if (xs===value) throw new TypeError(label+'['+i+']['+j+']: expected acyclic data')
-          flatShape(value,entries.length)
+          const get=flatShape(value,entries.length)
           if (input && flat) {
-            const row=flat(value,own,scalar,entries,i,j)
+            const row=flat(value,own,scalar,entries,i,j,get)
             out[j]=brand ? record(row) : row
             k=undefined
             continue

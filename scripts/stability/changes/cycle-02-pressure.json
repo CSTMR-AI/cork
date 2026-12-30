@@ -1,0 +1,18 @@
+[
+  {
+    "class":"C",
+    "impact":"Opt-in batch workers can transfer large lists of records in pages before publishing a single validated snapshot.",
+    "evidence":"Oversized inputs cover quoted delimiters, invalid syntax, exact global diagnostics, stable ties, cleanup and worker reuse.",
+    "migration":"Rebuild generated batch files together. Prefer lazy preparePages under a memory limit.",
+    "rollback":"Rebuild with the previous compiler and restore its generated files.",
+    "regression":"lang/compiler/worker.test.mjs"
+  },
+  {
+    "class":"C",
+    "impact":"Flat batch inputs on capable Node hosts check own fields and getters before reading scalar values, retaining descriptor validation for proxies and ambiguous reads.",
+    "evidence":"Tests cover inherited, absent, hidden and symbol keys, getter and setter traps, proxies and snapshot isolation.",
+    "migration":"No source change. Batch remains opt-in.",
+    "rollback":"Regenerate using the previous compiler or omit --batch.",
+    "regression":"lang/compiler/worker.test.mjs"
+  }
+]

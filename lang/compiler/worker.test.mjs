@@ -304,3 +304,43 @@ test('paged ingestion publishes only a completed global snapshot, including acro
     assert.deepEqual(await Array.fromAsync(worker.chunks('rank_keys',pages)),[[1n,0n],[],[3n,2n]])
   } finally {await worker.close()}
 })
+
+test('flat snapshots never invoke accessors, including missing and inherited fields',async t=>{
+  const {m}=await fixture(t)
+  const read=row=>m.$batch.filter_keys.prepare([row])
+  const fail=()=>assert.fail('user code ran')
+  for(const descriptor of [{get:fail},{set:fail},{get:undefined,set:undefined}]) {
+    const row=Object.defineProperty({...tile},'key',descriptor)
+    assert.throws(()=>read(row),/own data property key/)
+  }
+  const missing={...tile,other:1}
+  delete missing.key
+  assert.throws(()=>read(missing),/own data property key/)
+  assert.throws(()=>read({...tile,key:undefined}),/key/)
+  const row=Object.assign(Object.create(null),tile)
+  const query=read(row)
+  Object.defineProperty(row,'title',{get:fail})
+  assert.deepEqual(query('blue'),[1n])
+})
+
+test('large worker inputs retain exact parsing, global errors, order and cleanup',async t=>{
+  const {out}=await fixture(t)
+  const {createBatchWorker}=await import(pathToFileURL(join(out,'crk_worker.js')))
+  const worker=createBatchWorker('Gallery.js')
+  const rows=Array.from({length:10},(_,key)=>({...tile,key,title:'x'.repeat(1024*1024)+'🪴',rank:key%2}))
+  try {
+    for(const suffix of ['', '},{"nested":true},{', '},{']) {
+      rows[0].title+='x'+suffix
+      const snapshot=await worker.prepare('rank_keys',JSON.stringify(rows))
+      try { assert.deepEqual(await snapshot.run(),[0n,2n,4n,6n,8n,1n,3n,5n,7n,9n]) }
+      finally {await snapshot.release()}
+    }
+    const text=JSON.stringify(rows)
+    await assert.rejects(worker.prepare('rank_keys',text.slice(0,-1)+',]'),/^Error: invalid JSON$/)
+    rows[9].rank=0.25
+    await assert.rejects(worker.prepare('rank_keys',JSON.stringify(rows)),/\[9\].rank/)
+    const empty=await worker.prepare('rank_keys','[]')
+    assert.deepEqual(await empty.run(),[])
+    await empty.release()
+  } finally {await worker.close()}
+})

@@ -58,6 +58,21 @@ if (parentPort && workerData?.corkEntry===import.meta.url) {
   })
 }
 
+// Opportunistic cuts for large JSON arrays of records. A delimiter in
+// quoted text or a nested structure may produce an invalid page. Accept
+// only if every fragment parses and validates as a nonempty array. Joining
+// their interiors with commas then reproduces the original text exactly.
+const pageSize=1024*1024
+function* recordPages(json,cut) {
+  let start=0
+  while (cut>=0) {
+    yield (start?'[':'')+json.slice(start,cut+1)+']'
+    start=cut+2
+    cut=json.indexOf('},{',start+pageSize)
+  }
+  yield '['+json.slice(start)
+}
+
 export function createBatchWorker(file) {
   if (typeof file!=='string' || file==='crk_worker.js' || file==='crk_runtime.js' || !/^[A-Za-z]\w*\.js$/.test(file))
     throw new TypeError('expected a sibling module filename')
@@ -112,6 +127,17 @@ export function createBatchWorker(file) {
   }
   const client=Object.freeze({
     async prepare(name,json) {
+      if (typeof json==='string' && json.length>8*pageSize && typeof name==='string') {
+        const cut=json.indexOf('},{',pageSize)
+        if (cut>=0) {
+          try { return await client.preparePages(name,recordPages(json,cut)) }
+          catch (error) {
+            if (stopped) throw error
+            // preparePages released all tentative data. Replay the original
+            // parse for exact syntax, global index and validation diagnostics.
+          }
+        }
+      }
       return snapshot(await send('prepare',0,name,json),name)
     },
     async preparePages(name,partitions) {
