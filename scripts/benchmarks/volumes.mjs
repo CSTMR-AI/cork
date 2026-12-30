@@ -14,7 +14,9 @@ const fixtures={
   ties:['ranked',65536,'b'.repeat(960)]
 }
 const rank=id=>id*37%257
-async function trial(dir,kind,mode) {
+async function trial(dir,kind,mode,profile) {
+  const stages={}
+  const mark=key=>{ if(profile) stages[key]=process.resourceUsage().maxRSS/1024 }
   const [name,count,pad]=fixtures[kind]
   function* pages() {
     for(let start=0;start<count;start+=128) {
@@ -39,7 +41,9 @@ async function trial(dir,kind,mode) {
     const worker=createBatchWorker('Volumes.js')
     try {
       const snapshot=await worker.preparePages(name,pages())
-      try { ids=await snapshot.run() } finally { await snapshot.release() }
+      mark('prepared')
+      try { ids=await snapshot.run(); mark('delivered') }
+      finally { await snapshot.release(); mark('released') }
     } finally { await worker.close() }
   }
   const ms=performance.now()-start, peak=process.resourceUsage().maxRSS/1024
@@ -49,13 +53,15 @@ async function trial(dir,kind,mode) {
   if(kind==='negative') expected=[]
   if(kind==='ties') expected.sort((a,b)=>rank(a)-rank(b)||a-b)
   assert.deepEqual(ids,expected.map(BigInt))
-  return {ms,peak,count,returned:ids.length}
+  return {ms,peak,count,returned:ids.length,stages}
 }
 
 const [base,kind,mode]=process.argv.slice(2)
-if(mode) console.log(JSON.stringify(await trial(base,kind,mode)))
+if(mode) console.log(JSON.stringify(await trial(base,kind,mode,process.argv[5]==='--profile')))
 else {
   assert.ok(base,'pass trusted C13 checkout')
+  const profile=kind==='--profile'
+  assert.ok(!kind || profile,'expected --profile')
   const root=mkdtempSync(join(tmpdir(),'cork-volumes-'))
   try {
     writeFileSync(join(root,'package.json'),'{"type":"module"}')
@@ -68,7 +74,7 @@ else {
       const data=Object.fromEntries(modes.map(name=>[name,[]]))
       for(let i=0;i<3;i++) {
         for(const mode of modes) data[mode].push(JSON.parse(execFileSync(process.execPath,
-          [process.argv[1],join(root,mode),kind,mode],{encoding:'utf8'})))
+          [process.argv[1],join(root,mode),kind,mode,...(profile?['--profile']:[])],{encoding:'utf8'})))
         modes.push(modes.shift())
       }
       for(const [mode,runs] of Object.entries(data)) console.log(JSON.stringify({
