@@ -1,4 +1,4 @@
-# Review council assessment · Cycle 02 through C24
+# Review council assessment · Cycle 02 through C25
 
 **Recommendation — proceed only to a controlled, opt-in preview.4 evaluation candidate if separately approved.** Keep ordinary compilation as the default. Hold release and automatic adoption. This assessment grants no authority to tag, distribute, change application pins or deploy. The numbers below are local synthetic evidence on Node 24.19.0, Linux. They cannot establish production equivalence or an application speedup.
 
@@ -138,3 +138,23 @@ Ratios use unrounded samples. Copying improved by 35.5% and the candidate copy m
 The initial C23 → C24 confirmation measured async records at 416 → 471 ms, then 428 → 377 in an independent repeat. Global pages measured 412 → 450 and 520 → 529. Independent chunks measured 443 → 506 and 352 → 377. Neither global nor chunk timing cleared both noise controls. Contended callback p95 increased from 13.69 to 19.90 ms initially and fell from 12.07 to 10.28 on repeat. Contended p99 increased in both runs, 18.56 → 53.56 and 24.57 → 33.90. Prioritise this tail risk alongside filtering. Every bounded fixture stayed within budget.
 
 All 256 ordinary fixture outputs matched C21. C24 passed 324 core tests, 40 strict workflows, 270 offline examples, seven performance gates and both compatibility sets with zero differences. Keep the existing rollback procedure and restore the earlier worker call signatures before reverting the compiler.
+
+## C25 addendum — callback tails and host-call fidelity
+
+The steady mixed-query workload prepares two snapshots before timing. No cancellation listener runs during its timed calls. Each attribution arm uses six fresh processes and 24 iterations per process. Report p99 of the largest heartbeat gap per iteration. With only 144 gaps, this is the second-largest observation. It is sensitive to scheduling.
+
+| Single-CPU synthetic contention | C23 p99 ms | C24 p99 ms | C24 copy p99 ms |
+|---|---:|---:|---:|
+| Initial historical replay | 31.25 | 52.83 | 20.82 |
+| Independent repeat | 46.90 | 21.45 | 20.95 |
+| Second repeat | 33.14 | 29.77 | 25.00 |
+
+An incomplete replay spanning a probe change failed its message-count assertion and was excluded. In the last repeat, swapping in the C23 worker gave 33.65 ms, substituting the C23 runtime gave 40.57 and shifting runtime source offsets gave 28.20. Structured cloning instead of typed transfer raised elapsed time from 21.55 to 32.91 ms. Retain the current transfer path. There is no consistent evidence for a cancellation-induced p99 regression.
+
+The new diagnostic probe clips message intervals to the worst gap per iteration. In the C25 same-output comparison, all eight contended probe tails spent more than half the gap waiting for scheduling. Four overlapped a host GC event. Median overlap was 7.48 ms sending, 1.26 in the worker, 9.09 delivering and 0.03 reconstructing. Worker and delivery intervals include waiting. These are separate medians and overlap the scheduler and GC measurements. Keep hard deadlines out of the evaluation.
+
+A separate compatibility test exercises JavaScript receiver resolution, method lookup, missing methods, argument evaluation and receiver binding in both modes. Keep these semantics in handwritten adapters. This test establishes an ordering requirement without demonstrating a compiler defect.
+
+C25 matched all 256 ordinary and 340 batch fixture outputs byte for byte against C24. The first automated large-delivery comparison nevertheless failed its timing gate at 740 → 1,040 ms. The unchanged isolated repeat passed the gate at 486 → 532 ms with an inconclusive timing classification. A separate direct comparison gave 530 → 464 ms. Retain the initial failure. Machine-load sensitivity limits attribution, and the gate remains unchanged. Both bounded memory evaluations passed.
+
+A 131,072-element packing substitution measured 0.61 ms for the existing signed round trip versus 0.81 for explicit range comparisons and 0.67 for signed-width casting. Neither alternative justified replacing the current code. In two focused filtering comparisons, specialising successful scalar reads reduced 8.84 → 8.17 and 6.02 → 5.61 ms. Changing array key enumeration alone did not consistently help. Investigate the scalar change independently.
