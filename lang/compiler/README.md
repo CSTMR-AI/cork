@@ -480,3 +480,9 @@ Producer measurements cover synchronous, asynchronous and timer-delayed record s
 ### Confirm stress results
 
 Run `taskset -c 2,3 node scripts/benchmarks/confirm.mjs "$BASE" --stress` separately from `--records` and the ordinary Volumes comparison against JavaScript. Retain the JSON lines privately. Each of two independent builds runs all six orders for baseline, candidate and a byte-identical copy. The copy switches from baseline to candidate for the second block. The independent identifier oracle covers Unicode, negative search, large delivery and globally stable ties. A candidate or candidate-copy peak above 256 MiB fails regardless of the median or timing classification. The same confirmation rule as Archive applies to elapsed time and peak RSS.
+
+### Projection window study
+
+Run `node scripts/benchmarks/windows.mjs .` on a pinned CPU pair with Node 24. Repeat independently. Each of twelve alternating and rotated orders runs fresh processes for JavaScript, single-record ingestion, global pages and independent chunks of 16, 64 or 256 records. The same worker handles progressively wider requests. Peak RSS is the cumulative process high-water mark including earlier requests. Timing includes lazy production, serialization, validation, matching, delivery and release, excluding worker startup. JS reads serialized pages of 64 records on the main thread. Each result must match independently predicted identifiers.
+
+The final workload uses an empty label with a short fallback and wide Unicode content. Compare page sizes within this fixture. Do not infer a production memory limit, use a per-page rank as a global rank or replace the existing Archive and Volumes gates with these observations.
