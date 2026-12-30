@@ -149,11 +149,16 @@ function batchCopy(type,defs,input,label,flat,owned,parsed=false,hostRecord=fals
         }
         return result
       }
-      shape(v,node.entries.length)
+      // Only flat scalar host copies can use the guarded own-data fast path.
+      // A proxy still receives one ownKeys trap and a descriptor per field.
+      const get=hostRecord ? flatShape(v,node.entries.length) : shape(v,node.entries.length)
       const internal=input && !hostRecord
       const row=internal ? Object.create(null) : {}
       for (const field of node.entries) {
-        const {id,child}=field, value=own(v,id), key=path+field.path
+        const {id,child}=field, key=path+field.path
+        let value
+        if (get && Object.hasOwn(v,id) && get(v,id)===undefined) value=v[id]
+        if (value===undefined) value=own(v,id)
         const x=child.scalar ? scalar(value,child.scalar,i,key) : visit(child,value,i,key,ancestors)
         if (internal) row[id]=x
         else Object.defineProperty(row,id,{value:x,enumerable:true,writable:true})
@@ -172,7 +177,14 @@ function snapshotRows(values,copy) {
   const length=own(values,'length')
   shape(values,length,true)
   const inputs=new Array(length)
-  for (let i=0;i<length;i++) inputs[i]=copy(own(values,i),i)
+  // A prior element can mutate later slots. Recheck ownership and the
+  // absence of getters at the point of use, even on a dense array.
+  const dense=batchGetter && batchProxy && !batchProxy(values)
+  for (let i=0;i<length;i++) {
+    let v
+    if (dense && Object.hasOwn(values,i) && batchGetter(values,i)===undefined) v=values[i]
+    inputs[i]=copy(v===undefined ? own(values,i) : v,i)
+  }
   return inputs
 }
 

@@ -1,0 +1,10 @@
+[
+  {
+    "class":"C",
+    "impact":"Batch bulk copies check ordinary data fields and array slots without allocating descriptor objects on each successful read.",
+    "evidence":"Synthetic proxies observe descriptor order and mutate later slots. Accessors, extra keys, malformed scalars and getter calls remain covered.",
+    "migration":"No API or ordinary output change. Hosts without proxy detection keep the descriptor path.",
+    "rollback":"Rebuild using the previous batch compiler.",
+    "regression":"lang/compiler/collections.test.mjs"
+  }
+]

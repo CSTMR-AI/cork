@@ -105,3 +105,31 @@ test('single-pass host records preserve descriptors, proxy reads and first failu
   assert.throws(()=>Item.fromMany([{...row,price:NaN,title:'bad',available:1}]),/Item\[0\].price/)
   assert.throws(()=>Item.fromMany([Object.defineProperty({...row},'hidden',{value:1})]),/shape/)
 })
+
+test('bulk host reads preserve descriptor semantics even after earlier proxy effects',async t=>{
+  const {api:{Item}}=await fixture(t)
+  const hidden=Object.defineProperty({...row},'title',{value:'leaf',enumerable:false})
+  const inputs=[Object.freeze({...row}),Object.assign(Object.create(null),row),hidden]
+  assert.deepEqual(Item.fromMany(inputs),inputs.map(Item.from))
+  for(const key of ['price','title','available']) {
+    for(const descriptor of [{get(){assert.fail('read getter')}},{set(){assert.fail('called setter')}}]) {
+      const bad=Object.defineProperty({...row},key,descriptor)
+      assert.throws(()=>Item.fromMany([row,bad]),new RegExp('own data property '+key))
+    }
+  }
+  const slots=[row,row]
+  slots[0]=new Proxy(row,{
+    ownKeys(target){
+      Object.defineProperty(slots,1,{get(){assert.fail('read replaced slot')}})
+      return Reflect.ownKeys(target)
+    }
+  })
+  assert.throws(()=>Item.fromMany(slots),/own data property 1/)
+  const observed=[]
+  const list=new Proxy([row,row],{
+    get(){assert.fail('list get trap')},
+    getOwnPropertyDescriptor(target,key){observed.push(key);return Reflect.getOwnPropertyDescriptor(target,key)}
+  })
+  assert.deepEqual(Item.fromMany(list),[Item.from(row),Item.from(row)])
+  assert.deepEqual(observed,['length','length','0','1'])
+})

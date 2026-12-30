@@ -322,3 +322,7 @@ The last argument to every callback is an AbortSignal, including callbacks for c
 All rows and the complete handler table are checked and copied before dispatch. A thrown exception or rejected promise stops dispatch with the original error. Aborting signals the active callback and prevents subsequent calls. The dispatcher waits for that callback to settle. If it rejects, its error wins. Otherwise cancellation rejects with the signal's reason. A callback that ignores cancellation and never settles can stall completion.
 
 Completed writes remain in effect. Use transactions or idempotent handlers if recovery is required. Keep using `matchMany` for synchronous dispatch. The async helper does not change application scheduling or foreign callback contracts.
+
+### Passing ordinary objects to bulk converters
+
+Pass dense arrays of plain data records. Cork checks own keys, including hidden and symbol keys, and rejects accessor properties without calling them. A proxy can still run its own key and descriptor traps. Keep inputs stable throughout conversion. Every returned host record remains independently writable. Use a prepared snapshot for repeated queries over the same list.
