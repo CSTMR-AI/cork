@@ -63,3 +63,19 @@ test('search confirmation requires repeated, balanced effects beyond same-build 
   bad[1].results.search.times.js[2]=NaN
   assert.throws(()=>decision(bad))
 })
+
+import {assess} from './confirm.mjs'
+test('worker and Archive confirmation need two complete blocks beyond same-build spread',()=>{
+  const rows=Array.from({length:12},(_,i)=>({
+    block:Number(i>=6),round:i%6,kind:'worker',
+    previous:{gap:Array(24).fill(1),peak:[100]},
+    current:{gap:Array(24).fill(1.3),peak:[120]},
+    copy:{gap:Array(24).fill(i>=6?1.3:1),peak:[i>=6?120:100]}
+  }))
+  for(const metric of ['gap','peak']) assert.equal(assess(rows,metric).status,'confirmed')
+  for(const row of rows.slice(6)) row.copy.gap.fill(2)
+  assert.equal(assess(rows,'gap').status,'inconclusive')
+  assert.throws(()=>assess(rows.slice(1),'peak'))
+  rows[0].previous.gap.pop()
+  assert.throws(()=>assess(rows,'gap'))
+})

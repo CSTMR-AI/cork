@@ -82,10 +82,19 @@ async function measure(dir,n,phase,mode) {
       if (profile) for(const key of Object.keys(globalThis.probe)) globalThis.probe[key]=0
       const initial=profile && schedule()
       const begin=now()
-      let last=begin,gap=0,result,at
+      let last=begin,gap=0,result,at,lastStats=initial,gapStats
       function heartbeat() {
         const t=now()
-        if (t-last>gap) { gap=t-last; at=last }
+        const stats=profile && schedule()
+        if (t-last>gap) {
+          gap=t-last
+          at=last
+          if (stats && lastStats) gapStats={
+            waitMs:(stats.wait-lastStats.wait)/1e6,cpuMs:(stats.cpu-lastStats.cpu)/1e6,
+            slices:stats.slices-lastStats.slices
+          }
+        }
+        lastStats=stats
         last=t
       }
       const timer=setInterval(heartbeat,1)
@@ -105,6 +114,7 @@ async function measure(dir,n,phase,mode) {
             cpuMs:(final.cpu-initial.cpu)/1e6,waitMs:(final.wait-initial.wait)/1e6,
             slices:final.slices-initial.slices
           }
+          sample.interval=gapStats
           sample.at=at
           sample.stages={...stages,workerGc:workerGc-beforeGc}
         }
