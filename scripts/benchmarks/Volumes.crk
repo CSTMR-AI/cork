@@ -1,0 +1,12 @@
+module Volumes export (Entry(..), matching, ranked, identifiers)
+
+type Entry = { id: Int, body: Text, rank: Int }
+
+matching : List(Entry) -> List(Int)
+matching(rows) = map(filter(rows, row -> is_some(text_index(text_lower(row.body), "ink"))), row -> row.id)
+
+ranked : List(Entry) -> List(Int)
+ranked(rows) = map(sort_by(rows, row -> row.rank), row -> row.id)
+
+identifiers : List(Entry) -> List(Int)
+identifiers(rows) = map(rows, row -> row.id)
