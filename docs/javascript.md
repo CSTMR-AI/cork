@@ -342,3 +342,7 @@ async function readPages(worker, pages, signal, consume) {
 This example ranks **within** each page. For global ranking, await the complete snapshot before publishing any result and release it in a `finally` block. An abort cannot undo a page already consumed. Breaking the loop requests iterator cleanup. Close the worker when all users are finished.
 
 A real AbortSignal can interrupt a pending asynchronous read. A polling-only object with `throwIfAborted()` is checked between steps. A synchronous pull, a worker operation already in flight or an external resource that ignores cancellation can still take time to finish.
+
+### Preserve host method-call order
+
+Keep a JavaScript call such as `target.client.send(input.value)` intact inside the host adapter when property reads may fail. A null receiver or a throwing method getter fails before the argument getter runs. If lookup returns `undefined`, JavaScript still evaluates the arguments before reporting a non-callable method. Moving the argument read earlier can change which exception escapes. Extracting the method can also lose its receiver. Exercise each path in a host parity test.

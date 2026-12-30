@@ -1,0 +1,10 @@
+[
+  {
+    "class":"A",
+    "impact":"Explain evaluation order within handwritten JavaScript host adapters. No compiler semantics change.",
+    "evidence":"Ordinary and opt-in builds exercise a null receiver, throwing lookup, absent method, throwing argument and successful receiver-sensitive call.",
+    "migration":"Keep the original method-call expression when moving host code.",
+    "rollback":"No runtime migration needed.",
+    "regression":"lang/compiler/hosts.test.mjs"
+  }
+]

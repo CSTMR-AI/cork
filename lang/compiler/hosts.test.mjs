@@ -260,3 +260,46 @@ end`
   for (const target of [root,file]) await command('verify',target,'--all','--fresh')
   assert.throws(()=>check(source.replace('end','  decode : Int -> Int needs Js fails JsError, BadData\nend'),{filename:file}),/duplicate declaration decode/)
 })
+
+test('host adapters retain JavaScript receiver, method and argument evaluation order',async t=>{
+  for(const batch of [false,true]) {
+    const {file,load}=fixture(t)
+    build(file,{batch})
+    const {start}=await load('Client')
+    const R=await load('crk_runtime')
+    const app=await start({Js:R.real_js,Clock:R.real_clock})
+    try {
+      for(const mode of ['receiver','lookup','missing','argument','success']) {
+        const events=[]
+        const receiver={
+          get send(){
+            events.push('lookup')
+            if(mode==='lookup') throw Error('lookup')
+            if(mode==='missing') return undefined
+            return function(value){events.push(this===receiver?'called':'lost receiver');return value}
+          }
+        }
+        const target={get client(){events.push('receiver');return mode==='receiver'?null:receiver}}
+        const input={get value(){
+          events.push('argument')
+          if(mode!=='success') throw Error('argument')
+          return 7n
+        }}
+        const active=app.withHost({api:{fetch(){
+          return {n:target.client.send(input.value),note:R.none}
+        }}})
+        const result=await active.work(1)
+        const expected=['receiver']
+        if(mode!=='receiver') expected.push('lookup')
+        if(!['receiver','lookup'].includes(mode)) expected.push('argument')
+        if(mode==='success') expected.push('called')
+        assert.deepEqual(events,expected)
+        if(mode==='success') assert.deepEqual(result,R.ok(7n))
+        else {
+          assert.equal(result.args[0].tag,'JsError')
+          if(mode!=='receiver') assert.equal(result.args[0].args[0],mode==='lookup'?'lookup':'argument')
+        }
+      }
+    } finally {await app.stop()}
+  }
+})
