@@ -427,3 +427,5 @@ Compare pooled median time, maximum RSS and worker p95 of per-pass largest gaps.
 On Linux the diagnostic worker arm samples thread scheduling counters at each heartbeat. The `interval` field on a pass describes the largest gap, while `host` covers the whole pass. Counter reads slightly perturb timing and can extend past a heartbeat boundary. Missing counters mean unavailable data. Compare GC overlap separately. Use uninstrumented arms for adoption timing.
 
 The transfer diagnostic varies only the temporary worker's page target on the same giant JSON input. Targets are UTF-16 code units. The six rotated and reversed runs per target retain exact-result assertions. Volume profiling adds cumulative process peaks after preparation, delivery and release. A high-water mark cannot measure memory freed on release.
+
+Append `--whole-inputs` to the confirmation command to include both whole-message and optional paged transfer from the same giant JSON string. These arms receive the same paired timing and peak regression checks. They remain outside the absolute 256 MiB budget for lazy global and partitioned ingestion.

@@ -79,3 +79,15 @@ test('worker and Archive confirmation need two complete blocks beyond same-build
   rows[0].previous.gap.pop()
   assert.throws(()=>assess(rows,'gap'))
 })
+
+test('Archive confirmation retains separate elapsed and peak decisions',()=>{
+  const rows=Array.from({length:12},(_,i)=>({
+    block:Number(i>=6),round:i%6,kind:'global',
+    previous:{ms:[10],peak:[100]},current:{ms:[12],peak:[101]},
+    copy:{ms:[i>=6?12:10],peak:[i>=6?101:100]}
+  }))
+  assert.equal(assess(rows,'ms').status,'confirmed')
+  assert.equal(assess(rows,'peak').status,'no sustained slowdown')
+  rows[7].current.peak=[NaN]
+  assert.throws(()=>assess(rows,'peak'))
+})

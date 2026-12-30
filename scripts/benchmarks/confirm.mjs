@@ -35,7 +35,11 @@ export function assess(rows,metric) {
   return {metric,blocks,status}
 }
 
-async function confirm(base) {
+async function confirm(base,flag) {
+  assert.ok(!flag || flag==='--whole-inputs','expected --whole-inputs')
+  const archive={global:'current-stream',chunks:'current-parts'}
+  if(flag) Object.assign(archive,{whole:'current',transfer:'current-transfer'})
+  const kinds=['worker',...Object.keys(archive)]
   assert.ok(base,'pass trusted C14 checkout')
   const root=mkdtempSync(join(tmpdir(),'cork-confirm-'))
   const here=fileURLToPath(new URL('.',import.meta.url))
@@ -49,7 +53,7 @@ async function confirm(base) {
         for(const name of ['Gallery','Archive']) build(join(here,name+'.crk'),{out:join(dir,slot,name),batch:true})
       }
       cpSync(join(dir,block?'current':'previous'),join(dir,'copy'),{recursive:true})
-      for(const kind of ['worker','global','chunks']) {
+      for(const kind of kinds) {
         const order=[...arms]
         for(let round=0;round<6;round++) {
           const slots=(round+block)%2?order.toReversed():[...order]
@@ -57,7 +61,7 @@ async function confirm(base) {
           for(const slot of slots) {
             const worker=kind==='worker'
             const args=worker?['worker-cost.mjs',join(dir,slot,'Gallery'),'10000','steady',slot]:
-              ['memory.mjs',join(dir,slot,'Archive'),kind==='global'?'current-stream':'current-parts']
+              ['memory.mjs',join(dir,slot,'Archive'),archive[kind]]
             args[0]=join(here,args[0])
             const result=JSON.parse(execFileSync(process.execPath,args,{encoding:'utf8'}))
             row[slot]=worker?{ms:result.samples.map(s=>s.ms),gap:result.samples.map(s=>s.gap),peak:[result.peak]}:
@@ -69,14 +73,14 @@ async function confirm(base) {
         }
       }
     }
-    for(const kind of ['worker','global','chunks']) {
+    for(const kind of kinds) {
       const subset=rows.filter(row=>row.kind===kind)
       for(const metric of kind==='worker'?['ms','gap','peak']:['ms','peak']) {
         const result=assess(subset,metric)
         report({kind,...result})
         if(result.status==='confirmed') process.exitCode=1
       }
-      if(kind!=='worker' && subset.some(r=>r.current.peak[0]>256 || r.block===1&&r.copy.peak[0]>256)) {
+      if((kind==='global'||kind==='chunks') && subset.some(r=>r.current.peak[0]>256 || r.block===1&&r.copy.peak[0]>256)) {
         report({kind,error:'candidate exceeded 256 MiB'})
         process.exitCode=1
       }
@@ -84,4 +88,4 @@ async function confirm(base) {
   } finally {rmSync(root,{recursive:true,force:true})}
 }
 
-if(process.argv[1] && pathToFileURL(resolve(process.argv[1])).href===import.meta.url) await confirm(process.argv[2])
+if(process.argv[1] && pathToFileURL(resolve(process.argv[1])).href===import.meta.url) await confirm(process.argv[2],process.argv[3])
