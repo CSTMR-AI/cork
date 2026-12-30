@@ -501,3 +501,5 @@ Run `taskset -c 2,3 node scripts/benchmarks/delivery.mjs .` twice on an idle hos
 - `cleanup` covers release and shutdown. Memory marks are cumulative process high-water RSS through preparation, delivery and release. They cannot establish live retention after release.
 
 All stage values are elapsed milliseconds. They include scheduling and GC. Do not sum overlapping stages or compare instrumented times directly to uninstrumented gates. Keep both runs privately.
+
+Repeat with `node scripts/benchmarks/delivery.mjs . --control` on the same cores. It uses unmodified generated workers with the same page sizes and oracle. The `within256MiB` field reports the absolute budget for each supplemental observation. A single overrun disqualifies that configuration from a 256 MiB recommendation, even if a later repeat fits. The command records every size for comparison. The existing `--stress` gate continues to enforce its original 128-row fixture independently.

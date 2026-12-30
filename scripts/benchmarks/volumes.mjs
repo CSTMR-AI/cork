@@ -17,8 +17,8 @@ const rank=id=>id*37%257
 async function trial(dir,kind,mode,profile,page=128) {
   const probe=mode==='phase'
   const metrics={page,serialize:0,prepare:0,run:0,cleanup:0}
+  assert.ok([32,128,512].includes(page))
   if (probe) {
-    assert.ok([32,128,512].includes(page))
     globalThis.volumeProbe={messages:0,toWorker:0,ack:0,post:0,parse:0,validate:0,query:0,pack:0,reconstruct:0,delivery:0}
   }
   const stages={}
@@ -87,7 +87,8 @@ async function trial(dir,kind,mode,profile,page=128) {
 }
 
 const [base,kind,mode]=process.argv.slice(2)
-if(mode==='phase') console.log(JSON.stringify(await trial(base,kind,mode,true,Number(process.argv[5]))))
+if(mode==='window') console.log(JSON.stringify(await trial(base,kind,mode,true,Number(process.argv[5]))))
+else if(mode==='phase') console.log(JSON.stringify(await trial(base,kind,mode,true,Number(process.argv[5]))))
 else if(mode) console.log(JSON.stringify(await trial(base,kind,mode,process.argv[5]==='--profile')))
 else {
   assert.ok(base,'pass trusted C13 checkout')

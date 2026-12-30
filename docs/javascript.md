@@ -352,3 +352,5 @@ When a batch input fails, follow the row index and field in the diagnostic. Chec
 ### Measuring result delivery
 
 Measure input production and snapshot preparation separately from the query. A large list of returned identifiers may take less time to deliver than the input takes to serialize. Reuse an unchanged prepared snapshot when several queries need it. Release it once the last query finishes. Compare smaller and larger pages with realistic text widths and check peak memory before selecting a page size. Count startup and shutdown when the worker is short-lived.
+
+A larger page can reduce round trips and still exceed the memory budget during preparation. In the synthetic wide Unicode study, a 512-row page configuration crossed 256 MiB. Exclude that configuration from a 256 MiB evaluation. Start with smaller pages and measure the full process on representative inputs. A page count by itself does not bound memory.

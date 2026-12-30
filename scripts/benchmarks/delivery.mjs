@@ -19,13 +19,15 @@ function instrument(file,changes) {
 }
 try {
   assert.ok(process.argv[2],'pass trusted compiler checkout')
+  const control=process.argv[3]==='--control'
+  assert.ok(control || process.argv[3]===undefined,'expected --control')
   const {build}=await import(pathToFileURL(resolve(process.argv[2],'lang/compiler/build.mjs')))
   writeFileSync(join(dir,'package.json'),'{"type":"module"}')
   build(join(here,'Volumes.crk'),{out:dir,batch:true})
-  instrument('crk_runtime.js',[
+  if(!control) instrument('crk_runtime.js',[
     ['rows=JSON.parse(text)','const t=performance.now(); rows=JSON.parse(text); globalThis.parseMs=performance.now()-t']
   ])
-  instrument('crk_worker.js',[
+  if(!control) instrument('crk_worker.js',[
     ['      let value\n      if (op=', '      const received=performance.now();globalThis.parseMs=0;let value\n      if (op='],
     ['const packed=pack(value)','const computed=performance.now();const packed=pack(value)'],
     ['parentPort.postMessage({id,value}', 'parentPort.postMessage({id,value,op,received,computed,parse:globalThis.parseMs,sent:performance.now()}'],
@@ -52,13 +54,15 @@ try {
     const sizes=[32,128,512]
     for(let i=0;i<6;i++) {
       for(const size of i%2?sizes.toReversed():sizes) {
-        const sample=JSON.parse(execFileSync(process.execPath,[join(here,'volumes.mjs'),dir,kind,'phase',String(size)]))
-        for(const key of ['toWorker','post','ack','parse','validate','query','pack','delivery','reconstruct','serialize','prepare','run','cleanup'])
-          assert.ok(Number.isFinite(sample[key])&&sample[key]>=0,key)
-        assert.ok(sample.parse>0 && sample.query>0 && sample.post>0)
+        const sample=JSON.parse(execFileSync(process.execPath,[join(here,'volumes.mjs'),dir,kind,control?'window':'phase',String(size)]))
+        if(!control) {
+          for(const key of ['toWorker','post','ack','parse','validate','query','pack','delivery','reconstruct','serialize','prepare','run','cleanup'])
+            assert.ok(Number.isFinite(sample[key])&&sample[key]>=0,key)
+          assert.ok(sample.parse>0 && sample.query>0 && sample.post>0)
+        }
         assert.ok(sample.stages.prepared<=sample.stages.delivered &&
           sample.stages.delivered<=sample.stages.released && sample.stages.released<=sample.peak)
-        console.log(JSON.stringify({synthetic:true,node:process.version,kind,i,...sample}))
+        console.log(JSON.stringify({synthetic:true,node:process.version,kind,i,control,page:size,within256MiB:sample.peak<=256,...sample}))
       }
       if(i%2) sizes.push(sizes.shift())
     }
