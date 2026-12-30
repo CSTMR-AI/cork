@@ -100,3 +100,13 @@ test('absolute stress and Archive budgets include the candidate copy even on noi
     assert.equal(exceedsBudget([{...row,current:{peak:[256.01]}}]),true)
   }
 })
+
+import {overlap} from './intervals.mjs'
+test('heartbeat attribution clips partial requests and rejects overlapping messages',()=>{
+  const requests=[[1,2,4,6,7],[8,9,10,13,14]]
+  assert.deepEqual(overlap(3,8,requests),{transfer:1,worker:2,delivery:3,reconstruction:1})
+  assert.deepEqual(overlap(15,1,requests),{transfer:0,worker:0,delivery:0,reconstruction:0})
+  assert.throws(()=>overlap(1,2,requests.toReversed()),/chronology/)
+  assert.throws(()=>overlap(1,2,[[1,2,3,4,NaN]]),/chronology/)
+  assert.throws(()=>overlap(1,2,[[1]]),/five/)
+})

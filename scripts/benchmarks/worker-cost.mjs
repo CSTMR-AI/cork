@@ -9,6 +9,7 @@ import {join,resolve} from 'node:path'
 import {fileURLToPath,pathToFileURL} from 'node:url'
 import {setImmediate as tick} from 'node:timers/promises'
 import {cases,source} from './gallery.mjs'
+import {overlap} from './intervals.mjs'
 import {median} from './adoption-report.mjs'
 
 const now=()=>performance.now()
@@ -80,6 +81,7 @@ async function measure(dir,n,phase,mode) {
       await tick()
       const beforeGc=profile && globalThis.probe.workerGc
       if (profile) for(const key of Object.keys(globalThis.probe)) globalThis.probe[key]=0
+      if (profile) globalThis.messages=[]
       const initial=profile && schedule()
       const begin=now()
       let last=begin,gap=0,result,at,lastStats=initial,gapStats
@@ -114,6 +116,9 @@ async function measure(dir,n,phase,mode) {
             cpuMs:(final.cpu-initial.cpu)/1e6,waitMs:(final.wait-initial.wait)/1e6,
             slices:final.slices-initial.slices
           }
+          assert.equal(globalThis.messages.length,7)
+          sample.messages=globalThis.messages
+          sample.overlap=overlap(at,gap,sample.messages)
           sample.interval=gapStats
           sample.at=at
           sample.stages={...stages,workerGc:workerGc-beforeGc}
@@ -156,7 +161,7 @@ function instrument(dir) {
     probe[method==='prepare'?'validation':'execution']+=done-received-parsed
     const arrival=performance.now()
     probe.delivery+=arrival-done`)
-  code=inject(code,'\n  })\n  function send(', '\n    probe.reconstruct+=performance.now()-arrival\n  })\n  function send(')
+  code=inject(code,'\n  })\n  function send(', '\n    const rebuilt=performance.now();probe.reconstruct+=rebuilt-arrival;globalThis.messages?.push([sent,received,done,arrival,rebuilt])\n  })\n  function send(')
   const decoder=`function timedJSON(text){const t=performance.now();const value=JSON.parse(text);globalThis.parseMs+=performance.now()-t;return value}\n`
   writeFileSync(file,decoder+code.replaceAll('JSON.parse(json)','timedJSON(json)'))
   writeFileSync(runtime,decoder+readFileSync(runtime,'utf8').replace('rows=JSON.parse(text)','rows=timedJSON(text)'))
