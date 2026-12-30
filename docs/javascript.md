@@ -237,7 +237,7 @@ try {
 }
 ~~~
 
-The client pauses the producer after 128 records or once buffered text reaches 1,048,576 UTF-16 code units, whichever comes first. A single record can exceed that target. The worker validates each group before the next pull. Failed input discards the partial snapshot. Errors identify the zero-based row. Cancellation is cooperative at record and transfer boundaries. The producer must honour cancellation during its own pending reads.
+The client pauses the producer after 128 records or once buffered text reaches 1,048,576 UTF-16 code units, whichever comes first. A single record can exceed that target. The worker validates each group before the next pull. Failed input discards the partial snapshot. Errors identify the zero-based row. With a native `AbortSignal`, aborting interrupts a pending asynchronous pull. Closing the worker also interrupts that pull. Cork requests iterator cleanup and discards any unpublished snapshot. Rejection does not wait for a stalled upstream `return()`. A late upstream failure is observed without changing the outcome. The producer still owns its resources, so pass it the same signal to stop the underlying I/O. Synchronous JavaScript cannot be preempted during a blocking call. A signal-like object with only `throwIfAborted()` is checked at record and transfer boundaries.
 
 This keeps the complete validated list for global operations, including stable sorts. If the source already supplies pages, use `preparePages`. When each partition is independent, `chunks` avoids retaining the global list.
 
