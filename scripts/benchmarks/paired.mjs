@@ -54,7 +54,15 @@ if(task) {
       c08:()=>b.filter_keys.prepare(JSON.parse(json))('blue'),
       c09:()=>c.filter_keys.prepare(JSON.parse(json))('blue'),
       json:()=>c.filter_keys.prepareJSON(json)('blue')},filter.expected,offset)
-    console.log(JSON.stringify({normalise,filtering}))
+    const objects=measure({
+      js:()=>{
+        const hits=[]
+        for (const t of tiles) if (t.visible && t.title.toLowerCase().includes('blue')) hits.push(t)
+        return hits.map(t=>BigInt(t.key))
+      },
+      c08:()=>b.filter_keys([tiles],'blue')[0],
+      c09:()=>c.filter_keys([tiles],'blue')[0]},filter.expected,offset)
+    console.log(JSON.stringify({normalise,filtering,objects}))
   } else {
     let run=nativeLabels, close
     if(task!=='js') {
@@ -94,7 +102,7 @@ if(task) {
       tasks.push(tasks.shift())
     }
     const summary={}
-    for(const test of ['normalise','filtering']) {
+    for(const test of ['normalise','filtering','objects']) {
       const samples=runs.pair.map(run=>run[test])
       summary[test]=Object.fromEntries(Object.keys(samples[0]).map(k=>[k,{
         pooled:median(samples.flatMap(s=>s[k])),medians:samples.map(s=>median(s[k]))}]))

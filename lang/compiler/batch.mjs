@@ -1,7 +1,7 @@
 // Included in the generated runtime only on explicit --batch builds.
 // Resolve the field plan once per wrapper. Immutable scalars can use their
 // native representation. Keep the general stack walker for composite data.
-function batchCopy(type,defs,input,label,flat,owned) {
+function batchCopy(type,defs,input,label,flat,owned,parsed=false) {
   function scalar(value,t,i,field='',index) {
     if (t.name==='Text' && typeof value==='string' && value.isWellFormed() ||
         t.name==='Bool' && typeof value==='boolean' ||
@@ -47,29 +47,41 @@ function batchCopy(type,defs,input,label,flat,owned) {
     // Only the private result of JSON.parse without a reviver qualifies.
     // These arrays are dense and their objects have only own data fields.
     // Validate keys and scalars before exposing a query, reusing parsed storage.
-    return (v,i,parsed=false)=>{
+    if (parsed) return (xs,i)=>{
+      let k
+      try {
+        if (!Array.isArray(xs)) invalid('List')
+        for (let j=0;j<xs.length;j++) {
+          const value=xs[j]
+          if (item) { xs[j]=scalar(value,item,i,'',j); continue }
+          k=j
+          if (!value || typeof value!=='object' || Array.isArray(value)) invalid('plain data')
+          if (Object.keys(value).length!==entries.length) invalid('exact data shape')
+          for (const f of entries) {
+            if (!Object.hasOwn(value,f.id)) invalid('own data property '+f.id)
+            value[f.id]=scalar(value[f.id],f.child.scalar,i,f.path,j)
+          }
+          if (brand) record(value)
+          k=undefined
+        }
+        return xs
+      } catch (e) {
+        if (!(e instanceof InvalidData)) throw e
+        throw new TypeError(label+'['+i+']'+(k===undefined?'':'['+k+']')+': '+e.message)
+      }
+    }
+    return (v,i)=>{
       let k
       try {
         const xs=input ? v : array(v)
         if (!Array.isArray(xs)) invalid('List')
-        const n=parsed ? xs.length : own(xs,'length')
-        if (!parsed) shape(xs,n,true)
-        const out=parsed ? xs : new Array(n)
+        const n=own(xs,'length')
+        shape(xs,n,true)
+        const out=new Array(n)
         for (let j=0;j<n;j++) {
-          const value=parsed ? xs[j] : own(xs,j)
+          const value=own(xs,j)
           if (item) { out[j]=scalar(value,item,i,'',j); continue }
           k=j
-          if (parsed) {
-            if (!value || typeof value!=='object' || Array.isArray(value)) invalid('plain data')
-            if (Object.keys(value).length!==entries.length) invalid('exact data shape')
-            for (const f of entries) {
-              if (!Object.hasOwn(value,f.id)) invalid('own data property '+f.id)
-              value[f.id]=scalar(value[f.id],f.child.scalar,i,f.path,j)
-            }
-            if (brand) record(value)
-            k=undefined
-            continue
-          }
           if (xs===value) throw new TypeError(label+'['+i+']['+j+']: expected acyclic data')
           shape(value,entries.length)
           if (input && flat) {
@@ -164,11 +176,13 @@ export function batchWrapper(fn,params,result,fails,defs,maxFrames,direct,flat,o
       if (arguments.length!==1) throw new TypeError('wrong number of arguments')
       return bind([read(rows,0)])
     }
+    let readJSON
     batch.prepareJSON=function prepareJSON(text) {
       if (arguments.length!==1 || typeof text!=='string') throw new TypeError('expected JSON text')
       let rows
       try { rows=JSON.parse(text) } catch { throw new SyntaxError('invalid JSON') }
-      return bind([read(rows,0,true)])
+      readJSON??=batchCopy(params[0],defs,true,'argument 1',flat,false,true)
+      return bind([readJSON(rows,0)])
     }
     batch.reuse=function reuse(query) {
       const source=batchSnapshots.get(query)
