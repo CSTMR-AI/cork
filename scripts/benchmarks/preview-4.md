@@ -659,3 +659,47 @@ The extended confirmation repeated all three workloads and added both whole-inpu
 Worker timing warrants further investigation. The extended run overlapped other checks on separate CPUs. Elapsed time rose from 14.48 to 16.94 ms. P95 moved from 7.87 to 13.56 ms in one block and from 9.99 to 7.38 ms in the other. The earlier isolated automated run also saw higher elapsed time (10.34 to 11.62 ms), while the attribution runs showed a decrease. No signal repeated with the required paired agreement in both blocks. The worker transport is unchanged.
 
 **Council recommendation.** Keep batch execution and workers opt-in. The Unicode headroom and ordinary array results justify further synthetic evaluation. Keep hard deadlines and pre-encoded giant strings under a 256 MiB budget outside recommendations. Recheck worker throughput under controlled contention, ordinary shape validation and retained snapshot memory before considering broader adoption. Preview.4 remains unapproved.
+
+## C16 council evidence — individual JSON records and contention
+
+Synthetic inputs, Node 24.19.0 on Linux. Baseline db40fc9. See [the reproduction procedure](../../lang/compiler/README.md#compare-single-record-ingestion-and-worker-contention). The two-CPU, one-CPU and contention comparisons ran sequentially before the other checks. CPU affinity does not reserve the machine. Each arm ran six fresh processes with 24 measured seven-query passes per process. Gap statistics refer to the largest heartbeat interval per pass. All times are milliseconds. Peak is process RSS in MiB.
+
+| CPU condition | Arm | Elapsed | Gap p50 | p95 | p99 | Maximum | Peak |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Two | C15 | 12.83 | 1.99 | 8.03 | 17.81 | 26.78 | 94.44 |
+| Two | C16 | 13.98 | 2.15 | 6.79 | 18.22 | 23.26 | 94.44 |
+| Two | C16 copy | 14.35 | 2.08 | 8.68 | 12.09 | 12.15 | 95.06 |
+| One | C15 | 11.18 | 2.04 | 10.24 | 28.63 | 33.45 | 95.44 |
+| One | C16 | 12.79 | 2.24 | 10.86 | 19.78 | 20.70 | 95.02 |
+| One | C16 copy | 10.90 | 2.07 | 9.13 | 18.79 | 25.09 | 95.79 |
+| Contended | C15 | 21.98 | 5.69 | 15.41 | 24.03 | 31.18 | 95.62 |
+| Contended | C16 | 19.77 | 4.96 | 11.64 | 28.55 | 29.30 | 95.83 |
+| Contended | C16 copy | 19.17 | 5.12 | 12.71 | 37.80 | 101.97 | 95.61 |
+
+C16 elapsed was 1.17×, 1.11× and 1.06× JS respectively. In separate probes, one-core contention increased median execution including packing from 9.69 to 16.15, transfer from 0.75 to 1.67 and delivery from 1.03 to 3.28. Reconstruction moved from 0.256 to 0.262. Median runnable wait inside the largest gap rose from 0.71 to 3.69. Among the eight tail intervals per arm, host GC overlapped three in each. Probe overhead and worker scheduling are included. Keep packed transfer and avoid a deadline guarantee.
+
+The separate automatic confirmation found elapsed medians of 12.51 and 12.31 and no sustained p95 increase. Worker maximum RSS increased from 95.0 to 110.3 MiB. The paired increases did not consistently exceed the control threshold. Keep this open alongside the slower uncontented trials.
+
+Only a total direct field projection can move into a filter loop. Other maps retain predicate-first evaluation. Profiling twelve passes separately estimated 56.3 to 54.8 MB for filtering and 208.0 to 219.1 MB for four fresh ranked queries. Shape checks and repeated snapshots remain substantial. A bound intermediate list used by sorting is outside this optimisation.
+
+### C16 ingestion
+
+Six fresh processes per arm, three in each starting direction, same 8,192 records. Before timing, the row producer was compared with every decoded page element. Every child checked the exact ordered IDs. These runs and the following stress trials shared the machine with tests on other CPUs.
+
+| Input | C15 ms | C16 ms | C16 / JS | C16 peak MiB |
+| --- | ---: | ---: | ---: | ---: |
+| Whole JSON message | 564.7 | 657.9 | 0.97 | 380.0 |
+| Whole string with split transfers | — | 560.8 | 0.83 | 315.0 |
+| Lazy pages, global | 529.9 | 598.3 | 0.88 | 206.7 |
+| Individual JSON records, global | — | 503.0 | 0.74 | 214.1 |
+| Independent chunks | 505.3 | 538.0 | 2.20 | 164.5 |
+
+The JS reference used the full JSON input for global work (679.5 ms) and independent pages for chunks (244.8 ms). This includes producer cost. The row interface avoids creating the giant input string and still retains the complete collection. Lazy pages used less peak memory in this trial. Whole and lazy inputs took 16.5% and 12.9% longer than the corresponding C15 runs. Separate automated global and chunk comparisons went in the opposite direction. Keep the timings provisional.
+
+All stress oracles passed. Unicode, negative searches, large results and stable ties respectively took 536.4, 544.7, 694.1 and 573.0 ms (0.79×, 2.10×, 1.86× and 1.35× JS). Their maximum RSS was 194.0, 197.1, 212.0 and 203.5 MiB. Unicode elapsed increased from 490.5 ms, and the large-result C15 sample was unusually slow. Avoid attributing these changes solely to the compiler.
+
+### C16 filtering review
+
+The first interleaved comparison moved filtering from 9.40 to 10.33 ms (5.31× JS), fresh search from 10.57 to 11.52 (3.37×), four fresh queries from 39.24 to 38.01 (4.01×), and four prepared from 19.60 to 17.79 (1.67×). Two focused filter trials moved from 10.14 to 9.13 and 10.24 to 10.06. The independent balanced repeat gave 10.81 to 11.02 for filtering and no sustained slowdown for any query. Treat the single-pass projection as an allocation change with uncertain elapsed benefit. Investigate eliminating the sorted intermediate before broader adoption.
+
+**Council recommendation.** Evaluate individual record ingestion when callers already have a record iterator. Keep the existing page interface for native pages. Preserve the release gate and investigate cancellation during stalled upstream reads, sorted output construction and scheduling variance.
