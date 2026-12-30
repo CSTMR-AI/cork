@@ -239,7 +239,11 @@ function emitModule(m,tree,items,imports,options,graph,mapping) {
       const bulk=params.map((p,i)=>i ? 'arg'+i+': '+ts(p,true,defs) : 'rows: ReadonlyArray<'+ts(p,true,defs)+'>')
       const leaf=!d.fails.length && direct.get(d.id)
       batches.push('['+key+']:R.batchWrapper($entry['+key+'],'+q(params)+','+q(result)+','+q(d.fails)+',$g.$types,'+(options.maxFrames ?? 1000000)+(leaf ? ','+leaf : '')+')')
-      batchTypes.push('  readonly '+key+': ('+bulk.join(', ')+') => ReadonlyArray<'+ts(ret,false,defs)+'>;')
+      const output=ts(ret,false,defs)
+      const signature='('+bulk.join(', ')+') => ReadonlyArray<'+output+'>'
+      const prepare='prepare(rows: '+ts(params[0],true,defs)+'): ('+bulk.slice(1).join(', ')+') => '+output
+      batchTypes.push('  readonly '+key+': '+(params[0].name==='List' ?
+        '('+signature+') & { '+prepare+' }' : signature)+';')
     }
     types.push('declare function $export_'+d.id+'('+args+'): '+ts(ret,false,defs)+';',
       'export { $export_'+d.id+' as '+exported.get(d.id)+' };')

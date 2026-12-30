@@ -262,5 +262,5 @@ export function emitDefinitions(items, library = false, verify = false, scope = 
 }
 
 export function librarySource(batch = false) {
-  return 'export function library(R){const $p=R.primitives();\n'+emitDefinitions(prelude,true,false,prelude,undefined,undefined,batch)+'\nconst $g=Object.create($p);$p.$instances=$g;return $g}\n'
+  return 'export function library(R){const $p=R.'+(batch ? 'batchPrimitives' : 'primitives')+'();\n'+emitDefinitions(prelude,true,false,prelude,undefined,undefined,batch)+'\nconst $g=Object.create($p);$p.$instances=$g;return $g}\n'
 }

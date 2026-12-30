@@ -1,0 +1,44 @@
+module Gallery export (Tile(..), Hit(..), filter_keys, rank_keys, search, normalise, highlight, span, echo, alphabetic)
+
+type Tile = { key: Int, title: Text, rank: Int, visible: Bool }
+type Hit = { position: Int, marked: Text }
+
+filter_keys : (List(Tile), Text) -> List(Int)
+filter_keys(tiles, needle) = map(filter(tiles, tile -> tile.visible and is_some(text_index(text_lower(tile.title), needle))), tile -> tile.key)
+
+rank_keys : List(Tile) -> List(Int)
+rank_keys(tiles) = map(sort_by(tiles, tile -> tile.rank), tile -> tile.key)
+
+search : (List(Tile), Text) -> List(Int)
+search(tiles, needle) = do
+  hits = filter(tiles, tile -> tile.visible and is_some(text_index(text_lower(tile.title), needle)))
+  map(sort_by(hits, tile -> tile.rank), tile -> tile.key)
+end
+
+normalise : Text -> Text
+normalise(s) = text_nfc(text_lower(s))
+
+highlight : (Text, Text) -> Hit
+highlight(s, query) = do
+  title = normalise(s)
+  needle = normalise(query)
+  mark(title, text_index(title, needle), text_length(needle))
+end
+
+mark : (Text, Maybe(Int), Int) -> Hit
+mark(s, None, _) = { position: -1, marked: s }
+mark(s, Some(i), size) = do
+  before = text_slice(s, start: 0, end_at: i)
+  found = text_slice(s, start: i, end_at: i + size)
+  after = text_slice(s, start: i + size, end_at: text_length(s))
+  { position: i, marked: before <> "[" <> found <> "]" <> after }
+end
+
+span : (Text, Int, Int) -> Text
+span(s, i, j) = text_slice(s, start: i, end_at: j)
+
+echo : List(Tile) -> List(Tile)
+echo(tiles) = tiles
+
+alphabetic : List(Text) -> List(Text)
+alphabetic(xs) = sort_by(xs, x -> x)

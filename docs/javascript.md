@@ -106,6 +106,27 @@ Batch independent rows when each needs the same transformation, such as computin
 
 Batch builds can reuse closed callbacks and concrete type bindings between rows. A callback that reads a row-specific value still captures that value. Retrying a write still needs an explicit idempotency policy. Use a stable key and test the case where a write succeeds but its reply is lost. For workflow traces, check forbidden events and duplicate writes alongside order.
 
+### Reuse a validated list
+
+With `--batch`, a synchronous batch function whose first argument is a Cork `List` also has a `prepare` method. For a function `search : (List(Tile), Text) -> List(Int)`, prepare one catalogue and supply a different query each time.
+
+~~~js
+import { $batch } from './out/Gallery.js'
+
+const search = $batch.search.prepare([
+  { key: 1, title: 'Blue ink', rank: 2, visible: true },
+  { key: 2, title: 'Amber', rank: 1, visible: true }
+])
+const blue = search('blue')   // [1n]
+const amber = search('amber') // [2n]
+~~~
+
+Preparation validates and copies the list immediately. Later edits to the original list or its records have no effect. Each call checks the remaining arguments and returns one independent result, including the usual tag for fallible operations. The snapshot belongs to that function. Prepare a new one to reflect updates and drop references to the old closure to allow garbage collection.
+
+The closure retains the copied list in memory. It does not cache query results or build a search index. Each invocation still runs the Cork function synchronously. Measure setup and queries together before adopting it.
+
+For highlighting, Cork text offsets count Unicode scalars. Lowercasing and normalization can change the number of scalars. Apply offsets to the same transformed string that you searched. JavaScript string offsets count UTF-16 code units, and a displayed grapheme can contain multiple scalars.
+
 ## Generate a complete host table
 
 Run `cork interop shop/src/Prices.crk --host` to print a JavaScript template that includes imported host callbacks. Save it beside the entry source as a new `.mjs` file. Replace each throwing body, preserve the signal parameter and check with TypeScript using `--allowJs --checkJs --strict --noEmit` and your normal module settings. Import the generated `host` and pass it to `start({ Js: real_js }, { host })`. A successful type check alone cannot establish that the bodies have been implemented.

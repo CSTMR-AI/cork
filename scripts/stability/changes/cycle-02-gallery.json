@@ -1,0 +1,18 @@
+[
+  {
+    "class":"B",
+    "impact":"Batch List-first functions offer prepare for repeat queries on an owned snapshot.",
+    "evidence":"Synthetic checks cover host mutation, independent results, invalid arguments and TypeScript declarations.",
+    "migration":"Rebuild with --batch. Prepare each list once and replace the closure when data changes.",
+    "rollback":"Resume calls with explicit input lists before restoring the previous compiler.",
+    "regression":"lang/compiler/gallery.test.mjs"
+  },
+  {
+    "class":"C",
+    "impact":"Batch builds specialise stable built-in integer sorting and scalar text operations.",
+    "evidence":"Synthetic filters, stable ties, large keys, normalisation, indexing, slices and highlights match independent references.",
+    "migration":"Rebuild opt-in modules and runtime together. Ordinary generation stays unchanged.",
+    "rollback":"Rebuild with the previous batch compiler.",
+    "regression":"lang/compiler/gallery.test.mjs"
+  }
+]

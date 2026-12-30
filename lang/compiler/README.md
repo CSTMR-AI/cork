@@ -176,3 +176,13 @@ Use three fresh Node processes on an idle machine. Each workload rotates mode or
 * Check 600 traces including missing, reversed, repeated and forbidden events.
 
 Batch builds simplify entry for single equations with plain parameters. The scheduler still owns calls. Closed leaf callbacks can be installed once, and fully concrete constrained function references are resolved lazily per installation. Captured values and polymorphic dictionary lookups remain dynamic. Verification keeps its original instrumentation.
+
+### Gallery collection and text benchmarks
+
+Run `node scripts/benchmarks/gallery.mjs /path/to/trusted-92cae18` three times in fresh Node 24 processes. Use the Studio timing protocol above. Omit the checkout for a two-mode comparison. The optional second argument selects one case. Both benchmark commands execute compiler code from any supplied checkout.
+
+The 12,000-tile workloads cover filtering and projection, integer ranking with ties, and combined search. `repeated` runs four queries with fresh input conversion each time. `prepared` includes preparation and those same four queries within each timed round. Modes without prepare run ordinary calls. The text cases lowercase and normalize 2,500 titles to NFC, then separately measure the full pipeline including scalar indexing and highlighting in the normalized string. The reference uses JavaScript string offsets and independently counts scalars in the prefix.
+
+Run `node scripts/benchmarks/gallery-profile.mjs` separately, then repeat with the trusted baseline directory. Each invocation profiles one batch compiler. After four warm-ups per workload, the Node inspector samples CPU and allocations over twelve calls, including transient objects collected during profiling. Self hits and estimated bytes are grouped by function name. Anonymous and identically named frames can overlap. Sampling and JIT effects limit precision. Use the unprofiled measurements for latency.
+
+Batch builds use stable native sorting only for built-in Int ordering, materializing each key once in source order. Other orders use the existing dictionary-aware merge sort. Scalar indexing and slicing avoid expanding strings into arrays. A prepared list is a private copy held in an export-specific closure. The normal call path still validates remaining inputs and copies outputs.

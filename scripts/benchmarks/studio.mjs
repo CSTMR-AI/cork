@@ -70,7 +70,7 @@ function expectedPublish(keys) {
   return {writes,calls,results:keys.map(k=>k%17===0?'JsError':BigInt(k)+1000n)}
 }
 
-export async function study({baseline,small=false,only}={}) {
+export async function study({baseline,small=false,only,source=file,cases=workloads}={}) {
   const root=mkdtempSync(join(tmpdir(),'cork-studio-'))
   try {
     const modes={default:build,batch:build}
@@ -78,11 +78,11 @@ export async function study({baseline,small=false,only}={}) {
     const modules={}
     for (const [mode,compile] of Object.entries(modes)) {
       const out=join(root,mode)
-      const {path}=compile(file,{out,batch:mode!=='default'})
+      const {path}=compile(source,{out,batch:mode!=='default'})
       modules[mode]=[await import(pathToFileURL(path)),await import(pathToFileURL(join(out,'crk_runtime.js')))]
     }
     const results={}
-    for (const [name,{count,run,expected}] of Object.entries(workloads(small))) {
+    for (const [name,{count,run,expected}] of Object.entries(cases(small))) {
       if (only && only!==name) continue
       const names=Object.keys(modes)
       const ms=Object.fromEntries(names.map(k=>[k,[]]))

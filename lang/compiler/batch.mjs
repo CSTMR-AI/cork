@@ -82,9 +82,23 @@ export function batchWrapper(fn,params,result,fails,defs,maxFrames,direct) {
   const read=batchCopy(params[0],defs,true,'argument 1')
   const write=batchCopy(result,defs,false,'result')
   const errors={name:'Errors',args:fails.map(name=>({name,args:[]}))}
-  return function batch(values,...shared) {
+  function batch(values,...shared) {
     if (arguments.length!==params.length) throw new TypeError('wrong number of arguments')
-    const inputs=snapshotRows(values,read)
+    return execute(snapshotRows(values,read),shared)
+  }
+  // One owned list, scoped to this export. The private snapshot never crosses
+  // back to the caller. Each invocation still validates arguments and copies results.
+  if (params[0].name==='List') batch.prepare=function prepare(rows) {
+    if (arguments.length!==1) throw new TypeError('wrong number of arguments')
+    const inputs=[read(rows,0)]
+    return (...shared)=>{
+      if (shared.length!==params.length-1) throw new TypeError('wrong number of arguments')
+      return execute(inputs,shared)[0]
+    }
+  }
+  return batch
+
+  function execute(inputs,shared) {
     const rest=shared.map((v,i)=>transfer(v,params[i+1],defs,true,false,'argument '+(i+2)))
     if (direct) {
       const out=new Array(inputs.length)
@@ -159,4 +173,49 @@ export function batchCodecs(type,declarations,label) {
     }
   }
   return [encode,decode,Object.freeze(tools)]
+}
+
+// Resolve the built-in order once per sort. Preserve dictionary dispatch for
+// other keys and evaluate each key exactly once in input order before sorting.
+export function batchPrimitives() {
+  const p=primitives(), sort=p.sort_by
+  p.sort_by=function* (env,xs,key) {
+    if (env.dictionary?.k!=='Int' || p.$instances?.['Ord/Int/lte'])
+      return yield* sort(env,xs,key)
+    const rows=[]
+    for (const x of array(xs)) rows.push({x,key:yield call(key,[x],env)})
+    rows.sort((a,b)=>a.key<b.key ? -1 : a.key>b.key ? 1 : 0)
+    for (let i=0;i<rows.length;i++) rows[i]=rows[i].x
+    return rows
+  }
+  // Well-formed Text has exactly one high surrogate per supplementary scalar.
+  // Count offsets without allocating an array of individual characters.
+  function length(s,end=s.length) {
+    let count=end
+    for (let i=0;i<end;i++) {
+      const c=s.charCodeAt(i)
+      if (c>=0xd800 && c<=0xdbff) { count--; i++ }
+    }
+    return count
+  }
+  p.text_length=builtin(s=>BigInt(length(s)))
+  p.text_index=builtin((s,needle)=>{
+    const i=s.indexOf(needle)
+    return i<0 ? none : some(BigInt(length(s,i)))
+  })
+  p.text_slice=builtin((s,start,end)=>{
+    const a=Number(start), b=Number(end)
+    if (!/[\uD800-\uDBFF]/.test(s)) return s.slice(a,b)
+    const size=a<0 || b<0 ? length(s) : 0
+    const from=a<0 ? Math.max(0,size+a) : a
+    const to=b<0 ? Math.max(0,size+b) : b
+    if (to<=from) return ''
+    let i=0, left=0
+    for (let n=0;n<to && i<s.length;n++) {
+      i+=s.codePointAt(i)>65535 ? 2 : 1
+      if (n<from) left=i
+    }
+    return s.slice(left,i)
+  })
+  return p
 }
