@@ -1,0 +1,10 @@
+[
+  {
+    "class":"C",
+    "impact":"Opt-in batch pipelines avoid allocating long lowercase ASCII strings for fixed lowercase membership tests.",
+    "evidence":"Differential tests compare ordinary and prepared results with JavaScript for long, short, non-ASCII and literal inputs.",
+    "migration":"No source or API changes. Rebuild the batch runtime with its modules.",
+    "rollback":"Rebuild without --batch or restore the previous compiler and generated files together.",
+    "regression":"lang/compiler/pipelines.test.mjs"
+  }
+]

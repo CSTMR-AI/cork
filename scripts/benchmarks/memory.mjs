@@ -40,7 +40,7 @@ async function trial(dir,mode,profile) {
     const worker=createBatchWorker('Archive.js')
     mark('launch')
     try {
-      if (mode==='current-stream') {
+      if (mode.endsWith('-stream')) {
         const query=await worker.preparePages('select_ids',parts)
         mark('prepared')
         try {output.push(...await query.run()); mark('result')}
@@ -77,6 +77,11 @@ else {
     }
     const modes=['js','previous','current','js-parts','previous-parts','current-parts']
     if (process.argv.includes('--ingest')) modes.push('previous-chunks','current-stream')
+    const globalBudget=process.argv.includes('--global-budget')
+    if (globalBudget) {
+      assert.ok(process.argv.includes('--ingest'),'pass --ingest with --global-budget and a C12 or later checkout')
+      modes.push('previous-stream')
+    }
     const runs=Object.fromEntries(modes.map(name=>[name,[]]))
     for(let i=0;i<3;i++) {
       for(const name of modes) runs[name].push(JSON.parse(execFileSync(process.execPath,
@@ -89,6 +94,7 @@ else {
       summary[name]={ms:median(values.map(x=>x.ms)),peak:median(peaks),max:Math.max(...peaks)}
     }
     console.log(JSON.stringify({synthetic:true,node:process.version,count,width,budget,summary,runs}))
+    if (globalBudget) assert.ok(summary['current-stream'].max<=budget,'global paged worker exceeded 256 MiB')
     assert.ok(summary['current-parts'].max<=budget,'partitioned worker exceeded 256 MiB')
   } finally {rmSync(root,{recursive:true,force:true})}
 }

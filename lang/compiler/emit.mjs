@@ -304,6 +304,14 @@ export function emitDefinitions(items, library = false, verify = false, scope = 
       }
       if (id==='is_some' && builtinCall(input,'text_index')) {
         frames++
+        // Only a lowercase ASCII literal can become a fixed /i pattern.
+        // Never treat arbitrary text or user input as a regular expression.
+        const [source,needle]=input.args
+        if (builtinCall(source,'text_lower') && needle.kind==='literal' && /^"[a-z]{1,32}"$/.test(needle.text)) {
+          frames++
+          const body=lower(source.args[0])
+          return body && 'R.batchLowerContains('+body+','+needle.text+',/'+needle.text.slice(1,-1)+'/i)'
+        }
         const [text,query]=input.args.map(lower)
         return text && query && '('+text+').includes('+query+')'
       }

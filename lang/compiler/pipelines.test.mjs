@@ -81,3 +81,25 @@ project(xs, factor) = map(xs, n -> n * factor)
   const scale=m.$batch.project.prepare(xs)
   for(const k of [-3n,0n,9n]) assert.deepEqual(scale(k),xs.map(x=>x*k))
 })
+
+test('literal lowercase membership preserves whole-string Unicode and literal semantics',async t=>{
+  const root=temp(t), file=join(root,'Letters.crk')
+  const needles=['blue','i','Blue','b.ue','', 'ος', 'a'.repeat(33)]
+  writeFileSync(file,'module Letters export ('+needles.map((_,i)=>'pick'+i).join(', ')+')\n'+
+    needles.map((q,i)=>`pick${i} : List(Text) -> List(Text)
+pick${i}(xs) = filter(xs, s -> is_some(text_index(text_lower(s), "${q}")))
+`).join(''))
+  const pad='x'.repeat(8192)
+  const rows=['', 'BLUE', pad+'BlUe', 'bLUE'+pad, pad+'b.UE',pad+'bXue',
+    pad+'İ',pad+' ΟΣ',pad+'𐐀Blue',pad+'A'.repeat(34),pad+'blu',pad+'i']
+  for(const batch of [false,true]) {
+    const {path}=build(file,{out:join(root,String(batch)),batch})
+    const m=await import(pathToFileURL(path))
+    assert.equal(readFileSync(path,'utf8').includes('R.batchLowerContains('),batch)
+    for(const [i,q] of needles.entries()) {
+      const expected=rows.filter(s=>s.toLowerCase().includes(q))
+      assert.deepEqual(m['pick'+i](rows),expected)
+      if(batch) assert.deepEqual(m.$batch['pick'+i].prepare(rows)(),expected)
+    }
+  }
+})

@@ -382,6 +382,12 @@ function scalarCount(s,end=s.length) {
   return count
 }
 export function batchLength(s) { return BigInt(scalarCount(s)) }
+// Avoid materializing long lowercase temporaries in literal membership
+// filters. Non-ASCII needs whole-string casing (expansion, final sigma).
+export function batchLowerContains(text,needle,pattern) {
+  if (text.length<1024 || /[^\x00-\x7f]/.test(text)) return text.toLowerCase().includes(needle)
+  return pattern.test(text)
+}
 export function batchIndex(s,needle) {
   const i=s.indexOf(needle)
   return i<0 ? none : some(BigInt(scalarCount(s,i)))
