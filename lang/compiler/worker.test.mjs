@@ -132,6 +132,9 @@ await client.prepare('search','[]','other')
 await (await client.prepareRows('rank_keys', ['{}'])).release()
 // @ts-expect-error input records must be JSON text
 await client.prepareRows('rank_keys',[{}])
+const stopReading={throwIfAborted(){}}
+await (await client.preparePages('rank_keys',['[]'],stopReading)).release()
+for await(const part of client.chunks('rank_keys',['[]'],'[]',stopReading)) { const checked: unknown=part }
 const paged=await client.preparePages('search',['[]'])
 await paged.release()
 // @ts-expect-error pages require JSON strings
@@ -507,5 +510,100 @@ test('record abort during pull and thrown result accessors leave the worker reus
     const snap=await worker.prepareRows('rank_keys',[JSON.stringify(tile)])
     assert.deepEqual(await snap.run(),[1n])
     await snap.release()
+  } finally {await worker.close()}
+})
+
+test('stalled page and chunk pulls obey abort and shutdown without over-reading',{timeout:15000},async t=>{
+  const {out}=await fixture(t)
+  const {createBatchWorker}=await import(pathToFileURL(join(out,'crk_worker.js')))
+  const {getEventListeners}=await import('node:events')
+  for(const chunks of [false,true]) for(const closing of [false,true]) {
+    const worker=createBatchWorker('Gallery.js')
+    const controller=new AbortController(),{signal}=controller
+    const pending=Promise.withResolvers(),started=Promise.withResolvers()
+    let reads=0,returns=0
+    const source={
+      [Symbol.asyncIterator](){return this},
+      next(){
+        if(!reads++) return Promise.resolve({done:false,value:JSON.stringify([tile])})
+        started.resolve()
+        return pending.promise
+      },
+      return(){returns++;return new Promise(()=>{})}
+    }
+    try {
+      const iterator=chunks && worker.chunks('rank_keys',source,'[]',signal)
+      if(chunks) {
+        assert.deepEqual(await iterator.next(),{done:false,value:[1n]})
+        assert.equal(reads,1)
+      }
+      const result=chunks?iterator.next():worker.preparePages('rank_keys',source,signal)
+      const rejected=assert.rejects(result,closing?/closed/:{name:'AbortError'})
+      await started.promise
+      if(closing) await worker.close()
+      else controller.abort()
+      await rejected
+      pending.reject(Error('late page rejection'))
+      assert.equal(reads,2)
+      assert.equal(returns,1)
+      assert.equal(getEventListeners(signal,'abort').length,0)
+      if(!closing) {
+        const snap=await worker.preparePages('rank_keys',[JSON.stringify([tile])])
+        try {assert.deepEqual(await snap.run(),[1n])} finally {await snap.release()}
+        await assert.rejects(worker.preparePages('rank_keys',source,signal),{name:'AbortError'})
+        assert.equal(reads,2)
+      }
+    } finally {await worker.close()}
+  }
+})
+
+test('paused chunks detach on cancellation and read iterator hooks once',async t=>{
+  const {out}=await fixture(t)
+  const {createBatchWorker}=await import(pathToFileURL(join(out,'crk_worker.js')))
+  const {getEventListeners}=await import('node:events')
+  const worker=createBatchWorker('Gallery.js')
+  try {
+    let opens=0,nextLookups=0,returns=0,pulls=0
+    const page=JSON.stringify([tile])
+    const parts={
+      get [Symbol.asyncIterator](){opens++;return function(){return this}},
+      get next(){nextLookups++;return function(){pulls++;return Promise.resolve({done:false,value:page})}},
+      return(){returns++;return new Promise(()=>{})}
+    }
+    const controller=new AbortController(),{signal}=controller
+    const iter=worker.chunks('rank_keys',parts,'[]',signal)
+    for(let i=0;i<2;i++) assert.deepEqual((await iter.next()).value,[1n])
+    controller.abort()
+    assert.equal(getEventListeners(signal,'abort').length,0)
+    await assert.rejects(iter.next(),{name:'AbortError'})
+    assert.deepEqual([opens,nextLookups,returns,pulls],[1,1,1,2])
+    let lookups=0
+    const sync={
+      get [Symbol.asyncIterator](){lookups++;return undefined},
+      *[Symbol.iterator](){yield page}
+    }
+    assert.deepEqual(await Array.fromAsync(worker.chunks('rank_keys',sync)),[[1n]])
+    assert.equal(lookups,1)
+  } finally {await worker.close()}
+})
+
+test('chunk cancellation preserves producer errors and rejects malformed close results',async t=>{
+  const {out}=await fixture(t)
+  const {createBatchWorker}=await import(pathToFileURL(join(out,'crk_worker.js')))
+  const worker=createBatchWorker('Gallery.js')
+  try {
+    let calls=0
+    const source={
+      [Symbol.asyncIterator](){return this},
+      get next(){throw Error('cannot read next')},
+      return(){calls++;return Promise.resolve(0)}
+    }
+    await assert.rejects(worker.preparePages('rank_keys',source),/cannot read next/)
+    assert.equal(calls,1)
+    Object.defineProperty(source,'next',{value:async()=>({value:'[]',done:false})})
+    const parts=worker.chunks('rank_keys',source)
+    await parts.next()
+    await assert.rejects(parts.return(),TypeError)
+    assert.equal(calls,2)
   } finally {await worker.close()}
 })

@@ -118,16 +118,27 @@ export function createBatchWorker(file) {
       pending.set(id,{resolve:op==='prepare'||op==='begin'?()=>resolve(id):resolve,reject})
     })
   }
-  // Keep at most one pending pull per reader. Cancellation releases our
-  // worker state even if an external iterator never settles next() or return().
+  function guard(signal) {
+    return function check() {
+      if (stopped) throw stopped
+      signal?.throwIfAborted()
+    }
+  }
+  // Keep one interruptible pull per async producer.
   function recordSource(source,signal,check) {
     const open=source[Symbol.asyncIterator]
-    if (open==null) return source
+    if (open==null) return { [Symbol.iterator]() { return source[Symbol.iterator]() } }
     return {
       [Symbol.asyncIterator]() {
-        const it=open.call(source)
+        const it=Reflect.apply(open,source,[])
+        let pull
         let rejectPull,finished=false
-        const cancel=reason=>rejectPull?.(reason)
+        const cancel=reason=>{
+          if (rejectPull) rejectPull(reason)
+          // The consumer may be paused at a yielded chunk indefinitely.
+          // Detach now rather than waiting for its next pull.
+          else close().catch(()=>{})
+        }
         const listener=typeof signal?.addEventListener==='function'
           ? addAbortListener(signal,()=>cancel(signal.reason)) : null
         readers.add(cancel)
@@ -143,23 +154,29 @@ export function createBatchWorker(file) {
           // interruptible promise, without a second async frame per record.
           return new Promise((resolve,reject)=>{
             rejectPull=reject
-            Promise.resolve(fn.call(it)).then(resolve,reject)
+            Promise.resolve(Reflect.apply(fn,it,[])).then(resolve,reject)
           })
         }
         async function close() {
           if (finished) return
+          finished=true
           try {
             const end=it.return
             if (end) {
-              if (stopped || signal?.aborted) Promise.resolve(end.call(it)).catch(()=>{})
-              else await wait(end)
+              if (stopped || signal?.aborted) Promise.resolve(Reflect.apply(end,it,[])).catch(()=>{})
+              else {
+                const result=await wait(end)
+                if (!result || !['object','function'].includes(typeof result))
+                  throw new TypeError('expected iterator result')
+              }
             }
           } finally { finish() }
         }
         return {
           async next() {
             try {
-              const step=await wait(it.next)
+              pull??=it.next
+              const step=await wait(pull)
               rejectPull=undefined
               if (!step || typeof step!=='object') throw new TypeError('expected iterator result')
               if (step.done) { finish(); return {done:true} }
@@ -206,10 +223,7 @@ export function createBatchWorker(file) {
     },
     async prepareRows(name,source,signal) {
       if (typeof source==='string') throw new TypeError('expected a sequence of JSON records')
-      function check() {
-        if (stopped) throw stopped
-        signal?.throwIfAborted()
-      }
+      const check=guard(signal)
       check()
       const key=await send('begin',0,name,'')
       let lines=[],size=0
@@ -238,12 +252,21 @@ export function createBatchWorker(file) {
         throw e
       }
     },
-    async preparePages(name,partitions) {
+    async preparePages(name,partitions,signal=undefined) {
       if (typeof partitions==='string') throw new TypeError('expected a sequence of JSON lists')
+      const check=guard(signal)
+      check()
       const key=await send('begin',0,name,'')
       try {
-        for await (const json of partitions) await send('append',key,name,json)
+        check()
+        for await (const json of recordSource(partitions,signal,check)) {
+          check()
+          await send('append',key,name,json)
+          check()
+        }
+        check()
         await send('finish',key,name,'')
+        check()
         return snapshot(key,name)
       } catch (e) {
         if (!stopped) await send('release',key,name,'')
@@ -251,9 +274,18 @@ export function createBatchWorker(file) {
       }
     },
     // A one-shot page never enters the persistent snapshot registry.
-    async *chunks(name,partitions,args='[]') {
+    async *chunks(name,partitions,args='[]',signal) {
       if (typeof partitions==='string') throw new TypeError('expected a sequence of JSON lists: use prepare for one list')
-      for await (const json of partitions) yield await send('chunk',0,name,json,args)
+      const check=guard(signal)
+      check()
+      for await (const json of recordSource(partitions,signal,check)) {
+        check()
+        const result=await send('chunk',0,name,json,args)
+        check()
+        yield result
+        check()
+      }
+      check()
     },
     close() {
       stop(new Error('batch worker closed'))

@@ -326,3 +326,19 @@ Completed writes remain in effect. Use transactions or idempotent handlers if re
 ### Passing ordinary objects to bulk converters
 
 Pass dense arrays of plain data records. Cork checks own keys, including hidden and symbol keys, and rejects accessor properties without calling them. A proxy can still run its own key and descriptor traps. Keep inputs stable throughout conversion. Every returned host record remains independently writable. Use a prepared snapshot for repeated queries over the same list.
+
+### Cancelling a page source
+
+With the opt-in worker, pass the same `AbortSignal` to the producer and the consumer. Use `worker.preparePages(name, pages, signal)` for a single global snapshot or `worker.chunks(name, pages, argsJson, signal)` for independent pages. Keep the third argument of `chunks` as JSON text, for example `'[]'`.
+
+~~~js
+async function readPages(worker, pages, signal, consume) {
+  for await (const ids of worker.chunks('rank_keys', pages, '[]', signal)) {
+    await consume(ids)
+  }
+}
+~~~
+
+This example ranks **within** each page. For global ranking, await the complete snapshot before publishing any result and release it in a `finally` block. An abort cannot undo a page already consumed. Breaking the loop requests iterator cleanup. Close the worker when all users are finished.
+
+A real AbortSignal can interrupt a pending asynchronous read. A polling-only object with `throwIfAborted()` is checked between steps. A synchronous pull, a worker operation already in flight or an external resource that ignores cancellation can still take time to finish.

@@ -1,0 +1,10 @@
+[
+  {
+    "class":"C",
+    "impact":"Optional abort signals on batch worker page preparation and chunk delivery interrupt stalled async producers. Worker shutdown closes pending readers.",
+    "evidence":"Synthetic sources exercise late rejection, paused delivery, signal disposal, invalid iterator results, atomic publication and backpressure.",
+    "migration":"Existing call shapes remain valid. Pass the same AbortSignal to the upstream producer and consumer.",
+    "rollback":"Rebuild with the preceding batch compiler, remove optional signal arguments and retain upstream cancellation.",
+    "regression":"lang/compiler/worker.test.mjs"
+  }
+]
