@@ -34,26 +34,28 @@ function prepare(rows) {
 
 const [, ,root,kind,mode,size,trial]=process.argv
 const scale=kind==='scale', gate=kind==='gate'
-const suite=scale?cases(false,+size,0,true):gate?cases(false,3000,600):cases(false)
+const audit=kind==='audit'
+const suite=audit?cases(false,12000,0,true):scale?cases(false,+size,0,true):gate?cases(false,3000,600):cases(false)
 async function load(name) {
   if (name==='js') return js
   const m=await import(pathToFileURL(join(root,name==='fresh'?'batch':name,'Gallery.js')))
   if (name==='fresh') return {$batch:{...m.$batch,search:(...args)=>m.$batch.search(...args)}}
   return m
 }
-const modes=scale?[mode]:kind==='compare'?['js','previous','batch']:['js','default','batch']
+const modes=scale?[mode]:audit||kind==='compare'?['js','previous','batch']:['js','default','batch']
 const modules={}
 // Reverse module loading independently of the balanced timed order.
-const loading=kind==='compare' && process.argv[7]==='reverse' ? modes.toReversed() : modes
+const loading=(audit||kind==='compare') && process.argv[7]==='reverse' ? modes.toReversed() : modes
 for (const name of loading) modules[name]=await load(name)
 const results={}
 for (const [label,{run,expected,count}] of Object.entries(suite)) {
+  if (audit && !['filter','search','repeated','prepared'].includes(label)) continue
   if (scale!==(label==='mixed')) continue
   const times=Object.fromEntries(modes.map(name=>[name,[]]))
   const delay=[]
   for (let i=scale?-1:-4;i<(scale?3:gate?6:12);i++) {
     const order=modes.slice()
-    if (i%2) order.reverse()
+    if (audit ? (i+Number(trial))%2 : i%2) order.reverse()
     for (const name of order) {
       // Only prepared workloads pay for an owned JS snapshot.
       const api=name==='js' && ['prepared','mixed'].includes(label)
@@ -75,5 +77,27 @@ for (const [label,{run,expected,count}] of Object.entries(suite)) {
     modes.push(modes.shift())
   }
   results[label]={count,times,delay}
+}
+if (audit) {
+  // Measure conversion alone, check every resulting closure outside the
+  // clock. A separate query-only trial removes all repeated conversion.
+  const snapshot=name=>name==='js'?prepare(suite.mixed.tiles):modules[name].$batch.search.prepare(suite.mixed.tiles)
+  const queries=Object.fromEntries(modes.map(name=>[name,snapshot(name)]))
+  for(const phase of ['snapshot','queryOnly']) {
+    const times=Object.fromEntries(modes.map(name=>[name,[]]))
+    for(let i=-4;i<12;i++) {
+      const order=modes.slice()
+      if ((i+Number(trial))%2) order.reverse()
+      for(const name of order) {
+        const start=performance.now()
+        const value=phase==='snapshot'?snapshot(name):queries[name]('blue')
+        const elapsed=performance.now()-start
+        assert.deepEqual(phase==='snapshot'?value('blue'):value,suite.search.expected)
+        if(i>=0) times[name].push(elapsed)
+      }
+      modes.push(modes.shift())
+    }
+    results[phase]={times}
+  }
 }
 console.log(JSON.stringify({kind,trial:+trial,mode,node:process.version,peakKiB:process.resourceUsage().maxRSS,results}))

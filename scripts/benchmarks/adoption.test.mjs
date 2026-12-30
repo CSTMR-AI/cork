@@ -36,3 +36,30 @@ test('missing processes, invalid durations and incomplete rounds fail closed',()
   trials[2].results.filter.times.js.pop()
   assert.throws(()=>report(trials))
 })
+
+import {classify} from './reliability.mjs'
+
+test('search confirmation requires repeated, balanced effects beyond same-build noise',()=>{
+  function audit(a,b,noise=1) {
+    const rows=[]
+    for(const block of [0,1]) for(const arm of ['candidate','control']) for(let id=0;id<4;id++) {
+      const ratio=arm==='control'?noise:block?b:a
+      const times={js:Array(12).fill(1),previous:Array(12).fill(10),batch:Array(12).fill(10*ratio)}
+      rows.push({id,block,arm,order:id%2?'reverse':'forward',results:{search:{times}}})
+    }
+    return rows
+  }
+  const decision=rows=>classify(rows,'search').status
+  assert.equal(decision(audit(1,1)),'no sustained slowdown')
+  assert.equal(decision(audit(1.2,1.15)),'confirmed')
+  assert.equal(decision(audit(1.2,1.01)),'inconclusive')
+  assert.equal(decision(audit(1.2,1.15,1.22)),'inconclusive')
+  assert.equal(decision(audit(1.2,1.15,.8)),'inconclusive')
+  assert.throws(()=>decision(audit(1,1).slice(1)))
+  const bad=audit(1,1)
+  bad[0].order='reverse'
+  assert.throws(()=>decision(bad))
+  bad[0].order='forward'
+  bad[1].results.search.times.js[2]=NaN
+  assert.throws(()=>decision(bad))
+})
