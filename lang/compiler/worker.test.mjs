@@ -633,6 +633,56 @@ test('flat batch readers check each field before later reads and keep indexed er
   assert.equal(traps,1)
 })
 
+for(const method of ['preparePages','chunks']) {
+  test(`${method} closes the producer on polling-only cancellation`,async t=>{
+    const {out}=await fixture(t)
+    const {createBatchWorker}=await import(pathToFileURL(join(out,'crk_worker.js')))
+    const worker=createBatchWorker('Gallery.js')
+    const reason=Error('cancelled before yield')
+    let cancelled=false,cleaned=0
+    const signal={throwIfAborted(){if(cancelled) throw reason}}
+    async function* pages(){
+      try {cancelled=true;yield '[]'} finally {cleaned++}
+    }
+    const parts=pages()
+    const end=t.mock.method(parts,'return')
+    try {
+      const result=method==='chunks'?worker.chunks('rank_keys',parts,'[]',signal).next()
+        :worker.preparePages('rank_keys',parts,signal)
+      await assert.rejects(result,error=>error===reason)
+      assert.deepEqual([end.mock.callCount(),cleaned],[1,1])
+    } finally {await worker.close()}
+  })
+
+  test(`${method} preserves invalid JSON despite stalled cleanup`,async t=>{
+    const {out}=await fixture(t)
+    const {createBatchWorker}=await import(pathToFileURL(join(out,'crk_worker.js')))
+    const {Worker}=await import('node:worker_threads')
+    const worker=createBatchWorker('Gallery.js')
+    const post=t.mock.method(Worker.prototype,'postMessage')
+    let returns=0,timer
+    const parts={
+      [Symbol.asyncIterator](){return this},
+      async next(){return {done:false,value:'[broken'}},
+      return(){returns++;return new Promise(()=>{})}
+    }
+    try {
+      const result=method==='chunks'?worker.chunks('rank_keys',parts).next()
+        :worker.preparePages('rank_keys',parts)
+      const timeout=new Promise((_,reject)=>{
+        timer=setTimeout(()=>reject(Error('still waiting for producer cleanup')),2000)
+      })
+      await assert.rejects(Promise.race([result,timeout]),/^Error: invalid JSON$/)
+      assert.equal(returns,1)
+      if(method==='preparePages') {
+        const messages=post.mock.calls.map(call=>call.arguments[0])
+        assert.deepEqual(messages.map(m=>m.op),['begin','append','release'])
+        assert.equal(messages[2].key,messages[0].id)
+      }
+    } finally {clearTimeout(timer);await worker.close()}
+  })
+}
+
 for(const method of ['preparePages','chunks']) test(`${method} propagates a failed pull despite stalled cleanup`,async t=>{
   const {out}=await fixture(t)
   const {createBatchWorker}=await import(pathToFileURL(join(out,'crk_worker.js')))

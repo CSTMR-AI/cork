@@ -125,11 +125,11 @@ export function createBatchWorker(file) {
     }
   }
   // Keep one interruptible pull per async producer.
-  function recordSource(source,signal,check,wrapSync) {
+  function recordSource(source,signal,check,loop={}) {
     const open=source[Symbol.asyncIterator]
     if (open==null) return { [Symbol.iterator]() {
       const it=source[Symbol.iterator]()
-      return wrapSync?wrapSync(it):it
+      return loop.wrapSync?loop.wrapSync(it):it
     } }
     return {
       [Symbol.asyncIterator]() {
@@ -160,13 +160,13 @@ export function createBatchWorker(file) {
             Promise.resolve(Reflect.apply(fn,it,[])).then(resolve,reject)
           })
         }
-        async function close(readFailed=false) {
+        async function close(failed=false) {
           if (finished) return
           finished=true
           try {
             const end=it.return
             if (end) {
-              if (readFailed || stopped || signal?.aborted) Promise.resolve(Reflect.apply(end,it,[])).catch(()=>{})
+              if (failed || stopped || signal?.aborted) Promise.resolve(Reflect.apply(end,it,[])).catch(()=>{})
               else {
                 const result=await wait(end)
                 if (!result || !['object','function'].includes(typeof result))
@@ -189,7 +189,7 @@ export function createBatchWorker(file) {
               throw e
             }
           },
-          async return() { await close(); return {done:true} }
+          async return() { await close(loop.failed); return {done:true} }
         }
       }
     }
@@ -262,7 +262,8 @@ export function createBatchWorker(file) {
       const key=await send('begin',0,name,'')
       try {
         check()
-        for await (const json of recordSource(partitions,signal,check)) {
+        // This loop only closes early on failure.
+        for await (const json of recordSource(partitions,signal,check,{failed:true})) {
           check()
           await send('append',key,name,json)
           check()
@@ -302,18 +303,25 @@ export function createBatchWorker(file) {
         readers.delete(cancel)
         listener?.[Symbol.dispose]()
       }
-      for await (const json of recordSource(partitions,signal,check,wrapSync)) {
-        check()
-        const result=await send('chunk',0,name,json,args)
-        check()
-        if (cancel) {
-          // A paused synchronous producer has no pending pull to interrupt.
-          if (typeof signal?.addEventListener==='function')
-            listener=addAbortListener(signal,cancel)
-          readers.add(cancel)
-          try { yield result } finally { detach() }
-        } else yield result
-        check()
+      const loop={wrapSync,failed:false}
+      for await (const json of recordSource(partitions,signal,check,loop)) {
+        try {
+          check()
+          const result=await send('chunk',0,name,json,args)
+          check()
+          if (cancel) {
+            // A paused synchronous producer has no pending pull to interrupt.
+            if (typeof signal?.addEventListener==='function')
+              listener=addAbortListener(signal,cancel)
+            readers.add(cancel)
+            try { yield result } finally { detach() }
+          } else yield result
+          check()
+        } catch (e) {
+          // Explicit consumer return at yield bypasses this catch and awaits cleanup.
+          loop.failed=true
+          throw e
+        }
       }
       check()
     },
