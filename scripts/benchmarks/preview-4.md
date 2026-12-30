@@ -802,3 +802,21 @@ The isolated increases of 2.8% and 7.6% are smaller than the largest block diffe
 A separate six-process-per-slot check of chunks measured 377.1/376.1/409.5 ms for C17/C18/C18 copy. Large results gave 607.4/513.5/592.6. Neither initial increase persisted. Focused filtering moved from 5.43 to 5.61 ms. Unicode measured 422.3/450.3/550.9 ms across C16/C17/C18 and 509.8/431.1/468.8 across C17/C18/C18 copy on a separate repeat. The direction reversed. Keep the timing question open.
 
 **Council recommendation.** Continue synthetic opt-in evaluation. Use lazy pages when available and individual records when that matches the producer. Keep the 256 MiB restriction on whole strings, upstream cancellation responsibilities and the absence of hard deadline guarantees explicit. Prioritise reducing cancellable pull overhead and measuring producer sizes and delay distributions. Preview.4 remains unapproved.
+
+## C19 council evidence — interruptible producers
+
+**Decision proposed.** Keep evaluation opt-in and synthetic. No release approval. The change removes an async frame around each interruptible pull. A pending read and its eventual rejection remain observed. A signal interrupts Cork's wait, while the upstream producer remains responsible for releasing its resources.
+
+Run `node scripts/benchmarks/producers.mjs <C18 checkout>` on one pinned CPU. Each of six balanced orders runs fresh Node processes for C18, C19 and a second C19 build. Each process warms one worker, reuses it across nine cases and compares every delivered identifier in order to an independent reference. Timings cover preparation from prebuilt lines. The delayed generator adds a one-millisecond timer every 128 rows. A separate instrumented process counts main-thread promise initialisations, active signal listeners and transfer groups. Timings from this probe are excluded.
+
+| Payload padding | Rows | C18 → C19 asynchronous ms | C19 copy ms | Promises before → after | Transfers |
+|---|---:|---:|---:|---:|---:|
+| 64 | 8,192 | 33.58 → 19.58 | 24.32 | 82,190 → 65,804 | 64 |
+| 1,024 | 8,192 | 66.75 → 52.03 | 62.88 | 82,190 → 65,804 | 64 |
+| 16,384 | 1,024 | 25.28 → 24.73 | 33.28 | 10,318 → 8,268 | 16 |
+
+Each async source had one listener while active and zero afterwards. The two promises saved per pull include the final done result. Synchronous promise counts were unchanged. The wide payload hit the size threshold first. With delayed 1,024-character input, the three timings were 134.38, 119.20 and 129.77 ms. Timings varied even on the unchanged synchronous path. These runs establish a reduction in promise creation, with uncertain throughput benefits.
+
+The independent Archive confirmation (`confirm.mjs <C18 checkout> --records`) measured synchronous 419.34 → 413.58 ms and asynchronous 431.17 → 467.12 ms. Async block medians moved in opposite directions, 486.61 → 395.97 and 431.17 → 564.99. The largest candidate record-stream peak was 219.66 MiB. The existing worker probe measured isolated p95/p99/max gaps of 7.19/13.74/16.76 ms and contended gaps of 13.45/36.87/68.46 ms. Under contention, scheduler wait exceeded half the gap in seven of eight probe tails. Keep hard deadlines out of scope.
+
+Rollback by rebuilding all generated files together with the prior pinned compiler and restoring the previous host entry point. Repeat independent parity tests and cancellation checks. Never mix generated workers and runtimes from different builds.
