@@ -1,4 +1,4 @@
-# Review council assessment · Cycle 02 through C21
+# Review council assessment · Cycle 02 through C22
 
 **Recommendation — proceed only to a controlled, opt-in preview.4 evaluation candidate if separately approved.** Keep ordinary compilation as the default. Hold release and automatic adoption. This assessment grants no authority to tag, distribute, change application pins or deploy. The numbers below are local synthetic evidence on Node 24.19.0, Linux. They cannot establish production equivalence or an application speedup.
 
@@ -72,3 +72,13 @@ After the other local jobs finished, the same two-CPU worker comparison gave 11.
 A second complete stress confirmation without the concurrent suite classified all four timings as showing no sustained slowdown. Pooled C18 → C21 times in ms were Unicode 461.3 → 472.5, negative 390.0 → 393.4, large 501.4 → 477.8 and ties 545.1 → 455.0. Corresponding candidate peaks including copies were 216.41, 202.59, 214.40 and 207.59 MiB. The first comparison remains evidence of uncertainty under changing machine load.
 
 **Remaining blockers for broader adoption** include the cost of checking ordinary records, variable tail latency and the high-water mark of whole-string producers. Require independent opt-in compatibility trials and a separate approval decision before any release. Prioritise ordinary array shape checks, record descriptor construction and workload-specific tail budgets next.
+
+## C22 addendum — verifier correctness and controls
+
+A six-line synthetic module exporting `runtime` returned 7n under ordinary execution but failed both fresh verification modes with a duplicate JavaScript export. Verification now carries its internal names in a separate namespace. Tests execute the public export, check correct assertions and deliberately fail incorrect ones in ordinary and summary verification for `runtime`, `checks` and `definitions`. No source migration is required. Restoring the prior checker can reintroduce the collision.
+
+C21 and C22 matched byte for byte across 256 ordinary and 340 opt-in fixture outputs including both source-map settings. Both contract sets matched (451 and 455). This supplies a same-output control. On 25,000 records, bulk conversion moved from 42.06 to 45.63 ms with a 48.84 ms candidate copy. Filtering, search, four fresh and four prepared queries took 5.09×, 3.11×, 3.63× and 1.58× JS. Ranking 100,000 rows with 257 distinct ranks took 8.86 ms versus 21.43 in JS. At 100,000 distinct ranks the values were 30.18 and 51.85 ms.
+
+Isolated callback p95 was 6.62 ms. With deliberate contention it was 18.07 ms versus 14.11 previously and 15.30 for the candidate copy. Global pages peaked at 221.48 MiB across confirmation blocks. All bounded fixtures stayed within budget. Whole and split pre-existing inputs reached 379.7 and 315.7 MiB. Stable ties and several Archive timings were inconclusive. The identical outputs demonstrate why timing changes alone cannot establish compiler causation.
+
+Private local component substitutions on the synthetic bulk fixture reduced 45.06 to 33.96 ms and 46.23 to 31.35 ms when ordinary array and field reads shared the guarded approach already used for prepared lists. Reusing an output descriptor alone was inconsistent. Test proxy trap order, mutating earlier elements, accessor rejection and ownership before adopting either change.
