@@ -127,7 +127,7 @@ The isolated cumulative comparison used the C21 compiler and C24 code at `9b85c6
 
 | Operation | C21 ms | C24 ms | Trusted JS ms | C24 / JS |
 |---|---:|---:|---:|---:|
-| Flat record copies | 37.37 | 24.09 | 2.28 | 10.57 |
+| Flat record copies | 37.37 | 24.09 | 2.28 | 10.54 |
 | Ordinary filter | 7.84 | 8.92 | 1.54 | 5.81 |
 | Ranked search | 9.90 | 9.64 | 3.09 | 3.12 |
 | Four fresh | 33.37 | 34.13 | 8.04 | 4.24 |
