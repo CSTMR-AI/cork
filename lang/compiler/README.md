@@ -380,3 +380,21 @@ The steady worker harness runs six fresh processes per arm, reversing launch ord
 The separate probe timestamps send, receipt, execution including packing, response delivery and host reconstruction. Worker GC durations are observer deltas delivered asynchronously. Host GC overlap counts indicate coincidence with the largest gaps at or above p95. Neither attributes a stall solely to GC. Restricting both threads to one CPU tests scheduling sensitivity. Probes and substitutions apply only to temporary benchmark builds.
 
 The additional global budget gate needs a C12 or later baseline. It checks the maximum RSS of the current single global query prepared from pages, separately from independent partitions. The unpaged comparison remains uncapped. No result or memory samples are dropped.
+
+### C14 pressure and scheduling checks
+
+From the repository root, set `C13` to a trusted C13 checkout and `RESULTS` to an empty local directory. Run the [global memory and sustained worker procedure](#sustained-callback-attribution-and-global-memory-budget) with C13 as baseline. Run worker blocks alone, with both threads eligible for CPUs 2 and 3. Add two baseline-only blocks and the following independent checks.
+
+~~~sh
+for i in 1 2; do
+  taskset -c 2,3 node scripts/benchmarks/worker-cost.mjs "$C13" --attribute "$C13" > "$RESULTS/same-$i.jsonl"
+done
+taskset -c 2,3 node scripts/benchmarks/volumes.mjs "$C13" > "$RESULTS/volumes.jsonl"
+taskset -c 2,3 node scripts/benchmarks/gallery-profile.mjs "$C13" > "$RESULTS/before.json"
+taskset -c 2,3 node scripts/benchmarks/gallery-profile.mjs > "$RESULTS/after.json"
+taskset -c 2,3 node scripts/benchmarks/reliability.mjs "$C13" . > "$RESULTS/queries.jsonl"
+~~~
+
+The Linux probe reads per-thread CPU time, runnable wait and slice counts from `/proc/thread-self/schedstat` when available. Compare median host wait over all passes with the passes whose maximum heartbeat gap reaches each block's p95. Wait covers the whole pass. It cannot locate a specific stall. GC overlap uses the heartbeat interval itself. Keep probe samples separate from ordinary timing.
+
+Volumes uses 128-row pages, one global query and three fresh rotated processes per arm. Every output is checked against an independent ordered ID list. Compare maximum RSS including worker cleanup and median elapsed time. The additional fixtures are observations. Keep both original Archive memory checks active.
