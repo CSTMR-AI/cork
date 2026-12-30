@@ -30,6 +30,7 @@ const chapters = [
     ['governance','Governance'],
     ['intake','Local intake rehearsal','scripts/research/README.md'],
     ['batch-assessment','Batch adoption assessment','scripts/benchmarks/preview-4.md'],
+    ['batch-council','Cycle 02 council review','scripts/benchmarks/council-cycle-02.md'],
     ['health','Health and roadmap']
   ]],
   ['Reference', [
