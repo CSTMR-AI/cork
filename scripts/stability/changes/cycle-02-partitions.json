@@ -1,0 +1,18 @@
+[
+  {
+    "class":"B",
+    "impact":"The optional Node batch worker gains a pull-based iterator for independently processable JSON lists.",
+    "evidence":"Synthetic partitions exercise cancellation, rejected arguments, malformed input, release and reuse.",
+    "migration":"Keep the worker with its generated modules. Only partition operations that preserve their meaning under concatenation.",
+    "rollback":"Use prepare, run and release once per partition with the previous batch build.",
+    "regression":"lang/compiler/worker.test.mjs"
+  },
+  {
+    "class":"C",
+    "impact":"Batch flat-record validation and stable integer ranking reduce repeated work.",
+    "evidence":"Tests cover symbol and hidden keys, accessor and proxy behaviour, stable ties across both sorting strategies and wide integers.",
+    "migration":"Rebuild optional batch outputs together.",
+    "rollback":"Restore the previous generated directory.",
+    "regression":"lang/compiler/worker.test.mjs"
+  }
+]

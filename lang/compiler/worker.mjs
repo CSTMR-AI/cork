@@ -82,7 +82,7 @@ export function createBatchWorker(file) {
       pending.set(id,{resolve:op==='prepare'?()=>resolve(id):resolve,reject})
     })
   }
-  return Object.freeze({
+  const client=Object.freeze({
     async prepare(name,json) {
       const key=await send('prepare',0,name,json)
       let releasing
@@ -98,9 +98,22 @@ export function createBatchWorker(file) {
         release() { return releasing??=send('release',key,name,'') }
       })
     },
+    // Backpressure: validate and run one independent partition at a time.
+    // Release before yielding, including on query failure or early return.
+    async *chunks(name,partitions,args='[]') {
+      if (typeof partitions==='string') throw new TypeError('expected a sequence of JSON lists')
+      for await (const json of partitions) {
+        const query=await client.prepare(name,json)
+        let result
+        try { result=await query.run(args) }
+        finally { if (!stopped) await query.release() }
+        yield result
+      }
+    },
     close() {
       stop(new Error('batch worker closed'))
       return closing??=thread.terminate().then(()=>{})
     }
   })
+  return client
 }

@@ -255,3 +255,19 @@ node scripts/benchmarks/worker-cost.mjs /tmp/b92b2c0 --cold
 Pool the raw samples per mode and size. The first worker run provides three fresh trials for each cell. The two cold repeats bring the cold total to nine. The cold clock starts at dynamic import with fixtures ready and ends after termination. Warm samples time the seven queries on two prepared catalogues after one untimed pass. Each process runs one mode. The 1 ms heartbeat includes the final turn. Peak RSS covers the whole process including fixtures and reference checks. A separate instrumented pass measures launch through module load, host encoding, request transport after readiness, parsing, preparation, execution including packing, response transport to handler entry and shutdown. Host reconstruction counts in elapsed time. Startup overlaps encoding.
 
 Paired normalization and JSON filtering rotate through every order in three fresh processes. Label trials compare two equivalent pipelines on prepared workers with a direct JS reference. Every timed result is checked outside the clock. Keep other CPU-intensive jobs idle during measurement.
+
+### Ordinary inputs, reused workers and a local memory budget
+
+Point these commands at a trusted local C09 compiler tree (8395d85). Each command builds in a temporary directory, runs synthetic data in fresh Node processes and checks every output. Run them sequentially on an idle host.
+
+~~~sh
+node scripts/benchmarks/objects.mjs /tmp/cork-c09
+node scripts/benchmarks/worker-cost.mjs /tmp/cork-c09 --steady
+node scripts/benchmarks/memory.mjs /tmp/cork-c09
+~~~
+
+The object trial balances all six orders across six processes. Each implementation filters the same 12,000 ordinary records for six warm-ups and 24 timed rounds. Profile allocations separately with `gallery-profile.mjs`.
+
+The steady trial rotates modes across six processes per mode. Each warms once then runs 24 seven-query operations over two 10,000-row catalogues without restarting the worker. Use the raw samples to pool repeated runs. Report median duration and p50, nearest-rank p95 and maximum of the largest 1 ms heartbeat gap per operation. Include the final turn. Setup and shutdown are outside steady timings. RSS includes both.
+
+The memory trial is local and opt-in. Allow ample headroom for the deliberately unbounded baselines. It measures process high-water RSS including fixture generation, JSON, worker, output and reference checks. It fails if any of three partitioned candidate runs exceeds 256 MiB. This is a measurement after execution, not a hard allocation limit. It does not configure the machine, launch a service or run in CI.

@@ -1,0 +1,78 @@
+// Explicit local trial. The 256 MiB budget applies to the measured process
+// including its worker. Baselines deliberately run without an RSS cap.
+import assert from 'node:assert/strict'
+import {execFileSync} from 'node:child_process'
+import {mkdtempSync,writeFileSync,rmSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join,resolve} from 'node:path'
+import {fileURLToPath,pathToFileURL} from 'node:url'
+import {median} from './adoption-report.mjs'
+
+const count=8192, budget=256, width=128
+const expected=Array.from({length:count},(_,i)=>i).filter(i=>i%3 && i%5).map(BigInt)
+function* pages(size) {
+  const padding='Paper stock. '.repeat(625)
+  for(let start=0;start<count;start+=size) {
+    const rows=[]
+    for(let id=start;id<Math.min(count,start+size);id++)
+      rows.push({id,title:'Folio '+id,category:'Sample '+id%7,
+        body:(id%3?'BLUE ':'Gray ')+padding+id+(id%5?' Ink':' Dye')})
+    yield JSON.stringify(rows)
+  }
+}
+function select(json) {
+  return JSON.parse(json).filter(p=>p.body.toLowerCase().includes('blue') &&
+    p.body.toLowerCase().includes('ink') && p.title.toLowerCase().includes('folio')).map(p=>BigInt(p.id))
+}
+async function trial(dir,mode) {
+  const start=performance.now(), output=[]
+  const parts=pages(mode.endsWith('-parts')?width:count)
+  if (mode.startsWith('js')) {
+    for(const text of parts) output.push(...select(text))
+  } else {
+    const {createBatchWorker}=await import(pathToFileURL(join(dir,'crk_worker.js')))
+    const worker=createBatchWorker('Archive.js')
+    try {
+      if (mode==='current-parts') {
+        for await(const ids of worker.chunks('select_ids',parts)) output.push(...ids)
+      } else {
+        for(const text of parts) {
+          const query=await worker.prepare('select_ids',text)
+          try {output.push(...await query.run())}
+          finally {await query.release()}
+        }
+      }
+    } finally {await worker.close()}
+  }
+  const ms=performance.now()-start
+  assert.deepEqual(output,expected)
+  return {ms,peakMiB:process.resourceUsage().maxRSS/1024}
+}
+
+const [, ,base,mode]=process.argv
+if (mode) console.log(JSON.stringify(await trial(base,mode)))
+else {
+  assert.ok(base,'pass trusted C09 checkout')
+  const root=mkdtempSync(join(tmpdir(),'cork-memory-'))
+  try {
+    writeFileSync(join(root,'package.json'),'{"type":"module"}')
+    for (const [name,path] of [['previous',base],['current','.']]) {
+      const {build}=await import(pathToFileURL(resolve(path,'lang/compiler/build.mjs')))
+      build(fileURLToPath(new URL('./Archive.crk',import.meta.url)),{out:join(root,name),batch:true})
+    }
+    const modes=['js','previous','current','js-parts','previous-parts','current-parts']
+    const runs=Object.fromEntries(modes.map(name=>[name,[]]))
+    for(let i=0;i<3;i++) {
+      for(const name of modes) runs[name].push(JSON.parse(execFileSync(process.execPath,
+        [fileURLToPath(import.meta.url),join(root,name.split('-')[0]),name],{encoding:'utf8'})))
+      modes.push(...modes.splice(0,2))
+    }
+    const summary={}
+    for(const [name,values] of Object.entries(runs)) {
+      const peaks=values.map(x=>x.peakMiB)
+      summary[name]={ms:median(values.map(x=>x.ms)),peak:median(peaks),max:Math.max(...peaks)}
+    }
+    console.log(JSON.stringify({synthetic:true,node:process.version,count,width,budget,summary,runs}))
+    assert.ok(summary['current-parts'].max<=budget,'partitioned worker exceeded 256 MiB')
+  } finally {rmSync(root,{recursive:true,force:true})}
+}

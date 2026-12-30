@@ -55,11 +55,12 @@ async function measure(dir,n,phase,mode) {
     return setup(create,fixture)
   }
   try {
-    if (phase==='warm') {
+    const reuse=phase==='warm'||phase==='steady'
+    if (reuse) {
       instance=await start()
       assert.deepEqual(await instance.run(),fixture.expected)
     }
-    for (let i=0;i<(phase==='warm'?3:1);i++) {
+    for (let i=0;i<(phase==='steady'?24:reuse?3:1);i++) {
       await tick()
       const begin=now()
       let last=begin,gap=0,result
@@ -69,7 +70,7 @@ async function measure(dir,n,phase,mode) {
         instance??=await start()
         result=await instance.run()
         const shutdown=now()
-        if (phase!=='warm') await instance.close()
+        if (!reuse) await instance.close()
         const end=now()
         await tick()
         heartbeat()
@@ -111,9 +112,9 @@ function instrument(dir) {
 }
 
 const [, ,base,size,phase,mode]=process.argv
-if (size && size!=='--cold') console.log(JSON.stringify(await measure(base,+size,phase,mode)))
+if (size && !size.startsWith('--')) console.log(JSON.stringify(await measure(base,+size,phase,mode)))
 else {
-  assert.ok(base,'pass trusted C08 checkout')
+  assert.ok(base,'pass trusted baseline checkout')
   const root=mkdtempSync(join(tmpdir(),'cork-cost-'))
   try {
     for(const [name,path] of [['previous',base],['current','.']]) {
@@ -121,12 +122,13 @@ else {
       build(source,{out:join(root,name),batch:true})
     }
     writeFileSync(join(root,'package.json'),'{"type":"module"}')
-    for(const phase of size==='--cold' ? ['cold'] : ['cold','warm','profile']) {
+    const steady=size==='--steady'
+    for(const phase of steady?['steady']:size==='--cold' ? ['cold'] : ['cold','warm','profile']) {
       const modes=phase==='profile'?['previous','current']:['js','previous','current']
       if (phase==='profile') for(const mode of modes) instrument(join(root,mode))
-      for(const size of phase==='profile'?[100000]:[1000,10000,100000]) {
+      for(const size of steady?[10000]:phase==='profile'?[100000]:[1000,10000,100000]) {
         const data=Object.fromEntries(modes.map(name=>[name,[]]))
-        for(let i=0;i<3;i++) {
+        for(let i=0;i<(steady?6:3);i++) {
           for(const name of modes) data[name].push(JSON.parse(execFileSync(process.execPath,
             [fileURLToPath(import.meta.url),join(root,name),String(size),phase,name],{encoding:'utf8'})))
           modes.push(modes.shift())
@@ -134,7 +136,7 @@ else {
         for(const [name,runs] of Object.entries(data)) {
           const samples=runs.flatMap(r=>r.samples),gaps=samples.map(s=>s.gap)
           console.log(JSON.stringify({synthetic:true,node:process.version,phase,size,name,
-            ms:median(samples.map(s=>s.ms)),gap:median(gaps),worst:Math.max(...gaps),
+            ms:median(samples.map(s=>s.ms)),gap:median(gaps),p95:gaps.toSorted((a,b)=>a-b)[Math.ceil(gaps.length*.95)-1],worst:Math.max(...gaps),
             peak:median(runs.map(r=>r.peak)),maxPeak:Math.max(...runs.map(r=>r.peak)),runs}))
         }
       }

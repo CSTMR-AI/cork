@@ -121,6 +121,7 @@ import {$batch} from './Gallery.js'
 const prepared=$batch.search.prepareJSON('[]')
 const ranked: ReadonlyArray<bigint>=$batch.rank_keys.reuse(prepared)()
 const client=createBatchWorker('Gallery.js')
+for await(const part of client.chunks('rank_keys',['[]'])) { const checked: unknown=part }
 const query=await client.prepare('search','[]')
 const result: unknown=await query.run('["blue"]')
 const other: unknown=await query.runWith('rank_keys')
@@ -136,4 +137,59 @@ await client.close()
   if (process.env.CRK_TSC) execFileSync(process.env.CRK_TSC,
     ['--strict','--noEmit','--module','NodeNext','--target','ES2022','use.mts'],{cwd:out,stdio:'inherit'})
   else t.diagnostic('Set CRK_TSC for strict checks')
+})
+
+test('batch record validation inspects symbols, hidden fields and proxy traps',async t=>{
+  const {m}=await fixture(t)
+  const read=row=>m.$batch.filter_keys([[row]],'blue')
+  assert.throws(()=>read({...tile,[Symbol('extra')]:1}),/shape/)
+  assert.throws(()=>read(Object.defineProperty({...tile},'hidden',{value:0})),/shape/)
+  const hidden=Object.defineProperty({...tile},'key',{enumerable:false})
+  assert.deepEqual(read(hidden),[[1n]])
+  let keys=0
+  const proxy=new Proxy(tile,{
+    ownKeys(target){keys++;return Reflect.ownKeys(target)},
+    get(){throw new Error('ordinary property access')}
+  })
+  assert.deepEqual(read(proxy),[[1n]])
+  assert.equal(keys,1)
+  assert.throws(()=>read(new Proxy({...tile,[Symbol()]:false},{})),/shape/)
+})
+
+test('batch stable ranking keeps equal keys in order across the bucket limit',async t=>{
+  const {m}=await fixture(t)
+  for(const distinct of [1,43,255,256,257,1000]) {
+    const rows=Array.from({length:2000},(_,key)=>({...tile,key,
+      rank:BigInt((key*37)%distinct-128)*10n**30n}))
+    const expected=rows.toSorted((a,b)=>a.rank<b.rank?-1:a.rank>b.rank?1:0).map(x=>BigInt(x.key))
+    const rank=m.$batch.rank_keys.prepare(rows)
+    assert.deepEqual(rank(),expected)
+    assert.deepEqual(rank(),expected)
+  }
+})
+
+test('worker partitions respect backpressure, release on failure and allow reuse',async t=>{
+  const {out}=await fixture(t)
+  const {createBatchWorker}=await import(pathToFileURL(join(out,'crk_worker.js')))
+  const worker=createBatchWorker('Gallery.js')
+  let reads=0,ended=false
+  async function* source() {
+    try {
+      for(let i=0;i<4;i++){reads++;yield JSON.stringify([{...tile,key:i}])}
+    } finally {ended=true}
+  }
+  try {
+    for await(const ids of worker.chunks('filter_keys',source(),'["blue"]')) {
+      assert.deepEqual(ids,[0n])
+      break
+    }
+    assert.equal(reads,1)
+    assert.equal(ended,true)
+    const consume=async parts=>Array.fromAsync(worker.chunks('rank_keys',parts))
+    await assert.rejects(consume(['[]','[{}]']),/shape/)
+    await assert.rejects(consume('[]'),/sequence/)
+    await assert.rejects(Array.fromAsync(worker.chunks('filter_keys',['[]'],'[0]')),/Text/)
+    assert.deepEqual(await consume(source()),[[0n],[1n],[2n],[3n]])
+    assert.deepEqual(await consume([]),[])
+  } finally {await worker.close()}
 })

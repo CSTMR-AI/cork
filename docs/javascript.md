@@ -167,6 +167,25 @@ Use this path for JSON-compatible inputs. Numbers follow JavaScript JSON parsing
 
 Requests execute serially in each worker. Reuse prepared queries, release old snapshots after their readers finish and close the worker when done. Closing terminates the worker and rejects outstanding requests. A worker isolates CPU execution but is not a security sandbox. Startup, data transfer and delivery of a large result can add latency and memory use. Measure both end-to-end time and callback delay.
 
+### Process independent partitions
+
+For a large filter or map, feed the worker a lazy sequence of JSON lists. The experimental `chunks` iterator accepts synchronous or asynchronous sources. It pulls one partition at a time, validates it and releases its snapshot before yielding the result. Keep the same worker open across partitions.
+
+~~~js
+const worker = createBatchWorker('Gallery.js')
+try {
+  for await (const keys of worker.chunks('filter_keys', pages, '["blue"]')) {
+    await consume(keys)
+  }
+} finally {
+  await worker.close()
+}
+~~~
+
+Here `pages` supplies JSON strings containing arrays of tiles. `consume` should finish each output before requesting another. Bound individual page sizes in bytes as well as row counts. Holding the full input or accumulating all results can defeat the memory savings.
+
+Choose this method only when concatenating partition results preserves the whole-list answer. Sorting pages separately does not give a global sort. A later invalid page or failed request stops iteration after earlier pages may have been delivered. Stage effects separately when all-or-nothing processing matters.
+
 ## Generate a complete host table
 
 Run `cork interop shop/src/Prices.crk --host` to print a JavaScript template that includes imported host callbacks. Save it beside the entry source as a new `.mjs` file. Replace each throwing body, preserve the signal parameter and check with TypeScript using `--allowJs --checkJs --strict --noEmit` and your normal module settings. Import the generated `host` and pass it to `start({ Js: real_js }, { host })`. A successful type check alone cannot establish that the bodies have been implemented.

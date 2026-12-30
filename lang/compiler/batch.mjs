@@ -1,6 +1,18 @@
 // Included in the generated runtime only on explicit --batch builds.
 // Resolve the field plan once per wrapper. Immutable scalars can use their
 // native representation. Keep the general stack walker for composite data.
+// Node can identify proxies without invoking traps. Retain the single
+// Reflect.ownKeys operation for proxies and hosts without this capability.
+const batchProxy=globalThis.process?.getBuiltinModule?.('node:util')?.types?.isProxy
+function flatShape(value,n) {
+  if (!batchProxy || batchProxy(value)) return shape(value,n)
+  if (!value || typeof value!=='object') invalid('object')
+  const proto=Object.getPrototypeOf(value)
+  if (proto!==null && proto!==Object.prototype) invalid('plain data')
+  if (Object.getOwnPropertyNames(value).length!==n || Object.getOwnPropertySymbols(value).length)
+    invalid('exact data shape')
+}
+
 function batchCopy(type,defs,input,label,flat,owned,parsed=false) {
   function scalar(value,t,i,field='',index) {
     if (t.name==='Text' && typeof value==='string' && value.isWellFormed() ||
@@ -83,7 +95,7 @@ function batchCopy(type,defs,input,label,flat,owned,parsed=false) {
           if (item) { out[j]=scalar(value,item,i,'',j); continue }
           k=j
           if (xs===value) throw new TypeError(label+'['+i+']['+j+']: expected acyclic data')
-          shape(value,entries.length)
+          flatShape(value,entries.length)
           if (input && flat) {
             const row=flat(value,own,scalar,entries,i,j)
             out[j]=brand ? record(row) : row
@@ -328,8 +340,28 @@ export function batchSlice(s,start,end) {
 // independent of the snapshot and evaluate the key once per row.
 export function batchList(xs) { return array(xs) }
 export function batchRank(xs,key) {
-  const rows=array(xs).map(x=>({x,key:key(x)}))
-  rows.sort((a,b)=>a.key<b.key ? -1 : a.key>b.key ? 1 : 0)
+  const input=array(xs)
+  const compare=(a,b)=>a<b ? -1 : a>b ? 1 : 0
+  // Group repeated Int keys in encounter order. Cap the number of buckets
+  // and reuse every computed key when reverting to a comparison sort.
+  const groups=new Map()
+  let i=0
+  while (i<input.length && groups.size<256) {
+    const x=input[i++], k=key(x), bucket=groups.get(k)
+    if (bucket) bucket.push(x)
+    else groups.set(k,[x])
+  }
+  if (i===input.length) {
+    const out=new Array(i)
+    let j=0
+    for (const k of [...groups.keys()].sort(compare))
+      for (const x of groups.get(k)) out[j++]=x
+    return out
+  }
+  const rows=[]
+  for (const [k,bucket] of groups) for (const x of bucket) rows.push({x,key:k})
+  for (;i<input.length;i++) rows.push({x:input[i],key:key(input[i])})
+  rows.sort((a,b)=>compare(a.key,b.key))
   return rows.map(row=>row.x)
 }
 

@@ -1,0 +1,9 @@
+module Archive export (Page(..), select_ids)
+
+type Page = { id: Int, title: Text, body: Text, category: Text }
+
+select_ids : List(Page) -> List(Int)
+select_ids(pages) = do
+  matches = filter(pages, p -> is_some(text_index(text_lower(p.body), "blue")) and is_some(text_index(text_lower(p.body), "ink")) and is_some(text_index(text_lower(p.title), "folio")))
+  map(matches, p -> p.id)
+end

@@ -212,3 +212,55 @@ Each operation runs seven queries. Cold timings include import, startup, seriali
 | Warm | 100,000 | C09 | 248.22 | 1.41 | 4.98 / 21.47 | 386 / 387 |
 
 At 100,000 rows, cold time fell 60% and median process peak fell 29%. Warm elapsed time fell 33% while the median largest callback gap fell 72%. At 10,000 rows the warm median rose 34% and the worst gap grew to 26 ms. Cold callback gaps also increased at 1,000 rows. These trials cannot establish a latency bound. Keep workers opt-in, reuse them across requests and measure callback tails and peak memory on the target host.
+
+## C10 • Object inputs and constrained hosts
+
+These synthetic measurements compare C09 (8395d85) with C10 on Linux and Node 24.19.0. Use the [local reproduction commands](../../lang/compiler/README.md#ordinary-inputs-reused-workers-and-a-local-memory-budget). All timed results matched independent expectations. Batch generation and worker execution remain opt-in.
+
+### Filtering ordinary records
+
+Across six fresh processes and 144 measured calls per implementation, filtering 12,000 records took JS 1.51 ms, C09 14.79 ms (9.80× JS) and C10 9.78 ms (6.48× JS). C10 improved in every process. Separate allocation sampling estimated 13.35 MB per call before and 9.84 MB after. The remaining work includes checking every descriptor and converting safe integers to BigInt.
+
+On Node, the compiler runtime counts own string and symbol keys separately for ordinary flat records. Proxies and platforms without Node’s proxy detector retain the original single key enumeration. Both paths check prototypes, exact shape, own data descriptors and scalar types before using an independent snapshot.
+
+### Local 256 MiB trial
+
+The archive fixture generates 8,192 records with roughly 8 KiB of text each. It lowercases and searches the body twice, checks the title and returns matching integer IDs in input order. Each mode runs in nine fresh processes across three repetitions. Elapsed time includes fixture generation, JSON serialization, parsing, execution and any worker setup and shutdown. Process RSS includes the worker and test infrastructure. Only the candidate’s partitioned maximum gates this opt-in trial.
+
+| Mode | Median ms | Ratio to same-shape JS | Peak RSS MiB median / max |
+|---|---:|---:|---:|
+| JS whole list | 506.10 | 1.00 | 346 / 350 |
+| C09 whole list | 540.45 | 1.07 | 439 / 439 |
+| C10 whole list | 600.69 | 1.19 | 439 / 439 |
+| JS partitions | 315.88 | 1.00 | 113 / 115 |
+| C09 manual partitions | 526.58 | 1.67 | 160 / 166 |
+| C10 worker iterator | 470.22 | 1.49 | 159 / 162 |
+
+All whole-list modes exceeded 256 MiB. Both Cork versions stayed below budget with lazy 128-row partitions. The new iterator automates the existing prepare, run and release sequence. It bounds outstanding partitions, while total memory still depends on page size and result retention. This fixture has a small output. For larger results, consume each page as it arrives.
+
+### Worker reuse and responsiveness
+
+The sustained trial uses two prepared catalogues with 10,000 rows each and seven operations per pass. Each fresh process runs one warm-up and 24 timed passes. A 1 ms heartbeat measures the largest callback gap per pass, including the final turn. Elapsed time excludes setup and teardown. Ratios compare pooled medians. The shorter cold and warm runs below use separate JS baselines and include only three and nine samples respectively, so their nearest-rank p95 equals the maximum.
+
+Three sustained trials gave 18 fresh processes and 432 measured passes per mode. Each worker completed 168 measured calls after warm-up. Gaps are in milliseconds. Peak is the highest process RSS across runs.
+
+| Mode | Median ms | Ratio to JS | Gap p50 / p95 / max | Peak MiB | First six / last six passes, median ms |
+|---|---:|---:|---:|---:|---:|
+| JS | 12.77 | 1.00 | 12.89 / 29.32 / 73.75 | 70 | 14.46 / 11.40 |
+| C09 | 21.11 | 1.65 | 2.14 / 7.30 / 38.93 | 93 | 25.54 / 20.28 |
+| C10 | 12.40 | 0.97 | 1.92 / 5.83 / 20.90 | 94 | 19.39 / 10.36 |
+
+The catalogue has 43 recurring integer ranks. C10 groups equal keys in encounter order and sorts the distinct keys. It falls back to stable comparison sorting if 256 groups are reached with input remaining. Both paths compute each key once. A separate controlled trial on an experimental build changed only the ranking algorithm and measured 23.48 ms with the old sort and 16.23 ms with grouping. Lowering the transferable-buffer threshold from 4,096 to 1,024 raised p95 in a separate comparison, so the existing threshold stays.
+
+The C09 slowdown did not reproduce consistently across runs. Repeated sorting was an avoidable cost shared with earlier versions. Startup, warm-up and machine load affect the comparison. The small difference from JS in sustained execution is insufficient to claim general parity.
+
+| Phase | Rows | JS ms | C09 ms / JS ratio | C10 ms / JS ratio | C09 gap p50 / p95 / max | C10 gap p50 / p95 / max |
+|---|---:|---:|---:|---:|---:|---:|
+| Cold | 1,000 | 2.72 | 134.81 / 49.54 | 114.81 / 42.19 | 12.64 / 19.20 / 19.20 | 11.74 / 17.44 / 17.44 |
+| Cold | 10,000 | 23.04 | 213.21 / 9.25 | 196.08 / 8.51 | 9.33 / 32.11 / 32.11 | 10.91 / 17.37 / 17.37 |
+| Cold | 100,000 | 407.40 | 1169.71 / 2.87 | 825.91 / 2.03 | 44.02 / 186.49 / 186.49 | 29.60 / 33.54 / 33.54 |
+| Warm | 1,000 | 1.72 | 4.17 / 2.42 | 3.44 / 1.99 | 1.38 / 2.48 / 2.48 | 1.22 / 4.75 / 4.75 |
+| Warm | 10,000 | 15.91 | 25.86 / 1.62 | 15.38 / 0.97 | 2.40 / 4.59 / 4.59 | 2.25 / 11.65 / 11.65 |
+| Warm | 100,000 | 183.76 | 350.80 / 1.91 | 235.91 / 1.28 | 25.31 / 66.15 / 66.15 | 5.49 / 26.90 / 26.90 |
+
+Cold includes module import, startup, data preparation, delivery and shutdown. Short warm trials use three measured passes per process. Their worst gaps increased at 1,000 and 10,000 rows despite lower medians. These are observations on one machine, with no tail-latency guarantee. Keep workers opt-in and measure each host’s real page and result sizes before adoption.
