@@ -14,18 +14,30 @@ const fixtures={
   ties:['ranked',65536,'b'.repeat(960)]
 }
 const rank=id=>id*37%257
-async function trial(dir,kind,mode,profile) {
+async function trial(dir,kind,mode,profile,page=128) {
+  const probe=mode==='phase'
+  const metrics={page,serialize:0,prepare:0,run:0,cleanup:0}
+  if (probe) {
+    assert.ok([32,128,512].includes(page))
+    globalThis.volumeProbe={messages:0,toWorker:0,ack:0,post:0,parse:0,validate:0,query:0,pack:0,reconstruct:0,delivery:0}
+  }
   const stages={}
   const mark=key=>{ if(profile) stages[key]=process.resourceUsage().maxRSS/1024 }
   const [name,count,pad]=fixtures[kind]
   function* pages() {
-    for(let start=0;start<count;start+=128) {
+    for(let start=0;start<count;start+=page) {
       const rows=[]
-      for(let id=start;id<start+128;id++) {
+      for(let id=start;id<start+page;id++) {
         const suffix=kind==='unicode'?['İNK','InK','INK','ink','ıNK'][id%5]:''
         rows.push({id,rank:rank(id),body:pad+id+suffix})
       }
-      yield JSON.stringify(rows)
+      if (!probe) yield JSON.stringify(rows)
+      else {
+        const before=performance.now()
+        const text=JSON.stringify(rows)
+        metrics.serialize+=performance.now()-before
+        yield text
+      }
     }
   }
   const start=performance.now()
@@ -40,11 +52,25 @@ async function trial(dir,kind,mode,profile) {
     const {createBatchWorker}=await import(pathToFileURL(join(dir,'crk_worker.js')))
     const worker=createBatchWorker('Volumes.js')
     try {
+      const begin=probe && performance.now()
       const snapshot=await worker.preparePages(name,pages())
+      if(probe) metrics.prepare=performance.now()-begin
       mark('prepared')
-      try { ids=await snapshot.run(); mark('delivered') }
-      finally { await snapshot.release(); mark('released') }
-    } finally { await worker.close() }
+      try {
+        const before=probe && performance.now()
+        ids=await snapshot.run()
+        if(probe) metrics.run=performance.now()-before
+        mark('delivered')
+      }
+      finally {
+        if(probe) metrics.cleanup=performance.now()
+        await snapshot.release()
+        mark('released')
+      }
+    } finally {
+      await worker.close()
+      if(probe) metrics.cleanup=performance.now()-metrics.cleanup
+    }
   }
   const ms=performance.now()-start, peak=process.resourceUsage().maxRSS/1024
   // Independent oracle, outside both timing and process high-water sampling.
@@ -53,11 +79,16 @@ async function trial(dir,kind,mode,profile) {
   if(kind==='negative') expected=[]
   if(kind==='ties') expected.sort((a,b)=>rank(a)-rank(b)||a-b)
   assert.deepEqual(ids,expected.map(BigInt))
+  if(probe) {
+    assert.equal(globalThis.volumeProbe.messages,count/page)
+    return {ms,peak,count,returned:ids.length,stages,...metrics,...globalThis.volumeProbe}
+  }
   return {ms,peak,count,returned:ids.length,stages}
 }
 
 const [base,kind,mode]=process.argv.slice(2)
-if(mode) console.log(JSON.stringify(await trial(base,kind,mode,process.argv[5]==='--profile')))
+if(mode==='phase') console.log(JSON.stringify(await trial(base,kind,mode,true,Number(process.argv[5]))))
+else if(mode) console.log(JSON.stringify(await trial(base,kind,mode,process.argv[5]==='--profile')))
 else {
   assert.ok(base,'pass trusted C13 checkout')
   const profile=kind==='--profile'

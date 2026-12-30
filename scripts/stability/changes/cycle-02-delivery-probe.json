@@ -1,0 +1,10 @@
+[
+  {
+    "class":"A",
+    "impact":"Document separate snapshot preparation and query delivery measurements for opt-in worker users.",
+    "evidence":"Synthetic Unicode and large-result diagnostic runs check every returned identifier and message count in temporary builds.",
+    "migration":"No generated code or call signature changes.",
+    "rollback":"Omit the diagnostic command. Existing verification and performance gates remain mandatory.",
+    "regression":"scripts/benchmarks/delivery.mjs"
+  }
+]

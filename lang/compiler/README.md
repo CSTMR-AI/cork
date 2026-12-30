@@ -490,3 +490,14 @@ The final workload uses an empty label with a short fallback and wide Unicode co
 ### Reading worker callback tails
 
 The diagnostic arm of `worker-cost.mjs BASE --attribute .` and `contention.mjs BASE` retains five timestamps per sequential message. They mark host send, worker receive, worker completion, host delivery and host reconstruction completion. For each query iteration, `overlap` clips these stages to the largest observed heartbeat gap. Uncovered time can include host work outside messages. Scheduling wait and GC can overlap the stages and each other. Do not add them together. These timestamps are diagnostic only. Use the uninstrumented arms for performance comparisons and retain the whole distribution including identical-build controls. The steady fixture prepares snapshots before timing and makes no record-source pulls during timed queries.
+
+### Separate preparation from result delivery
+
+Run `taskset -c 2,3 node scripts/benchmarks/delivery.mjs .` twice on an idle host. Use a valid local CPU pair. The diagnostic generates temporary Volumes modules and records no application data. It requires the current instrumentation sites and fails when the source layout no longer matches them. Six fresh processes for each of 32, 128 and 512 rows per page rotate and reverse the order. The original 128-row gate and its oracle remain in force. Each diagnostic also compares all identifiers to that oracle.
+
+- `prepare` includes producing the page, serializing it, posting, parsing, validating and appending, and waiting for acknowledgement. It can overlap worker startup.
+- `toWorker` measures wall time from the start of posting to worker receipt. `post` measures the synchronous call. The intervals overlap. `validate` includes appending and message handling outside JSON parsing. `ack` includes scheduling delay on return.
+- `run` covers the query and its result. `query` includes argument decoding, `pack` covers the typed transfer decision, `delivery` ends at host receipt, and `reconstruct` includes conversion back into an ordinary array.
+- `cleanup` covers release and shutdown. Memory marks are cumulative process high-water RSS through preparation, delivery and release. They cannot establish live retention after release.
+
+All stage values are elapsed milliseconds. They include scheduling and GC. Do not sum overlapping stages or compare instrumented times directly to uninstrumented gates. Keep both runs privately.
