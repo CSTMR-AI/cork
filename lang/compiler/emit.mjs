@@ -218,15 +218,74 @@ export function emitDefinitions(items, library = false, verify = false, scope = 
       return x.kind==='call' && x.callee.kind==='ref' && x.callee.slot===undefined &&
         x.callee.ref==='Prelude.'+id && !equations.has(id)
     }
+    // Inline only bounded, first-order local helpers. Keep user code and
+    // arguments in separate lexical scopes and evaluate arguments once.
+    const active=new Set()
+    function helper(x) {
+      const id=x.callee.id, eqs=equations.get(id)
+      if (!eqs || active.has(id) || x.callee.proofs?.length || eqs.length>4 ||
+          !eqs.every(eq=>items.includes(eq) && eq.params?.length===x.args.length)) return
+      const values=x.args.map(lower)
+      if (values.some(v=>!v)) return
+      active.add(id)
+      const arms=[]
+      for (const eq of eqs) {
+        const code=block(eq.body)
+        if (!code) return
+        const plain=p=>p.name==='_' || (p.binders?.length===1 && p.binders[0].id===p.name)
+        if (eqs.length===1 && eq.params.every(plain)) {
+          const names=eq.params.map((p,i)=>p.name==='_'?'$skip'+i:local(p.name))
+          active.delete(id)
+          return '(('+names.join(',')+')=>{{'+code+'}})('+values.join(',')+')'
+        }
+        // Only a simple optional-value split. Other pattern matrices stay
+        // with the normal matcher and scheduler.
+        const bindings=[], tests=[]
+        for (const [i,p] of eq.params.entries()) {
+          let name=p.name, value='$args['+i+']'
+          if (name==='None' || name==='Some') {
+            tests.push(value+'.tag==='+q(name))
+            if (name==='None') {
+              if (p.args.length) return
+              continue
+            }
+            if (p.args.length!==1 || !plain(p.args[0])) return
+            name=p.args[0].name
+            value+='.args[0]'
+          } else if (!plain(p)) return
+          if (name!=='_') bindings.push('const '+local(name)+'='+value+';')
+        }
+        if (!tests.length) return
+        arms.push('if('+tests.join('&&')+'){'+bindings.join('')+'{'+code+'}}')
+      }
+      active.delete(id)
+      return '(($args)=>{'+arms.join('')+'throw new Error("unmatched input")})(['+values.join(',')+'])'
+    }
     function lower(x) {
+      if (frames>64) return
       if (leaf(x)) return expr(x)
       if (x.kind==='binary' && ['and','or'].includes(x.op)) {
         const a=lower(x.left), b=lower(x.right)
         return a && b && binary(x,a,b)
       }
-      if (x.kind!=='call' || !builtinCall(x,x.callee.id)) return
+      if (x.kind==='record' && !x.base) {
+        const fields=x.fields.map(f=>lower(f.value))
+        if (fields.every(Boolean)) return 'R.record({'+x.fields.map((f,i)=>'['+q(f.id)+']:'+fields[i]).join(',')+'})'
+        return
+      }
+      if (x.kind==='binary' && x.op==='<>' && x.proofs?.[0]?.key==='Semigroup/Text') {
+        const a=lower(x.left), b=lower(x.right)
+        return a && b && binary(x,a,b)
+      }
+      if (x.kind!=='call' || x.callee.kind!=='ref' || x.callee.slot!==undefined) return
       const id=x.callee.id
       frames++
+      if (!builtinCall(x,id)) return helper(x)
+      if (['text_length','text_slice','text_index'].includes(id)) {
+        const values=x.args.map(lower)
+        const fn={text_length:'batchLength',text_slice:'batchSlice',text_index:'batchIndex'}[id]
+        return values.every(Boolean) && 'R.'+fn+'('+values.join(',')+')'
+      }
       const [input,callback]=x.args
       if (id==='is_some' && builtinCall(input,'text_index')) {
         frames++
@@ -245,23 +304,30 @@ export function emitDefinitions(items, library = false, verify = false, scope = 
       const xs=lower(input), value=lower(callback.body)
       if (!xs || !value) return
       const fn=local(callback.params[0])+'=>'+value
+      if (id==='map') return 'R.batchMap('+xs+','+fn+')'
       return id==='sort_by' ? 'R.batchRank('+xs+','+fn+')' : 'R.batchList('+xs+').'+id+'('+fn+')'
     }
-    const parts=body.kind==='body' ? body.steps : [body]
-    const lines=[]
-    for (const [i,step] of parts.entries()) {
-      if (i===parts.length-1) {
-        const result=lower(step)
-        if (!result) return
-        lines.push('return '+result)
-      } else {
-        if (step.kind!=='bind' || step.pat || step.id==='_') return
-        const value=lower(step.value)
-        if (!value) return
-        lines.push('const '+local(step.id)+'='+value+';')
+    function block(body) {
+      const parts=body.kind==='body' ? body.steps : [body]
+      const lines=[]
+      for (const [i,step] of parts.entries()) {
+        if (i===parts.length-1) {
+          const result=lower(step)
+          if (!result) return
+          lines.push('return '+result)
+        } else {
+          if (step.kind!=='bind' || step.pat || step.id==='_') return
+          const value=lower(step.value)
+          if (!value) return
+          lines.push('const '+local(step.id)+'='+value+';')
+        }
       }
+      return lines.join('')
     }
-    if (frames>1 && frames<=64) return {frames,code:'('+args+')=>{{'+lines.join('')+'}}'}
+    const code=block(body)
+    const last=body.kind==='body' ? body.steps.at(-1) : body
+    if (code && frames>1 && frames<=64)
+      return {frames,code:'('+args+')=>{{'+code+'}}',owned:builtinCall(last,'map')}
   }
   function definition(eqs) {
     const hit = verify ? '$env.report?.coverage?.add('+q(eqs[0].id)+');' : ''

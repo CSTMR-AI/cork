@@ -127,6 +127,34 @@ The closure retains the copied list in memory. It does not cache query results o
 
 For highlighting, Cork text offsets count Unicode scalars. Lowercasing and normalization can change the number of scalars. Apply offsets to the same transformed string that you searched. JavaScript string offsets count UTF-16 code units, and a displayed grapheme can contain multiple scalars.
 
+### Isolate repeated queries in a Node worker
+
+For a large synchronous operation, the experimental `--batch` build includes `crk_worker.js` and its TypeScript declarations. On Node 24, import the helper explicitly from the same ESM output directory. The browser runtime does not import it. Choose a trusted local module by its sibling filename.
+
+~~~js
+import { createBatchWorker } from './out/crk_worker.js'
+
+const worker = createBatchWorker('Gallery.js')
+try {
+  const tiles = '[{"key":1,"title":"Blue ink","rank":2,"visible":true}]'
+  const search = await worker.prepare('search', tiles)
+  try {
+    const keys = await search.run('["blue"]')
+    console.log(keys) // [1n]
+  } finally {
+    await search.release()
+  }
+} finally {
+  await worker.close()
+}
+~~~
+
+`prepare` takes the export name and JSON text for its first List argument. The worker parses, validates and owns a snapshot. `run` takes JSON text for the remaining positional arguments, defaulting to `[]`. It returns an independent structured clone, including BigInt results. The dynamic TypeScript API returns `unknown`. Check the result shape before use. Bad input rejects the request. Typed failures keep the ordinary tagged result.
+
+Use this path for JSON-compatible inputs. Numbers follow JavaScript JSON parsing rules. Use the synchronous API for exact integer inputs beyond the safe number range or host values with no JSON representation. Never stringify untrusted host objects to bypass descriptor checks. Serialization can invoke getters, omit fields or round numbers before validation. Prefer an existing JSON payload. If encoding trusted rows yourself, measure that work too and yield between chunks.
+
+Requests execute serially in each worker. Reuse prepared queries, release old snapshots after their readers finish and close the worker when done. Closing terminates the worker and rejects outstanding requests. A worker isolates CPU execution but is not a security sandbox. Startup, data transfer and delivery of a large result can add latency and memory use. Measure both end-to-end time and callback delay.
+
 ## Generate a complete host table
 
 Run `cork interop shop/src/Prices.crk --host` to print a JavaScript template that includes imported host callbacks. Save it beside the entry source as a new `.mjs` file. Replace each throwing body, preserve the signal parameter and check with TypeScript using `--allowJs --checkJs --strict --noEmit` and your normal module settings. Import the generated `host` and pass it to `start({ Js: real_js }, { host })`. A successful type check alone cannot establish that the bodies have been implemented.

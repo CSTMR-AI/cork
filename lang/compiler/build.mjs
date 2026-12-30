@@ -239,7 +239,16 @@ function emitModule(m,tree,items,imports,options,graph,mapping) {
       const bulk=params.map((p,i)=>i ? 'arg'+i+': '+ts(p,true,defs) : 'rows: ReadonlyArray<'+ts(p,true,defs)+'>')
       const fast=!d.fails.length && direct.get(d.id)
       const leaf=fast && fast.frames<=(options.maxFrames ?? 1000000) && fast.code
-      batches.push('['+key+']:R.batchWrapper($entry['+key+'],'+q(params)+','+q(result)+','+q(d.fails)+',$g.$types,'+(options.maxFrames ?? 1000000)+(leaf ? ','+leaf : '')+')')
+      // Keep every host descriptor check. Construct flat record snapshots
+      // with a stable field layout and computed own keys (even __proto__).
+      const item=params[0].name==='List' && params[0].args[0]
+      const fields=item && !item.args.length && defs.get(item.name)?.fields
+      const flat=fields && fields.length<=32 && fields.every(f=>['Int','Text','Bool'].includes(f.value.name))
+        ? '(v,own,scalar,fields,i,j)=>({'+fields.map((f,k)=>
+          '['+q(f.id)+']:scalar(own(v,'+q(f.id)+'),fields['+k+'].child.scalar,i,'+q('.'+f.id)+',j)').join(',')+'})'
+        : 'null'
+      const extra=','+(leaf || 'null')+','+flat+','+!!(leaf && fast.owned)
+      batches.push('['+key+']:R.batchWrapper($entry['+key+'],'+q(params)+','+q(result)+','+q(d.fails)+',$g.$types,'+(options.maxFrames ?? 1000000)+extra+')')
       const output=ts(ret,false,defs)
       const signature='('+bulk.join(', ')+') => ReadonlyArray<'+output+'>'
       const prepare='prepare(rows: '+ts(params[0],true,defs)+'): ('+bulk.slice(1).join(', ')+') => '+output
@@ -272,7 +281,12 @@ function emitModule(m,tree,items,imports,options,graph,mapping) {
 export function runtimeFiles(options={}) {
   const runtime = [read('scheduler.mjs'),read('values.mjs'),read('boundary.mjs'),read('application.mjs'),
     read('foreign.mjs'),...(options.batch ? [read('batch.mjs')] : []),read('../verify/inputs.mjs'),librarySource(options.batch && !options.verify)].join('\n')
-  return new Map([['crk_runtime.js',runtime],['crk_runtime.d.ts',read('runtime.d.ts')]])
+  const files=new Map([['crk_runtime.js',runtime],['crk_runtime.d.ts',read('runtime.d.ts')]])
+  if (options.batch) {
+    files.set('crk_worker.js',read('worker.mjs'))
+    files.set('crk_worker.d.ts',read('worker.d.ts'))
+  }
+  return files
 }
 
 export function build(file, options = {}) {

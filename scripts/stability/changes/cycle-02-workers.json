@@ -1,0 +1,18 @@
+[
+  {
+    "class":"B",
+    "impact":"Batch builds add a Node worker companion and declarations for List-first prepared queries on JSON inputs.",
+    "evidence":"Synthetic snapshots, concurrent requests, bad input, startup failure, release and shutdown are exercised locally.",
+    "migration":"Keep the worker helper beside the generated ESM modules. Use it explicitly and close each worker.",
+    "rollback":"Restore synchronous prepared calls before rebuilding with the earlier compiler.",
+    "regression":"lang/compiler/worker.test.mjs"
+  },
+  {
+    "class":"C",
+    "impact":"Batch builds specialise flat snapshot construction, fresh scalar map results and bounded pure helper calls.",
+    "evidence":"Synthetic projection, descriptor rejection, Unicode indexing, optional matching and low frame fallback checks.",
+    "migration":"Rebuild opt-in modules and runtime together.",
+    "rollback":"Restore all outputs from the previous pinned version.",
+    "regression":"lang/compiler/worker.test.mjs"
+  }
+]

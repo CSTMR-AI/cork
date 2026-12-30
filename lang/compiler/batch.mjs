@@ -1,7 +1,7 @@
 // Included in the generated runtime only on explicit --batch builds.
 // Resolve the field plan once per wrapper. Immutable scalars can use their
 // native representation. Keep the general stack walker for composite data.
-function batchCopy(type,defs,input,label) {
+function batchCopy(type,defs,input,label,flat,owned) {
   function scalar(value,t,i,field='',index) {
     if (t.name==='Text' && typeof value==='string' && value.isWellFormed() ||
         t.name==='Bool' && typeof value==='boolean' ||
@@ -34,6 +34,12 @@ function batchCopy(type,defs,input,label) {
   }
   const root=plan(type,0)
   if (!root || root.scalar) return (v,i)=>scalar(v,type,i)
+  // Generated map loops create a fresh dense array. Immutable scalar elements
+  // cannot alias a prepared input. Check each scalar without copying again.
+  if (!input && owned && root.item?.scalar) return (xs,i)=>{
+    for (let j=0;j<xs.length;j++) scalar(xs[j],root.item.scalar,i,'',j)
+    return xs
+  }
   // The host boundary still checks prototypes, all own keys and descriptors.
   // Build indexed diagnostic paths only on failure in these flat list loops.
   if (root.item?.entries?.every(f=>f.child.scalar) || root.item?.scalar) {
@@ -52,6 +58,12 @@ function batchCopy(type,defs,input,label) {
           k=j
           if (xs===value) throw new TypeError(label+'['+i+']['+j+']: expected acyclic data')
           shape(value,entries.length)
+          if (input && flat) {
+            const row=flat(value,own,scalar,entries,i,j)
+            out[j]=brand ? record(row) : row
+            k=undefined
+            continue
+          }
           const row=input ? Object.create(null) : {}
           for (const f of entries) {
             const x=scalar(own(value,f.id),f.child.scalar,i,f.path,j)
@@ -113,9 +125,9 @@ function snapshotRows(values,copy) {
   return inputs
 }
 
-export function batchWrapper(fn,params,result,fails,defs,maxFrames,direct) {
-  const read=batchCopy(params[0],defs,true,'argument 1')
-  const write=batchCopy(result,defs,false,'result')
+export function batchWrapper(fn,params,result,fails,defs,maxFrames,direct,flat,owned) {
+  const read=batchCopy(params[0],defs,true,'argument 1',flat)
+  const write=batchCopy(result,defs,false,'result',null,owned)
   const errors={name:'Errors',args:fails.map(name=>({name,args:[]}))}
   function batch(values,...shared) {
     if (arguments.length!==params.length) throw new TypeError('wrong number of arguments')
@@ -223,36 +235,46 @@ export function batchPrimitives() {
     for (let i=0;i<rows.length;i++) rows[i]=rows[i].x
     return rows
   }
-  // Well-formed Text has exactly one high surrogate per supplementary scalar.
-  // Count offsets without allocating an array of individual characters.
-  function length(s,end=s.length) {
-    let count=end
-    for (let i=0;i<end;i++) {
-      const c=s.charCodeAt(i)
-      if (c>=0xd800 && c<=0xdbff) { count--; i++ }
-    }
-    return count
-  }
-  p.text_length=builtin(s=>BigInt(length(s)))
-  p.text_index=builtin((s,needle)=>{
-    const i=s.indexOf(needle)
-    return i<0 ? none : some(BigInt(length(s,i)))
-  })
-  p.text_slice=builtin((s,start,end)=>{
-    const a=Number(start), b=Number(end)
-    if (!/[\uD800-\uDBFF]/.test(s)) return s.slice(a,b)
-    const size=a<0 || b<0 ? length(s) : 0
-    const from=a<0 ? Math.max(0,size+a) : a
-    const to=b<0 ? Math.max(0,size+b) : b
-    if (to<=from) return ''
-    let i=0, left=0
-    for (let n=0;n<to && i<s.length;n++) {
-      i+=s.codePointAt(i)>65535 ? 2 : 1
-      if (n<from) left=i
-    }
-    return s.slice(left,i)
-  })
+  p.text_length=builtin(batchLength)
+  p.text_index=builtin(batchIndex)
+  p.text_slice=builtin(batchSlice)
   return p
+}
+
+export function batchMap(xs,fn) {
+  const values=array(xs), out=new Array(values.length)
+  for (let i=0;i<values.length;i++) out[i]=fn(values[i])
+  return out
+}
+
+// Well-formed Text has exactly one high surrogate per supplementary scalar.
+// Count offsets without allocating an array of individual characters.
+function scalarCount(s,end=s.length) {
+  let count=end
+  for (let i=0;i<end;i++) {
+    const c=s.charCodeAt(i)
+    if (c>=0xd800 && c<=0xdbff) { count--; i++ }
+  }
+  return count
+}
+export function batchLength(s) { return BigInt(scalarCount(s)) }
+export function batchIndex(s,needle) {
+  const i=s.indexOf(needle)
+  return i<0 ? none : some(BigInt(scalarCount(s,i)))
+}
+export function batchSlice(s,start,end) {
+  const a=Number(start), b=Number(end)
+  if (!/[\uD800-\uDBFF]/.test(s)) return s.slice(a,b)
+  const size=a<0 || b<0 ? scalarCount(s) : 0
+  const from=a<0 ? Math.max(0,size+a) : a
+  const to=b<0 ? Math.max(0,size+b) : b
+  if (to<=from) return ''
+  let i=0, left=0
+  for (let n=0;n<to && i<s.length;n++) {
+    i+=s.codePointAt(i)>65535 ? 2 : 1
+    if (n<from) left=i
+  }
+  return s.slice(left,i)
 }
 
 // Inputs here have already crossed the checked boundary. Keep sorting stable,

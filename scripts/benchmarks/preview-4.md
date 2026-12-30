@@ -98,3 +98,40 @@ Three processes per cell, one warm-up and three timed operations each. Callback 
 | 100,000 | Prepared | 1882.36 / 1078.35 | 1882.64 / 1078.54 | 703 / 494 |
 
 At 100,000 rows, prepared batch took 6.15 times the current JS median of 175.40 ms. The longest observed prepared callback wait fell from 2256 to 1285 ms. Repeated scans, sorting and ownership copies still run synchronously. Lower allocation pressure cannot guarantee responsiveness. The recommendation remains limited opt-in evaluation with worker isolation for costly global operations.
+
+## C08 boundary and Unicode follow-up
+
+A fresh rerun of 5866cf8 and the C08 candidate used the same Node 24.19.0 adoption suite. Three fresh processes per version balanced execution order after four warm-ups. Each mode contributed 36 measured, reference-checked results. Milliseconds below are pooled medians. Ratios divide by each run's handwritten JavaScript median.
+
+| Operation | JS before / after | Batch before / after | Batch / JS before / after | Batch time change |
+|---|---:|---:|---:|---:|
+| Filter | 1.149 / 1.191 | 17.523 / 11.437 | 15.25 / 9.60 | −34.7% |
+| Stable sort | 1.726 / 1.883 | 22.003 / 13.677 | 12.75 / 7.26 | −37.8% |
+| Ranked search | 2.479 / 2.633 | 25.761 / 14.666 | 10.39 / 5.57 | −43.1% |
+| Four fresh | 7.028 / 6.284 | 77.505 / 50.130 | 11.03 / 7.98 | −35.3% |
+| Four prepared | 6.404 / 6.647 | 33.868 / 23.499 | 5.29 / 3.54 | −30.6% |
+| Lowercase and NFC | 4.618 / 5.644 | 5.787 / 7.597 | 1.25 / 1.35 | +31.3% |
+| Highlight | 5.800 / 5.982 | 34.160 / 16.993 | 5.89 / 2.84 | −50.3% |
+
+Standalone normalisation slowed in the initial comparison, including the JS and ordinary paths. To investigate, run `node scripts/benchmarks/gallery.mjs /path/to/trusted-5866cf8 normalise` three times. This interleaves both batch compilers and the ordinary path in each process. The paired batch medians were 5.24 and 5.44 ms (+3.7%). C08 was faster in two processes and slower in one. Treat standalone NFC performance as unresolved.
+
+C07 filtering spent 199 of 399 CPU self samples in own-property and shape checks. The C08 snapshot constructor keeps those checks. For fresh scalar map outputs the runtime can validate in place. Estimated cumulative allocations fell from 19.2 to 13.4 MB for filtering and from 75.6 to 54.1 MB for four fresh searches. Descriptor allocation remains visible at approximately 5.5 MB per filter call. Prepared queries still avoid more work when the source is stable.
+
+C07 highlighting incurred 63 of 427 self hits in the scheduler operation and 25 in record registration. C08 expands small checked helpers and simple optional matches within the direct expression plan. Estimated allocations fell from 26.7 to 7.2 MB. Of 238 C08 hits, scalar slicing accounted for 30, result conversion for 26 in visit and registration for 16. Sampling cannot precisely separate inlined functions. The result still goes through record validation and copying.
+
+The original synchronous mixed study at 100,000 rows fell from 1224.75 to 689.28 ms with preparation. Median peak process RSS fell from 494 to 356 MiB. The new JS median was 213.62 ms, making prepared execution 3.23 times as long. It still blocks the caller.
+
+### C08 worker study
+
+Run `node scripts/benchmarks/responsive.mjs` for the [worker protocol and method](../../lang/compiler/README.md#worker-and-boundary-evaluation). This is a separate comparison within C08. Both modes perform the same five queries, filter and ranking across two versions of the catalogue. Worker time includes fresh startup, chunked encoding of the synthetic inputs, transfer, validation, execution, result delivery and shutdown. Nine measurements per cell came from three fresh processes. Delays below use the largest callback gap in each run, sampled throughout with a 1 ms interval.
+
+| Rows | Mode | Median elapsed ms | Median largest gap ms | Worst gap ms | Median peak RSS MiB |
+|---:|---|---:|---:|---:|---:|
+| 1,000 | Sync | 11.86 | 11.97 | 71.43 | 43 |
+| 1,000 | Worker | 84.23 | 3.61 | 6.44 | 63 |
+| 10,000 | Sync | 99.74 | 99.83 | 157.03 | 86 |
+| 10,000 | Worker | 275.23 | 6.23 | 16.77 | 137 |
+| 100,000 | Sync | 574.32 | 574.45 | 846.63 | 352 |
+| 100,000 | Worker | 1190.59 | 70.80 | 110.44 | 552 |
+
+At 100,000 rows, isolation cut the median largest callback gap by 87.7%. End-to-end time more than doubled and median peak process memory rose by about 200 MiB. The maximum measured worker process peak was 577 MiB. Serialization, scheduling and cloning still affect the caller. Use the worker selectively where this responsiveness trade-off fits the host budget. The results do not establish frame-rate guarantees or justify changing compiler defaults.

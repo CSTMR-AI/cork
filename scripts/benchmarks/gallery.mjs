@@ -38,7 +38,7 @@ export function cases(small,count=small?96:12000,textCount=small?16:2500,mixed=f
   if (mixed) {
     const updated=tiles.slice()
     updated[0]={key:-1,title:'Blue replacement',rank:-1,visible:true}
-    suite.mixed={count,run:m=>{
+    suite.mixed={count,tiles,updated,run:m=>{
       const prepare=xs=>m.$batch?.search.prepare?.(xs) ??
         (q=>m.$batch?m.$batch.search([xs],q)[0]:m.search(xs,q))
       const first=prepare(tiles)
