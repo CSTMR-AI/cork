@@ -269,20 +269,20 @@ test('host adapters retain JavaScript receiver, method and argument evaluation o
     const R=await load('crk_runtime')
     const app=await start({Js:R.real_js,Clock:R.real_clock})
     try {
-      for(const mode of ['receiver','lookup','missing','argument','success']) {
+      for(const mode of ['receiver','lookup','missing','missing with value','argument','success']) {
         const events=[]
         const receiver={
           get send(){
             events.push('lookup')
             if(mode==='lookup') throw Error('lookup')
-            if(mode==='missing') return undefined
+            if(mode.startsWith('missing')) return undefined
             return function(value){events.push(this===receiver?'called':'lost receiver');return value}
           }
         }
         const target={get client(){events.push('receiver');return mode==='receiver'?null:receiver}}
         const input={get value(){
           events.push('argument')
-          if(mode!=='success') throw Error('argument')
+          if(mode!=='success' && mode!=='missing with value') throw Error('argument')
           return 7n
         }}
         const active=app.withHost({api:{fetch(){
@@ -297,7 +297,8 @@ test('host adapters retain JavaScript receiver, method and argument evaluation o
         if(mode==='success') assert.deepEqual(result,R.ok(7n))
         else {
           assert.equal(result.args[0].tag,'JsError')
-          if(mode!=='receiver') assert.equal(result.args[0].args[0],mode==='lookup'?'lookup':'argument')
+          if(mode==='missing with value') assert.match(result.args[0].args[0],/send is not a function/)
+          else if(mode!=='receiver') assert.equal(result.args[0].args[0],mode==='lookup'?'lookup':'argument')
         }
       }
     } finally {await app.stop()}

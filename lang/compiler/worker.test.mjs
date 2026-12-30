@@ -1075,3 +1075,50 @@ test('abort listener disposal cannot obscure a producer failure',async t=>{
   await assert.rejects(worker.preparePages('rank_keys',parts,signal),e=>e===reason)
   assert.equal(returns,1)
 })
+
+for (const mode of ['sync generator','sync done getter','sync returned promise','late async result','sync cleanup value','async cleanup value']) {
+  test(`${mode} cancellation observes already-produced promise rejections`,async t=>{
+    const {out}=await fixture(t)
+    const url=pathToFileURL(join(out,'crk_worker.js')).href
+    execFileSync(process.execPath,['--unhandled-rejections=strict','--input-type=module','--eval',`
+      import assert from 'node:assert/strict'
+      import {createBatchWorker} from ${JSON.stringify(url)}
+      const worker=createBatchWorker('Gallery.js')
+      const controller=new AbortController(), reason=Error('cancelled')
+      const mode=${JSON.stringify(mode)}
+      const failure=()=>Promise.reject(Error('late producer rejection'))
+      const started=Promise.withResolvers(), pending=Promise.withResolvers()
+      const parts=mode==='sync generator'?(function*(){controller.abort(reason);return failure()})()
+        :mode==='sync done getter'?{
+          [Symbol.iterator](){return this},
+          next(){return {get done(){controller.abort(reason);return false},value:failure()}},
+          return(){return {done:true}}
+        }:mode==='sync returned promise'?{
+          [Symbol.iterator](){return this},
+          next(){controller.abort(reason);return failure()},
+          return(){return {done:true}}
+        }:mode==='late async result'?{
+          [Symbol.asyncIterator](){return this},
+          next(){started.resolve();return pending.promise},
+          return(){return {done:true}}
+        }:{
+          [mode==='sync cleanup value'?Symbol.iterator:Symbol.asyncIterator](){return this},
+          next(){controller.abort(reason);return {done:false,value:'[]'}},
+          return(){
+            return {get done(){throw Error('cleanup done getter failed')},value:failure()}
+          }
+        }
+      try {
+        const outcome=assert.rejects(worker.preparePages('rank_keys',parts,controller.signal),e=>e===reason)
+        if (mode==='late async result') {
+          await started.promise
+          controller.abort(reason)
+          await outcome
+          pending.resolve({done:false,value:failure()})
+        }
+        await outcome
+        await new Promise(resolve=>setImmediate(resolve))
+      } finally {await worker.close()}
+    `],{timeout:5000})
+  })
+}

@@ -1,6 +1,7 @@
 // Node-only companion for generated batch modules. Start a dedicated worker
 // only on explicit request. JSON text avoids invoking host getters during IPC.
 import {addAbortListener} from 'node:events'
+import {types} from 'node:util'
 import {Worker,parentPort,workerData} from 'node:worker_threads'
 
 const abortState=Object.getOwnPropertyDescriptor(AbortSignal.prototype,'aborted').get
@@ -133,6 +134,23 @@ export function createBatchWorker(file) {
   function isIteratorResult(value) {
     return value!==null && (typeof value==='object' || typeof value==='function')
   }
+  async function absorbRejection(promise) {
+    try { await promise } catch { /* the abandoned result is not the outcome */ }
+  }
+  function observeStoredValue(step) {
+    // After cancellation do not run accessors or proxy traps. A promise
+    // already stored in a data property can still reject after we leave.
+    try {
+      while (isIteratorResult(step) && !types.isProxy(step)) {
+        const value=Object.getOwnPropertyDescriptor(step,'value')
+        if (value) {
+          if (Object.hasOwn(value,'value') && types.isPromise(value.value)) void absorbRejection(value.value)
+          return
+        }
+        step=Object.getPrototypeOf(step)
+      }
+    } catch { /* preserve the operation outcome */ }
+  }
   function recordSource(source,signal,check,loop) {
     return {
       [Symbol.asyncIterator]() {
@@ -175,7 +193,11 @@ export function createBatchWorker(file) {
           if (!isIteratorResult(step)) throw new TypeError('expected iterator result')
           // Async iterator close uses the result object only; sync iterator
           // close through for-await also assimilates its value.
-          if (sync) { void step.done; await step.value }
+          if (sync) {
+            if (types.isPromise(step)) void absorbRejection(step)
+            try { void step.done; await step.value }
+            catch (e) { observeStoredValue(step); throw e }
+          } else observeStoredValue(step)
         }
         // A natural end needs no return hook. Every early exit shares this
         // one attempt; only an uncancelled consumer break waits for cleanup.
@@ -192,19 +214,33 @@ export function createBatchWorker(file) {
             detach()
           }
         }
-        function readDone(step) {
-          if (!isIteratorResult(step)) throw new TypeError('expected iterator result')
-          const done=Boolean(step.done)
-          // An accessor can cancel the operation. Do not read its value
-          // or treat the producer as naturally exhausted in that case.
-          check()
-          return done
+        async function syncResult(done,value) {
+          return {done,value:await value}
         }
-        function readSync() {
-          const step=Reflect.apply(pull,it,[])
-          check()
-          const done=readDone(step)
-          return Promise.resolve(step.value).then(value=>({done,value}))
+        function readStep(step) {
+          if (sync && types.isPromise(step)) void absorbRejection(step)
+          try {
+            check()
+            if (!isIteratorResult(step)) throw new TypeError('expected iterator result')
+            const done=Boolean(step.done)
+            check()
+            if (done && !sync) return {done:true}
+            const value=step.value
+            if (sync) return syncResult(done,value)
+            if (types.isPromise(value)) void absorbRejection(value)
+            return {done,value}
+          } catch (e) {
+            observeStoredValue(step)
+            throw e
+          }
+        }
+        async function readAsync(result) {
+          // Keep observing a late result even if cancellation wins wait().
+          return readStep(await result)
+        }
+        function read() {
+          const result=Reflect.apply(pull,it,[])
+          return sync?readStep(result):readAsync(result)
         }
         return {
           async next() {
@@ -214,10 +250,10 @@ export function createBatchWorker(file) {
                 pull=it.next
                 check()
               }
-              const step=await wait(sync?readSync:()=>Reflect.apply(pull,it,[]))
+              const step=await wait(read)
               interrupt=undefined
               check()
-              if (readDone(step)) {
+              if (step.done) {
                 ended=true
                 detach()
                 return {done:true}
