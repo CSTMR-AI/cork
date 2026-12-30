@@ -10,6 +10,13 @@ import {median} from './adoption-report.mjs'
 
 const count=8192, budget=256, width=128
 const expected=Array.from({length:count},(_,i)=>i).filter(i=>i%3 && i%5).map(BigInt)
+// Same records and order as pages(), encoded individually by the producer.
+function* records() {
+  const padding='Paper stock. '.repeat(625)
+  for(let id=0;id<count;id++)
+    yield JSON.stringify({id,title:'Folio '+id,category:'Sample '+id%7,
+      body:(id%3?'BLUE ':'Gray ')+padding+id+(id%5?' Ink':' Dye')})
+}
 function* pages(size) {
   const padding='Paper stock. '.repeat(625)
   for(let start=0;start<count;start+=size) {
@@ -40,8 +47,10 @@ async function trial(dir,mode,profile) {
     const worker=createBatchWorker('Archive.js')
     mark('launch')
     try {
-      if (mode.endsWith('-stream')) {
-        const query=await worker.preparePages('select_ids',parts)
+      if (mode.endsWith('-stream') || mode.endsWith('-rows')) {
+        const query=mode.endsWith('-rows')
+          ? await worker.prepareRows('select_ids',records())
+          : await worker.preparePages('select_ids',parts)
         mark('prepared')
         try {output.push(...await query.run()); mark('result')}
         finally {await query.release()}
@@ -85,6 +94,13 @@ else {
       assert.ok(process.argv.includes('--ingest'),'pass --ingest with --global-budget and a C12 or later checkout')
       modes.push('previous-stream')
     }
+    if (process.argv.includes('--rows')) {
+      const expectedRows=records()
+      for(const page of pages(width)) for(const row of JSON.parse(page))
+        assert.deepEqual(JSON.parse(expectedRows.next().value),row)
+      assert.ok(expectedRows.next().done)
+      modes.push('current-rows')
+    }
     if (process.argv.includes('--reverse')) modes.reverse()
     const runs=Object.fromEntries(modes.map(name=>[name,[]]))
     for(let i=0;i<3;i++) {
@@ -98,6 +114,7 @@ else {
       summary[name]={ms:median(values.map(x=>x.ms)),peak:median(peaks),max:Math.max(...peaks)}
     }
     console.log(JSON.stringify({synthetic:true,node:process.version,count,width,budget,summary,runs}))
+    if (summary['current-rows']) assert.ok(summary['current-rows'].max<=budget,'row stream exceeded 256 MiB')
     if (globalBudget) assert.ok(summary['current-stream'].max<=budget,'global paged worker exceeded 256 MiB')
     assert.ok(summary['current-parts'].max<=budget,'partitioned worker exceeded 256 MiB')
   } finally {rmSync(root,{recursive:true,force:true})}

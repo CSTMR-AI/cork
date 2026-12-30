@@ -258,6 +258,21 @@ export function batchWrapper(fn,params,result,fails,defs,maxFrames,direct,flat,o
     pageFactories.set(batch,()=>{
       let rows=[]
       return {
+        appendRows(lines) {
+          if (!rows) throw new Error('closed ingestion')
+          try {
+            readJSON??=batchCopy(params[0],defs,true,'argument 1',flat,false,true)
+            for (const line of lines) {
+              // Keep parser excerpts private, and never accept two values
+              // smuggled into one record by joining JSON fragments.
+              let item
+              try { item=JSON.parse(line) }
+              catch { throw new TypeError('invalid JSON at row '+rows.length) }
+              try { rows.push(readJSON([item],0)[0]) }
+              catch (e) { throw new TypeError('row '+rows.length+': '+e.message) }
+            }
+          } catch (e) { rows=null; throw e }
+        },
         append(text) {
           if (!rows) throw new Error('closed ingestion')
           try {

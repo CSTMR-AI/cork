@@ -1,0 +1,18 @@
+[
+  {
+    "class":"C",
+    "impact":"Eligible opt-in batch projections after filters avoid an intermediate list. Existing frame checks and predicate ordering remain.",
+    "evidence":"Differential fixtures compare empty, sparse-match and no-match results at normal and small frame limits.",
+    "migration":"Rebuild generated batch modules and runtime together.",
+    "rollback":"Rebuild without the flag or with the previous compiler.",
+    "regression":"lang/compiler/pipelines.test.mjs"
+  },
+  {
+    "class":"C",
+    "impact":"The opt-in worker can prepare one global snapshot from individual JSON records.",
+    "evidence":"Tests cover exact parsing, bounded pulls, stable ties, isolation, abort, release and recovery.",
+    "migration":"Supply an iterable of encoded values. Existing APIs are unchanged.",
+    "rollback":"Use preparePages and regenerate with the previous compiler.",
+    "regression":"lang/compiler/worker.test.mjs"
+  }
+]

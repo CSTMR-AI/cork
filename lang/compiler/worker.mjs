@@ -30,6 +30,7 @@ if (parentPort && workerData?.corkEntry===import.meta.url) {
       let value
       if (op==='prepare') snapshots.set(id,prepare(name,json))
       else if (op==='begin') incoming.set(id,batchPageCollector($batch?.[name]))
+      else if (op==='rows') incoming.get(key).appendRows(argumentsJson)
       else if (op==='append') incoming.get(key).append(json)
       else if (op==='finish') {
         snapshots.set(key,incoming.get(key).finish())
@@ -104,7 +105,9 @@ export function createBatchWorker(file) {
       if (stopped) throw stopped
       if (typeof json!=='string' || typeof name!=='string') throw new TypeError('expected string inputs')
       const id=++serial
-      if (op==='chunk') {
+      if (op==='rows') {
+        thread.postMessage({id,op,key,name,json,argumentsJson})
+      } else if (op==='chunk') {
         if (typeof argumentsJson!=='string') throw new TypeError('expected JSON argument string')
         thread.postMessage({id,op,key,name,json,argumentsJson})
       } else { thread.postMessage({id,op,key,name,json}) }
@@ -140,6 +143,40 @@ export function createBatchWorker(file) {
         }
       }
       return snapshot(await send('prepare',0,name,json),name)
+    },
+    async prepareRows(name,source,signal) {
+      if (typeof source==='string') throw new TypeError('expected a sequence of JSON records')
+      function check() {
+        if (stopped) throw stopped
+        signal?.throwIfAborted()
+      }
+      check()
+      const key=await send('begin',0,name,'')
+      let lines=[],size=0
+      async function flush() {
+        await send('rows',key,name,'',lines)
+        lines=[]
+        size=0
+        check()
+      }
+      try {
+        check()
+        for await (const line of source) {
+          check()
+          if (typeof line!=='string') throw new TypeError('expected JSON record text')
+          lines.push(line)
+          size+=line.length
+          if (size>=pageSize || lines.length===128) await flush()
+        }
+        check()
+        if (lines.length) await flush()
+        await send('finish',key,name,'')
+        check()
+        return snapshot(key,name)
+      } catch (e) {
+        if (!stopped) await send('release',key,name,'')
+        throw e
+      }
     },
     async preparePages(name,partitions) {
       if (typeof partitions==='string') throw new TypeError('expected a sequence of JSON lists')

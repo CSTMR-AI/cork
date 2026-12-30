@@ -129,6 +129,9 @@ const query=await client.prepare('search','[]')
 await (await client.prepare('search','[]','paged')).release()
 // @ts-expect-error reject unsupported transfer policies
 await client.prepare('search','[]','other')
+await (await client.prepareRows('rank_keys', ['{}'])).release()
+// @ts-expect-error input records must be JSON text
+await client.prepareRows('rank_keys',[{}])
 const paged=await client.preparePages('search',['[]'])
 await paged.release()
 // @ts-expect-error pages require JSON strings
@@ -363,4 +366,42 @@ test('flat batch arrays retain dense own data and proxy semantics',async t=>{
   assert.throws(()=>read(Object.assign([tile],{[Symbol()]:1})),/shape/)
   assert.deepEqual(read(Object.defineProperty([tile],0,{enumerable:false})),[1n])
   assert.deepEqual(read(new Proxy([tile],{get:fail})),[1n])
+})
+
+test('row streams are bounded, atomic, ordered, cancellable and reusable after errors',async t=>{
+  const {out}=await fixture(t)
+  const {createBatchWorker}=await import(pathToFileURL(join(out,'crk_worker.js')))
+  const worker=createBatchWorker('Gallery.js')
+  const rows=Array.from({length:390},(_,key)=>({...tile,key,rank:key%3}))
+  const lines=rows.map(r=>JSON.stringify(r))
+  try {
+    const snapshot=await worker.prepareRows('rank_keys',lines)
+    const expected=rows.toSorted((a,b)=>a.rank-b.rank).map(r=>BigInt(r.key))
+    const result=await snapshot.run()
+    assert.deepEqual(result,expected)
+    result.pop()
+    assert.deepEqual(await snapshot.run(),expected)
+    await snapshot.release()
+    let pulled=0,closed=false
+    async function* bad() {
+      try { for(const [i,line] of lines.entries()) { pulled++; yield i===129?'private-invalid':line } }
+      finally {closed=true}
+    }
+    await assert.rejects(worker.prepareRows('rank_keys',bad()),/^Error: invalid JSON at row 129$/)
+    assert.equal(pulled,256)
+    assert.ok(closed)
+    await assert.rejects(worker.prepareRows('rank_keys',[lines[0]+','+lines[1]]),/invalid JSON/)
+    await assert.rejects(worker.prepareRows('rank_keys',[...lines,'{}']),/row 390: .*shape/)
+    await assert.rejects(worker.prepareRows('rank_keys',[{get title(){assert.fail()}}]),/record text/)
+    const controller=new AbortController()
+    async function* cancelled() {
+      yield* lines.slice(0,128)
+      controller.abort()
+      yield lines[128]
+    }
+    await assert.rejects(worker.prepareRows('rank_keys',cancelled(),controller.signal),{name:'AbortError'})
+    const empty=await worker.prepareRows('rank_keys',[])
+    assert.deepEqual(await empty.run(),[])
+    await empty.release()
+  } finally {await worker.close()}
 })

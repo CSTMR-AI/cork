@@ -6,6 +6,8 @@ export interface BatchSnapshot {
 export interface BatchWorker {
   /** Use paged to trade additional exchanges for smaller transfers of compact JSON records. */
   prepare(name: string, rowsJson: string, transfer?: 'whole' | 'paged'): Promise<BatchSnapshot>
+  /** One JSON value per element. Supply the same abort signal to the source. */
+  prepareRows(name: string, records: Iterable<string> | AsyncIterable<string>, signal?: { throwIfAborted(): void }): Promise<BatchSnapshot>
   /** One snapshot for global queries. Retains the validated rows of every page. */
   preparePages(name: string, partitions: Iterable<string> | AsyncIterable<string>): Promise<BatchSnapshot>
   /** One independent result per page. Never use as a global sort. */
