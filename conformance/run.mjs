@@ -1,0 +1,277 @@
+import { spawnSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join, resolve, sep } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { baseline as pinnedBaseline, cases as defaultCases } from './cases.mjs'
+
+export const REPORT_SCHEMA = 'cork.conformance/1'
+const corkPath = fileURLToPath(new URL('../lang/cork', import.meta.url))
+const helpText = `Usage: node conformance/run.mjs [--json] [--strict]
+
+  --json    Print the structured conformance report.
+  --strict  Exit non-zero while any case still fails.`
+
+export function parseArgs(argv) {
+  const options = { json: false, strict: false, help: false }
+  for (const arg of argv) {
+    if (arg === '--json') options.json = true
+    else if (arg === '--strict') options.strict = true
+    else if (arg === '--help' || arg === '-h') options.help = true
+    else throw new Error('unknown option ' + arg)
+  }
+  return options
+}
+
+function cleanEnv() {
+  const env = { ...process.env }
+  delete env.CORK_FEEDBACK_SESSION
+  return env
+}
+
+function runProcess(command, args, cwd) {
+  const result = spawnSync(command, args, {
+    cwd,
+    encoding: 'utf8',
+    env: cleanEnv(),
+    timeout: 60000,
+    maxBuffer: 10 * 1024 * 1024,
+  })
+  const stdout = result.stdout ?? ''
+  const stderr = result.stderr ?? ''
+  return {
+    status: typeof result.status === 'number' ? result.status : 1,
+    signal: result.signal ?? null,
+    stdout,
+    stderr,
+    output: [stdout, stderr].filter(Boolean).join('\n').trim(),
+    error: result.error ?? null,
+  }
+}
+
+function createContext(dir) {
+  const root = resolve(dir)
+  return {
+    dir,
+    writeFiles(files) {
+      for (const [relative, text] of Object.entries(files)) {
+        const path = resolve(root, relative)
+        if (path !== root && !path.startsWith(root + sep)) throw new Error('workspace path escapes temporary directory: ' + relative)
+        mkdirSync(dirname(path), { recursive: true })
+        writeFileSync(path, text)
+      }
+    },
+    runCork(args, options = {}) {
+      const result = runProcess(process.execPath, [corkPath, ...args], options.cwd ?? root)
+      if (result.error) throw new Error('cannot run cork: ' + result.error.message)
+      return result
+    },
+    runGit(args, options = {}) {
+      const result = runProcess('git', args, options.cwd ?? root)
+      if (result.error) throw new Error('cannot run git: ' + result.error.message)
+      return result
+    },
+  }
+}
+
+function normalizeDiagnostic(text, dir) {
+  const value = String(text ?? '')
+    .replace(/\x1b\[[0-9;]*m/g, '')
+    .replaceAll('\r\n', '\n')
+    .replaceAll(dir, '<workspace>')
+    .split('\n')
+    .map(line => line.trim())
+    .filter(Boolean)
+    .join(' | ')
+  return value.length > 220 ? value.slice(0, 217) + '...' : value || 'no diagnostic'
+}
+
+export async function executeCase(definition, options = {}) {
+  const workspaceRoot = options.workspaceRoot ?? tmpdir()
+  const dir = mkdtempSync(join(workspaceRoot, 'cork-conformance-'))
+  try {
+    const observation = await definition.execute(createContext(dir))
+    if (!observation || typeof observation.pass !== 'boolean')
+      throw new Error('case ' + definition.id + ' did not return a boolean pass result')
+    return { pass: observation.pass, diagnostic: normalizeDiagnostic(observation.diagnostic, dir) }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+export async function runConformance({ cases = defaultCases, runCase = executeCase } = {}) {
+  const observations = []
+  for (const definition of cases) {
+    try {
+      const observation = await runCase(definition)
+      if (!observation || typeof observation.pass !== 'boolean')
+        throw new Error('case ' + definition.id + ' did not return a boolean pass result')
+      observations.push({
+        id: definition.id,
+        milestone: definition.milestone,
+        expected: definition.expected,
+        description: definition.description,
+        pass: observation.pass,
+        diagnostic: observation.diagnostic ?? 'no diagnostic',
+      })
+    } catch (error) {
+      observations.push({
+        id: definition.id,
+        milestone: definition.milestone,
+        expected: definition.expected,
+        description: definition.description,
+        pass: false,
+        diagnostic: 'runner error: ' + (error?.message ?? String(error)),
+        runnerError: true,
+      })
+    }
+  }
+  return observations
+}
+
+export function evaluate(observations, { strict = false, baseline = pinnedBaseline } = {}) {
+  const cases = observations.map(item => {
+    if (!['pass', 'fail'].includes(item.expected)) throw new Error('invalid expected status for ' + item.id)
+    const actual = item.pass ? 'pass' : 'fail'
+    let kind, expectationMet
+    if (item.runnerError) {
+      kind = 'runner-error'
+      expectationMet = false
+    } else if (item.expected === 'pass') {
+      expectationMet = actual === 'pass'
+      kind = expectationMet ? 'guarantee' : 'regression'
+    } else {
+      expectationMet = actual === 'fail'
+      kind = expectationMet ? 'missing-guarantee' : 'unexpected-pass'
+    }
+    return {
+      id: item.id,
+      milestone: item.milestone,
+      description: item.description ?? item.id,
+      expected: item.expected,
+      expectedStatus: item.expected.toUpperCase(),
+      actual,
+      status: actual.toUpperCase(),
+      expectationMet,
+      ok: expectationMet,
+      kind,
+      diagnostic: item.diagnostic ?? 'no diagnostic',
+    }
+  })
+  const regressions = cases.filter(item => item.kind === 'regression').length
+  const missingGuarantees = cases.filter(item => item.kind === 'missing-guarantee').length
+  const unexpectedPasses = cases.filter(item => item.kind === 'unexpected-pass').length
+  const runnerErrors = cases.filter(item => item.kind === 'runner-error').length
+  const passed = cases.filter(item => item.actual === 'pass').length
+  const failed = cases.length - passed
+  const expectationsMet = regressions === 0 && unexpectedPasses === 0 && runnerErrors === 0
+  const notices = cases.filter(item => item.kind === 'unexpected-pass').map(item =>
+    `Expected FAIL case ${item.id} (${item.milestone}) now passes; promote its conformance expectation explicitly.`)
+  const ok = expectationsMet && (!strict || failed === 0)
+  return {
+    schema: REPORT_SCHEMA,
+    baseline,
+    mode: strict ? 'strict' : 'default',
+    strict,
+    ok,
+    expectationsMet,
+    exitCode: ok ? 0 : 1,
+    summary: {
+      total: cases.length,
+      passed,
+      failed,
+      expectedPass: cases.filter(item => item.expected === 'pass').length,
+      expectedFail: cases.filter(item => item.expected === 'fail').length,
+      regressions,
+      missingGuarantees,
+      unexpectedPasses,
+      runnerErrors,
+    },
+    notices,
+    cases,
+  }
+}
+
+export function formatReport(report) {
+  const baseline = report.baseline
+  const lines = [
+    `Cork architecture conformance - baseline ${baseline.baseline.version} (${baseline.baseline.commit})`,
+    `Parked preview.4 (${baseline.parked.commit}) - architecture owner: ${baseline.architectureOwner}`,
+    `Mode: ${report.mode}`,
+    '',
+  ]
+  for (const item of report.cases) {
+    lines.push(`${item.status.padEnd(4)} [${item.milestone}] ${item.id} - expected: ${item.expectedStatus}, actual: ${item.status} - ${item.diagnostic}`)
+  }
+  const missing = report.cases.filter(item => item.kind === 'missing-guarantee')
+  if (missing.length) {
+    lines.push('', 'Missing guarantees (expected FAIL, currently failing):')
+    for (const item of missing)
+      lines.push(`- [${item.milestone}] ${item.id}: failing case - ${item.description} (${item.diagnostic})`)
+  }
+  const regressions = report.cases.filter(item => item.kind === 'regression')
+  if (regressions.length) {
+    lines.push('', 'Regressions (expected PASS, currently failing):')
+    for (const item of regressions) lines.push(`- [${item.milestone}] ${item.id}: ${item.description} (${item.diagnostic})`)
+  }
+  const errors = report.cases.filter(item => item.kind === 'runner-error')
+  if (errors.length) {
+    lines.push('', 'Runner errors:')
+    for (const item of errors) lines.push(`- [${item.milestone}] ${item.id}: ${item.diagnostic}`)
+  }
+  if (report.notices.length) {
+    lines.push('')
+    for (const notice of report.notices) lines.push('NOTICE: ' + notice)
+  }
+  const { summary } = report
+  lines.push(
+    '',
+    `Summary: ${summary.total} cases - ${summary.passed} PASS - ${summary.failed} FAIL - ` +
+    `${summary.regressions} regression(s) - ${summary.missingGuarantees} missing guarantee(s) - ` +
+    `${summary.unexpectedPasses} unexpected pass(es)`,
+  )
+  let result
+  if (!report.expectationsMet) {
+    if (summary.regressions) result = 'FAILED: baseline guarantee regression'
+    else if (summary.unexpectedPasses) result = 'FAILED: promote unexpected passing case expectation'
+    else if (summary.runnerErrors) result = 'FAILED: runner error'
+    else result = 'FAILED'
+  } else if (!report.ok && report.strict) result = 'FAILED (--strict): expected missing guarantees are still failing'
+  else result = 'OK: baseline guarantees pass; expected missing guarantees remain explicitly failing'
+  lines.push('Result: ' + result)
+  return lines.join('\n')
+}
+
+export async function main(argv = process.argv.slice(2), options = {}) {
+  const stdout = options.stdout ?? process.stdout
+  const stderr = options.stderr ?? process.stderr
+  let parsed
+  try {
+    parsed = parseArgs(argv)
+  } catch (error) {
+    stderr.write(error.message + '\n')
+    return 2
+  }
+  if (parsed.help) {
+    stdout.write(helpText + '\n')
+    return 0
+  }
+  try {
+    const observations = await runConformance({
+      cases: options.cases ?? defaultCases,
+      runCase: options.runCase ?? executeCase,
+    })
+    const report = evaluate(observations, {
+      strict: parsed.strict,
+      baseline: options.baseline ?? pinnedBaseline,
+    })
+    stdout.write((parsed.json ? JSON.stringify(report, null, 2) : formatReport(report)) + '\n')
+    return report.exitCode
+  } catch (error) {
+    stderr.write((error?.message ?? String(error)) + '\n')
+    return 2
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
+  process.exitCode = await main()

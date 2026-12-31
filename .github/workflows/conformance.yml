@@ -1,0 +1,37 @@
+name: Conformance
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  conformance:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Install development tools
+        run: npm ci --ignore-scripts
+
+      - name: Run architecture conformance suite
+        run: npm run test:conformance
+
+      - name: Check stability against pull request base
+        if: github.event_name == 'pull_request'
+        run: node scripts/stability/check.mjs --base "${{ github.event.pull_request.base.sha }}"
+
+      - name: Check stability compatibility on dispatch
+        if: github.event_name == 'workflow_dispatch'
+        run: npm run test:compat
+
+      - name: Run full non-browser tests
+        run: npm test

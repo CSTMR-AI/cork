@@ -2,6 +2,9 @@
 
 Use Node.js 24. Start with the [human guides](docs/README.md) and [language guide](lang/SKILL.md). For a user project, see [the starter instructions](lang/project/agent.md). This repository implements the compiler.
 
+Read [ARCHITECTURE-OWNER.md](ARCHITECTURE-OWNER.md) for the architecture owner,
+pinned baseline, packet method rules and review stop rule.
+
 - Run `node lang/cork help` for commands. Use `node lang/cork check FILE --suggest --json` for diagnostics. Check projects from their manifest directory or pass a path.
 - Read [the specification](lang/SPEC.md) and [decision record](lang/DECISIONS.md) before changing semantics. Keep code, tests, guides and any changed decisions together.
 - Follow [the contributor checks](CONTRIBUTING.md). Install development tools with `npm ci --ignore-scripts`. Use focused tests while editing and `npm run test:all` for the full non-browser suite.

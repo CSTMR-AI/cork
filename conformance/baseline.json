@@ -1,0 +1,12 @@
+{
+  "schema": "cork.conformance.baseline/1",
+  "architectureOwner": "CTO",
+  "baseline": {
+    "version": "0.1.0-preview.3",
+    "commit": "223fb7614328e1ce99e6d8a29f020f234e606652"
+  },
+  "parked": {
+    "version": "0.1.0-preview.4",
+    "commit": "2c3b68b"
+  }
+}

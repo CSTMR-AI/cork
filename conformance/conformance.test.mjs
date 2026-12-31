@@ -1,0 +1,197 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { baseline, cases } from './cases.mjs'
+import { REPORT_SCHEMA, evaluate, formatReport, main, parseArgs } from './run.mjs'
+
+const expectedCases = [
+  ['flat-import-cycle', 'M0', 'pass'],
+  ['opaque-type-protection', 'M0', 'pass'],
+  ['explicit-exports', 'M0', 'pass'],
+  ['m1-nested-modules', 'M1', 'fail'],
+  ['m1-private-internals', 'M1', 'fail'],
+  ['m1-nested-cycle', 'M1', 'fail'],
+  ['m1-declared-dependencies', 'M1', 'fail'],
+  ['m1-catchall-warning', 'M1', 'fail'],
+  ['m1-arch-diff', 'M1', 'fail'],
+  ['m2-table-ownership', 'M2', 'fail'],
+  ['m4-currency-money', 'M4', 'fail'],
+  ['m4-narrow-capabilities', 'M4', 'fail'],
+  ['m5-module-cards', 'M5', 'fail'],
+]
+
+const observation = (id, milestone, expected, pass, diagnostic = 'test diagnostic') => ({
+  id, milestone, expected, pass, diagnostic, description: id,
+})
+
+const fakeCase = result => ({
+  id: result.id,
+  milestone: result.milestone,
+  expected: result.expected,
+  description: result.id,
+  observation: result,
+})
+
+function sink() {
+  let text = ''
+  return { write(chunk) { text += chunk }, read() { return text } }
+}
+
+test('baseline metadata pins preview.3 and records parked preview.4', () => {
+  assert.equal(baseline.schema, 'cork.conformance.baseline/1')
+  assert.equal(baseline.architectureOwner, 'CTO')
+  assert.equal(baseline.baseline.version, '0.1.0-preview.3')
+  assert.equal(baseline.baseline.commit, '223fb7614328e1ce99e6d8a29f020f234e606652')
+  assert.equal(baseline.parked.version, '0.1.0-preview.4')
+  assert.equal(baseline.parked.commit, '2c3b68b')
+})
+
+test('case catalog covers every M0 guarantee and every missing guarantee', () => {
+  assert.deepEqual(cases.map(({ id, milestone, expected }) => [id, milestone, expected]), expectedCases)
+  for (const entry of cases) {
+    assert.equal(typeof entry.description, 'string')
+    assert.ok(entry.description.length > 0)
+    assert.equal(typeof entry.execute, 'function', entry.id)
+  }
+})
+
+test('report schema distinguishes regressions from expected missing guarantees', () => {
+  const passing = evaluate([
+    observation('flat-import-cycle', 'M0', 'pass', true, 'import cycle rejected'),
+    observation('m1-nested-modules', 'M1', 'fail', false, 'nested modules are not supported'),
+  ], { baseline })
+  assert.equal(passing.schema, REPORT_SCHEMA)
+  assert.equal(passing.schema, 'cork.conformance/1')
+  assert.equal(passing.ok, true)
+  assert.equal(passing.expectationsMet, true)
+  assert.equal(passing.exitCode, 0)
+  assert.deepEqual(passing.summary, {
+    total: 2,
+    passed: 1,
+    failed: 1,
+    expectedPass: 1,
+    expectedFail: 1,
+    regressions: 0,
+    missingGuarantees: 1,
+    unexpectedPasses: 0,
+    runnerErrors: 0,
+  })
+  assert.deepEqual(Object.keys(passing.cases[0]).sort(), [
+    'actual', 'description', 'diagnostic', 'expectationMet', 'expected', 'expectedStatus', 'id',
+    'kind', 'milestone', 'ok', 'status',
+  ])
+  assert.equal(passing.cases[0].status, 'PASS')
+  assert.equal(passing.cases[0].actual, 'pass')
+  assert.equal(passing.cases[0].expectationMet, true)
+  assert.equal(passing.cases[0].kind, 'guarantee')
+  assert.equal(passing.cases[1].status, 'FAIL')
+  assert.equal(passing.cases[1].expectedStatus, 'FAIL')
+  assert.equal(passing.cases[1].expectationMet, true)
+  assert.equal(passing.cases[1].kind, 'missing-guarantee')
+
+  const regression = evaluate([
+    observation('flat-import-cycle', 'M0', 'pass', false, 'cycle was accepted'),
+  ], { baseline })
+  assert.equal(regression.ok, false)
+  assert.equal(regression.exitCode, 1)
+  assert.equal(regression.summary.regressions, 1)
+  assert.equal(regression.cases[0].kind, 'regression')
+  assert.equal(regression.cases[0].status, 'FAIL')
+  assert.equal(regression.cases[0].expectationMet, false)
+})
+
+test('strict mode fails for expected missing guarantees until every case passes', () => {
+  const missing = [observation('m1-nested-modules', 'M1', 'fail', false, 'not implemented')]
+  const defaultReport = evaluate(missing, { baseline })
+  const strictReport = evaluate(missing, { baseline, strict: true })
+  assert.equal(defaultReport.exitCode, 0)
+  assert.equal(strictReport.exitCode, 1)
+  assert.equal(strictReport.strict, true)
+  assert.equal(strictReport.mode, 'strict')
+  assert.equal(strictReport.ok, false)
+  assert.equal(strictReport.expectationsMet, true)
+
+  const allPass = evaluate([
+    observation('flat-import-cycle', 'M0', 'pass', true),
+    observation('m1-nested-modules', 'M1', 'pass', true),
+  ], { baseline, strict: true })
+  assert.equal(allPass.exitCode, 0)
+  assert.equal(allPass.ok, true)
+})
+
+test('an expected failure that starts passing requires explicit promotion', () => {
+  const report = evaluate([
+    observation('m1-nested-modules', 'M1', 'fail', true, 'nested modules now check'),
+  ], { baseline })
+  assert.equal(report.ok, false)
+  assert.equal(report.exitCode, 1)
+  assert.equal(report.expectationsMet, false)
+  assert.equal(report.summary.unexpectedPasses, 1)
+  assert.equal(report.cases[0].kind, 'unexpected-pass')
+  assert.equal(report.notices.length, 1)
+  assert.match(report.notices[0], /m1-nested-modules/)
+  assert.match(report.notices[0], /promote/i)
+})
+
+test('--json emits a structured report and --strict changes the exit code', async () => {
+  const fakeCases = [
+    fakeCase(observation('flat-import-cycle', 'M0', 'pass', true, 'import cycle rejected')),
+    fakeCase(observation('m1-nested-modules', 'M1', 'fail', false, 'not implemented')),
+  ]
+  const runCase = async definition => definition.observation
+  const stdout = sink(), stderr = sink()
+  const jsonStatus = await main(['--json'], { cases: fakeCases, runCase, stdout, stderr, baseline })
+  assert.equal(jsonStatus, 0)
+  assert.equal(stderr.read(), '')
+  const report = JSON.parse(stdout.read())
+  assert.equal(report.schema, REPORT_SCHEMA)
+  assert.equal(report.exitCode, 0)
+  assert.equal(report.cases.length, 2)
+
+  const strictOut = sink(), strictErr = sink()
+  const strictStatus = await main(['--strict'], { cases: fakeCases, runCase, stdout: strictOut, stderr: strictErr, baseline })
+  assert.equal(strictStatus, 1)
+  assert.equal(strictErr.read(), '')
+  assert.match(strictOut.read(), /actual: FAIL/)
+  assert.match(strictOut.read(), /Missing guarantees/)
+
+  const jsonStrictOut = sink()
+  const jsonStrictStatus = await main(['--strict', '--json'], {
+    cases: fakeCases, runCase, stdout: jsonStrictOut, stderr: sink(), baseline,
+  })
+  assert.equal(jsonStrictStatus, 1)
+  assert.equal(JSON.parse(jsonStrictOut.read()).ok, false)
+})
+
+test('human summary lists every case with milestone, status, expectation and reason', async () => {
+  const fakeCases = [
+    fakeCase(observation('flat-import-cycle', 'M0', 'pass', true, 'import cycle A -> B -> A')),
+    fakeCase(observation('m1-nested-modules', 'M1', 'fail', false, 'unexpected module syntax')),
+  ]
+  const stdout = sink(), stderr = sink()
+  const status = await main([], {
+    cases: fakeCases, runCase: async definition => definition.observation, stdout, stderr, baseline,
+  })
+  assert.equal(status, 0)
+  assert.equal(stderr.read(), '')
+  const text = stdout.read()
+  for (const value of ['flat-import-cycle', 'm1-nested-modules', '[M0]', '[M1]',
+    'expected: PASS', 'expected: FAIL', 'actual: PASS', 'actual: FAIL',
+    'import cycle A -> B -> A', 'unexpected module syntax', 'Missing guarantees', 'failing case']) {
+    assert.match(text, new RegExp(value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
+  }
+})
+
+test('human output prints a promotion notice and rejects unknown options', async () => {
+  const promotion = evaluate([
+    observation('m1-nested-modules', 'M1', 'fail', true, 'nested modules now check'),
+  ], { baseline })
+  const text = formatReport(promotion)
+  assert.match(text, /NOTICE/)
+  assert.match(text, /m1-nested-modules/)
+  assert.match(text, /promote/i)
+  assert.deepEqual(parseArgs(['--json', '--strict']), { json: true, strict: true, help: false })
+  assert.throws(() => parseArgs(['--unknown']), /unknown option/)
+  const stderr = sink()
+  assert.equal(await main(['--unknown'], { stdout: sink(), stderr, baseline }), 2)
+  assert.match(stderr.read(), /unknown option/)
+})
