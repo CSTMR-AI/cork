@@ -8,7 +8,8 @@ import { tokenize } from './source.mjs'
 // when that importer was itself found via a search directory.
 export const standardDirectory = fileURLToPath(new URL('../stdlib/',import.meta.url))
 export function findImport(file,id,paths,hasSource = existsSync) {
-  return [dirname(file || '.'),...paths,standardDirectory].map(dir => resolve(dir,id+'.crk')).find(hasSource)
+  return [dirname(file || '.'),...paths,standardDirectory]
+    .map(dir => resolve(dir,id.split('.')[0]+'.crk')).find(hasSource)
 }
 
 // Linking runs before the type checker's diagnostic handler. Keep the
@@ -26,48 +27,133 @@ function inModule(file,text,fn) {
 
 export function load(source, {filename, paths = [], tree, graph, projectSeparator, hasSource, readSource = f => readFileSync(f,'utf8')} = {}, preludeNames = new Set()) {
   const files = new Map(), names = new Map(), order = []
-  function visit(file,text,expected,stack) {
-    return inModule(file,text,()=>readModule(file,text,expected,stack))
-  }
-  function readModule(file,text,expected,stack) {
-    const path = file && existsSync(file) ? realpathSync(file) : file
+  const physical = file => file && existsSync(file) ? realpathSync(file) : file
+  const checkable = d => !['module','uses','import'].includes(d.kind)
+
+  function readFile(file,text,expected) {
+    const path = physical(file)
     if (files.has(path)) {
-      const m = files.get(path)
-      if (m.name !== expected) throw new SyntaxError('expected module '+expected)
-      if (!m.done) throw new SyntaxError('import cycle '+[...stack,m.name].join(' -> '))
-      return m
+      const entry = files.get(path)
+      if (expected && entry.root.name !== expected) throw new SyntaxError('expected module '+expected)
+      return entry
     }
     const items = parse(text)
     const header = items[0]?.kind === 'module' ? items.shift() : null
     const name = header?.id || 'Main'
     if (expected && header?.id !== expected) throw new SyntaxError('expected module '+expected+' in '+file)
     if (header && file && basename(file) !== name+'.crk') error(header,'module name must match file stem '+basename(file,'.crk'))
-    if (name === 'Prelude' || names.has(name)) error(header || items[0],'duplicate module '+name)
-    const m = {name,file,text,items,header,imports:new Map(),scope:new Map(),exports:new Map(),records:new Set()}
-    files.set(path,m)
+    const entry = {root:null,modules:new Map(),records:[],body:items}
+    files.set(path,entry)
+    entry.root = makeRecord(entry,header,null,file,text)
+    for (const m of entry.records) if (m.parent)
+      for (const sibling of m.parent.children) if (sibling !== m && !m.scope.has('module:'+sibling.shortName))
+        m.scope.set('module:'+sibling.shortName,{id:sibling.shortName,key:sibling.name,owner:sibling,d:sibling.header})
+    return entry
+  }
+  function makeRecord(entry,header,parent,file,text) {
+    const name = parent ? parent.name+'.'+header.id : header?.id || 'Main'
+    if (name === 'Prelude' || names.has(name)) error(header || entry.body[0],'duplicate module '+name)
+    const items = parent ? header.items : entry.body
+    const visible = parent ? parent.visible && !!parent.header && parent.header.entries.some(e => e.id === header.id) : true
+    const m = {name,shortName:parent ? header.id : name,parent,visible,file,text,header,items,
+      decls:items.filter(checkable),imports:new Map(),uses:new Set(),scope:new Map(),exports:new Map(),
+      records:new Set(),children:[],state:'new'}
     names.set(name,m)
-    while (items[0]?.kind === 'import') {
-      const d = items.shift()
-      if (m.imports.has(d.id)) error(d,'duplicate import '+d.id)
-      const target = findImport(file,d.id,paths,hasSource)
-      if (!target) error(d,'cannot find module '+d.id)
-      m.imports.set(d.id,{d,dep:visit(target,readSource(target),d.id,[...stack,name])})
+    entry.modules.set(name,m)
+    entry.records.push(m)
+    if (parent) {
+      parent.children.push(m)
+      parent.scope.set('module:'+m.shortName,{id:m.shortName,key:m.name,owner:m,d:header})
     }
-    for (const d of items) if (['module','import'].includes(d.kind)) error(d,'expected module header then imports before declarations')
-    order.push(m)
-    m.done = true
+    for (const d of items) if (d.kind === 'module') makeRecord(entry,d,m,file,text)
     return m
   }
-  const root = visit(filename,source,null,[])
+  function visit(record,stack) {
+    if (record.state === 'visiting')
+      throw new SyntaxError('import cycle '+[...stack,record.name].join(' -> '))
+    if (record.state === 'done') return record
+    record.state = 'visiting'
+    inModule(record.file,record.text,()=>resolveHeaders(record,stack))
+    record.state = 'done'
+    order.push(record)
+    return record
+  }
+  function inside(record,ancestor) {
+    for (let at = record; at; at = at.parent) if (at === ancestor) return true
+    return false
+  }
+  function resolveDependency(record,d,id,stack) {
+    const target = findImport(record.file,id,paths,hasSource)
+    if (!target) error(d,'cannot find module '+id)
+    const first = id.split('.')[0]
+    const path = physical(target)
+    let entry = files.get(path), fresh = !entry
+    if (fresh) {
+      const text = readSource(target)
+      entry = inModule(target,text,() => readFile(target,text,first))
+    } else if (entry.root.name !== first) {
+      throw new SyntaxError('expected module '+first)
+    }
+    const dep = id.includes('.') ? entry.modules.get(id) : entry.root
+    if (!dep) error(d,'cannot find module '+id)
+    if (!dep.visible && !inside(record,dep.parent)) {
+      const owner = dep.parent
+      const exported = (owner?.header?.entries || []).map(e => e.id).join(', ')
+      error(d,`cannot import private module ${dep.name} (owner ${owner?.name || 'Main'} exports (${exported}))`)
+    }
+    if (fresh) for (const child of entry.records) visit(child,[...stack,record.name])
+    else visit(dep,[...stack,record.name])
+    return dep
+  }
+  function addHeader(record,d,id,stack,kind) {
+    const current = record.imports.get(id)
+    if (kind === 'import' && current?.imported) error(d,'duplicate import '+id)
+    let item = current
+    if (!item) {
+      item = {dep:resolveDependency(record,d,id,stack)}
+      record.imports.set(id,item)
+    }
+    if (kind === 'import') {
+      item.imported = true
+      item.d = d
+      item.entries = d.entries
+    } else {
+      item.uses = true
+      item.usesNode ??= d
+      if (!item.d) item.d = d
+    }
+  }
+  function resolveHeaders(record,stack) {
+    let index = 0
+    while (record.items[index] && ['import','uses'].includes(record.items[index].kind)) {
+      const d = record.items[index++]
+      if (d.kind === 'import') addHeader(record,d,d.id,stack,'import')
+      else for (const id of d.ids) {
+        record.uses.add(id)
+        addHeader(record,d,id,stack,'uses')
+      }
+    }
+    for (const d of record.items.slice(index))
+      if (['module','import','uses'].includes(d.kind)) {
+        if (d.kind === 'module') continue
+        error(d,'expected module header then imports before declarations')
+      }
+    if (record.uses.size) for (const [id,item] of record.imports)
+      if (item.imported && !record.uses.has(id))
+        error(item.d,`undeclared dependency ${id} (uses: ${[...record.uses].join(', ')})`)
+  }
+  const initial = inModule(filename,source,() => readFile(filename,source,null))
+  for (const record of initial.records) visit(record,[])
+  const root = initial.root
   // Keep source spelling separate from linker keys. A user name can never
   // spell a generated key, even when it contains double underscores.
   const linked = !!projectSeparator || order.length > 1 || /\bPrelude\./.test(source) ||
-    root.items.some(d => (d.kind === 'provider' || /^[A-Z]/.test(d.id) && d.kind !== 'impl') && preludeNames.has(d.id) ||
+    root.decls.some(d => (d.kind === 'provider' || /^[A-Z]/.test(d.id) && d.kind !== 'impl') && preludeNames.has(d.id) ||
       // Foreign signatures are module values, including names like Json.decode.
       d.kind === 'foreign' && d.methods.some(op=>preludeNames.has(op.id)) ||
       d.constructors?.some(c => preludeNames.has(c.id)))
   const spelling = new WeakMap()
-  const entry = [...(root.header ? [root.header] : []),...[...root.imports.values()].map(i => i.d),...root.items]
+  const entry = [...(root.header ? [root.header] : []),...root.items]
   function remember(x) {
     if (!x || typeof x !== 'object' || spelling.has(x)) return
     const fields = {}
@@ -86,7 +172,11 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
   for (const m of order) inModule(m.file,m.text,()=>declare(m))
   function declare(m) {
     if (m.header) context.set(m.header,m)
-    m.key = id => linked ? id+sep+m.name : id
+    for (const {dep} of m.imports.values()) {
+      const key = 'module:'+dep.name
+      if (!m.scope.has(key)) m.scope.set(key,{id:dep.name,key:dep.name,owner:dep,d:dep.header})
+    }
+    m.key = id => linked ? id+sep+m.name.replaceAll('.',sep) : id
     function add(space,id,d,parent) {
       const key = space+':'+id
       if (m.scope.has(key)) error(d,'duplicate declaration '+id)
@@ -94,7 +184,7 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
       m.scope.set(key,entry)
       origins.set(entry.key,m.name+'.'+id)
     }
-    for (const d of m.items) {
+    for (const d of m.decls) {
       if (['data','error'].includes(d.kind)) add('type',d.id,d)
       if (d.kind === 'data') {
         m.records.add(m.key(d.id))
@@ -107,11 +197,19 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
     }
     function listing(pos,entries,from,to) {
       for (const {id,expose} of entries || []) {
+        const moduleEntry = from.get('module:'+id)
+        let found = false
+        if (moduleEntry) {
+          if (expose) error(pos,'hidden or unavailable representation '+id)
+          if (to.has('module:'+id)) error(pos,'name collision '+moduleEntry.id)
+          to.set('module:'+id,{...moduleEntry,exposed:true})
+          found = true
+        }
         const type = from.get('type:'+id)
         if (expose && (type?.d.kind !== 'data' || type.d.opaque || from !== m.scope && !type.exposed))
           error(pos,'hidden or unavailable representation '+id)
-        let found = false
         for (const [key,item] of from) {
+          if (key.startsWith('module:')) continue
           const member = item.parent
           if (member) {
             if (member.id !== id) continue
@@ -125,36 +223,65 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
       }
     }
     if (m.header) listing(m.header,m.header.entries,m.scope,m.exports)
-    for (const {d,dep} of m.imports.values()) {
-      listing(d,d.entries,dep.exports,m.scope)
+    for (const {d,dep,imported,entries} of m.imports.values()) {
+      if (imported) listing(d,entries,dep.exports,m.scope)
       for (const item of dep.exports.values()) if (item.exposed) m.records.add(item.key)
     }
-    for (const id of [m.name,'Prelude',...m.imports.keys()])
+    const modules = [...m.scope.keys()].filter(key => key.startsWith('module:')).map(key => key.slice(7))
+    for (const id of [m.name,'Prelude',...m.imports.keys(),...modules])
       if (m.scope.has('service:'+id)) error(m.header || m.items[0],'module and service collide '+id)
   }
 
   for (const m of order) inModule(m.file,m.text,()=>link(m))
   function link(m) {
+    function modulePrefix(id) {
+      const parts = id.split('.')
+      for (let cut = parts.length-1; cut >= 1; cut--) {
+        const prefix = parts.slice(0,cut).join('.')
+        const entry = m.scope.get('module:'+prefix)
+        if (entry) return {entry,prefix,rest:parts.slice(cut)}
+      }
+      return null
+    }
+    function resolveModule(ref,space) {
+      let module = ref.entry.owner
+      for (let i = 0; i < ref.rest.length-1; i++) {
+        const child = module.exports.get('module:'+ref.rest[i])
+        if (!child) return {missing:'child',module,index:i,prefix:ref.prefix+'.'+ref.rest.slice(0,i+1).join('.')}
+        module = child.owner
+      }
+      const name = ref.rest.at(-1), key = space+':'+name
+      return {entry:module.exports.get(key),module,key,name}
+    }
+    function missing(space,id,pos,dep,key,prefix,name) {
+      const message = 'unknown or private '+space+' '+id
+      if (space==='value' && dep && pos.kind==='ref' && pos.text===prefix) {
+        // Preserve the qualifier and any intervening trivia. A real private
+        // declaration is an access problem, never a spelling correction.
+        const [dot,member] = tokenize(m.text).slice(pos.index+1).filter(t=>t.kind==='token')
+        if (dot?.text==='.' && member?.text===name) {
+          const names = [...dep.exports].filter(([k])=>k.startsWith('value:')).map(([,item])=>item.id)
+          error(member,message,dep.scope.has(key) ? undefined : {actual:name,names})
+        }
+      }
+      error(pos,message)
+    }
     function find(space,id,pos) {
-      const [prefix,name] = id.split('.')
-      if (!name) return m.scope.get(space+':'+id)
-      if (prefix === 'Prelude') return
+      const parts = id.split('.')
+      if (parts.length === 1) return m.scope.get(space+':'+id)
+      if (parts[0] === 'Prelude') return
+      const ref = modulePrefix(id)
+      if (ref) {
+        const resolved = resolveModule(ref,space)
+        if (resolved.entry) return resolved.entry
+        if (resolved.missing === 'child') error(pos,'unknown or private module '+resolved.prefix)
+        return missing(space,id,pos,resolved.module,resolved.key,ref.prefix,resolved.name)
+      }
+      const [prefix,name] = parts
       const dep = m.imports.get(prefix)?.dep
       const key = space+':'+name
       const entry = dep?.exports.get(key)
-      if (!entry) {
-        const message = 'unknown or private '+space+' '+id
-        if (space==='value' && dep && pos.kind==='ref' && pos.text===prefix) {
-          // Preserve the qualifier and any intervening trivia. A real private
-          // declaration is an access problem, never a spelling correction.
-          const [dot,member] = tokenize(m.text).slice(pos.index+1).filter(t=>t.kind==='token')
-          if (dot?.text==='.' && member?.text===name) {
-            const names = [...dep.exports].filter(([k])=>k.startsWith('value:')).map(([,item])=>item.id)
-            error(member,message,dep.scope.has(key) ? undefined : {actual:name,names})
-          }
-        }
-        error(pos,message)
-      }
+      if (!entry) missing(space,id,pos,dep,key,prefix,name)
       return entry
     }
     function use(space,id,pos,pub = false) {
@@ -164,6 +291,12 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
       return item?.key || id.replace(/^Prelude\./,'')
     }
     function value(id,pos) {
+      const ref = modulePrefix(id)
+      if (ref) {
+        const resolved = resolveModule(ref,'value')
+        if (resolved.entry) return resolved.entry.key
+        if (resolved.missing !== 'child') return use('value',id,pos)
+      }
       const parts = id.split('.')
       if (parts.length === 3 || parts.length === 2 && !m.imports.has(parts[0]) && parts[0] !== 'Prelude') {
         const method = parts.pop()
@@ -199,7 +332,7 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
         walk(v,pub && key !== 'body' && key !== 'filter' && key !== 'state',pat)
       }
     }
-    for (const d of m.items) {
+    for (const d of m.decls) {
       const id = d.id
       const pub = [...m.exports.values()].some(e => e.d === d && (d.kind !== 'data' || e.exposed))
       if (d.kind === 'impl') {
@@ -218,5 +351,6 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
     }
   }
   const display = text => linked ? text.replace(/[A-Za-z]\w*/g,id => origins.get(id) || id) : text
-  return {root,order,context,origins,linked,display,spelling,entry,items:[...(root.header ? [root.header] : []),...order.flatMap(m => m.items)]}
+  return {root,order,context,origins,linked,display,spelling,entry,
+    items:[...(root.header ? [root.header] : []),...order.flatMap(m => m.decls)]}
 }

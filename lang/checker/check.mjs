@@ -65,7 +65,7 @@ export function check(source, options = {}) {
 function checkGeneratedNames(graph) {
   const hidden = new Set()
   const declarations = graph.items.filter(d => d.kind === 'data' || d.kind === 'error')
-  for (const m of graph.order) for (const d of m.items) {
+  for (const m of graph.order) for (const d of m.decls) {
     if (d.kind === 'data' && (d.opaque || m.header && !m.header.entries.some(e => e.expose && m.key(e.id) === d.id)))
       hidden.add(d.id)
   }
@@ -80,14 +80,14 @@ function checkGeneratedNames(graph) {
   } while (before !== hidden.size)
   graph.hidden = hidden
   const hosts = new Map()
-  for (const m of graph.order) for (const d of m.items) {
+  for (const m of graph.order) for (const d of m.decls) {
     if (d.kind !== 'foreign') continue
     const specifier = textValue(d.path)
     if (!specifier.startsWith('host:')) continue
     if (!/^host:[a-zA-Z][a-zA-Z0-9_]*$/.test(specifier))
       error(d,'expected host: followed by a group name such as host:printer')
     for (const f of d.methods) {
-      const key = specifier+'.'+graph.origins.get(f.id).split('.')[1]
+      const key = specifier+'.'+graph.origins.get(f.id).split('.').at(-1)
       if (hosts.has(key)) error(f,'duplicate host binding '+key+' declared in '+hosts.get(key))
       hosts.set(key,m.name)
     }
@@ -320,8 +320,9 @@ function checkFile(source,tree,library,runnable = false,graph) {
     }
     const g = globals.get(node.id)
     const root = node.id.split('.')[0]
-    const origin = graph?.origins.get(root)
-    node.ref = origin ? origin+node.id.slice(root.length) :
+    const matched = graph?.origins.get(node.id) === undefined ? root : node.id
+    const origin = graph?.origins.get(matched)
+    node.ref = origin ? origin+node.id.slice(matched.length) :
       (localNames.has(root) ? moduleName : 'Prelude') + '.' + node.id
     if (owner) dependencies.get(owner).add(node.id)
     if (!g) {
@@ -483,7 +484,7 @@ function checkFile(source,tree,library,runnable = false,graph) {
         try { return call(x,ctx,expected) }
         catch (e) {
           const callee = x.callee
-          const name = graph?.origins.get(callee.id)?.split('.')[1] || callee.id
+          const name = graph?.origins.get(callee.id)?.split('.').at(-1) || callee.id
           if (e instanceof SyntaxError && callee.kind === 'ref' && !callee.prelude &&
               (ctx.locals.has(name) || graph?.context.get(callee)?.scope.has('value:'+name)) &&
               builtins.some(d => d.kind === 'sig' && d.id === name))
@@ -645,7 +646,7 @@ function checkFile(source,tree,library,runnable = false,graph) {
     for (const key of ['needs','fails']) for (const n of actual[key])
       if (!sig[key].includes(n)) {
         const m = graph?.context.get(sig)
-        const short = graph?.origins.get(n)?.split('.')[1]
+        const short = graph?.origins.get(n)?.split('.').at(-1)
         const local = short && m?.scope.get((key === 'fails' ? 'type:' : 'service:')+short)?.key === n
         error(sig,`${sig.id} omits ${key} ${n}`,{code:'MISSING_EFFECT',effect:key,
           actual:local ? short : (graph?.display(n) || n)})

@@ -77,8 +77,14 @@ const constructor = c => c.id + (c.args.length ? group(c.args,ty) : '')
 function declaration(d) {
   const head = d.id + (d.vars?.length ? parens(d.vars.join(', ')) : '')
   switch (d.kind) {
-    case 'module': case 'import': return d.kind + ' ' + d.id + (d.kind === 'module' ? ' export' : '') +
-      (d.entries ? ' ' + group(d.entries,e => e.id + (e.expose ? '(..)' : '')) : '')
+    case 'module': {
+      const header = 'module ' + d.id + ' export ' + group(d.entries,e => e.id + (e.expose ? '(..)' : ''))
+      if (!d.items) return header
+      const body = d.items.map(item => declaration(item).split('\n').map(line => '  ' + line).join('\n')).join('\n')
+      return header + '\n' + body + '\nend'
+    }
+    case 'import': return 'import ' + d.id + (d.entries ? ' ' + group(d.entries,e => e.id + (e.expose ? '(..)' : '')) : '')
+    case 'uses': return 'uses ' + join(d.ids,x => x)
     case 'data': return (d.opaque ? 'opaque ' : '') + 'type ' + head +
       (d.fields ? ' = {' + fields(d.fields,ty) + '}' : block(d.constructors,constructor))
     case 'error': return 'error ' + constructor(d)

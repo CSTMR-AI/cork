@@ -29,7 +29,7 @@ export function interopReport(graphs,revision) {
     if (modules.has(m.name)) continue
     const functions = [], adapters = [], codecs = [], providers = []
     const exported = new Map((m.header ? m.header.entries : [{id:'main'}]).map(e=>[m.key(e.id),e.id]))
-    for (const d of m.items) {
+    for (const d of m.decls) {
       if (d.kind === 'foreign') {
         const {specifier,host,methods} = describeAdapter(d,graph.origins)
         adapters.push({specifier,host,methods:methods.map(row=>({
@@ -42,7 +42,7 @@ export function interopReport(graphs,revision) {
       if (['data','error'].includes(d.kind) && !graph.hidden.has(d.id) && !d.vars?.length)
         codecs.push({name,encode:'encode'+name,decode:'decode'+name,
           helpers:['from','tryFrom',...(d.kind === 'error' ? ['create'] : d.constructors?.length ? ['match'] : [])],
-          constructors:(d.constructors || []).map(c=>graph.origins.get(c.id).split('.')[1])})
+          constructors:(d.constructors || []).map(c=>graph.origins.get(c.id).split('.').at(-1))})
       if (d.kind === 'sig') {
         const reason = exclusion(d,graph.hidden)
         const mode = reason ? 'Cork only' : d.needs.length ? 'application' : d.fails.length ? 'Result' : 'pure'

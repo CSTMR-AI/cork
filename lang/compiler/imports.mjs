@@ -19,7 +19,7 @@ writeFileSync(3,url)
 export function describeAdapter(d,origin) {
   const specifier = textValue(d.path)
   const methods = d.methods.map(m => ({
-    id:m.id,name:origin.get(m.id).split('.')[1],params:m.type.args.slice(0,-1),result:m.type.args.at(-1)
+    id:m.id,name:origin.get(m.id).split('.').at(-1),params:m.type.args.slice(0,-1),result:m.type.args.at(-1)
   }))
   if (specifier.startsWith('host:')) return {specifier,methods,host:specifier.slice(5)}
   if (!/^(?:\.\.?\/|(?:@[\w.-]+\/)?[\w-])/.test(specifier) || specifier.includes(':'))

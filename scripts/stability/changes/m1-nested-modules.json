@@ -1,0 +1,10 @@
+[
+  {
+    "class": "B",
+    "impact": "Add nested modules, module privacy, nested import-cycle detection, declared dependencies with uses, and qualified A.B / A.B.x resolution. Existing flat preview 3 programs keep their syntax, diagnostics, contracts and wire values.",
+    "evidence": "The M1 conformance cases m1-nested-modules, m1-private-internals, m1-nested-cycle and m1-declared-dependencies pass against the updated compiler. Unit tests cover flat loading, source maps, interop, host bindings and cross-file diagnostics; npm run test:compat reports no differences.",
+    "migration": "No action for existing flat programs. Nested modules and uses are additive syntax whose conformance expectations stay at fail until the remaining M1 work is promoted in Wave 2.",
+    "rollback": "Keep the preview 3 archive and revert this compiler change together; existing flat sources and generated contracts do not depend on the new syntax.",
+    "regression": "lang/compiler/modules.test.mjs, lang/checker/frontend.test.mjs, lang/compiler/source-map.test.mjs"
+  }
+]

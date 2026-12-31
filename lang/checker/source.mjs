@@ -16,7 +16,7 @@ export function textValue(literal) {
 export const reserved = new Set(`and attempt attempts cleanup contract do else end ensure error expect
 export fail fails false for foreign given if implement import integration
 interface law match module needs not opaque or parallel provider race
-retry service state succeeds test then true type when with`.split(/\s+/))
+retry service state succeeds test then true type uses when with`.split(/\s+/))
 
 const lexeme = /[ \t]+|#[^\r\n]*|\r?\n|[A-Za-z]\w*|\d+(?:\.\d+)?d?|"(?:[^"\\\r\n]|\\[^\r\n])*"?|->|==|!=|<=|>=|<>|\|>|\/\/|\.\.|[^]/gu
 const continuation = new Set('= -> , . : + - * // / % <> == != < > <= >= and or not |> then else if fail when given needs fails with for expect'.split(' '))
@@ -61,23 +61,27 @@ export function layout(all) {
     if (s.startsWith('"')) validateText(t)
     if (s === '\r') error(t,'expected LF or CRLF')
     const top = stack.at(-1)
+    const block = top === 'do' || top === 'module'
     const field = prev?.text === '.' || (top === '{' && all.slice(t.index+1,t.index+3).find(x => x.kind === 'token')?.text === ':')
     if (field) t.field = true
-    if (newline && prev && (!top || top === 'do') &&
+    if (newline && prev && (!top || block) &&
         (prev.field || !continuation.has(prev.text)) && !before.has(s) &&
         (prev.text !== 'do' || prev.field) && s !== '<eof>') {
       out.push({ ...newline, text:'\n' })
       signature = false
     }
-    if (s === ':' && (!top || top === 'do')) signature = true
+    if (s === ':' && (!top || block)) signature = true
     if (s === '=') signature = false
     if (opens.has(s)) stack.push(s)
     else if (closes.has(s)) stack.pop()
     else if (!field && s === 'do') {
       if (signature && top === '(' && ['(',',',':'].includes(prev?.text)) t.marker = true
       else { stack.push('do'); signature = false }
+    } else if (!field && s === 'module') {
+      stack.push('module')
     } else if (!field && (s === 'end' || s === 'cleanup')) {
-      if (top !== 'do') error(t,`unexpected ${s} without opener. if … then … else has no end`)
+      if (top !== 'do' && !(s === 'end' && top === 'module'))
+        error(t,`unexpected ${s} without opener. if … then … else has no end`)
       stack.pop()
     }
     out.push(t)

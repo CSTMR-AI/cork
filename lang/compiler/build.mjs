@@ -95,16 +95,26 @@ export function emitChecked({tree,graph},filename,options) {
   for (const d of tree) {
     if (d.kind === 'error') d.origin = graph.origins.get(d.id)
     for (const c of d.constructors || (d.kind === 'error' ? [d] : []))
-      c.short = graph.origins.get(c.id).split('.')[1]
+      c.short = graph.origins.get(c.id).split('.').at(-1)
   }
-  const chunks = new Map()
+  const chunks = new Map(), slices = new Map()
   let start = graph.root.header ? 1 : 0
   for (const m of graph.order) {
-    const items = tree.slice(start,start+m.items.length)
+    const items = tree.slice(start,start+m.decls.length)
     start += items.length
+    slices.set(m,items)
+  }
+  const emitting = new Set()
+  function emitRecord(m) {
+    if (chunks.has(m)) return chunks.get(m)
+    if (emitting.has(m)) throw new SyntaxError('import cycle '+m.name)
+    emitting.add(m)
+    const items = slices.get(m)
     for (const d of items.filter(d=>d.kind === 'foreign'))
       d.adapter = adapter(d,m.file,out,graph.origins)
-    const imports = [...m.imports.values()].map(i => chunks.get(i.dep))
+    const direct = [...new Set([...m.imports.values()].map(i => i.dep).concat(m.children))]
+    for (const dep of direct) emitRecord(dep)
+    const imports = direct.map(dep => chunks.get(dep))
     const deps = new Set(imports.flatMap(c => [...c.deps,c]))
     const name = m === graph.root ? basename(filename,extname(filename)) : m.name
     if (name === 'crk_runtime' || [...deps].some(c => c.name === name)) throw new SyntaxError('reserved output name '+name)
@@ -113,9 +123,20 @@ export function emitChecked({tree,graph},filename,options) {
     const emitted = emitModule(m,scope,items,imports,options,graph,mapping)
     if (mapping) emitted.js = mapping.finish(emitted.js)
     chunks.set(m,{name,file:m.file,items,deps,...emitted})
+    emitting.delete(m)
+    return chunks.get(m)
   }
-  return { ...chunks.get(graph.root),tree,sites:options.verify ? claimSites(tree,graph) : undefined,chunks:[...chunks.values()],
-    sources:graph.order.map(m => [m.name,m.text]),display:graph.display }
+  const root = emitRecord(graph.root)
+  for (const m of graph.order) if (!chunks.has(m)) emitRecord(m)
+  const sources = [], seen = new Set()
+  for (const m of graph.order) {
+    const key = m.file ?? m.name
+    if (seen.has(key)) continue
+    seen.add(key)
+    sources.push([m.name,m.text])
+  }
+  return { ...root,tree,sites:options.verify ? claimSites(tree,graph) : undefined,chunks:[...chunks.values()],
+    sources,display:graph.display }
 }
 
 function emitModule(m,tree,items,imports,options,graph,mapping) {
@@ -128,7 +149,7 @@ function emitModule(m,tree,items,imports,options,graph,mapping) {
   const adapters = items.filter(d=>d.adapter).map(d=>d.adapter)
   const hosts = tree.filter(d=>d.adapter?.host).map(d=>d.adapter)
   const hostKeys = hosts.flatMap(a=>a.methods.map(m=>[a.host,m.name]))
-  const aliases = [...functions].map(id => [graph.origins.get(id).split('.')[1],id])
+  const aliases = [...functions].map(id => [graph.origins.get(id).split('.').at(-1),id])
   const js = ['import * as R from "./crk_runtime.js";',
     ...imports.map((dep,i) => 'import { __install as $dep'+i+' } from "./'+dep.name+'.js";'),
     'export function __install($g,$providers,checks,seen,loaders){',

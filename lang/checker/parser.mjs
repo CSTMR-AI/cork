@@ -106,6 +106,42 @@ function read(tokens, raw, parts) {
     }
     return xs
   }
+  function moduleHeader() {
+    const pos = at()
+    take('module')
+    const id = upper()
+    take('export')
+    const entries = eat('(') ? group(() => {
+      const id = /^[A-Z]/.test(peek()) ? upper() : lower()
+      const expose = /^[A-Z]/.test(id) && eat('(')
+      if (expose) { take('..'); take(')') }
+      return { id, expose }
+    }) : null
+    if (!entries) error(pos,'expected exports')
+    return { ...pos, kind:'module', id, entries }
+  }
+  function moduleBody(top) {
+    const xs = []
+    eat('\n')
+    while (!eat('end')) {
+      if (peek() === '<eof>') {
+        if (top) break
+        error(at(),'missing end')
+      }
+      xs.push(declaration())
+      if (peek() !== 'end' && peek() !== '<eof>') take('\n')
+    }
+    return xs
+  }
+  function topLevel() {
+    if (peek() === 'module') {
+      const header = moduleHeader()
+      const items = moduleBody(true)
+      if (peek() !== '<eof>') error(at(),'expected end of file')
+      return [header,...items]
+    }
+    return lines(declaration,'<eof>')
+  }
   function parameter() {
     const pos = at()
     const label = peek(1) === ':' ? lower() : null
@@ -356,19 +392,23 @@ function read(tokens, raw, parts) {
   }
   function declaration() {
     const pos = at()
-    if (eat('module') || eat('import')) {
-      const id = upper()
-      if (pos.text === 'module') take('export')
+    if (peek() === 'module') {
+      const header = moduleHeader()
+      header.items = moduleBody(false)
+      return header
+    }
+    if (eat('import')) {
+      const id = qualified()
       const entries = eat('(') ? group(() => {
         const id = /^[A-Z]/.test(peek()) ? upper() : lower()
         const expose = /^[A-Z]/.test(id) && eat('(')
         if (expose) { take('..'); take(')') }
         return { id, expose }
       }) : null
-      if (pos.text === 'import' && entries?.length === 0) error(pos,'empty import list')
-      if (pos.text === 'module' && !entries) error(pos,'expected exports')
-      return { ...pos,kind:pos.text,id,entries }
+      if (entries?.length === 0) error(pos,'empty import list')
+      return { ...pos,kind:'import',id,entries }
     }
+    if (eat('uses')) return { ...pos,kind:'uses',ids:commas(() => qualified()) }
     if (eat('foreign')) {
       const path = name(/^"/)
       take('do')
@@ -487,13 +527,14 @@ function read(tokens, raw, parts) {
   }
   if (parts) {
     declaration = trace('item',declaration)
+    moduleHeader = trace('module',moduleHeader)
     expr = trace('expression',expr)
     pattern = trace('pattern',pattern)
     type = trace('type',type)
     step = trace('step',step)
     body = trace('body',body)
   }
-  const items = lines(declaration, '<eof>')
+  const items = topLevel()
   if (!items.length) error(tokens[0],'expected a declaration')
   return items
 }

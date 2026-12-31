@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { check } from '../checker/check.mjs'
+import { findImport, load } from '../checker/modules.mjs'
 import { build } from './build.mjs'
 import { cli } from './cli.mjs'
 import { verify } from '../verify/runner.mjs'
@@ -22,6 +23,339 @@ function project(t,files = {}) {
   return {dir,write,check:source => check(source,{filename:join(dir,'input.crk'),tree:true}),
     run:async source => (await import(pathToFileURL(build(write('input',source)).path))).main()}
 }
+
+test('nested module records preserve source items, declarations and graph order',t => {
+  const source = `module Billing export (Refunds)
+  module Refunds export (total)
+    total : () -> Int
+    total() = 42
+  end
+  total : () -> Int
+  total() = 42
+end
+`
+  const p = project(t,{'Billing':source})
+  const file = p.write('Billing',source)
+  const graph = load(source,{filename:file})
+  const billing = graph.order.find(m => m.name === 'Billing')
+  const refunds = graph.order.find(m => m.name === 'Billing.Refunds')
+  assert.deepEqual(graph.order.map(m => m.name),['Billing','Billing.Refunds'])
+  assert.equal(graph.root,billing)
+  assert.equal(billing.parent,null)
+  assert.equal(refunds.parent,billing)
+  assert.equal(refunds.shortName,'Refunds')
+  assert.equal(refunds.visible,true)
+  assert.deepEqual(billing.items.map(d => d.kind),['module','sig','eq'])
+  assert.deepEqual(billing.decls.map(d => d.kind),['sig','eq'])
+  assert.deepEqual(refunds.items.map(d => d.kind),['sig','eq'])
+  assert.deepEqual(refunds.decls.map(d => d.kind),['sig','eq'])
+  assert.deepEqual(graph.items.map(d => d.kind),['module','sig','eq','sig','eq'])
+  assert.equal(graph.items[0],billing.header)
+  assert.equal(findImport(file,'Billing.Refunds',[],() => true),file)
+})
+
+test('a headerless Main file can contain a private nested module',t => {
+  const source = `main : () -> Int
+main() = Inner.rate()
+module Inner export (rate)
+  rate : () -> Int
+  rate() = 7
+end
+`
+  const p = project(t,{})
+  check(source,{filename:join(p.dir,'Main.crk')})
+})
+
+test('nested module import cycles report dotted module names',t => {
+  const billing = `module Billing export (Refunds)
+  module Refunds export (check)
+    import Orders
+    check : () -> Bool
+    check() = Orders.ready()
+  end
+end
+`
+  const orders = `module Orders export (ready)
+  import Billing.Refunds
+  ready : () -> Bool
+  ready() = Billing.Refunds.check()
+end
+`
+  const p = project(t,{'Billing':billing,'Orders':orders})
+  const file = p.write('Billing',billing)
+  assert.throws(() => load(billing,{filename:file,paths:[p.dir]}),
+    /import cycle Billing\.Refunds -> Orders -> Billing\.Refunds/)
+})
+
+test('flat module loading keeps dependency order and declaration-only graph items',t => {
+  const source = 'module A export (x)\nimport B\nx : Int\nx = B.y\n'
+  const p = project(t,{'A':source,'B':'module B export (y)\ny : Int\ny = 1\n'})
+  const graph = load(source,{filename:p.write('A',source)})
+  assert.deepEqual(graph.order.map(m => m.name),['B','A'])
+  assert.deepEqual(graph.items.map(d => d.kind),['module','sig','eq','sig','eq'])
+  assert.equal(graph.root.items.some(d => d.kind === 'import'),true)
+})
+
+test('cross-file header diagnostics keep the declaring module file',t => {
+  const a = 'module A export (x)\nimport B\nx : Int\nx = B.y\n'
+  const b = 'module B export (y)\nimport Missing\ny : Int\ny = 1\n'
+  const p = project(t,{'A':a,'B':b})
+  assert.throws(() => check(a,{filename:join(p.dir,'A.crk'),paths:[p.dir]}), e => {
+    assert.equal(e.file,join(p.dir,'B.crk'))
+    assert.equal(e.source,b)
+    assert.match(e.message,/cannot find module Missing/)
+    return true
+  })
+  const consumer = 'module Consumer export (value)\nuses Listed\nimport Unlisted\nvalue : Int\nvalue = Unlisted.answer\n'
+  const entry = 'module Entry export (n)\nimport Consumer\nn : Int\nn = Consumer.value\n'
+  const q = project(t,{
+    'Entry':entry,
+    'Consumer':consumer,
+    'Listed':'module Listed export (value)\nvalue : Int\nvalue = 1\n',
+    'Unlisted':'module Unlisted export (answer)\nanswer : Int\nanswer = 42\n',
+  })
+  assert.throws(() => check(entry,{filename:join(q.dir,'Entry.crk'),paths:[q.dir]}), e => {
+    assert.equal(e.file,join(q.dir,'Consumer.crk'))
+    assert.equal(e.source,consumer)
+    assert.match(e.message,/undeclared dependency Unlisted \(uses: Listed\)/)
+    return true
+  })
+})
+
+test('private nested modules work inside their parent and siblings but not outside',t => {
+  const billing = `module Billing export (Refunds)
+  module Internal export (rate)
+    rate : Int
+    rate = 10
+  end
+  module Refunds export (total)
+    total : () -> Int
+    total() = Internal.rate
+  end
+end
+`
+  const p = project(t,{'Billing':billing})
+  const path = p.write('Billing',billing)
+  check(billing,{filename:path,paths:[p.dir]})
+  for (const source of [
+    'import Billing.Internal\nx : Int\nx = Billing.Internal.rate',
+    'uses Billing.Internal\nx : Int\nx = Billing.Internal.rate',
+  ]) assert.throws(() => p.check(source),/cannot import private module Billing\.Internal \(owner Billing exports \(Refunds\)\)/)
+})
+
+test('uses validates imports, keeps unqualified names import-only and resolves qualified modules',t => {
+  const p = project(t,{
+    'Listed':'module Listed export (value)\nvalue : Int\nvalue = 1\n',
+    'Unlisted':'module Unlisted export (answer)\nanswer : Int\nanswer = 42\n',
+    'Billing':`module Billing export (Refunds)
+  module Refunds export (check)
+    check : () -> Bool
+    check() = true
+  end
+end
+`,
+    'Nested':`module Nested export (B)
+  module B export (x)
+    x : Int
+    x = 7
+  end
+end
+`,
+  })
+  const invalid = 'module Consumer export (answer)\n  uses Listed\n  import Unlisted\n  answer : Int\n  answer = Unlisted.answer\nend\n'
+  const invalidPath = p.write('Consumer',invalid)
+  assert.throws(() => check(invalid,{filename:invalidPath,paths:[p.dir]}),
+    /undeclared dependency Unlisted \(uses: Listed\)/)
+
+  const allowed = `module Allowed export (answer)
+  uses Listed
+  import Listed (value)
+  answer : Int
+  answer = value
+end
+`
+  check(allowed,{filename:p.write('Allowed',allowed),paths:[p.dir]})
+
+  const unqualified = `module Bare export (answer)
+  uses Listed
+  answer : Int
+  answer = value
+end
+`
+  assert.throws(() => check(unqualified,{filename:p.write('Bare',unqualified),paths:[p.dir]}),/unknown name value/)
+
+  const qualified = `module Qualified export (ready, x, ok)
+  uses Billing.Refunds
+  uses Nested
+  import Nested
+  ready : () -> Bool
+  ready() = Billing.Refunds.check()
+  x : Int
+  x = Nested.B.x
+  ok : Bool
+  ok = ready()
+end
+`
+  check(qualified,{filename:p.write('Qualified',qualified),paths:[p.dir]})
+})
+
+test('nested module cycles through uses report the dotted cycle',t => {
+  const billing = `module Billing export (Refunds)
+  module Refunds export (check)
+    import Orders
+    check : () -> Bool
+    check() = Orders.ready()
+  end
+end
+`
+  const orders = `module Orders export (ready)
+  uses Billing.Refunds
+  ready : () -> Bool
+  ready() = Billing.Refunds.check()
+end
+`
+  const p = project(t,{'Billing':billing,'Orders':orders})
+  const path = p.write('Billing',billing)
+  assert.throws(() => check(billing,{filename:path,paths:[p.dir]}),
+    /import cycle Billing\.Refunds -> Orders -> Billing\.Refunds/)
+})
+
+test('nested module calls retain qualified origins in checked trees',t => {
+  const source = `module Billing export (Refunds, run)
+  module Refunds export (check)
+    check : () -> Bool
+    check() = true
+  end
+  run : () -> Bool
+  run() = Refunds.check()
+end
+`
+  const p = project(t,{'Billing':source})
+  const report = check(source,{filename:p.write('Billing',source),paths:[p.dir],tree:true,graph:true})
+  const refs = []
+  const visit = node => {
+    if (!node || typeof node !== 'object') return
+    if (node.kind === 'ref') refs.push(node)
+    for (const value of Object.values(node)) visit(value)
+  }
+  visit(report.tree)
+  const call = refs.find(node => node.id.includes('check'))
+  assert.ok(call)
+  assert.equal(call.ref,'Billing.Refunds.check')
+})
+
+test('nested modules build and run both from their root and through a cross-file import',async t => {
+  const billing = `module Billing export (Refunds, main)
+  module Refunds export (check)
+    check : () -> Bool
+    check() = true
+  end
+  main : () -> Bool
+  main() = Refunds.check()
+end
+`
+  const p = project(t,{'Billing':billing})
+  const billingPath = p.write('Billing',billing)
+  const built = build(billingPath)
+  const billingModule = await import(pathToFileURL(built.path).href)
+  assert.equal(await billingModule.main(),true)
+  assert.match(readFileSync(built.path,'utf8'),/Billing\.Refunds\.js/)
+  assert.equal(built.sources.filter(([,text]) => text === billing).length,1)
+
+  const source = `import Billing.Refunds
+main : () -> Bool
+main() = Billing.Refunds.check()
+`
+  assert.equal(await p.run(source),true)
+})
+
+test('nested module errors keep their tags and diagnostic details',async t => {
+  const source = `module Billing export (Refunds, run)
+  module Refunds export (PaymentFailed, check)
+    error PaymentFailed(Text)
+    check : Int -> Int fails PaymentFailed
+    check(n) = if n > 0 then n else fail PaymentFailed("no")
+  end
+  run : () -> Int fails Refunds.PaymentFailed
+  run() = Refunds.check(-1)
+end
+`
+  const p = project(t,{'Billing':source})
+  const file = p.write('Billing',source)
+  const {path} = build(file)
+  const api = await import(pathToFileURL(path))
+  assert.deepEqual(await api.run(),{tag:'Err',args:[{tag:'PaymentFailed',args:['no']}]})
+  const types = readFileSync(join(p.dir,'out/Billing.d.ts'),'utf8')
+  assert.match(types,/readonly tag: "PaymentFailed"/)
+  assert.doesNotMatch(types,/readonly tag: "Refunds"/)
+
+  const broken = source.replace('check(n) = if n > 0 then n else fail PaymentFailed("no")',
+    'check(n) = if n > 0 then n else fail PaymentFailed("no")\n    broken : () -> Int\n    broken() = fail PaymentFailed("no")')
+    .replace('module Refunds export (PaymentFailed, check)','module Refunds export (PaymentFailed, check, broken)')
+  assert.throws(() => check(broken,{filename:file,paths:[p.dir]}), e => {
+    assert.match(e.message,/omits fails/)
+    assert.equal(e.details?.actual,'PaymentFailed')
+    return true
+  })
+})
+
+test('nested module calls report a shadowed prelude name',t => {
+  const source = `module Billing export (Refunds)
+  module Refunds export (count, use)
+    count : Int -> Int
+    count(n) = n
+    use : () -> Int
+    use() = count([1], x -> true)
+  end
+end
+`
+  const p = project(t,{'Billing':source})
+  assert.throws(() => check(source,{filename:join(p.dir,'Billing.crk'),paths:[p.dir]}),/hides Prelude\.count/)
+})
+
+test('nested data constructors keep their names in interop reports',async t => {
+  const source = `module Billing export (Refunds)
+  module Refunds export (Status(..), read)
+    type Status do
+      Paid
+      Unpaid(Int)
+    end
+    read : Status -> Int
+    read(Paid) = 0
+    read(Unpaid(n)) = n
+  end
+end
+`
+  const p = project(t,{'Billing':source})
+  let report
+  assert.equal(await cli(['interop',p.write('Billing',source),'--json'],{log:s=>{report=JSON.parse(s)},error:assert.fail}),0)
+  const refunds = report.modules.find(m => m.name === 'Billing.Refunds')
+  assert.deepEqual(refunds.codecs.find(c => c.name === 'Status').constructors,['Paid','Unpaid'])
+})
+
+test('nested foreign declarations bind callbacks by method name',async t => {
+  const source = `module Billing export (Refunds, main)
+  module Refunds export (call)
+    foreign "host:api" do
+      read : Int -> Int needs Js fails JsError, BadData
+      write : Int -> Int needs Js fails JsError, BadData
+    end
+    call : Int -> Int needs Js fails JsError, BadData
+    call(n) = read(n)
+  end
+  main : Int -> Int needs Js fails JsError, BadData
+  main(n) = Refunds.call(n)
+end
+`
+  const p = project(t,{'Billing':source})
+  const {path} = build(p.write('Billing',source))
+  const runtime = await import(pathToFileURL(join(p.dir,'out/crk_runtime.js')).href)
+  const api = await import(pathToFileURL(path))
+  const app = await api.start({Js:runtime.real_js})
+  t.after(()=>app.stop())
+  const view = app.withHost({api:{read:async n=>n+1n,write:async n=>n}})
+  assert.equal(runtime.unwrap(await view.main(1n)),2n)
+})
 
 test('Samples 2, 3 and 6 form one checked project and Orders runs with its dependency',async () => {
   const programs = [...readFileSync(new URL('../SAMPLES.md',import.meta.url),'utf8')
