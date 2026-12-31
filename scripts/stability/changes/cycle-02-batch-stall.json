@@ -1,0 +1,10 @@
+[
+  {
+    "class":"C",
+    "impact":"Batch worker calls aborted in the turn that made them no longer queue requests behind the abandoned one. Aborted calls release their input at once, even if the worker or the producer never answers. A step or value whose then property changes between reads is used as first read. When an abort and a close happen together, every call reports whichever came first. A worker that dies of a falsy error now fails later calls. A cancellation that comes before Cork notices a step or row of the wrong type is reported instead of the type error. An asynchronous cleanup that cancels its own call still does the work behind its then method.",
+    "evidence":"Each case runs in its own process while the worker's replies are withheld. Deliberate faults confirm that the tests can fail. Timing probes are applied to a fresh build and to the older worker layout.",
+    "migration":"Call shapes and declarations are unchanged. No source change is needed.",
+    "rollback":"Rebuild with the preceding batch compiler. No source change is needed.",
+    "regression":"lang/compiler/worker-stall.test.mjs"
+  }
+]

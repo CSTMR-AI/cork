@@ -31,6 +31,16 @@ function absorbStep(step) {
   } catch { /* preserve the operation outcome */ }
   return step
 }
+// Promise reactions cannot be removed, and a promise may never settle. They hold
+// only this link, so cutting it frees the operation behind it at once.
+function createLink(take) {
+  const link={
+    take,
+    fulfilled(value) { absorbStep(value); link.take?.(false,value) },
+    rejected(error) { link.take?.(true,error) }
+  }
+  return link
+}
 function isAbortSignal(signal) {
   if (signal==null) return false
   try { Reflect.apply(abortState,signal,[]); return true } catch { return false }
@@ -112,21 +122,42 @@ export function createBatchWorker(file) {
   if (typeof file!=='string' || file==='crk_worker.js' || file==='crk_runtime.js' || !/^[A-Za-z]\w*\.js$/.test(file))
     throw new TypeError('expected a sibling module filename')
   const thread=new Worker(new URL(import.meta.url),{workerData:{corkEntry:import.meta.url,file},execArgv:[]})
-  let serial=0, stopped, closing, draining
+  let serial=0, stopped, closing
+  // Requests somebody waits for, by id.
   const pending=new Map()
+  // Requests whose caller has gone, by id. A 'begin' carries its export name,
+  // because a late success leaves a snapshot to release. The worker handles
+  // them anyway. Until it answers, operations send nothing new, so retries
+  // cannot pile up in its queue.
+  const abandoned=new Map()
+  // Wake-ups of operations held back by that. A cancelled one leaves at once.
+  const waiting=new Set()
   const readers=new Set()
+  // The operation that sent the latest request, while it is live.
+  let newest
   function stop(reason) {
-    stopped??=reason
+    // A module can throw anything, and a falsy reason would not read as stopped.
+    stopped??=reason||new Error('batch worker failed')
     for (const {reject} of pending.values()) reject(stopped)
     pending.clear()
-    for (const cancel of readers) cancel(stopped)
+    abandoned.clear()
+    // Every operation learns the reason before any producer cleanup can run.
+    for (const {unwind} of [...readers].filter(reader=>reader.halt(stopped))) unwind()
     readers.clear()
+  }
+  function answered(id,error) {
+    const begun=abandoned.get(id)
+    if (!abandoned.delete(id)) return
+    if (error===undefined && begun!==undefined) discard(id,begun)
+    if (abandoned.size) return
+    for (const wake of waiting) wake()
+    waiting.clear()
   }
   thread.on('error',stop)
   thread.on('exit',()=>stop(new Error('batch worker exited')))
   thread.on('message',({id,value,error})=>{
     const action=pending.get(id)
-    if (!action) return
+    if (!action) { answered(id,error); return }
     pending.delete(id)
     if (error!==undefined) action.reject(new Error(error))
     else if (value instanceof BigInt64Array) {
@@ -137,51 +168,68 @@ export function createBatchWorker(file) {
       } catch (e) { action.reject(e) }
     } else action.resolve(value)
   })
-  // The worker still handles a request whose caller has gone. Until it answers,
-  // operations send nothing new, so retries cannot pile up in its queue.
-  function abandon(reply) {
-    const mine=draining=Promise.allSettled([draining,reply]).then(()=>{
-      if (draining===mine) draining=undefined
-    })
-  }
-  // accept() runs as the reply arrives, before any promise reaction. If it
-  // throws, the request fails.
-  function send(op,key,name,json,argumentsJson,accept) {
-    return new Promise((resolve,reject)=>{
-      if (stopped) throw stopped
-      if (typeof json!=='string' || typeof name!=='string') throw new TypeError('expected string inputs')
-      const id=++serial
-      if (op==='rows') {
-        thread.postMessage({id,op,key,name,json,argumentsJson})
-      } else if (op==='chunk') {
-        if (typeof argumentsJson!=='string') throw new TypeError('expected JSON argument string')
+  // Registers the request before posting it, so that no moment exists in which
+  // it is on its way but cannot be abandoned.
+  function post(action,op,key,name,json,argumentsJson) {
+    if (stopped) throw stopped
+    if (typeof json!=='string' || typeof name!=='string') throw new TypeError('expected string inputs')
+    if (op==='chunk' && typeof argumentsJson!=='string') throw new TypeError('expected JSON argument string')
+    const id=action.id=++serial
+    pending.set(id,action)
+    try {
+      if (op==='rows' || op==='chunk') {
         thread.postMessage({id,op,key,name,json,argumentsJson})
       } else { thread.postMessage({id,op,key,name,json}) }
-      pending.set(id,{reject,resolve(value) {
-        try { accept?.() } catch (e) { reject(e); return }
-        resolve(op==='prepare'||op==='begin'?id:value)
-      }})
+    } catch (e) { pending.delete(id); throw e }
+  }
+  function send(op,key,name,json) {
+    return new Promise((resolve,reject)=>{
+      const action={reject,resolve(value) { resolve(op==='prepare'?action.id:value) }}
+      post(action,op,key,name,json)
     })
+  }
+  function discard(key,name) {
+    if (!stopped) send('release',key,name,'').catch(ignore)
   }
   // One owner per prepareRows, preparePages or chunks call. It alone holds the
   // first cancellation reason, the producer and the right to close it.
   // Live reads and calls go through hold() or enter(). callReturn() is the only
-  // way to close. wait() is the only place it suspends. Code behind a custom
+  // way to close. suspend() is the only place it waits. Code behind a custom
   // then() runs when JavaScript calls it, outside all three.
   function operation(signal) {
-    let cancelled=false, committed=false, reason, interrupt, listener
+    const native=isAbortSignal(signal), link=createLink(take)
+    const aborted=()=>native && Reflect.apply(abortState,signal,[])
+    let cancelled=false, committed=false, reason, listener, request, wake
+    let resume, interrupt, arrived
     let it, sync, pull, frames=0, ended=false, closing=false
+    const reader={
+      // A listener or cleanup may close the worker during an abort. The abort
+      // came first, even if this operation has not heard of it yet.
+      halt(error) { return claim(aborted()?Reflect.apply(abortReason,signal,[]):error) },
+      unwind,
+      notice() { if (request && aborted()) cancel(Reflect.apply(abortReason,signal,[])) }
+    }
     function detach() {
-      readers.delete(cancel)
+      readers.delete(reader)
+      if (newest===reader) newest=undefined
       try { listener?.[Symbol.dispose]() } catch { /* preserve the operation outcome */ }
       listener=undefined
     }
-    // Never throws: it runs inside abort events and worker shutdown.
-    function cancel(error) {
-      if (cancelled || committed) return
+    // Neither half of cancel() throws: they run inside abort events and worker
+    // shutdown. claim() runs no outside code. It is finished before unwind()
+    // starts, so a retry made by any callback sees what was abandoned.
+    function claim(error) {
+      if (cancelled || committed) return false
       cancelled=true
       reason=error
+      // stop() empties pending first: nothing drains from a closed worker.
+      if (request && pending.delete(request.id)) abandoned.set(request.id,request.begun)
+      waiting.delete(wake)
+      link.take=undefined
       interrupt?.(error)
+      return true
+    }
+    function unwind() {
       detach()
       // A running generator rejects return(). enter() closes once our own call
       // unwinds. An async producer may be running in a frame we cannot see.
@@ -189,6 +237,7 @@ export function createBatchWorker(file) {
       if (sync) release()
       else queueMicrotask(release)
     }
+    function cancel(error) { if (claim(error)) unwind() }
     function check() {
       if (!cancelled && !committed) {
         try {
@@ -219,30 +268,53 @@ export function createBatchWorker(file) {
       return result
     }
     function enter(call) { return absorbStep(hold(call)) }
-    // Observes work on every path, once when it is an ordinary promise.
+    // Call check() first, with nothing in between: only claim() interrupts this.
+    // One wait at a time, so every wait of an operation shares these functions.
+    function control(resolve,reject) { resume=resolve; interrupt=reject }
+    function suspend() { return new Promise(control) }
+    function take(failed,value) {
+      if (failed) { interrupt(outcome(value)); return }
+      try { check() } catch (e) { interrupt(e); return }
+      arrived=value
+      resume()
+    }
+    // Observes work on every path, once when it is an ordinary promise. Read
+    // the value from arrived afterwards. Resolving with it would look up its
+    // then() again, and a second answer could make the wait uninterruptible.
     function wait(work) {
       let settled
       try { settled=hold(()=>Promise.resolve(work)) }
       finally { if (settled!==work) absorbStep(work) }
-      return new Promise((resolve,reject)=>{
-        interrupt=reject
-        observe(settled,value=>{
-          absorbStep(value)
-          try { check() } catch (e) { reject(e); return }
-          resolve(value)
-        },error=>reject(outcome(error)))
-      })
+      const done=suspend()
+      // Fail the wait itself: a throw here would leave it for claim() to reject
+      // with nobody listening.
+      try { observe(settled,link.fulfilled,link.rejected) } catch (e) { interrupt(e) }
+      return done
     }
-    // One request at a time, and none behind an abandoned one.
-    async function ask(request) {
-      while (draining) await wait(draining)
-      check()
-      const reply=request()
-      try { return await wait(reply) }
-      catch (e) {
-        if (cancelled) abandon(reply)
-        throw e
+    // One request at a time, and none behind an abandoned one. accept(id) runs
+    // as the reply arrives, before any promise reaction. If it throws, the
+    // request fails.
+    async function ask({op,key=0,name,json='',argumentsJson,accept}) {
+      // A poll can abandon another request, so look again after every check.
+      for (check(); abandoned.size; check()) {
+        const woken=suspend()
+        waiting.add(wake=resume)
+        await woken
       }
+      try {
+        const reply=suspend(), resolve=resume, reject=interrupt
+        request={reject,begun:op==='begin'?name:undefined,resolve(value) {
+          try { accept?.(request.id) } catch (e) { reject(e); return }
+          resolve(value)
+        }}
+        newest=reader
+        // As in wait(), a request that cannot be sent must still settle its reply.
+        try { post(request,op,key,name,json,argumentsJson) } catch (e) { reject(e) }
+        const value=await reply
+        check()
+        return value
+      } catch (e) { throw outcome(e) }
+      finally { request=undefined }
     }
     // Success is final. A later abort must not touch what the caller now owns.
     function commit() {
@@ -253,28 +325,30 @@ export function createBatchWorker(file) {
     function callReturn() {
       closing=true
       const end=absorbStep(it.return)
-      return end==null?undefined:{step:absorbStep(Reflect.apply(end,it,[]))}
+      if (end==null) return
+      const step=absorbStep(Reflect.apply(end,it,[]))
+      // An unusual promise may do its work only once it is observed.
+      return {step:sync?step:absorbStep(Promise.resolve(step))}
     }
     // Failure and cancellation request cleanup but never wait for it.
     function release() {
       if (!it || ended || closing) return
-      try {
-        const result=callReturn()
-        // An unusual promise may do its work only once it is observed.
-        if (result && !sync) absorbStep(Promise.resolve(result.step))
-      } catch { /* preserve the operation outcome */ }
+      try { callReturn() } catch { /* preserve the operation outcome */ }
     }
     check()
-    readers.add(cancel)
+    // An abort listener that runs before ours may be making this call as a retry.
+    // Such retries nest, so each finds the one before it here.
+    newest?.notice()
+    readers.add(reader)
     try {
-      if (isAbortSignal(signal)) listener=addAbortListener(signal,()=>cancel(Reflect.apply(abortReason,signal,[])))
+      if (native) listener=addAbortListener(signal,()=>cancel(Reflect.apply(abortReason,signal,[])))
       check()
     } catch (e) {
       detach()
       throw e
     }
     return {
-      ask,check,commit,detach,release,
+      ask,check,commit,detach,outcome,release,
       open(source) {
         let open=enter(()=>source[Symbol.asyncIterator])
         sync=open==null
@@ -291,8 +365,8 @@ export function createBatchWorker(file) {
         pull??=enter(()=>it.next)
         let step=hold(()=>Reflect.apply(pull,it,[]))
         if (sync) absorbStep(step)
-        else step=await wait(step)
-        if (!isObject(step)) throw new TypeError('expected iterator result')
+        else { await wait(step); step=arrived }
+        if (!isObject(step)) throw outcome(new TypeError('expected iterator result'))
         // Record the end inside the frame, in case the getter also cancels.
         enter(()=>{
           const done=step.done
@@ -301,7 +375,7 @@ export function createBatchWorker(file) {
         })
         if (ended && !sync) return {done:true}
         let value=enter(()=>step.value)
-        if (sync && isObject(value)) value=await wait(value)
+        if (sync && isObject(value)) { await wait(value); value=arrived }
         return ended?{done:true}:{done:false,value}
       },
       // Only an uncancelled consumer break waits for producer cleanup.
@@ -311,7 +385,8 @@ export function createBatchWorker(file) {
           check()
           const result=callReturn()
           if (!result) return
-          const step=sync?result.step:await wait(result.step)
+          let {step}=result
+          if (!sync) { await wait(step); step=arrived }
           if (!isObject(step)) throw new TypeError('expected iterator result')
           // Sync iterator close also assimilates its value.
           if (sync) {
@@ -334,20 +409,20 @@ export function createBatchWorker(file) {
   async function build(publish,name,source,signal,expected,load) {
     if (typeof source==='string') throw new TypeError(expected)
     const op=operation(signal)
-    let begun
+    let key
     try {
-      const key=await op.ask(()=>begun=send('begin',0,name,''))
+      await op.ask({op:'begin',name,accept(id) { key=id }})
       op.open(source)
       await load(op,key)
-      await op.ask(()=>send('finish',key,name,'',undefined,()=>{
+      await op.ask({op:'finish',key,name,accept() {
         op.commit()
         publish(snapshot(key,name))
-      }))
+      }})
     } catch (e) {
       op.release()
       // The worker handles messages in order, so this also covers a request
-      // abandoned in flight. Its reply may be late: do not wait for it.
-      begun?.then(key=>stopped?undefined:send('release',key,name,'')).catch(ignore)
+      // abandoned in flight. An abandoned begin discards itself when answered.
+      if (key!==undefined) discard(key,name)
       throw e
     } finally { op.detach() }
   }
@@ -385,13 +460,13 @@ export function createBatchWorker(file) {
       return collect(name,source,signal,'expected a sequence of JSON records',async (op,key)=>{
         let lines=[],size=0
         async function flush() {
-          await op.ask(()=>send('rows',key,name,'',lines))
+          await op.ask({op:'rows',key,name,argumentsJson:lines})
           lines=[]
           size=0
         }
         for (let step; !(step=await op.next()).done;) {
           const line=step.value
-          if (typeof line!=='string') throw new TypeError('expected JSON record text')
+          if (typeof line!=='string') throw op.outcome(new TypeError('expected JSON record text'))
           lines.push(line)
           size+=line.length
           if (size>=pageSize || lines.length===128) await flush()
@@ -402,7 +477,7 @@ export function createBatchWorker(file) {
     preparePages(name,partitions,signal=undefined) {
       return collect(name,partitions,signal,'expected a sequence of JSON lists',async (op,key)=>{
         for (let step; !(step=await op.next()).done;)
-          await op.ask(()=>send('append',key,name,step.value))
+          await op.ask({op:'append',key,name,json:step.value})
       })
     },
     // A one-shot page never enters the persistent snapshot registry.
@@ -412,8 +487,8 @@ export function createBatchWorker(file) {
       try {
         op.open(partitions)
         for (let step; !(step=await op.next()).done;) {
-          const result=await op.ask(()=>send('chunk',0,name,step.value,args))
-          // The last look. An async generator's yield takes two more steps.
+          const result=await op.ask({op:'chunk',name,json:step.value,argumentsJson:args})
+          // An async generator's yield takes two more steps.
           op.check()
           yield result
           op.check()

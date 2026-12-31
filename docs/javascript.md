@@ -343,7 +343,7 @@ This example ranks **within** each page. For global ranking, await the complete 
 
 A real AbortSignal can interrupt a pending asynchronous read. A polling-only object with `throwIfAborted()` is checked between steps. A synchronous pull must return before cancellation can run. An external resource that ignores the signal can keep working after Cork has stopped waiting for it.
 
-An abort does not wait for the worker, but it does not stop the worker either. The page or group already sent is still processed. Later calls to `chunks`, `preparePages` and `prepareRows` wait for that to finish before they send anything, so retries with a deadline do not build up a queue. You can abort that wait too. To stop a long query, close the worker.
+An abort does not wait for the worker, but it does not stop the worker either. The page or group already sent is still processed. Later calls to `chunks`, `preparePages` and `prepareRows` wait for that to finish before they send anything, so retries with a deadline do not build up a queue. You can abort that wait too, and Cork then lets go of the call's input at once. To stop a long query, close the worker.
 
 An abort that arrives before `prepareRows` or `preparePages` reports success always wins, so an aborted call never leaves you a snapshot to release. With `chunks`, an abort in the last moment before a page is delivered can still deliver that page. The next step of the loop then reports the abort.
 

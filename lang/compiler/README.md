@@ -493,7 +493,7 @@ The diagnostic arm of `worker-cost.mjs BASE --attribute .` and `contention.mjs B
 
 ### Separate preparation from result delivery
 
-Run `taskset -c 2,3 node scripts/benchmarks/delivery.mjs .` twice on an idle host. Use a valid local CPU pair. The diagnostic generates temporary Volumes modules and records no application data. It requires the current instrumentation sites and fails when the source layout no longer matches them. Six fresh processes for each of 32, 128 and 512 rows per page rotate and reverse the order. The original 128-row gate and its oracle remain in force. Each diagnostic also compares all identifiers to that oracle.
+Run `taskset -c 2,3 node scripts/benchmarks/delivery.mjs .` twice on an idle host. Use a valid local CPU pair. The diagnostic generates temporary Volumes modules and records no application data. It requires the current instrumentation sites and fails when the source layout no longer matches them. `worker-probes.test.mjs` applies these sites and those of `worker-cost.mjs` to a fresh build. Six fresh processes for each of 32, 128 and 512 rows per page rotate and reverse the order. The original 128-row gate and its oracle remain in force. Each diagnostic also compares all identifiers to that oracle.
 
 - `prepare` includes producing the page, serializing it, posting, parsing, validating and appending, and waiting for acknowledgement. It can overlap worker startup.
 - `toWorker` measures wall time from the start of posting to worker receipt. `post` measures the synchronous call. The intervals overlap. `validate` includes appending and message handling outside JSON parsing. `ack` includes scheduling delay on return.

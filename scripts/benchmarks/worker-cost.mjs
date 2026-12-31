@@ -10,6 +10,7 @@ import {fileURLToPath,pathToFileURL} from 'node:url'
 import {setImmediate as tick} from 'node:timers/promises'
 import {cases,source} from './gallery.mjs'
 import {overlap} from './intervals.mjs'
+import {probeCost} from './probes.mjs'
 import {median} from './adoption-report.mjs'
 
 const now=()=>performance.now()
@@ -133,40 +134,6 @@ async function measure(dir,n,phase,mode) {
   } finally { if (profile) observer.disconnect(); await instance?.close() }
 }
 
-// Node performance.now shares a time origin across worker threads. Replies
-// carry only stage timestamps. Startup can overlap encoding on the host.
-function instrument(dir) {
-  const file=join(dir,'crk_worker.js'), runtime=join(dir,'crk_runtime.js')
-  const inject=(s,from,to)=>{assert.ok(s.includes(from),from);return s.replace(from,to)}
-  let code=readFileSync(file,'utf8')
-  code=`import {PerformanceObserver} from 'node:perf_hooks'
-  let gc=0
-  if(parentPort) new PerformanceObserver(list=>{
-    for(const e of list.getEntries()) gc+=e.duration
-  }).observe({entryTypes:['gc']})
-  `+code
-  code=inject(code,'const snapshots=', 'const ready=performance.now(); const snapshots=')
-  code=inject(code,'    try {','    const received=performance.now(); globalThis.parseMs=0; try {')
-  code=inject(code,'parentPort.postMessage({id,value}',
-    'parentPort.postMessage({id,value,ready,received,gc,parsed:globalThis.parseMs,done:performance.now()}')
-  code=inject(code,'const thread=new Worker',`const launch=performance.now(), probe=globalThis.probe={transfer:0,parse:0,validation:0,execution:0,delivery:0,reconstruct:0}
-  let sent,method
-  const thread=new Worker`)
-  code=inject(code,'thread.postMessage({id,op,key,name,json})','sent=performance.now();method=op;thread.postMessage({id,op,key,name,json})')
-  code=inject(code,'({id,value,error})=>{',`({id,value,error,ready,received,gc,parsed,done})=>{
-    probe.workerGc=gc
-    probe.startup=ready-launch
-    probe.transfer+=received-Math.max(ready,sent)
-    probe.parse+=parsed
-    probe[method==='prepare'?'validation':'execution']+=done-received-parsed
-    const arrival=performance.now()
-    probe.delivery+=arrival-done`)
-  code=inject(code,'\n  })\n  function send(', '\n    const rebuilt=performance.now();probe.reconstruct+=rebuilt-arrival;globalThis.messages?.push([sent,received,done,arrival,rebuilt])\n  })\n  function send(')
-  const decoder=`function timedJSON(text){const t=performance.now();const value=JSON.parse(text);globalThis.parseMs+=performance.now()-t;return value}\n`
-  writeFileSync(file,decoder+code.replaceAll('JSON.parse(json)','timedJSON(json)'))
-  writeFileSync(runtime,decoder+readFileSync(runtime,'utf8').replace('rows=JSON.parse(text)','rows=timedJSON(text)'))
-}
-
 const [, ,base,size,phase,mode]=process.argv
 if (size && !size.startsWith('--')) console.log(JSON.stringify(await measure(base,+size,phase,mode)))
 else {
@@ -204,12 +171,12 @@ else {
       const code=readFileSync(file,'utf8')
       assert.ok(code.includes('const packed=pack(value)'))
       writeFileSync(file,code.replace('const packed=pack(value)','const packed=undefined'))
-      instrument(join(root,'probe'))
+      probeCost(join(root,'probe'))
     }
     const steady=attribution||size==='--steady', tails=size==='--tails'
     for(const phase of steady?['steady']:tails?['cold','warm']:size==='--cold' ? ['cold'] : ['cold','warm','profile']) {
       const modes=attribution?['previous','current','control','oldWorker','oldRuntime','layout','clone','probe','js']:phase==='profile'?['previous','current']:['js','previous','current']
-      if (phase==='profile') for(const mode of modes) instrument(join(root,mode))
+      if (phase==='profile') for(const mode of modes) probeCost(join(root,mode))
       for(const size of steady?[10000]:tails?[1000,10000]:phase==='profile'?[100000]:[1000,10000,100000]) {
         const data=Object.fromEntries(modes.map(name=>[name,[]]))
         for(let i=0;i<(steady?6:tails?21:3);i++) {
