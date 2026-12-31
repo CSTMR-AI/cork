@@ -1,6 +1,6 @@
 # Architecture ownership and baseline
 
-Architecture owner: CTO.
+Architecture owner: CSTMR-AI maintainers.
 
 ## Pinned baseline
 

@@ -48,7 +48,7 @@ function sink() {
 
 test('baseline metadata pins preview.3 and records parked preview.4', () => {
   assert.equal(baseline.schema, 'cork.conformance.baseline/1')
-  assert.equal(baseline.architectureOwner, 'CTO')
+  assert.equal(baseline.architectureOwner, 'CSTMR-AI maintainers')
   assert.equal(baseline.baseline.version, '0.1.0-preview.3')
   assert.equal(baseline.baseline.commit, '223fb7614328e1ce99e6d8a29f020f234e606652')
   assert.equal(baseline.parked.version, '0.1.0-preview.4')

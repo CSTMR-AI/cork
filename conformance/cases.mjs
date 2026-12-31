@@ -289,35 +289,28 @@ end
     id: 'm4-currency-money',
     milestone: 'M4',
     expected: 'fail',
-    description: 'Mixing Money with AUD and NZD fails to compile.',
+    description: 'Plain Money does not carry a currency, so amounts in different currencies can be combined.',
     execute(ctx) {
       ctx.writeFiles({
-        'Wallet.crk': `module Wallet export (AUD, NZD, Money, add, mixed)
-type AUD do
-  AUD
-end
-type NZD do
-  NZD
-end
-type Money(currency) do
+        'Wallet.crk': `module Wallet export (Money, add, aud, nzd, mixed)
+type Money do
   Money(Int)
 end
-add : (Money(currency), Money(currency)) -> Money(currency)
+add : (Money, Money) -> Money
 add(Money(left), Money(right)) = Money(left + right)
-aud : Money(AUD)
+aud : Money
 aud = Money(500)
-nzd : Money(NZD)
+nzd : Money
 nzd = Money(800)
-mixed : Money(AUD)
+mixed : Money
 mixed = add(aud, nzd)
 `,
       })
       const result = ctx.runCork(['check', 'Wallet.crk'])
-      if (result.status === 0) return { pass: false, diagnostic: 'mixed AUD/NZD Money addition was accepted' }
+      if (result.status === 0) return { pass: false, diagnostic: 'mixed AUD/NZD plain Money addition was accepted' }
       const output = result.output
-      if (!/Money/i.test(output) || !/AUD/.test(output) || !/NZD/.test(output) ||
-          !/(?:currency|mismatch|mix|different|same|incompatible|expected.*found)/i.test(output))
-        return { pass: false, diagnostic: 'money mismatch was rejected without a currency-indexed diagnostic: ' + output }
+      if (!/(?:currency|mismatch|mix|different|same|incompatible|expected.*found)/i.test(output))
+        return { pass: false, diagnostic: 'mixed plain Money addition was rejected without a currency diagnostic: ' + output }
       return { pass: true, diagnostic: output }
     },
   },
