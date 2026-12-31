@@ -1,7 +1,16 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { baseline, cases } from './cases.mjs'
-import { REPORT_SCHEMA, evaluate, formatReport, main, parseArgs } from './run.mjs'
+import {
+  REPORT_SCHEMA,
+  cleanEnv,
+  evaluate,
+  formatReport,
+  main,
+  normalizeProcessResult,
+  parseArgs,
+  runProcess,
+} from './run.mjs'
 
 const expectedCases = [
   ['flat-import-cycle', 'M0', 'pass'],
@@ -14,6 +23,7 @@ const expectedCases = [
   ['m1-catchall-warning', 'M1', 'fail'],
   ['m1-arch-diff', 'M1', 'fail'],
   ['m2-table-ownership', 'M2', 'fail'],
+  ['m3-todo-proof', 'M3', 'fail'],
   ['m4-currency-money', 'M4', 'fail'],
   ['m4-narrow-capabilities', 'M4', 'fail'],
   ['m5-module-cards', 'M5', 'fail'],
@@ -47,6 +57,7 @@ test('baseline metadata pins preview.3 and records parked preview.4', () => {
 
 test('case catalog covers every M0 guarantee and every missing guarantee', () => {
   assert.deepEqual(cases.map(({ id, milestone, expected }) => [id, milestone, expected]), expectedCases)
+  assert.deepEqual([...new Set(cases.map(entry => entry.milestone))].sort(), ['M0', 'M1', 'M2', 'M3', 'M4', 'M5'])
   for (const entry of cases) {
     assert.equal(typeof entry.description, 'string')
     assert.ok(entry.description.length > 0)
@@ -194,4 +205,60 @@ test('human output prints a promotion notice and rejects unknown options', async
   const stderr = sink()
   assert.equal(await main(['--unknown'], { stdout: sink(), stderr, baseline }), 2)
   assert.match(stderr.read(), /unknown option/)
+})
+
+test('cleanEnv removes git repository variables and feedback session state', () => {
+  const env = cleanEnv({
+    GIT_DIR: '/caller/repo/.git',
+    GIT_WORK_TREE: '/caller/repo',
+    GIT_INDEX_FILE: '/caller/repo/.git/index',
+    CORK_FEEDBACK_SESSION: 'session',
+    HOME: '/home/tester',
+  })
+  assert.equal(env.GIT_DIR, undefined)
+  assert.equal(env.GIT_WORK_TREE, undefined)
+  assert.equal(env.GIT_INDEX_FILE, undefined)
+  assert.equal(env.CORK_FEEDBACK_SESSION, undefined)
+  assert.equal(env.HOME, '/home/tester')
+})
+
+test('signal termination and null exit status are runner errors with non-zero suite exit', async () => {
+  const processCases = [
+    {
+      id: 'signal-termination',
+      milestone: 'M0',
+      expected: 'fail',
+      description: 'A signaled process must not count as an expected missing guarantee.',
+      execute(ctx) {
+        runProcess(process.execPath, ['-e', 'process.kill(process.pid, "SIGTERM")'], ctx.dir, 'child')
+        return { pass: false, diagnostic: 'signaled process was not reported as a runner error' }
+      },
+    },
+    {
+      id: 'null-status',
+      milestone: 'M0',
+      expected: 'fail',
+      description: 'A null exit status must not be coerced to exit code 1.',
+      execute() {
+        normalizeProcessResult(
+          { status: null, signal: null, stdout: '', stderr: '', error: null },
+          'child',
+        )
+        return { pass: false, diagnostic: 'null status was not reported as a runner error' }
+      },
+    },
+  ]
+  const stdout = sink(), stderr = sink()
+  const status = await main(['--json'], { cases: processCases, stdout, stderr, baseline })
+  assert.equal(status, 1)
+  assert.equal(stderr.read(), '')
+  const report = JSON.parse(stdout.read())
+  assert.equal(report.ok, false)
+  assert.equal(report.exitCode, 1)
+  assert.equal(report.summary.runnerErrors, 2)
+  const byId = Object.fromEntries(report.cases.map(item => [item.id, item]))
+  assert.equal(byId['signal-termination'].kind, 'runner-error')
+  assert.match(byId['signal-termination'].diagnostic, /signal SIGTERM/i)
+  assert.equal(byId['null-status'].kind, 'runner-error')
+  assert.match(byId['null-status'].diagnostic, /null status/i)
 })

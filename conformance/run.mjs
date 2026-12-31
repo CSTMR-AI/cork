@@ -23,13 +23,32 @@ export function parseArgs(argv) {
   return options
 }
 
-function cleanEnv() {
-  const env = { ...process.env }
+export function cleanEnv(source = process.env) {
+  const env = { ...source }
   delete env.CORK_FEEDBACK_SESSION
+  for (const key of Object.keys(env)) {
+    if (key.startsWith('GIT_')) delete env[key]
+  }
   return env
 }
 
-function runProcess(command, args, cwd) {
+export function normalizeProcessResult(result, label = 'process') {
+  if (result.error) throw new Error('cannot run ' + label + ': ' + result.error.message)
+  if (result.signal != null) throw new Error(label + ' terminated by signal ' + result.signal)
+  if (result.status === null) throw new Error(label + ' exited with null status')
+  const stdout = result.stdout ?? ''
+  const stderr = result.stderr ?? ''
+  return {
+    status: result.status,
+    signal: result.signal ?? null,
+    stdout,
+    stderr,
+    output: [stdout, stderr].filter(Boolean).join('\n').trim(),
+    error: null,
+  }
+}
+
+export function runProcess(command, args, cwd, label = command) {
   const result = spawnSync(command, args, {
     cwd,
     encoding: 'utf8',
@@ -37,16 +56,7 @@ function runProcess(command, args, cwd) {
     timeout: 60000,
     maxBuffer: 10 * 1024 * 1024,
   })
-  const stdout = result.stdout ?? ''
-  const stderr = result.stderr ?? ''
-  return {
-    status: typeof result.status === 'number' ? result.status : 1,
-    signal: result.signal ?? null,
-    stdout,
-    stderr,
-    output: [stdout, stderr].filter(Boolean).join('\n').trim(),
-    error: result.error ?? null,
-  }
+  return normalizeProcessResult(result, label)
 }
 
 function createContext(dir) {
@@ -62,14 +72,10 @@ function createContext(dir) {
       }
     },
     runCork(args, options = {}) {
-      const result = runProcess(process.execPath, [corkPath, ...args], options.cwd ?? root)
-      if (result.error) throw new Error('cannot run cork: ' + result.error.message)
-      return result
+      return runProcess(process.execPath, [corkPath, ...args], options.cwd ?? root, 'cork')
     },
     runGit(args, options = {}) {
-      const result = runProcess('git', args, options.cwd ?? root)
-      if (result.error) throw new Error('cannot run git: ' + result.error.message)
-      return result
+      return runProcess('git', args, options.cwd ?? root, 'git')
     },
   }
 }

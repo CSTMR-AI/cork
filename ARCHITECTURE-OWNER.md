@@ -14,6 +14,10 @@ Architecture owner: CTO.
 - Tests before code.
 - Never change the plan or done-when criteria to make tests pass. Stop and escalate to the architecture owner if a criterion is wrong.
 
+## Milestones
+
+- M3 is the early to-do proof app that exercises the M1 nested-module and M2 owned-table guarantees together.
+
 ## Review stop rule
 
 - At most 3 review rounds per PR.

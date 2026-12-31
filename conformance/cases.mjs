@@ -193,8 +193,9 @@ total() = ${values.join(' + ')}
       ctx.writeFiles(files)
       const result = ctx.runCork(['check', '.'])
       if (result.status !== 0) return { pass: false, diagnostic: result.output }
-      if (!/(?:warn|catch-?all|fan-?in|high fan)/i.test(result.output))
-        return { pass: false, diagnostic: 'high fan-in module checked without a warning: ' + result.output }
+      if (!/\bShared\b/.test(result.output) || !/\bwarn(?:ing)?\b/i.test(result.output) ||
+          !/(?:catch-?all|high[- ]fan[- ]?in|fan[- ]?in)/i.test(result.output))
+        return { pass: false, diagnostic: 'high fan-in module checked without a catch-all warning naming Shared: ' + result.output }
       return { pass: true, diagnostic: result.output }
     },
   },
@@ -257,31 +258,66 @@ end
     },
   },
   {
+    id: 'm3-todo-proof',
+    milestone: 'M3',
+    expected: 'fail',
+    description: 'The to-do proof app uses nested modules and rejects a cross-module write to its owned table, naming the owner.',
+    execute(ctx) {
+      ctx.writeFiles({
+        'Todos.crk': `module Todos export (Store)
+  module Store export (todos_view)
+    owns table todos
+    publishes view todos_view
+  end
+end
+`,
+        'TodoSync.crk': `module TodoSync export (overwrite)
+  uses Todos.Store
+  overwrite : () -> Unit
+  overwrite() = Todos.Store.todos.write(1, false)
+end
+`,
+      })
+      const result = ctx.runCork(['check', 'TodoSync.crk'])
+      if (result.status === 0) return { pass: false, diagnostic: 'cross-module write to the to-do table was accepted' }
+      if (!/(?:owner|owns table|owned by).*Todos|Todos.*(?:owner|owns table|owned by)/i.test(result.output))
+        return { pass: false, diagnostic: 'to-do table write was rejected without naming the owner: ' + result.output }
+      return { pass: true, diagnostic: result.output }
+    },
+  },
+  {
     id: 'm4-currency-money',
     milestone: 'M4',
     expected: 'fail',
     description: 'Mixing Money with AUD and NZD fails to compile.',
     execute(ctx) {
       ctx.writeFiles({
-        'Wallet.crk': `module Wallet export (Currency, Money, mixed)
-type Currency do
+        'Wallet.crk': `module Wallet export (AUD, NZD, Money, add, mixed)
+type AUD do
   AUD
+end
+type NZD do
   NZD
 end
-type Money do
-  Money(Currency, Int)
+type Money(currency) do
+  Money(Int)
 end
-add : (Money, Money) -> Money
-add(Money(currency, left), Money(_, right)) = Money(currency, left + right)
-mixed : Money
-mixed = add(Money(AUD, 500), Money(NZD, 800))
+add : (Money(currency), Money(currency)) -> Money(currency)
+add(Money(left), Money(right)) = Money(left + right)
+aud : Money(AUD)
+aud = Money(500)
+nzd : Money(NZD)
+nzd = Money(800)
+mixed : Money(AUD)
+mixed = add(aud, nzd)
 `,
       })
       const result = ctx.runCork(['check', 'Wallet.crk'])
       if (result.status === 0) return { pass: false, diagnostic: 'mixed AUD/NZD Money addition was accepted' }
       const output = result.output
-      if (!/Money/i.test(output) || !/(?:currency|mismatch|mix|different|same|incompatible|expected.*found)/i.test(output))
-        return { pass: false, diagnostic: 'money mismatch was rejected without a currency diagnostic: ' + output }
+      if (!/Money/i.test(output) || !/AUD/.test(output) || !/NZD/.test(output) ||
+          !/(?:currency|mismatch|mix|different|same|incompatible|expected.*found)/i.test(output))
+        return { pass: false, diagnostic: 'money mismatch was rejected without a currency-indexed diagnostic: ' + output }
       return { pass: true, diagnostic: output }
     },
   },

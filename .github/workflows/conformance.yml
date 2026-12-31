@@ -25,6 +25,9 @@ jobs:
       - name: Run architecture conformance suite
         run: npm run test:conformance
 
+      - name: Test packaged install
+        run: npm run test:package
+
       - name: Check stability against pull request base
         if: github.event_name == 'pull_request'
         run: node scripts/stability/check.mjs --base "${{ github.event.pull_request.base.sha }}"
