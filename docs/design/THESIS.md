@@ -4,14 +4,6 @@
 
 ## Summary
 
-### Why Cork exists: software factory as a service
-
-On 1 January 2027 the owner decided that the Software Factory, at launch, will support just one language: Cork. In his words: "the purpose of cork is to provide \"software factory as a service\""; "in the agent driven era of code generation, it will be the robust and reliable turnkey method to have your ai build applications for you, and maintain them, update them, extend them, etc"; "to make that feasible, we will lock target language to cork"; "and it will have a secondary benefit of helping with forced adoption of our language." The decision is recorded in [DECISIONS.md](DECISIONS.md).
-
-That purpose is the reason Cork exists. A factory that builds an application and then maintains, updates and extends it with AI agents has to keep the application's architecture sound over time, without a person re-reading everything. In today's languages it can only police architecture from outside, with ratchet scripts, review rounds and conventions, and agents game counts and conventions. If every application the factory builds is written in Cork, the compiler holds the architecture instead: boundaries, data ownership and protected decisions become checks that a change must pass, and each change comes with an architecture diff. Locking the factory to Cork is what makes the service robust enough to be turnkey. The adoption benefit follows from the same choice: every application the factory delivers is a Cork application, and each one is evidence for the language.
-
-The rest of this thesis explains the problem, the principle and the features that purpose depends on.
-
 LLM agents now write or draft much of the world's new code. They are fast and capable, but they optimise for the check in front of them: the failing test, the lint rule, the review comment. Nobody is holding the shape of the application while they work. Over months, an application built this way drifts into a kluge: very large files, modules that import each other in loops, one business rule copied into several places, and data written by whoever happens to need it.
 
 Daniel put the opportunity this way: "LLMs find innovative ways to game their constraints, and there isn't a human architectural mind thinking about the design of the application as it evolves into a kluge; a language designed for LLMs in mind would be a better partner in software design; this is cork's opportunity."
