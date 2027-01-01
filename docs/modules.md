@@ -73,7 +73,7 @@ welcome(raw) = greet(raw)
 
 ## Read a module card
 
-Run `cork card` in a project or pass its directory. Use `cork card Cards.Labels` for one public module. For a machine-readable snapshot, `cork card --json` returns the project `revision`, `warnings` and a `cards` array in module name order. Even a single-module request checks the whole project. If that fails, fix the diagnostic before using a card.
+Run `cork card` in a project or pass its directory. The listing covers public modules in the source directory. Use `cork card Cards.Labels` for one public module. A named request can also select a checked dependency outside that directory. For a machine-readable snapshot, `cork card --json` returns the project `revision`, `warnings` and a `cards` array in module name order. Even a single-module request checks the whole project. If that fails, fix the diagnostic before using a card.
 
 - **Checked facts** describe public signatures, types, table ownership, published views, imports, `uses` and public children. A grant bounds a specific export. An empty bound permits no services. An absent bound leaves the signature rules in force. A grant alone does not require a caller to supply that service.
 - **Contracts and laws** list declared checks. Each has status `not run` because card neither runs verification nor loads JavaScript adapters. Use `cork verify --all --fresh` in a trusted project to obtain results.

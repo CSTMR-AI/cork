@@ -160,3 +160,13 @@ end`.replace('Save Drop','Save\n  Drop'))
   assert.equal(c.unclassifiedVerificationRuns,1)
   assert.throws(()=>report([{...combined,schema:v1.schema}]))
 })
+
+test('card stays read-only even during an opt-in feedback session',async t=>{
+  const dir=fixture(t)
+  writeFileSync(join(dir,'App.crk'),'module App export ()')
+  await start('cards')
+  const sessionDir=join(process.env.CORK_FEEDBACK_HOME,process.env.CORK_FEEDBACK_SESSION)
+  const before=readdirSync(sessionDir)
+  assert.equal((await run('card',dir,'--json')).status,0)
+  assert.deepEqual(readdirSync(sessionDir),before)
+})

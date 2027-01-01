@@ -183,3 +183,28 @@ send(v, work) = work()`
   assert.equal(issue.code,'CAPABILITY_EXCEEDED')
   assert.match(issue.suggestion,/bound/)
 })
+
+test('high fan-in retains the warning without publishing a private child name',t=>{
+  const clients = Array.from({length:5},(_,i)=>`  module Client${i} export ()
+    uses Hidden.Core
+  end`).join('\n')
+  const {card,run} = fixture(t,{'Hidden.crk':`module Hidden export ()
+  module Core export ()
+  end
+${clients}
+end`})
+  const result = card()
+  assert.equal(result.status,0)
+  assert.deepEqual(result.warnings.map(w=>w.code),['CATCHALL_WARNING'])
+  assert.doesNotMatch(JSON.stringify(result)+run('card').stderr,/Hidden\.Core|Client/)
+  assert.match(run('check').stderr,/Hidden\.Core/)
+})
+
+test('a dependency from outside the source directory can be read by its resolved name',t=>{
+  const {card} = fixture(t,{'App.crk':'module App export ()\nimport Money'})
+  const result = card('Money')
+  assert.equal(result.status,0)
+  assert.equal(result.cards[0].module,'Money')
+  assert.deepEqual(result.cards[0].facts.data.types.find(t=>t.name==='Money'),{name:'Money',visibility:'opaque'})
+  assert.doesNotMatch(JSON.stringify(result.cards[0].facts),/minor/)
+})

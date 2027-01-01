@@ -100,14 +100,18 @@ function moduleCard(m,{display,origins},constants,services) {
 }
 
 export function moduleCards({project,revision,checked,moduleGraph},target) {
-  const files = new Set(project.files), modules = new Map()
+  const files = new Set(project.files), modules = new Map(), visible = new Set()
   for (const {graph} of checked) {
     const constants = new Set(graph.items.filter(d=>d.kind === 'eq' && d.params === null).map(d=>d.id))
     const services = new Set()
     for (const m of graph.order) if (m.visible)
       for (const item of m.exports.values()) if (item.space === 'service') services.add(item.key)
     for (const m of graph.order) {
-      if (!m.visible || modules.has(m.name) || !files.has(m.file)) continue
+      if (!m.visible) continue
+      visible.add(m.name)
+      // List project sources by default. A caller can also request a
+      // checked dependency from a search directory by its public name.
+      if (modules.has(m.name) || !(files.has(m.file) || m.name === target)) continue
       modules.set(m.name,()=>moduleCard(m,graph,constants,services))
     }
   }
@@ -117,7 +121,8 @@ export function moduleCards({project,revision,checked,moduleGraph},target) {
     throw error
   }
   const cards = (target ? [target] : [...modules.keys()].sort()).map(name=>modules.get(name)())
-  return {revision,cards,warnings:fanInWarnings(moduleGraph)}
+  const warnings = fanInWarnings(moduleGraph,name=>visible.has(name) ? name : '(private)')
+  return {revision,cards,warnings}
 }
 
 function signature(entry) {
