@@ -130,22 +130,62 @@ function unstructuredRows(files) {
   return rows
 }
 
-function legacyRows(root,base,files) {
-  if (base===undefined) {
-    // Archives have no Git history. Verify the entire set of [id, row] pairs
-    // from fc34e15 in filename/row order before granting any defaults.
-    const rows=unstructuredRows(files)
-    if (rows.size && sha256(JSON.stringify([...rows]))!=='6825eafc9ae2d15b8c8bbb25438c6bce96063226231fd508665d14e0e8a96a5f')
-      throw Error('Missing compatibility.decision_sections outside the frozen assessments')
-    return rows
+function targetHistory(root,base) {
+  const commits=new Set()
+  // An archive may itself be inside another repository. Never borrow its refs.
+  if (!lstatSync(resolve(root,'.git'),{throwIfNoEntry:false})) {
+    if (base!==undefined) throw Error('Expected Git history for --base')
+    return commits
   }
-  const git=(...args)=>execFileSync('git',args,{cwd:root,encoding:'utf8'})
-  const paths=git('ls-tree','-z','--name-only',base,'--',records).split('\0')
-  return unstructuredRows(paths.filter(path=>path.endsWith('.json')).map(path=>
-    [path.slice(records.length),JSON.parse(git('show',base+':'+path))]))
+  function lookup(...args) {
+    try {
+      return execFileSync('git',args,{cwd:root,encoding:'utf8'}).trim()
+    } catch (error) {
+      if (error.status!==1) throw error
+      // Missing optional ref or no common ancestor.
+    }
+  }
+  const shared=tip=>{
+    const ancestor=lookup('merge-base','HEAD',tip)
+    if (ancestor) commits.add(ancestor)
+  }
+  if (base!==undefined) {
+    commits.add(base)
+    shared(base)
+  }
+
+  // Only GitHub's exact PR merge checkout has a known parent order. In a
+  // local merge the PR itself may be the first parent.
+  const {GITHUB_EVENT_NAME,GITHUB_REF,GITHUB_SHA,GITHUB_BASE_REF}=process.env
+  const merge=GITHUB_EVENT_NAME==='pull_request' && /^refs\/pull\/\d+\/merge$/.test(GITHUB_REF) &&
+    GITHUB_SHA===lookup('rev-parse','HEAD')
+  const tip=lookup('rev-parse','--verify','--quiet',merge?'HEAD^1':'refs/remotes/origin/'+(GITHUB_BASE_REF||'develop'))
+  if (tip && (base===undefined || lookup('merge-base',base,tip)===base)) shared(tip)
+  return commits
 }
 
-function reviewFiles(files,root,{legacy=new Map(),probes=[],coverage={}}={}) {
+function legacyRows(root,commits,files) {
+  const pending=unstructuredRows(files)
+  if (pending.size && !commits.size)
+    throw Error('Missing compatibility.decision_sections without target history. Fetch the target branch or use --base in a Git checkout.')
+  const legacy=new Set()
+  const git=(...args)=>execFileSync('git',args,{cwd:root,encoding:'utf8'})
+  for (const commit of commits) {
+    if (!pending.size) break
+    const paths=git('ls-tree','-z','--name-only',commit,'--',records).split('\0')
+    const previous=unstructuredRows(paths.filter(path=>path.endsWith('.json')).map(path=>
+      [path.slice(records.length),JSON.parse(git('show',commit+':'+path))]))
+    for (const [id,row] of pending) {
+      if (isDeepStrictEqual(previous.get(id),row)) {
+        legacy.add(id)
+        pending.delete(id)
+      }
+    }
+  }
+  return legacy
+}
+
+function reviewFiles(files,root,{legacy=new Set(),probes=[],coverage={}}={}) {
   const approvals=readDecisions(root)
   const all=new Map(),corrections=new Map()
   const ledger=ledgerEntries(readFileSync(recordPath(root,'lang/DECISIONS.md'),'utf8'))
@@ -159,7 +199,7 @@ function reviewFiles(files,root,{legacy=new Map(),probes=[],coverage={}}={}) {
     if (!Array.isArray(rows) || !rows.length) throw Error('Expected compatibility assessments in '+file)
     for (const [index,value] of rows.entries()) {
       const id=file+'#'+(index+1)
-      const row=assessRecord(legacy.has(id) && isDeepStrictEqual(legacy.get(id),value) ? {
+      const row=assessRecord(legacy.has(id) ? {
         decision_sections:citations.has(id) ? [citations.get(id)] : [],
         rejects_previously_accepted_programs:false,
         changes_runtime_behaviour_of_accepted_programs:false,...value
@@ -205,15 +245,16 @@ export function reviewRecords(rows,root=process.cwd(),file='assessment.json') {
 
 export function policy(root,base,probes=[]) {
   const {coverage}=readHistory(root)
-  if (base!==undefined) {
-    if (!/^[a-f0-9]{40}$/.test(base)) throw Error('Expected full base commit')
-    const paths=filter=>execFileSync('git',['diff','--no-renames','--name-only','-z','--diff-filter='+filter,base,'HEAD','--'],
+  if (base!==undefined && !/^[a-f0-9]{40}$/.test(base)) throw Error('Expected full base commit')
+  const commits=targetHistory(root,base)
+  if (base!==undefined) for (const commit of commits) {
+    const paths=filter=>execFileSync('git',['diff','--no-renames','--name-only','-z','--diff-filter='+filter,commit,'HEAD','--'],
       {cwd:root,encoding:'utf8'}).split('\0').filter(Boolean)
     reviewDiff(paths('A'),paths('a'))
   }
   const files=recordFiles(root,records)
   if (!files.length) throw Error('Missing compatibility assessments')
   const assessments=files.map(file=>[file,readRecord(root,records,file)])
-  reviewFiles(assessments,root,{legacy:legacyRows(root,base,assessments),probes,coverage})
+  reviewFiles(assessments,root,{legacy:legacyRows(root,commits,assessments),probes,coverage})
   return files
 }

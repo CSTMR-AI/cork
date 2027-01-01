@@ -340,17 +340,26 @@ test('a decision cannot add or replace its own approver',t=>{
   }
 })
 
-test('only unchanged unstructured rows from the Git base get defaults',t=>{
-  const {root,rows}=fixture(t)
-  const git=(...args)=>execFileSync('git',args,{cwd:root,encoding:'utf8'}).trim()
-  git('init','-q')
-  rows('prior',legacy,example)
-  git('add','scripts/stability/changes')
-  // An isolated test commit needs no local or global Git configuration.
+function gitHistory(root) {
   const identity={GIT_AUTHOR_NAME:'Test',GIT_AUTHOR_EMAIL:'test@example.invalid',
     GIT_COMMITTER_NAME:'Test',GIT_COMMITTER_EMAIL:'test@example.invalid'}
-  execFileSync('git',['commit','-qm','prior assessments'],{cwd:root,env:{...process.env,...identity}})
-  const sha=git('rev-parse','HEAD')
+  const git=(...args)=>execFileSync('git',args,{cwd:root,encoding:'utf8',env:{...process.env,...identity}}).trim()
+  git('init','-q')
+  const target=sha=>git('update-ref','refs/remotes/origin/'+(process.env.GITHUB_BASE_REF||'develop'),sha)
+  function commit(message,...parents) {
+    git('add','scripts/stability/changes')
+    const sha=git('commit-tree',git('write-tree'),'-m',message,...parents.flatMap(p=>['-p',p]))
+    git('update-ref','HEAD',sha)
+    return sha
+  }
+  return {commit,target}
+}
+
+test('only unchanged unstructured rows from the Git base get defaults',t=>{
+  const {root,rows}=fixture(t)
+  const {commit}=gitHistory(root)
+  rows('prior',legacy,example)
+  const sha=commit('prior assessments')
   const check=()=>policy(root,sha)
   check()
   rows('prior',legacy,legacy)
@@ -362,11 +371,109 @@ test('only unchanged unstructured rows from the Git base get defaults',t=>{
   assert.throws(check,/decision_sections/)
 })
 
+for (const mode of ['stale --base','no base']) {
+  test('PR #29 merge ref inherits the develop docs assessment with '+mode,t=>{
+    const {root,rows}=fixture(t)
+    const {commit,target}=gitHistory(root)
+    rows('prior',legacy)
+    const stale=commit('fc34e15')
+    rows('compatibility-markdown',example)
+    const pr=commit('7f3ee67',stale)
+    const docs={...legacy,class:'A',regression:'lang/docs-examples.test.mjs'}
+    const writeDocs=()=>rows('docs-syntax-idioms',docs)
+    rmSync(join(root,'scripts/stability/changes/compatibility-markdown.json'))
+    writeDocs()
+    const tip=commit('0082bea',stale)
+    target(tip)
+    rows('compatibility-markdown',example)
+    commit('refs/pull/29/merge',tip,pr)
+    const check=()=>policy(root,mode==='stale --base'?stale:undefined)
+    check()
+    rows('docs-syntax-idioms',{...docs,impact:'edited'})
+    assert.throws(check,/decision_sections/)
+    rows('docs-syntax-idioms',docs,docs)
+    assert.throws(check,/decision_sections/)
+    writeDocs()
+    rows('compatibility-markdown',legacy)
+    assert.throws(check,/decision_sections/)
+    rows('compatibility-markdown',example)
+    rows('new',docs)
+    assert.throws(check,/decision_sections/)
+  })
+
+  test('a later develop advance exempts only shared target rows in either merge order with '+mode,t=>{
+    const {root,rows}=fixture(t)
+    const {commit,target}=gitHistory(root)
+    rows('prior',legacy)
+    const stale=commit('base')
+    rows('next',legacy)
+    const next=commit('another develop assessment',stale)
+    rows('future',legacy)
+    target(commit('develop moves again',next))
+    rmSync(join(root,'scripts/stability/changes/future.json'))
+    rmSync(join(root,'scripts/stability/changes/next.json'))
+    rows('new',legacy)
+    const pr=commit('PR adds an unstructured assessment',stale)
+    rows('next',legacy)
+    const check=()=>policy(root,mode==='stale --base'?stale:undefined)
+    for (const parents of [[pr,next],[next,pr]]) {
+      commit('merge',...parents)
+      assert.throws(check,/decision_sections/)
+    }
+    rows('new',example)
+    check()
+    rows('future',legacy)
+    assert.throws(check,/decision_sections/)
+  })
+}
+
+test('a stale base still protects files added by develop before the merge',t=>{
+  const {root,rows}=fixture(t)
+  const {commit,target}=gitHistory(root)
+  rows('prior',legacy)
+  const stale=commit('prior')
+  rows('docs',legacy)
+  const tip=commit('develop',stale)
+  target(tip)
+  rows('docs',example)
+  commit('replace an inherited row with a structured one',tip)
+  assert.throws(()=>policy(root,stale),/Protected history changed/)
+})
+
+test('the GitHub merge checkout identifies the target parent even without a tracking ref',t=>{
+  const {root,rows}=fixture(t)
+  const {commit}=gitHistory(root)
+  rows('prior',legacy)
+  const stale=commit('prior')
+  rows('docs',legacy)
+  const tip=commit('develop',stale)
+  rows('new',example)
+  const merge=commit('GitHub merge',tip,stale)
+  const run=()=>execFileSync(process.execPath,['--input-type=module','-e',
+    `import {policy} from '${new URL('./policy.mjs',import.meta.url)}'
+      policy(process.cwd(),'${stale}')
+      policy(process.cwd())`],{cwd:root,stdio:'pipe',env:{...process.env,
+      GITHUB_EVENT_NAME:'pull_request',GITHUB_REF:'refs/pull/29/merge',GITHUB_SHA:merge}})
+  run()
+  rows('new',legacy)
+  assert.throws(run,/decision_sections/)
+})
+
+test('an archive without target history cannot attest unstructured rows',t=>{
+  const {rows,check}=fixture(t)
+  rows('prior',example)
+  check()
+  rows('prior',legacy)
+  assert.throws(check,/decision_sections/)
+})
+
 function preview(t) {
   const {root,folder}=fixture(t)
   for (const dir of ['changes','decisions']) cpSync(new URL(dir,import.meta.url),join(folder,dir),{recursive:true})
   copyFileSync(new URL('../../lang/DECISIONS.md',import.meta.url),join(root,'lang/DECISIONS.md'))
   const snapshot=JSON.parse(readFileSync(new URL('baselines/bcf8df0.json',import.meta.url)))
+  const {commit,target}=gitHistory(root)
+  target(commit('preview assessments'))
   const check=()=>policy(root,undefined,probeMinimums(base,snapshot))
   const edit=(file,change)=>{
     const path=join(folder,file)
