@@ -1,0 +1,7 @@
+module Orders export (positive, ordered)
+
+positive : List(Int) -> Int
+positive(xs) = fold(xs, 0, (total, x) -> if x > 0 then total + x else total)
+
+ordered : List(Int) -> List(Int)
+ordered(xs) = sort(xs)

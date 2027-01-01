@@ -12,6 +12,7 @@ Preview 2 and `0.1.0-preview.3` accepted all three cases. Read [Upgrade Cork](do
 
 ### Other changes
 
+- New guides cover [Cork for TypeScript developers](docs/typescript.md), [internationalization](docs/internationalization.md) and [performance tuning](docs/performance.md). The [glossary](docs/glossary.md) explains language terms and the [benchmark](docs/benchmarks.md) compares two small library operations.
 - Look up [diagnostic codes](docs/diagnostics.md) with checked reproductions and fixes.
 - Run [npm recipes](docs/recipes.md) against generated modules and use the page links to suggest edits or report documentation problems.
 - The npm archive includes the [M3 to-do example and TypeScript comparison](docs/examples.md). The documentation site identifies the package version and build commit when available.
