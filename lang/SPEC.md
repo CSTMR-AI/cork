@@ -70,7 +70,7 @@ A number starts with one or more decimal digits. It may have a decimal point fol
 
 Double quotes delimit Text. Write Unicode scalars directly except for controls, double quotes and backslashes. The escapes are `\n`, `\r`, `\t`, `\"`, `\\`, `\#` and `\u{hex}`. The last form encodes one scalar in one to six hexadecimal digits.
 
-Text has no interpolation. An unescaped `#{` inside a literal is a syntax error whose message shows the `<>` and `show` form, because readers of Elixir expect it to insert a value. Write `\#{` for those two characters.
+Text has no interpolation. An unescaped `#{` inside a literal is a syntax error whose message shows the `<>` and `show` form, because readers of Elixir expect it to insert a value. Write `\#{` for those two characters. `${name}` is ordinary text. After decoding escapes, check warns once per literal containing `${` followed by optional whitespace, an ASCII letter or `_`, and a later `}`. For example, `"\u{24}{name}"` and `"${name}"` have the same value and produce the same warning.
 
 The operator tokens are `|>`, `->`, `==`, `!=`, `<=`, `>=`, `<>`, `<`, `>`, `+`, `-`, `*`, `//`, `/`, `%`, `=`, `..`, `.`, `:`, `,`, `|`, `?` and `_`, plus the brackets. Longest match applies, so `<>` is one token and `a<b` needs no space.
 

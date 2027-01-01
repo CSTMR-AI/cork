@@ -9,7 +9,33 @@ import { tools, invoke, rootDirectory } from './tools.mjs'
 const supported = ['2025-11-25','2025-06-18','2025-03-26','2024-11-05']
 const object = v => v !== null && typeof v === 'object' && !Array.isArray(v)
 const maxLine = 4*1024*1024
+const maxResult = 192*1024
+const jsonBytes = value=>Buffer.byteLength(JSON.stringify(value))
 const fail = (id,code,message)=>({jsonrpc:'2.0',id,error:{code,message}})
+
+// Budget the serialized check, including revisions, JSON escapes and commas.
+// Stop at the first warning that won't fit, without serializing the entire list.
+function fitWarnings(data) {
+  const {warnings} = data
+  data.warnings = []
+  let bytes = jsonBytes(data)
+  for (const warning of warnings) {
+    const omitted = warnings.length-data.warnings.length-1
+    const notice = omitted ? Buffer.byteLength(',"warningsOmitted":'+omitted) : 0
+    bytes += jsonBytes(warning) + (data.warnings.length ? 1 : 0)
+    if (bytes+notice > maxResult) break
+    data.warnings.push(warning)
+  }
+  const omitted = warnings.length-data.warnings.length
+  if (!omitted) return
+  data.warningsOmitted = omitted
+  if (data.warnings.length || jsonBytes(data) <= maxResult) return
+  delete data.warnings
+  if (jsonBytes(data) <= maxResult) return
+  // Draft metadata can already fill the result. Preserve every original field.
+  delete data.warningsOmitted
+  return {warningsOmitted:omitted}
+}
 
 export function session(dir) {
   const root = rootDirectory(dir)
@@ -46,10 +72,12 @@ export function session(dir) {
     if (!tools.some(t=>t.name === params.name)) return fail(id,-32602,'Unknown Cork tool')
     const started=performance.now()
     let data = invoke(root,params.name,params.arguments)
-    if (Buffer.byteLength(JSON.stringify(data)) > 192*1024)
+    const meta = params.name === 'crk_check' && data.warnings?.length ? fitWarnings(data) : undefined
+    if (jsonBytes(data) > maxResult)
       data = {ok:false,error:'Result is too large. Choose a specific module, declaration, guide topic or smaller search page.'}
     interaction('mcp',params.name.slice(4),[root,params.arguments?.file],data.ok?0:1,data.diagnostics,performance.now()-started)
-    return reply({isError:!data.ok,content:[{type:'text',text:JSON.stringify(data)}],structuredContent:data})
+    return reply({isError:!data.ok,content:[{type:'text',text:JSON.stringify(data)}],structuredContent:data,
+      ...(meta && data.ok ? {_meta:meta} : {})})
   }
 }
 

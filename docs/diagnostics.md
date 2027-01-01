@@ -620,6 +620,28 @@ get : Int -> Maybe(Int) needs Database
 get(id) = Store.stock_view.read(id)
 ~~~
 
+## TEXT_INTERPOLATION
+
+A Text literal contains a placeholder such as `${name}` after escapes are decoded. Cork keeps the placeholder as text. Check reports one entry per matching literal in `warnings`. Exit status stays zero.
+
+Run `cork check . --json` with these files.
+
+`Main.crk`
+
+~~~cork
+greet : Text -> Text
+greet(name) = "hi ${name}"
+~~~
+
+**Fix** — Join with `<>`, using `show` for values that are not Text. To keep the characters, write `"$" <> "{name}"`.
+
+`Main.crk`
+
+~~~cork
+greet : Text -> Text
+greet(name) = "hi " <> name
+~~~
+
 ## TYPED_FAILURE
 
 Running main raised an unhandled typed failure.
