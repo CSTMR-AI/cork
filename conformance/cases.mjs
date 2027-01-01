@@ -7,6 +7,13 @@ function pendingCase(id) {
   return { id, pending: true, expected: pending[id] }
 }
 
+function checkM4(source) {
+  return ctx => {
+    ctx.writeFiles({ 'Wallet.crk': source })
+    return ctx.runCork(['check', '--json', 'Wallet.crk'])
+  }
+}
+
 function requireSuccess(result, label) {
   if (result.status !== 0) throw new Error(label + ' failed: ' + result.output)
   return result
@@ -394,35 +401,22 @@ end
   {
     id: 'm4-currency-money',
     milestone: 'M4',
-    expected: { exitCode: 0, ok: true, diagnosticCodes: [], command: 'check', stderr: '' },
-    gap: 'Plain Money cannot distinguish currencies',
-    description: 'Plain Money addition is accepted and the two operands carry no currency distinction.',
-    execute(ctx) {
-      ctx.writeFiles({
-        'Wallet.crk': `module Wallet export (Money, add, first, second, combined)
-type Money do
-  Money(Int)
-end
-add : (Money, Money) -> Money
-add(Money(left), Money(right)) = Money(left + right)
-first : Money
-first = Money(500)
-second : Money
-second = Money(800)
-combined : Money
-combined = add(first, second)
-`,
-      })
-      return ctx.runCork(['check', '--json', 'Wallet.crk'])
-    },
+    expected: { exitCode: 1, ok: false, diagnosticCodes: ['TYPE_MISMATCH'], command: 'check', stderr: '',
+      diagnosticMessages: ['expected Money.AUD, found Money.NZD'] },
+    description: 'Adding AUD to NZD requires explicit conversion.',
+    execute: checkM4(`module Wallet export (combined)
+import Money
+combined : Money.Money(Money.AUD)
+combined = Money.add(Money.of(Money.AUD, 500), Money.of(Money.NZD, 800))
+`),
   },
   {
-    ...pendingCase('m4-narrow-capabilities'),
+    id: 'm4-narrow-capabilities',
     milestone: 'M4',
-    description: 'A narrow capability declaration on an export restricts effect access.',
-    execute(ctx) {
-      ctx.writeFiles({
-        'Refunds.crk': `module Refunds export (pay needs RefundWriter)
+    description: 'An export restricted to RefundWriter cannot access Database.',
+    expected: { exitCode: 1, ok: false, diagnosticCodes: ['CAPABILITY_EXCEEDED'], command: 'check', stderr: '',
+      diagnosticMessages: ['Export pay requires Database, which is outside its declared capabilities (RefundWriter)'] },
+    execute: checkM4(`module Wallet export (pay needs RefundWriter)
 service RefundWriter do
   write_refund : Int -> Unit
 end
@@ -434,10 +428,40 @@ pay(id) = do
   RefundWriter.write_refund(id)
   Database.write(id)
 end
-`,
-      })
-      return ctx.runCork(['check', '--json', 'Refunds.crk'])
-    },
+`),
+  },
+  {
+    id: 'm4-valid-capabilities',
+    milestone: 'M4',
+    description: 'A writer can use its granted service.',
+    expected: { exitCode: 0, ok: true, diagnosticCodes: [], command: 'check', stderr: '' },
+    execute: checkM4(`module Wallet export (pay needs RefundWriter)
+service RefundWriter do write : Int -> Unit end
+pay : Int -> Unit needs RefundWriter
+pay(id) = RefundWriter.write(id)
+`),
+  },
+  {
+    id: 'm4-pure-export',
+    milestone: 'M4',
+    description: 'An empty capability bound forbids a service call.',
+    expected: { exitCode: 1, ok: false, diagnosticCodes: ['CAPABILITY_EXCEEDED'], command: 'check', stderr: '',
+      diagnosticMessages: ['Export pure_fn requires Clock, which is outside its declared capabilities (none)'] },
+    execute: checkM4(`module Wallet export (pure_fn needs ())
+pure_fn : () -> Unit needs Clock
+pure_fn() = Clock.wait(seconds(1))
+`),
+  },
+  {
+    id: 'm4-convert-money',
+    milestone: 'M4',
+    description: 'An explicit directional rate converts AUD to NZD.',
+    expected: { exitCode: 0, ok: true, diagnosticCodes: [], command: 'check', stderr: '' },
+    execute: checkM4(`module Wallet export (converted)
+import Money
+converted : () -> Money.Money(Money.NZD) fails Money.InvalidRate
+converted() = Money.convert(Money.of(Money.AUD, 500), Money.rate(Money.AUD, Money.NZD, 108, 100))
+`),
   },
   {
     ...pendingCase('m5-module-cards'),

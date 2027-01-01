@@ -105,7 +105,7 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
     const items = parent ? header.items : entry.body
     const m = {name,shortName,parent,file,text,header,items,
       decls:items.filter(checkable),imports:new Map(),uses:new Set(),scope:new Map(),exports:new Map(),
-      records:new Set(),children:[],qualifiers:new Set(),qualifiedOwners:new Set(),qualifierAt:new Map(),state:'new'}
+      records:new Set(),reexports:[],children:[],qualifiers:new Set(),qualifiedOwners:new Set(),qualifierAt:new Map(),state:'new'}
     names.set(name,m)
     entry.modules.set(name,m)
     entry.records.push(m)
@@ -242,7 +242,8 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
   // Keep source spelling separate from linker keys. A user name can never
   // spell a generated key, even when it contains double underscores.
   const hasTables = order.some(m => m.decls.some(d => d.kind === 'table'))
-  const linked = hasTables || !!projectSeparator || order.length > 1 || /\bPrelude\./.test(source) ||
+  const hasBounds = order.some(m => m.header?.entries.some(e => e.needs))
+  const linked = hasBounds || hasTables || !!projectSeparator || order.length > 1 || /\bPrelude\./.test(source) ||
     root.decls.some(d => (d.kind === 'provider' || /^[A-Z]/.test(d.id) && d.kind !== 'impl') && preludeNames.has(d.id) ||
       // Foreign signatures are module values, including names like Json.decode.
       d.kind === 'foreign' && d.methods.some(op=>preludeNames.has(op.id)) ||
@@ -351,7 +352,9 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
         }
       }
     }
-    if (m.header) listing(m.header,m.header.entries,m.scope,m.exports)
+    // A bounded value may be a listed import. Bind those exports after
+    // their dependencies, keeping the original declaration as the target.
+    if (m.header) listing(m.header,m.header.entries.filter(e=>!e.needs),m.scope,m.exports)
     return () => {
       for (const [id,{d,dep,entries,imported}] of m.imports) {
         checkImport(m,dep,d)
@@ -367,6 +370,16 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
             error(d,`declared dependency ${id} must be imported behind a qualifier (use import ${id} without a list)`)
         }
         listing(d,entries,dep.exports,m.scope,dep)
+      }
+      for (const e of m.header?.entries || []) {
+        if (!e.needs) continue
+        context.set(e,m)
+        const target = lookupBinding(m.scope,'value',e.id)
+        if (target?.d.kind !== 'sig' || target.parent)
+          error(e,'needs requires a function or value export: '+e.id)
+        const item = {...target,exposed:false}
+        bind(m.exports,item,e)
+        if (target.owner !== m) m.reexports.push(item)
       }
       for (const item of m.scope.values()) {
         if (item.space === 'service' && (item.id === m.name || item.id === 'Prelude' || lookupBinding(m.scope,'module',item.id)))
@@ -410,6 +423,17 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
     }
   }
 
+  // Resolve a signature once in its declaring scope, but check the resolved
+  // bindings at every public boundary, including chains of re-exports.
+  const publications = new Map(), bounds = new Map()
+  for (const m of order) {
+    const entries = new Map(m.header?.entries.map(e=>[e.id,e]))
+    for (const item of m.exports.values()) {
+      if (item.space === 'module' || item.d.kind === 'data' && !item.exposed) continue
+      if (!publications.has(item.d)) publications.set(item.d,[])
+      publications.get(item.d).push({module:m,entry:entries.get(item.id)})
+    }
+  }
   for (const m of order) inModule(m.file,m.text,()=>link(m))
   function link(m) {
     function missing({space,id,dep,prefix,name},pos) {
@@ -439,12 +463,27 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
     }
     function use(space,id,pos,pub = false) {
       const {entry:item,prelude} = find(space,id,pos)
-      if (pub && item?.owner) {
-        const local = item.owner === m && !lookupBinding(m.exports,space,item.id)
-        const privateNested = m.visible && item.owner !== m && !item.owner.visible
-        if (local || privateNested) error(pos,'public signature mentions private '+space+' '+id)
+      if (pub && item?.owner) for (const {module:exporter,entry} of pub) {
+        const local = item.owner === exporter
+        const privateNested = exporter.visible && !local && !item.owner.visible
+        // A bound can name its own module's service without publishing the
+        // methods. That exception does not travel with a re-export.
+        const bounded = local && space === 'service' && entry?.needs
+        if (!privateNested && (bounded || lookupBinding(item.owner.exports,space,item.id))) continue
+        const prefix = exporter.name+'.'
+        const full = item.owner.name+'.'+item.id
+        const name = exporter === m ? id : full.startsWith(prefix) ? full.slice(prefix.length) : full
+        inModule(exporter.file,exporter.text,()=>error(exporter === m ? pos : entry,
+          'public signature mentions private '+space+' '+name))
       }
       return item?.key || prelude || id
+    }
+    for (const e of m.header?.entries || []) {
+      if (!e.needs) continue
+      const item = lookupBinding(m.exports,'value',e.id)
+      item.capabilities = [...new Set(e.needs.map(id=>use('service',id,e,[{module:m,entry:e}])))]
+      if (!bounds.has(item.d)) bounds.set(item.d,[])
+      bounds.get(item.d).push({module:m,entry:e,granted:item.capabilities})
     }
     const findValue = (id,pos) => find('value',id,pos).entry
     const linkAccess = linkTables(m,findValue)
@@ -474,12 +513,11 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
       for (const r of x.requirements || x.parents || []) r.id = use('interface',r.id,r,pub)
       for (const [key,v] of Object.entries(x)) {
         const pat = pattern || key === 'pat' || key === 'failure' || key === 'params' && x.kind === 'eq'
-        walk(v,pub && key !== 'body' && key !== 'filter' && key !== 'state',pat)
+        walk(v,['body','filter','state'].includes(key) ? false : pub,pat)
       }
     }
     for (const d of m.decls) {
       const id = d.id
-      const pub = [...m.exports.values()].some(e => e.d === d && (d.kind !== 'data' || e.exposed))
       if (d.kind === 'impl') {
         const iface = find('interface',id,d).entry
         const target = find('type',d.target,d).entry
@@ -491,7 +529,7 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
       if (d.kind === 'interface' || d.kind === 'foreign')
         for (const op of d.methods) if (op.kind === 'sig') op.id = m.key(op.id)
       for (const c of d.constructors || []) c.id = m.key(c.id)
-      walk(d,pub)
+      walk(d,publications.get(d))
       if (d.kind === 'impl') d.target = d.head.name
     }
   }
@@ -499,6 +537,6 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
   for (const m of order) m.decls.forEach((item,index) => { item.checkIndex = m.name+':'+index })
   const display = text => linked ? text.replace(/[A-Za-z]\w*/g,id => origins.get(id) || id) : text
   const items = [...(root.header ? [root.header] : []),...order.flatMap(m => m.decls)]
-  return {root,order,context,origins,linked,display,spelling,entry,hasTables,
+  return {root,order,context,origins,linked,display,spelling,entry,hasTables,bounds,
     items}
 }

@@ -1,0 +1,14 @@
+[
+  {
+    "class": "C",
+    "decision_sections": [36],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "Restore develop's recursive evidence checks in the M4 proof cache. Only finished proofs for the same interface, resolved type and argument origins can be reused within a derivation scope.",
+    "evidence": "Develop (3655ede) rejects both orders of Pair(Nest(List(a)), Nest(a)) given Eq(Nest(List(List(a)))) because Eq(a) is missing. The unreleased M4 commit 9f6359e incorrectly accepted the first order and a cycle through an explicit implementation. Both rejections are restored. The Int control retains develop's proof structure. scripts/check-m4-acceptance.mjs compares 360 accepted fixtures, six controls, 135 bounded variants and 512 rejections including the two orders.",
+    "migration": "Programs accepted on develop need no edits for this fix. Recheck work from the intermediate M4 build and supply missing evidence.",
+    "rollback": "Restore the prior supported compiler pin and matching generated files. Avoid the intermediate M4 build with unsound proof reuse.",
+    "regression": "lang/compiler/proof-memo.test.mjs",
+    "notes": "The deep law checker and roundtrip stack overflows and exponential proof size for branching recursive derivations also occur on develop. They remain outside this fix."
+  }
+]

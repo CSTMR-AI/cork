@@ -10,7 +10,7 @@ import { describeAdapter } from './imports.mjs'
 export function publicExports(m) {
   if (!m.visible) return new Map()
   const entries = m.header ? m.header.entries : [{id:'main'}]
-  return new Map(entries.map(e=>[m.key(e.id),e.id]))
+  return new Map(entries.map(e=>[e.needs ? m.exports.get('value:'+e.id).key : m.key(e.id),e.id]))
 }
 
 export function exclusion(d,hidden) {
@@ -35,7 +35,7 @@ export function interopReport(graphs,revision) {
     if (modules.has(m.name)) continue
     const functions = [], adapters = [], codecs = [], providers = []
     const exported = publicExports(m)
-    for (const d of m.decls) {
+    for (const d of [...m.decls,...m.reexports.map(item=>item.d)]) {
       if (d.kind === 'foreign') {
         const {specifier,host,methods} = describeAdapter(d,graph.origins)
         adapters.push({specifier,host,methods:methods.map(row=>({
@@ -91,6 +91,7 @@ export function interopText(result) {
   for (const m of result.modules) {
     lines.push(m.name+' · '+m.file)
     for (const f of m.functions) lines.push('  '+f.mode.padEnd(12)+f.name+' : '+f.signature.type+
+      (f.signature.capabilities ? ' · export needs ('+f.signature.capabilities.join(', ')+')' : '')+
       (f.reason ? ' · '+f.reason : ''))
     for (const p of m.providers) lines.push('  provider    '+p.name+' for '+p.service)
     for (const c of m.codecs) {

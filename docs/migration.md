@@ -19,10 +19,11 @@ Cork now has its own distribution. The compiler still reads the same source file
 ## Upgrade to 0.2.0-preview.3
 
 This is a breaking preview. The earlier preview 3 pin was `0.1.0-preview.3`.
-Both that pin and preview 2 accepted the three cases below. Check your
+Both that pin and preview 2 accepted the four cases below. Check your
 [record access](#move-hidden-record-access-into-the-defining-module),
-[service keys](#qualify-colliding-service-keys) and
-[handling of host defects](#handle-rejected-application-calls).
+[service keys](#qualify-colliding-service-keys),
+[handling of host defects](#handle-rejected-application-calls) and
+[error payloads](#use-transparent-error-payloads).
 Keep the previous compiler, lockfile and output available while testing.
 
 ## Rename a preview module called Prelude
@@ -104,6 +105,31 @@ could also have rolled back despite apparent success. Inspect rows and
 migration versions before retrying. To roll back, drain the new application
 and restore the previous deployment and lockfile together. Have callbacks
 throw `Error` objects to avoid false success on the old pin.
+
+## Use transparent error payloads
+
+Earlier compilers accepted `error Bad(Secret)` when `Secret` was opaque.
+The checker now reports `error payload requires transparent data with Eq`
+even when the opaque value sits inside a list, record or another error union.
+
+Make the payload transparent, or have the owner expose a safe projection.
+For example, the owner can export `Detail(..)` and `describe` while keeping
+the fields of `Secret` private.
+
+~~~text
+opaque type Secret = { code: Int, token: Text }
+type Detail = { code: Int }
+describe : Secret -> Detail
+describe(secret) = { code: secret.code }
+error Bad(Detail)
+~~~
+
+Replace `Bad(secret)` with `Bad(describe(secret))`. Wrapping the entire
+secret in a record still exposes it. Update handlers, saved JSON and host
+callbacks to use the new fields. Run `cork check --suggest --json`,
+`cork verify --all --fresh` and `cork build` on both pins. Test the JSON
+round trip and host response. For rollback, restore the previous source,
+compiler, lockfile, generated files, adapters and matching data together.
 
 ## Evaluate preview 3
 

@@ -119,7 +119,11 @@ function read(tokens, raw, parts) {
       const id = /^[A-Z]/.test(peek()) ? upper() : lower()
       const expose = /^[A-Z]/.test(id) && eat('(')
       if (expose) { take('..'); take(')') }
-      return { id, expose }
+      if (!eat('needs')) return { id, expose }
+      const bound = tokens[i-1]
+      if (/^[A-Z]/.test(id)) error(bound,'needs applies only to value exports')
+      const needs = eat('(') ? group(()=>qualified()) : [qualified()]
+      return { ...bound, id, expose, needs }
     }) : null
     if (!entries) error(pos,'expected exports')
     return { ...pos, kind:'module', id, entries }

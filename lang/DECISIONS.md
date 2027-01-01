@@ -702,3 +702,33 @@ their existing Result channel. The [host defect decision](../scripts/stability/d
 isolates the two runtime behaviours in separately pinned deployments.
 [Handle rejected application calls](../docs/migration.md#handle-rejected-application-calls)
 before upgrading.
+
+## 62. Bound service requirements at the export
+
+An optional export bound gives reviewers a separate limit that survives
+changes to the function signature. Check the resolved declaration and its
+body, including calls and provider dependencies. Compare service identities
+as sets in architecture diffs. Keep actual adapter requirements in the
+signature so unused grants cost callers nothing.
+
+## 63. Represent currencies in an ordinary library module
+
+A type parameter distinguishes currencies without reserving any names.
+Opaque amounts and directional rates make mixed arithmetic and unchecked
+rates unrepresentable through the public constructors. Integer products and
+floor division permit one rounding step with symmetric ties to even. Local
+modules retain the usual search priority.
+
+## 64. Require transparent error payloads at every depth (class D)
+
+Error unions carry their members' data across JSON and JavaScript boundaries.
+Encoding a hidden representation could erase a type parameter, and decoding
+could bypass the checks in an opaque type's constructor. Reject opaque values
+in error fields, including inside containers, records and other error unions.
+An explicit Eq implementation cannot make the representation transparent.
+Follow every member's payload when checking foreign signatures and deriving
+Json evidence.
+
+The [opaque error payload decision](../scripts/stability/decisions/opaque-error-payloads.json)
+covers the rejection of previously accepted declarations. Before upgrading,
+[project opaque values into transparent error data](../docs/migration.md#use-transparent-error-payloads).

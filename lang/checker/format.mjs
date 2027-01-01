@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
+import { appendAll } from './arrays.mjs'
 import { resolved } from './resolved.mjs'
 import { parse, sourceTree } from './parser.mjs'
 import { layout, tokenize, reserved } from './source.mjs'
@@ -56,8 +57,12 @@ function wrap(tokens, depth, clauses = true) {
     return [0,...points].flatMap((start,i) =>
       wrap(tokens.slice(start,points[i]),depth + Number(i > 0),false))
   }
-  const clausesAt = indexes(['given','needs','fails'])
-  if (clauses && tokens.some(t => t.signature) && clausesAt.length) return split(clausesAt)
+  // Export bounds belong to their list entries. Only signature clauses
+  // can be split independently of the surrounding group.
+  if (clauses && tokens.some(t => t.signature)) {
+    const clausesAt = indexes(['given','needs','fails'])
+    if (clausesAt.length) return split(clausesAt)
+  }
   for (let i = 0; i < tokens.length; i++) {
     if (!['(','[','{'].includes(tokens[i].text)) continue
     let level = 1
@@ -110,7 +115,7 @@ export function format(source) {
   let pendingModule
   const brackets = [0]
   function flush() {
-    if (line.length) result.push(...wrap(line,depth+extra))
+    if (line.length) appendAll(result,wrap(line,depth+extra))
     line = []
   }
   for (const t of raw) {

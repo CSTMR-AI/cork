@@ -3,8 +3,9 @@ import { load, lookupBinding } from './modules.mjs'
 import { baseArities, prelude } from './prelude.mjs'
 import { textValue } from './source.mjs'
 import { parse, error } from './parser.mjs'
-import { type, fn, fresh, union, resolve, solve, accept, instantiate, substitute, members, show } from './types.mjs'
+import { type, appliedType, fn, fresh, union, resolve, solve, accept, instantiate, substitute, members, show, payloadTypes } from './types.mjs'
 import { resolved } from './resolved.mjs'
+import { inferNeeds } from './needs.mjs'
 import { instances } from './interfaces.mjs'
 import { coverage } from './patterns.mjs'
 
@@ -105,6 +106,10 @@ function checkGeneratedNames(graph) {
   }
 }
 
+// Check prelude equations in their own scope once. Keep their typed calls
+// separate from application declarations, evidence and generated code.
+let preludeBodies
+
 function checkFile(source,tree,library,runnable = false,graph) {
   const globals = new Map(), errors = new Map(), services = new Set()
   const data = new Map()
@@ -114,6 +119,7 @@ function checkFile(source,tree,library,runnable = false,graph) {
   const moduleName = items[0].kind === 'module' ? items[0].id : 'Main'
   const localNames = new Set(items.flatMap(d => [d.id,...(d.constructors || []).map(c => c.id)]))
   const dependencies = new Map()
+  const bodies = library || graph?.bounds.size ? new Map() : null
   let owner
   let nextSlot = 0
   const arities = new Map(baseArities)
@@ -127,13 +133,14 @@ function checkFile(source,tree,library,runnable = false,graph) {
   // A source declaration takes priority over its implicit prelude import.
   const shadows = new Set(items.filter(d => d.kind === 'sig').map(d => d.id))
   for (const d of builtins) d.builtin = true
-  const algebra = instances([...builtins,...items],arities,data)
+  const algebra = instances([...builtins,...items],arities,data,errors)
   const definitions = new Map()
   const pending = []
   const tests = []
   const providers = new Map()
   services.add('Js')
-  if (graph?.hasTables) services.add('Database')
+  if (graph?.hasTables || graph?.bounds.size) services.add('Database')
+  if (graph?.bounds.size) services.add('Random')
   const simulated = id => ['Console','Clock'].includes(id) || (graph?.hasTables && id === 'Database')
   const serviceDefs = new Map()
   function define(id, t, sig = {}) {
@@ -158,6 +165,36 @@ function checkFile(source,tree,library,runnable = false,graph) {
       serviceDefs.set(d.id,d)
     }
   }
+  for (const targets of graph?.bounds.values() || []) for (const {entry,granted} of targets) {
+    for (const id of granted) if (!services.has(id)) error(entry,'unknown service '+id)
+  }
+
+  function setOwner(id) {
+    owner = id
+    if (!owner) return
+    if (!dependencies.has(owner)) dependencies.set(owner,new Set())
+    if (bodies && !bodies.has(owner)) bodies.set(owner,{needs:new Set(),calls:[]})
+  }
+  function recordCall(callee,supplies,node,service,vars) {
+    if (bodies && owner) bodies.get(owner).calls.push({callee,supplies,node,service,vars})
+  }
+  function checkBounds() {
+    if (!preludeBodies) checkPrelude()
+    const required = inferNeeds(new Map([...preludeBodies,...bodies]),algebra,graph.bounds)
+    for (const [sig,targets] of graph.bounds) for (const {module:m,entry,granted} of targets) {
+      const denied = [...required.get(sig.id)].filter(id=>!granted.includes(id))
+      if (!denied.length) continue
+      const names = ids => ids.map(id=>{
+        const full = graph.display(id)
+        const short = full.split('.').at(-1)
+        const local = lookupBinding(m.scope,'service',short)
+        if (local?.key === id) return short
+        return local && full === short ? 'Prelude.'+full : full
+      }).sort().join(', ')
+      error(entry,`Export ${entry.id} requires ${names(denied)}, which is outside its declared capabilities (${names(granted) || 'none'})`,
+        {code:'CAPABILITY_EXCEEDED'})
+    }
+  }
   function validate(t, variables = true) {
     if (t.name === 'Errors') {
       if (!t.args.length) error(t,'empty error union')
@@ -174,20 +211,6 @@ function checkFile(source,tree,library,runnable = false,graph) {
     } else if (!variables || !/^[a-z]/.test(t.name) || t.args.length > 1) error(t,'unknown type ' + t.name)
     t.args.forEach(x => validate(x,variables))
   }
-  // Check structural equality transitively, stopping at a recursive back edge.
-  // Check actual parameters before following a declaration's fields.
-  function comparable(t, seen = new Set(), field = false) {
-    t = resolve(t)
-    if (t.name === 'Fn' || t.name === '?') return false
-    if (/^[a-z]/.test(t.name)) return field
-    if (t.name === 'Errors') return true
-    if (!t.args.every(a => comparable(a,seen,field))) return false
-    const decl = data.get(t.name)
-    if (!decl || seen.has(t.name)) return true
-    const path = new Set(seen).add(t.name)
-    if (decl.fields) return decl.fields.every(f => comparable(f.value,path,true))
-    return decl.constructors.every(c => c.args.every(a => comparable(a,path,true)))
-  }
   function signature(d, service) {
     if (d.kind !== 'sig') error(d,'expected method signature')
     validate(d.type)
@@ -198,14 +221,31 @@ function checkFile(source,tree,library,runnable = false,graph) {
       error(d,'service methods require ordinary parameters and implicit needs')
     define(service ? service + '.' + d.id : d.id,d.type,service ? { ...d, service, needs:[service] } : d)
   }
-  function transferable(t,seen = new Set(),field = false) {
-    if (t.name === 'Fn' || !field && /^[a-z]/.test(t.name)) return false
-    if (!t.args.every(a=>transferable(a,seen,field))) return false
-    const d = data.get(t.name)
-    if (!d || seen.has(t.name)) return true
-    if (d.opaque) return false
-    const parts = d.fields?.map(f=>f.value) || d.constructors.flatMap(c=>c.args)
-    return parts.every(a=>transferable(a,new Set(seen).add(t.name),true))
+  // Preserve the distinct structural rules for error fields and foreign
+  // signatures. Error unions are checked at their own declarations. Only
+  // opacity needs to be checked across those boundaries (§64).
+  const transparent = new Set(), comparable = new Set(), concrete = new Set()
+  function transferable(root,foreign = false) {
+    for (const {t} of payloadTypes(root,data,errors,transparent))
+      if (data.get(t.name)?.opaque) return false
+
+    const seen = foreign ? concrete : comparable
+    const work = [{t:root,field:false}]
+    for (const {t,field} of work) {
+      if (t.name === 'Fn' || t.name === '?') return false
+      if (/^[a-z]/.test(t.name)) {
+        if (!field) return false
+        if (!foreign) continue
+      }
+      if (t.name === 'Errors') continue
+      for (const arg of t.args) work.push({t:arg,field})
+      const decl = data.get(t.name)
+      if (!decl || seen.has(decl)) continue
+      seen.add(decl)
+      const parts = decl.fields?.map(f=>f.value) || decl.constructors.flatMap(c=>c.args)
+      for (const part of parts) work.push({t:part,field:true})
+    }
+    return true
   }
   for (const op of algebra.operations) if (!shadows.has(op.id)) signature(op)
   let current
@@ -217,7 +257,7 @@ function checkFile(source,tree,library,runnable = false,graph) {
     }
     current = null
     if (d.kind === 'data') {
-      const out = type(d.id,...d.vars.map(n => type(n)))
+      const out = appliedType(d.id,d.vars.map(n => type(n)))
       if (d.fields) {
         if (new Set(d.fields.map(f => f.id)).size !== d.fields.length) error(d,'duplicate field')
         d.fields.forEach(f => validate(f.value))
@@ -233,13 +273,13 @@ function checkFile(source,tree,library,runnable = false,graph) {
     }
     if (d.kind === 'error') d.args.forEach(x => {
       validate(x,false)
-      if (!comparable(x)) error(x,'error payload requires transparent data with Eq')
+      if (!transferable(x)) error(x,'error payload requires transparent data with Eq')
     })
     if (d.kind === 'service') d.methods.filter(m => m.kind === 'sig').forEach(m => signature(m,d.id))
     if (d.kind === 'foreign') for (const m of d.methods) {
       if (m.needs.join() !== 'Js' || m.fails.join() !== 'JsError,BadData' || m.type.params?.some(p => p.block))
         error(m,'foreign function requires needs Js fails JsError, BadData')
-      if (m.type.name !== 'Fn' || m.requirements.length || !m.type.args.every(a=>transferable(a)))
+      if (m.type.name !== 'Fn' || m.requirements.length || !m.type.args.every(a=>transferable(a,true)))
         error(m,'foreign signature requires concrete transparent data')
       signature(m)
     }
@@ -299,7 +339,12 @@ function checkFile(source,tree,library,runnable = false,graph) {
       done.add(service)
     }
     // Every binding must be well supplied, even if no method is called.
-    for (const n of local.keys()) expand(n)
+    for (const [service,provider] of local) {
+      expand(service)
+      // The provider's inferred needs see the same simultaneous supplies
+      // as its declared needs, even when the body never calls its methods.
+      recordCall(provider.id,supplies)
+    }
     const actual = effects()
     const t = infer(x.body,{ ...ctx, effects:actual, supplies },expected)
     for (const n of actual.needs) expand(n)
@@ -343,6 +388,7 @@ function checkFile(source,tree,library,runnable = false,graph) {
       arg.args = arg.args.filter(a => a.name !== '_')
       algebra.request(node,ctx,r.id,arg,node.id)
     }
+    recordCall(node.id,ctx.supplies,node,g.service,vars)
     node.inferred = instantiated
     return { ...g, type:instantiated, params:g.type.params }
   }
@@ -451,6 +497,10 @@ function checkFile(source,tree,library,runnable = false,graph) {
     const vars = new Map(d.vars.map((n,i) => [n,t.args[i]]))
     return new Map(d.fields.map(f => [f.id,substitute(f.value,vars)]))
   }
+  function operator(x,ctx,id,t,operation) {
+    algebra.request(x,ctx,id,t,operation)
+    recordCall(operation,ctx.supplies,x)
+  }
   function expression(x,ctx,expected) {
     const checkAt = (v,t) => infer(v,ctx,t)
     if (ctx.atomic && (['parallel','race','timeout','with'].includes(x.kind) || x.kind === 'retry' && x.delay))
@@ -487,7 +537,7 @@ function checkFile(source,tree,library,runnable = false,graph) {
         if (!t || t.name === '?' || t.name === '@') {
           const choices = [...data.values()].filter(d => visible(x,d.id) && d.fields?.length === names.size && d.fields.every(f => names.has(f.id)))
           if (choices.length !== 1) error(x,'expected unique record type')
-          t = type(choices[0].id,...choices[0].vars.map(fresh))
+          t = appliedType(choices[0].id,choices[0].vars.map(fresh))
         }
         const fs = recordFields(t,x)
         if (!x.base && fs.size !== names.size) error(x,'missing record fields')
@@ -529,7 +579,7 @@ function checkFile(source,tree,library,runnable = false,graph) {
         if (['==','!='].includes(x.op)) {
           const left = checkAt(x.left)
           checkAt(x.right,left)
-          if (!ctx.law) algebra.request(x,ctx,'Eq',left,'equal')
+          if (!ctx.law) operator(x,ctx,'Eq',left,'equal')
           return bool
         }
         const t = checkAt(x.left,['and','or'].includes(x.op) ? bool : undefined)
@@ -540,8 +590,8 @@ function checkFile(source,tree,library,runnable = false,graph) {
             error(x,'expected nonzero Int literal divisor')
         }
         if (x.op === '/' && t.name !== 'Float') error(x,'division requires Float')
-        if (x.op === '<>') algebra.request(x,ctx,'Semigroup',t,'concat')
-        else if (['<','>','<=','>='].includes(x.op)) algebra.request(x,ctx,'Ord',t,'lte')
+        if (x.op === '<>') operator(x,ctx,'Semigroup',t,'concat')
+        else if (['<','>','<=','>='].includes(x.op)) operator(x,ctx,'Ord',t,'lte')
         else if (!['and','or'].includes(x.op) && !['Int','Decimal','Float'].includes(t.name)) error(x,'expected number')
         return ['<','>','<=','>='].includes(x.op) ? bool : t
       }
@@ -640,13 +690,27 @@ function checkFile(source,tree,library,runnable = false,graph) {
     const { type:t, value } = provider.state
     validate(t)
     const actual = effects()
+    setOwner(bodies && provider.id)
     infer(value,{ locals:new Map(), effects:actual },t)
+    setOwner(null)
     if (actual.needs.size || actual.fails.size) error(value,'state initializer must be pure')
   }
+  function missingEffect(sig,key,n) {
+    const m = graph?.context.get(sig)
+    const short = graph?.origins.get(n)?.split('.').at(-1)
+    const local = short && m && lookupBinding(m.scope,key === 'fails' ? 'type' : 'service',short)?.key === n
+    error(sig,`${sig.id} omits ${key} ${n}`,{code:'MISSING_EFFECT',effect:key,
+      actual:local ? short : (graph?.display(n) || n)})
+  }
   const checked = []
+  let missing
   for (const [sig,eqs] of definitions) {
-    owner = sig.provider || sig.implementation ? null : sig.id
-    if (owner) dependencies.set(owner,new Set())
+    // Methods have distinct bodies even when their names coincide.
+    if (bodies && sig.provider) {
+      setOwner(sig.provider.id)
+      recordCall(sig)
+    }
+    setOwner(sig.provider || sig.implementation ? bodies && sig : sig.id)
     if (library && !eqs.length && primitives.has(sig.id)) continue
     if (!eqs.length) error(sig,'missing equation ' + sig.id)
     const constant = eqs[0].params === null
@@ -666,19 +730,27 @@ function checkFile(source,tree,library,runnable = false,graph) {
       infer(eq.body,ctx,constant ? t : t.args.at(-1))
     }
     matrix.finish()
-    for (const key of ['needs','fails']) for (const n of actual[key])
-      if (!sig[key].includes(n)) {
-        const m = graph?.context.get(sig)
-        const short = graph?.origins.get(n)?.split('.').at(-1)
-        const local = short && m && lookupBinding(m.scope,key === 'fails' ? 'type' : 'service',short)?.key === n
-        error(sig,`${sig.id} omits ${key} ${n}`,{code:'MISSING_EFFECT',effect:key,
-          actual:local ? short : (graph?.display(n) || n)})
-      }
+    if (bodies) {
+      const {needs} = bodies.get(owner)
+      for (const n of sig.needs) needs.add(n)
+      for (const n of actual.needs) needs.add(n)
+    }
+    for (const key of ['needs','fails']) for (const n of actual[key]) {
+      if (sig[key].includes(n)) continue
+      if (!graph?.bounds.size) missingEffect(sig,key,n)
+      missing ??= [sig,key,n]
+    }
     const name = sig.provider ? sig.provider.id + '.' + sig.id : sig.id
     const blocks = (t.params || []).flatMap((p,i) => p.block ? [i+1] : [])
     checked.push({ name, type:show(t), blocks, needs:[...actual.needs], fails:[...actual.fails] })
   }
-  owner = null
+  setOwner(null)
+  // A grant violation takes precedence over omissions anywhere on the path.
+  if (graph?.bounds.size) {
+    algebra.finish()
+    checkBounds()
+  }
+  if (missing) missingEffect(...missing)
   for (const [sig,eqs] of definitions) {
     if (!eqs.length || eqs[0].params !== null) continue
     const visited = new Set()
@@ -754,11 +826,14 @@ function checkFile(source,tree,library,runnable = false,graph) {
   // No constraint may disappear when its result is discarded or returned.
   for (const [t,pos] of pending) solve(t,pos)
   if (runnable) {
-    const main = items.find(d => d.kind === 'sig' && d.id === graph.root.key('main'))
+    const entry = lookupBinding(graph.root.exports,'value','main')
+    const key = entry?.key ?? graph.root.key('main')
+    const main = items.find(d => d.kind === 'sig' && d.id === key)
     if (main?.type.name === 'Fn' && main.type.args.length === 1)
       algebra.request(main,{},'Show',main.type.args[0],'show')
   }
   algebra.finish()
+  if (library) preludeBodies = bodies
   const report = { definitions:checked, tests, evidence:algebra.evidence }
   if (tree) report.tree = resolved(items)
   if (!library && items.some(d=>['impl','contract','law'].includes(d.kind)))

@@ -1,3 +1,5 @@
+import { appendAll } from './arrays.mjs'
+
 export function error(at, message, details) {
   const err = new SyntaxError(`${at.line}:${at.column}: ${message}`)
   err.offset = at.start
@@ -99,10 +101,11 @@ export function production(kind, tokens, start, stop, nested = []) {
   const children = []
   let cursor = start
   for (const n of nested) {
-    children.push(...tokens.slice(cursor,n.first),n)
+    appendAll(children,tokens.slice(cursor,n.first))
+    children.push(n)
     cursor = n.stop
   }
-  children.push(...tokens.slice(cursor,stop))
+  appendAll(children,tokens.slice(cursor,stop))
   return { kind, first:start, stop, start:tokens[start].start,
     end:tokens[stop].start, children }
 }

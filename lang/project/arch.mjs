@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { relative, resolve, sep } from 'node:path'
+import { appendAll } from '../checker/arrays.mjs'
 import { load, standardDirectory } from '../checker/modules.mjs'
 import { project } from './project.mjs'
 
@@ -31,7 +32,9 @@ function architecture(m,origins) {
   // signature structure without source positions or equation bodies.
   const name = id => origins.get(id) || id
   // A constant can itself have an arrow type. Its equation determines the kind.
-  const constants = new Set(m.decls.filter(d => d.kind === 'eq' && d.params === null).map(d => d.id))
+  const constants = new Set()
+  for (const owner of new Set([m,...m.reexports.map(item=>item.owner)]))
+    for (const d of owner.decls) if (d.kind === 'eq' && d.params === null) constants.add(d.id)
   function type(t) {
     const id = /^[A-Z]/.test(t.name) ? name(t.name) : t.name
     return [id,t.args.map(type),t.params?.map(p => [p.label,!!p.block])]
@@ -58,6 +61,7 @@ function architecture(m,origins) {
       continue
     }
     const kind = item.d.kind === 'sig' ? (constants.has(item.d.id) ? 'const' : 'fn') : item.d.kind
+    if (item.capabilities) binding.signature.push(JSON.stringify(['capabilities',unique(item.capabilities.map(name))]))
     binding.signature.push(JSON.stringify([item.space,kind,item.owner.name,item.id,signature(item.d)]))
     if (item.space === 'module') dependencies.push(item.owner.name)
     else if (!item.parent && item.exposed) {
@@ -162,12 +166,12 @@ export function diff(baseModules,currentModules) {
     for (const id of changed) (exports.changed ??= []).push(name+'.'+id)
     for (const id of module.exposed || []) if (!beforeExposed.has(id)) moduleExposed.added.push(name+'.'+id+'(..)')
     for (const id of before.exposed || []) if (!afterExposed.has(id)) moduleExposed.removed.push(name+'.'+id+'(..)')
-    exports.added.push(...moduleExports.added)
-    exports.removed.push(...moduleExports.removed)
-    dependencies.added.push(...moduleDependencies.added)
-    dependencies.removed.push(...moduleDependencies.removed)
-    exposed.added.push(...moduleExposed.added)
-    exposed.removed.push(...moduleExposed.removed)
+    appendAll(exports.added,moduleExports.added)
+    appendAll(exports.removed,moduleExports.removed)
+    appendAll(dependencies.added,moduleDependencies.added)
+    appendAll(dependencies.removed,moduleDependencies.removed)
+    appendAll(exposed.added,moduleExposed.added)
+    appendAll(exposed.removed,moduleExposed.removed)
     if (visibilityChanged || changed.length || moduleExports.added.length + moduleExports.removed.length +
         moduleDependencies.added.length + moduleDependencies.removed.length +
         moduleExposed.added.length + moduleExposed.removed.length > 0)

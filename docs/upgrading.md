@@ -29,7 +29,7 @@ Try `cork verify --all --fresh --summary` separately. Preserve the ordinary outp
 
 ## The unreleased breaking preview on develop
 
-The [changelog](../CHANGELOG.md#breaking-changes) lists the breaking changes in **0.2.0-preview.3**. Check these three cases even when moving straight from preview 2.
+The [changelog](../CHANGELOG.md#breaking-changes) lists the breaking changes in **0.2.0-preview.3**. Check all four cases even when moving straight from preview 2.
 
 ### Hidden records
 
@@ -74,6 +74,12 @@ async function logOnce(app, consume, reportFailure) {
 
 **Rollback** by draining the candidate, reconciling durable effects before replay and restoring the previous deployment and lockfile as a unit. Throw `Error` objects in adapters on both pins to avoid the old false success.
 
+### Opaque error payloads
+
+**Class D · newly rejected source.** At `fc34e15`, the fix for [opaque error payloads, #9](https://github.com/CSTMR-AI/cork/issues/9) was pending in [PR #31](https://github.com/CSTMR-AI/cork/pull/31). This checkout rejects `error Bad(Secret)` when `Secret` is opaque, even inside a container or another error union.
+
+[Project the value into a transparent record](migration.md#use-transparent-error-payloads) in the owning module. Update handlers and adapters, then test JSON round trips and host responses on both pins. To roll back, restore the previous source, compiler, lockfile, generated files, adapters and matching data together.
+
 ## Projects using early M1 builds
 
 The preview 3 baseline had no nested modules. Earlier development builds accepted these cases. For each edit, change exports, imports, `uses`, qualified references and host imports together.
@@ -85,9 +91,5 @@ The preview 3 baseline had no nested modules. Earlier development builds accepte
 | `import Charge (rate)` beside a different child `Charge` | Rename the child to `LocalCharge` or remove an unused import. | Check that `ambiguous qualifier Charge` clears and verify both targets by return value. |
 
 Run fresh verification and rebuild after each edit. Break any cycles through sibling re-exports. Compare architecture only between revisions the compiler can load. For rollback restore the matching pre-rename source, M1 compiler, lockfile and complete generated tree, then retest host imports.
-
-## Pending M4 change
-
-At `fc34e15`, the class D correction for [opaque error payloads, #9](https://github.com/CSTMR-AI/cork/issues/9) was pending in [PR #31](https://github.com/CSTMR-AI/cork/pull/31). Check that PR and the upgrade notes for the revision that includes it before changing your pin.
 
 For the earlier change of project name and compatible tooling, see [Move from Crk](migration.md).

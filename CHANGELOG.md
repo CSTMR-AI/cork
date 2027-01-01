@@ -4,14 +4,21 @@
 
 ### Breaking changes
 
-Preview 2 and `0.1.0-preview.3` accepted all three cases. Read [Upgrade Cork](docs/upgrading.md) and keep your pin until you have tested the migration.
+Preview 2 and `0.1.0-preview.3` accepted all four cases. Read [Upgrade Cork](docs/upgrading.md) and keep your pin until you have tested the migration.
 
 - [Move hidden record access into the defining module](docs/migration.md#move-hidden-record-access-into-the-defining-module). A constructor with the same name no longer exposes another type’s fields.
 - [Qualify colliding service keys](docs/migration.md#qualify-colliding-service-keys). JavaScript startup rejects a short key shared by two services even when the other key is fully qualified. [Check both keys on each pin](docs/upgrading.md#ambiguous-service-keys).
 - [Handle rejected application calls](docs/migration.md#handle-rejected-application-calls). A falsy value thrown by a console callback or database adapter now triggers `CrkDefect`. A rolled-back commit could previously return `Ok`.
+- Error payloads containing opaque values now fail to compile, including values nested in records, containers or error unions. [Use transparent data or a safe projection from the owner](docs/migration.md#use-transparent-error-payloads).
 
 ### Other changes
 
+- [Export bounds](docs/services.md#limit-the-services-an-export-can-use) check the services a function may require. Architecture diffs report changes to those bounds.
+- Bounds include provider state initializers and the interface methods selected through generic wrappers, callbacks, derived generators and prelude helpers. Checking a bounded higher-kinded call no longer crashes. A service outside the grant reports `CAPABILITY_EXCEEDED` on the export even when a callee omits it. Running a forwarded `main` checks `Show` on its result just as running it directly does.
+- Export diagnostics follow concrete `given` constraints and distinguish nested calls at different types. Recursive generators count dependencies only for fields they can generate.
+- Transparent error payloads keep their previous JSON behaviour. Deep or shared error declarations no longer overflow the checker or expand once per path.
+- Checking a `Json` constraint containing a non-error union member no longer crashes the compiler.
+- [Money](docs/services.md#convert-currencies-explicitly) adds currency-indexed minor units, same-currency arithmetic and explicit conversion with ties to even.
 - The [roadmap](docs/roadmap.md) distinguishes the M0–M3 development build from the released preview. The web build retains Mida analytics and A/B testing on the same pages as main. The portable documentation ZIP excludes Mida.
 - Browse the [A–Z index](docs/az.md), follow [Primeros pasos](docs/getting-started-es.md) in Spanish and explore the [design thesis](docs/design.md) and [case studies](docs/case-studies.md).
 - The website shows [implementation status](docs/implementation.md) from the architecture suite and runs [standalone samples](lang/SAMPLES.md) in the playground. Building the site now requires Git for the test fixtures. The package includes the conformance runner and its inputs.

@@ -63,7 +63,7 @@ Without Git, extract a trusted source ZIP and open the directory containing `lan
 
 ## Install in an application
 
-If you already use Cork, [review the three breaking changes](migration.md#upgrade-to-020-preview3) before replacing your pin.
+If you already use Cork, [review the breaking changes](migration.md#upgrade-to-020-preview3) before replacing your pin.
 
 The npm package named `cork` belongs to an unrelated project. This preview ships as a versioned `@cstmr-ai/cork` archive. Use a trusted copy of the archive or create it from the root of this checkout.
 

@@ -1,0 +1,57 @@
+module MoneyExamples export ()
+import Money
+
+# Construct an amount from a currency marker and exact minor units.
+test "Money.of" do
+  expect Money.amount(Money.of(Money.AUD, 125)) == 125
+end
+
+# Start with zero in a specified currency.
+test "Money.zero" do
+  expect Money.zero(Money.GBP) == Money.of(Money.GBP, 0)
+end
+
+# Read signed minor units as an integer.
+test "Money.amount" do
+  expect Money.amount(Money.of(Money.NZD, -95)) == -95
+end
+
+# Add two amounts in the same currency.
+test "Money.add" do
+  x = Money.of(Money.USD, 300)
+  expect Money.add(x, x) == Money.of(Money.USD, 600)
+end
+
+# Subtract a payment from the balance.
+test "Money.sub" do
+  balance = Money.of(Money.EUR, 1000)
+  expect Money.sub(balance, Money.of(Money.EUR, 450)) == Money.of(Money.EUR, 550)
+end
+
+# Reverse the sign of an amount.
+test "Money.negate" do
+  expect Money.negate(Money.of(Money.GBP, 40)) == Money.of(Money.GBP, -40)
+end
+
+# Multiply a price by an integer quantity.
+test "Money.scale" do
+  expect Money.scale(Money.of(Money.USD, 75), 3) == Money.of(Money.USD, 225)
+end
+
+# Total a list in one currency, including the empty list.
+test "Money.sum" do
+  x = Money.of(Money.AUD, 55)
+  expect Money.sum(Money.AUD, [x, x]) == Money.of(Money.AUD, 110)
+  expect Money.sum(Money.AUD, []) == Money.zero(Money.AUD)
+end
+
+# Reject an exchange rate with a zero denominator.
+test "Money.rate" do
+  expect Money.rate(Money.AUD, Money.NZD, 1, 0) fails Money.InvalidRate(1, 0)
+end
+
+# Exchange minor units at a rational rate with ties to even.
+test "Money.convert" do
+  fx = Money.rate(Money.AUD, Money.NZD, 108, 100)
+  expect Money.convert(Money.of(Money.AUD, 500), fx) == Money.of(Money.NZD, 540)
+end

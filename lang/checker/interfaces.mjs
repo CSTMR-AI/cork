@@ -1,5 +1,36 @@
+import { appendAll } from './arrays.mjs'
 import { error } from './source.mjs'
-import { type, resolve, show, substitute, solve } from './types.mjs'
+import { type, appliedType, resolve, show, substitute, solve, evaluateGoals, foldType, typePrinter, errorFields, payloadTypes } from './types.mjs'
+
+// Keep the checker's links off the serializable proofs. The same links
+// work for cached prelude equations and for user-defined operations.
+const givenSlots = new WeakMap()
+const resolutions = new WeakMap()
+
+export function dictionary(proof,given,retain) {
+  const entries = new Map(), work = [proof]
+  while (work.length) {
+    const site = work.pop()
+    if (entries.has(site)) continue
+    if (site.given) {
+      const slot = givenSlots.get(site)
+      let entry = slot && given[slot.index]
+      for (const parent of slot?.parents || []) entry = entry?.dependencies.at(parent)
+      entries.set(site,entry)
+      continue
+    }
+    // A growing derivation carries both the general rule's field proofs
+    // and the actual arguments. Only the latter belong to the caller.
+    const resolution = resolutions.get(site)
+    const rule = resolution?.rule
+    const inputs = rule ? site.dependencies.slice(-rule.vars.length) : site.dependencies || []
+    if (inputs.some(p=>!entries.has(p))) {
+      work.push(site)
+      for (let i=inputs.length-1;i>=0;i--) if (!entries.has(inputs[i])) work.push(inputs[i])
+    } else entries.set(site,retain(site,resolution,inputs.map(p=>entries.get(p))))
+  }
+  return entries.get(proof)
+}
 
 const derived = new Set(['Eq','Show','Generate','Json'])
 const standard = ['List','Maybe','Result']
@@ -7,13 +38,23 @@ const value = t => /^[a-z]/.test(t.name)
 const keyOf = (id,t) => id + '/' + t.name
 const signatures = d => d.methods.filter(m => m.kind === 'sig')
 
-function specialize(t, variable, head) {
-  const args = t.args.map(a => specialize(a,variable,head))
-  if (t.name === variable) return type(head.name,...args,...head.args.filter(a => a.name !== '_'))
-  return { ...t,args }
+function* parts(root) {
+  const work = [root]
+  while (work.length) {
+    const t = work.pop()
+    yield t
+    for (let i=t.args.length-1;i>=0;i--) work.push(t.args[i])
+  }
 }
 
-export function instances(items, arities, data) {
+function specialize(root,variable,head) {
+  return foldType(root,(t,args)=>{
+    if (t.name === variable) return appliedType(head.name,args.concat(head.args.filter(a => a.name !== '_')))
+    return { ...t,args }
+  })
+}
+
+export function instances(items, arities, data, errors) {
   const interfaces = new Map(), explicit = new Map(), methods = [], operations = []
   const evidence = [], requests = []
   for (const d of items.filter(d => d.kind === 'interface')) {
@@ -24,24 +65,23 @@ export function instances(items, arities, data) {
     if (!interfaces.has(id)) error(pos,'unknown interface ' + id)
     return interfaces.get(id)
   }
-  function kind(d, path = new Set()) {
+  function* kind(d,path) {
     if (path.has(d.id)) error(d,'cyclic interface inheritance')
     if (d.arity !== undefined) return d.arity
     const kinds = new Set()
-    function visit(t) {
-      if (t.name === d.variable) kinds.add(t.args.length)
-      t.args.forEach(visit)
-    }
+    path.add(d.id)
     for (const p of d.parents) {
       if (p.type.name !== d.variable || p.type.args.length) error(p,'parent must use the interface parameter')
-      kinds.add(kind(get(p.id,p),new Set(path).add(d.id)))
+      kinds.add(yield [get(p.id,p),path])
     }
-    for (const m of signatures(d)) visit(m.type)
+    path.delete(d.id)
+    for (const m of signatures(d)) for (const t of parts(m.type))
+      if (t.name === d.variable) kinds.add(t.args.length)
     if (kinds.size > 1 || [...kinds].some(k => k > 1)) error(d,'inconsistent interface kind')
     return d.arity = [...kinds][0] || 0
   }
   for (const d of interfaces.values()) {
-    kind(d)
+    evaluateGoals(kind,d,new Set())
     for (const m of signatures(d)) {
       if (m.type.name !== 'Fn' || m.type.params.some(p => p.block) || m.needs.length || m.fails.length)
         error(m,'interface operations require pure ordinary functions')
@@ -54,9 +94,8 @@ export function instances(items, arities, data) {
       if (n > 1 || (seen.has(name) && seen.get(name) !== n)) error(sig,'inconsistent kind for ' + name)
       seen.set(name,n)
     }
-    function visit(t) {
-      if (value(t)) record(t.name,t.args.length)
-      t.args.forEach(visit)
+    function visit(root) {
+      for (const t of parts(root)) if (value(t)) record(t.name,t.args.length)
     }
     visit(sig.type)
     for (const r of sig.requirements || []) {
@@ -103,44 +142,126 @@ export function instances(items, arities, data) {
     for (const p of iface.parents) {
       if (!explicit.has(keyOf(p.id,d.head)) && !builtin(p.id,d.head)) error(d,'missing parent ' + p.id)
     }
+    d.signatures = new Map()
     const ops = signatures(iface)
     for (const eq of d.methods) if (!ops.some(m => m.id === eq.id)) error(eq,'unexpected operation')
     for (const op of ops) {
       const sig = { ...op, type:specialize(op.type,iface.variable,d.head),
         requirements:[...d.requirements,...op.requirements], implementation:true, line:d.line }
+      d.signatures.set(op.id,sig)
       methods.push([sig,d.methods.filter(eq => eq.id === op.id)])
     }
   }
 
-  function implies(id, wanted) {
-    return id === wanted || get(id,{}).parents.some(p => implies(p.id,wanted))
+  // Parents follow the implementation prerequisites in a proof. Record
+  // their positions from the end, independent of the concrete instance.
+  function implication(id,wanted) {
+    const work = [{id}], seen = new Set()
+    while (work.length) {
+      const current = work.pop()
+      if (current.id === wanted) {
+        const path = []
+        for (let p=current;p.from;p=p.from) path.push(p.index)
+        return path.reverse()
+      }
+      if (seen.has(current.id)) continue
+      seen.add(current.id)
+      const parents = get(current.id,{}).parents
+      for (let i=parents.length-1;i>=0;i--)
+        work.push({id:parents[i].id,index:i-parents.length,from:current})
+    }
   }
   // Marks belong to local argument copies. A slot nested inside its next
   // instantiation would produce infinitely many distinct goals.
   function nested(t,slot) {
-    return t.args.some(a=>a.slots?.has(slot) || nested(a,slot))
+    for (const a of parts(t)) if (a !== t && a.slots?.has(slot)) return true
+    return false
   }
-  function prove(id, t, assumptions, pos, path = [], rules = new Set()) {
+
+  const demanded = new WeakSet()
+  function scope(assumptions,rules = new Map()) {
+    // Intern solved types bottom up. The printed type deliberately omits
+    // slot origins, but even a mark deep inside a container can change
+    // which recursive rule its proof must discharge. Keep those marks in
+    // the memo key, independent of node sharing and slot insertion order.
+    const types = new Map(), folded = new Map()
+    function memoKey(id,t) {
+      const index = foldType(t,(part,args)=>{
+        const shape = JSON.stringify([part.name,part.slots && [...part.slots].sort(),args])
+        if (!types.has(shape)) types.set(shape,types.size)
+        return types.get(shape)
+      },folded)
+      return id+'/'+index
+    }
+    return {assumptions,rules,path:[],active:new Map(),memo:new Map(),memoKey,cycles:0}
+  }
+
+  function prove(id,t,assumptions,pos) {
+    const print = typePrinter()
+    return evaluateGoals((id,t,context)=>derive(id,t,context,pos,print),id,t,scope(assumptions))
+  }
+
+  function* derive(id,t,context,pos,print) {
+    const {assumptions,path,active,memo} = context
     t = solve(t,pos)
     const key = keyOf(id,t)
-    const goal = id + '(' + show(t) + ')'
-    if (assumptions.some(a => implies(a.id,id) && show(a.type) === show(t))) return { key, given:true }
+    const goal = id + '(' + print(t) + ')'
+    for (const [index,a] of assumptions.entries()) {
+      const parents = implication(a.id,id)
+      if (!parents || print(a.type) !== print(t)) continue
+      const proof = {key,given:true}
+      // Assumptions introduced for a recursive derivation are local to
+      // its general rule. The actual arguments have separate proofs.
+      demanded.add(a)
+      givenSlots.set(proof,{index,parents})
+      return proof
+    }
     // A derived cycle may come back through a built-in container first.
     // Only close an exact goal and only along structural derivation edges.
-    const start = path.findIndex(p=>p.goal === goal)
-    if (start >= 0) {
-      if (path.slice(start).every(p=>p.structural)) return { key, recursive:true }
-      error(pos,'cyclic evidence for ' + goal)
+    if (active.has(goal)) {
+      if (path.slice(active.get(goal)).some(p=>!p.structural)) error(pos,'cyclic evidence for ' + goal)
+      context.cycles++
+      return {key,recursive:true}
     }
-    const next = [...path,{key,goal,structural:derived.has(id) && !explicit.has(key)}]
+    // Check path-local assumptions first. Only a finished derivation
+    // without a back edge or growing rule can be shared in this scope.
+    const cacheKey = context.memoKey(id,t)
+    if (memo.has(cacheKey)) return memo.get(cacheKey)
+    const cycles = context.cycles
+    active.set(goal,path.length)
+    path.push({key,structural:derived.has(id) && !explicit.has(key)})
+    const proof = yield* prerequisites(id,t,key,goal,context,pos,print)
+    path.pop()
+    active.delete(goal)
+    if (cycles === context.cycles) memo.set(cacheKey,proof)
+    return proof
+  }
+
+  function* prerequisites(id,t,key,goal,context,pos,print) {
+    const {path,rules} = context
     const dependencies = []
-    const need = (i,u) => dependencies.push(prove(i,u,assumptions,pos,next,rules))
     const impl = explicit.get(key)
     if (impl) {
       const vars = new Map(impl.slots.map((s,i) => [s.name,t.args[i]]))
-      for (const r of impl.requirements) need(r.id,substitute(r.type,vars))
+      for (const r of impl.requirements) dependencies.push(yield [r.id,substitute(r.type,vars),context])
     } else if (!builtin(id,t)) error(pos,'no evidence for ' + goal)
-    else if (derived.has(id) && t.name !== 'Errors') {
+    else if (t.name === 'Errors' && id === 'Json') {
+      // Error unions have built-in Json. Their declarations have already
+      // passed the opacity check. Describe each field and its reachable
+      // types without imposing new constraints on free record variables.
+      // Keep descendants flat so copying or serializing a proof is safe.
+      const seen = new Set()
+      for (const field of errorFields(t,errors,seen)) {
+        const parts = []
+        for (const {t:part,recursive} of payloadTypes(field,data,errors,seen)) {
+          if (value(part)) continue
+          const key = keyOf(id,part)
+          parts.push(recursive ? {key,recursive:true} : {key,arguments:part.args.map(print)})
+        }
+        const [root,...children] = parts
+        if (root) dependencies.push({...root,dependencies:children})
+      }
+    } else if (derived.has(id) && t.name !== 'Errors') {
       const d = data.get(t.name)
       if (d) {
         const fields = d.fields ? d.fields.map(f => f.value) : d.constructors.flatMap(c => c.args)
@@ -151,39 +272,77 @@ export function instances(items, arities, data) {
           // that rule still requires evidence for every new argument.
           const start = rules.has(key) ? 0 : path.findIndex(p=>p.key===key)
           if (path.slice(start).some(p=>!p.structural)) error(pos,'cyclic evidence for '+goal)
-          if (!rules.has(key)) {
-            const general = new Set(rules).add(key)
+          context.cycles++
+          let rule = rules.get(key)
+          if (!rule) {
+            rule = {vars:d.vars,fields:[]}
+            const general = new Map(rules).set(key,rule)
             const given = d.vars.map(n=>({id,type:type(n)}))
-            for (const f of fields) dependencies.push(prove(id,f,given,pos,[],general))
+            const local = scope(given,general)
+            for (const f of fields) rule.fields.push(yield [id,f,local])
+            appendAll(dependencies,rule.fields)
           }
-          for (const a of t.args) need(id,a)
-          return {key,arguments:t.args.map(show),recursive:true,dependencies}
+          // Growth switches from deriving fields to proving arguments.
+          // An earlier field proof can contain this very goal as a child.
+          // Keep the active path for cycle checks, but share completed
+          // proofs only among the new argument obligations.
+          const actual = {...context,memo:new Map()}
+          for (const a of t.args) dependencies.push(yield [id,a,actual])
+          const proof = {key,arguments:t.args.map(print),recursive:true,dependencies}
+          resolutions.set(proof,{t,rule})
+          return proof
         }
         const vars = new Map(d.vars.map((n,i)=>{
           const a = resolve(t.args[i])
           return [n,{...a,slots:new Set(a.slots).add(slot(i))}]
         }))
-        for (const f of fields) need(id,substitute(f,vars))
-      } else for (const a of t.args) need(id,a)
+        for (const f of fields) dependencies.push(yield [id,substitute(f,vars),context])
+      } else for (const a of t.args) dependencies.push(yield [id,a,context])
     } else if (['Monoid','Semigroup'].includes(id) && t.name === 'Maybe' && id === 'Semigroup')
-      need('Semigroup',t.args[0])
-    for (const p of get(id,pos).parents) need(p.id,t)
-    return { key, arguments:t.args.map(show), dependencies }
+      dependencies.push(yield ['Semigroup',t.args[0],context])
+    for (const p of get(id,pos).parents) dependencies.push(yield [p.id,t,context])
+    const proof = {key,arguments:t.args.map(print),dependencies}
+    resolutions.set(proof,{t,impl})
+    return proof
+  }
+  // Body proofs mark exactly the assumptions they use, including through
+  // parent interfaces. Leave all other slots empty, even for closed types.
+  function exportProofs(sig) {
+    function closed(root,holes) {
+      for (const t of parts(root)) {
+        if (value(t) || (t.name !== 'Errors' && t.name !== 'Fn' &&
+            arities.get(t.name) !== t.args.length + (t === root ? holes : 0))) return false
+      }
+      return true
+    }
+    return (sig.requirements || []).map(r=>{
+      if (!demanded.has(r)) return
+      const t = appliedType(r.type.name,r.type.args.filter(a=>a.name !== '_'))
+      if (!closed(t,get(r.id,r).arity)) return
+      try {
+        return prove(r.id,t,[],sig)
+      } catch (e) {
+        if (!(e instanceof SyntaxError)) throw e
+      }
+    })
   }
   function request(node,ctx,id,t,operation) {
     requests.push({ node, assumptions:ctx.given || [], id,t,operation })
   }
   function descriptor(t) {
-    t = resolve(t)
-    return type(t.name,...t.args.map(descriptor))
+    return foldType(t,(part,args)=>appliedType(part.name,args))
   }
   function finish() {
+    // Bounded modules finish body evidence before checking the export
+    // grants. A later call processes only new requests from tests and laws.
     for (const r of requests) {
       const proof = prove(r.id,r.t,r.assumptions,r.node)
       r.node.proofs ??= []
-      r.node.proofs.push({...proof,type:descriptor(r.t)})
       evidence.push({ line:r.node.line, operation:r.operation, ...proof })
+      proof.type = descriptor(r.t)
+      r.node.proofs.push(proof)
     }
+    requests.length = 0
   }
-  return { methods, operations, request, finish, evidence, validate }
+  return { methods, operations, request, finish, evidence, validate, exportProofs }
 }

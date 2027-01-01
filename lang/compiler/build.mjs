@@ -1,3 +1,4 @@
+import { appendAll } from '../checker/arrays.mjs'
 import { sourceMap } from './source-map.mjs'
 import { claimSites } from '../verify/sites.mjs'
 import { exclusion, publicExports } from './interop.mjs'
@@ -72,7 +73,11 @@ function contracts(alias,adapters,defs,host = false) {
     }
   }
   const lines = ['export type '+alias+' = {']
-  for (const [name,rows] of groups) lines.push('  readonly '+q(name)+': {',...rows,'  };')
+  for (const [name,rows] of groups) {
+    lines.push('  readonly '+q(name)+': {')
+    appendAll(lines,rows)
+    lines.push('  };')
+  }
   return lines.concat('};').join('\n')
 }
 
@@ -112,7 +117,7 @@ export function emitChecked({tree,graph},filename,options) {
     const items = slices.get(m)
     for (const d of items.filter(d=>d.kind === 'foreign'))
       d.adapter = adapter(d,m.file,out,graph.origins)
-    const direct = [...new Set([...m.imports.values()].map(i => i.dep).concat(m.children,...(m.qualifiers || [])))]
+    const direct = [...new Set([...m.imports.values()].map(i => i.dep).concat(m.children,Array.from(m.qualifiers || [])))]
     for (const dep of direct) emitRecord(dep)
     const imports = direct.map(dep => chunks.get(dep))
     const deps = new Set(imports.flatMap(c => [...c.deps,c]))
@@ -143,9 +148,13 @@ function emitModule(m,tree,items,imports,options,graph,mapping) {
   const header = m.header
   const publish = m.visible
   const exported = publicExports(m)
-  const sigs = items.filter(d => d.kind === 'sig')
-  const functions = new Set(items.filter(d => d.kind === 'eq' && d.params).map(d => d.id))
-  const main = sigs.find(d => d.id === m.key('main'))
+  // Re-exported functions are already installed by the dependency. Publish
+  // their wrappers here without emitting a second copy of the equations.
+  const forwarded = new Set(m.reexports.map(item=>item.key))
+  const members = forwarded.size ? items.concat(tree.filter(d=>forwarded.has(d.id))) : items
+  const sigs = members.filter(d => d.kind === 'sig')
+  const functions = new Set(members.filter(d => d.kind === 'eq' && d.params).map(d => d.id))
+  const main = sigs.find(d => exported.get(d.id) === 'main')
   const data = tree.filter(d => ['data','error'].includes(d.kind))
   const adapters = items.filter(d=>d.adapter).map(d=>d.adapter)
   const hosts = tree.filter(d=>d.adapter?.host).map(d=>d.adapter)
@@ -270,8 +279,9 @@ function emitModule(m,tree,items,imports,options,graph,mapping) {
       types.push('type $Supply<S extends string> = { [K in S as K extends `${string}.${infer N}` ? N : K]: '+runtimeType+'Provider<K, string> };')
       supply = 'start<T extends $Supply<'+union(required)+'>>(supply: T & $Supply<'+dependencies+'>'
     }
-    types.push(
-      'export interface $Methods {',...signatures,'}',
+    types.push('export interface $Methods {')
+    appendAll(types,signatures)
+    types.push('}',
       'type $Hosts<T> = $Host & '+runtimeType+'HostOf<T>;',
       'export declare function '+supply+', options?: $Options & {readonly host?: $Hosts<T>}): Promise<$Methods & {',
       'withHost(host: '+runtimeType+'HostSlice<$Hosts<T>>): $Methods;',

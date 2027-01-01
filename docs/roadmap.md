@@ -16,7 +16,7 @@ The released line is **0.1.0-preview.2**. It compiles typed Cork to ES modules, 
 
 This checkout targets **0.2.0-preview.3**. Changes since the pinned preview include [breaking changes](upgrading.md). Development builds also include opt-in [feedback](feedback.md), verification summaries and the compatibility checks described in the [Stability Charter](stability.md).
 
-“Available today” means you can try the feature in this checkout. Items in review or planned are absent from this build.
+“Available today” means you can try the feature in this checkout. Items in review are awaiting merge into develop. Planned items are absent from this build.
 
 ### M0 · Conformance suite — Available today
 
@@ -38,7 +38,7 @@ The [examples gallery](examples.md) pairs a working to-do CLI with a strict Type
 
 ### M4 · Currency-typed money and narrow capabilities — In review
 
-[PR #31](https://github.com/CSTMR-AI/cork/pull/31) proposes a library for amounts indexed by currency and optional service bounds on exports. These features are absent from this development snapshot.
+This checkout includes the [Money library](services.md#convert-currencies-explicitly) and optional [service bounds on exports](services.md#limit-the-services-an-export-can-use) from [PR #31](https://github.com/CSTMR-AI/cork/pull/31).
 
 ## Later
 

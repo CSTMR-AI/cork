@@ -136,7 +136,7 @@ view      = "publishes" "view" n ["from" n]
 migration = "migration" n digits body
 transaction = "transaction" n "(" list(n) ")"
 header    = "module" U "export" "(" [list(export)] ")"
-export    = n | U ["(..)"]
+export    = n ["needs" (Q | "(" [list(Q)] ")")] | U ["(..)"]
 import    = "import" Q ["(" list(n | U ["(..)"]) ")"]
 data      = ["opaque"] "type" head ("=" "{" list(field) "}" | "do" lines(ctor) "end")
 head      = U ["(" list(n) ")"]
@@ -316,6 +316,36 @@ Types and modules share one name table per scope. Reject a type and an inner mod
 * An interface carries its operations and laws. Listing it brings its operations into the value namespace. A method equation implements the existing operation without introducing a new name.
 * Public signatures may mention only public types and requirements. Public implementations become available automatically under §4.1.
 
+**Service bounds on exports**
+
+A lowercase function or value export may specify a set of permitted services.
+`export (pay needs Billing.Writer, total)` bounds only `pay`. Use
+`needs (Billing.Writer, Clock)` for several services and `needs ()` for
+none. Omitting the bound preserves the ordinary signature rules. Applying a
+bound to an uppercase name, provider or view is an error.
+
+Resolve each name as a service in the exporting module. Repeated references
+to one service grant it once. A bound may name a local service without
+exporting its methods. Built-in service names include Clock, Database and
+Random. A same-named local service has a distinct identity.
+
+Both the signature needs and the body's remaining service needs (§6.1) must
+be subsets of the grant. Include transitive requirements after instantiating
+generic calls, including operations used by callbacks and prelude helpers.
+A constraint alone does not invoke an operation. Owned table
+operations, view reads and transactions require Database (§6.4). A local
+supply discharges a need and contributes its provider dependencies. A bound
+neither changes the signature nor handles failures. A violation reports
+`CAPABILITY_EXCEEDED` at the export, even if a callee omitted the service.
+If all requirements fit the grant, an omitted service still reports
+`MISSING_EFFECT` at the incomplete declaration. A listed import, including a function
+from a nested module, can be re-exported with a bound. Check each such
+export against the original declaration. Check public visibility of the
+signature and grants from the exporting module. A private nested service
+cannot appear in a grant, even if the function never uses it. Provider
+requirements include needs inferred from all methods and their callees,
+including needs omitted from the provider declaration.
+
 **Collisions and the prelude**
 
 Two unqualified names with one spelling in one namespace collide when both come from import lists, or one comes from an import list and the other from the file's own declarations. Remove one entry from its list and qualify its uses.
@@ -324,7 +354,7 @@ Every file implicitly imports `Prelude` with all its names unqualified. The modu
 
 **Opaque types**
 
-Hidden constructors cannot be used for pattern coverage. An opaque declaration can export only the type name. This preview permits outside construction of opaque records through [error payload decoding (#9)](https://github.com/CSTMR-AI/cork/issues/9). Tools cannot derive anything from hidden data, so only the defining module can implement the following prelude interfaces for it (§4.3). The compiler derives all but Observe for transparent types.
+Hidden constructors cannot be used for pattern coverage. An opaque declaration can export only the type name. Error payloads must be transparent at every depth (§6.1). Tools cannot derive anything from hidden data, so only the defining module can implement the following prelude interfaces for it (§4.3). The compiler derives all but Observe for transparent types.
 
 | Facility | Interface and operations |
 |---|---|
@@ -338,7 +368,20 @@ An implementation for a type with parameters states what it needs of them, as in
 
 ### 3.3 Numbers
 
-Addition, subtraction, negation and multiplication preserve the operand type. Both operands must have the same numeric type. Use distinct nominal wrappers such as `Money(Int)` for minor units and `Quantity(Int)` for counts. Unwrap them explicitly to multiply. Applications enforce currency and range checks.
+Addition, subtraction, negation and multiplication preserve the operand type. Both operands must have the same numeric type. Use distinct nominal wrappers such as `Money(Int)` for minor units and `Quantity(Int)` for counts. Unwrap them explicitly to multiply. Applications choose any range limits.
+
+The optional `Money` module represents `Money.Money(c)` as an opaque amount
+in integer minor units. `Money.of(marker, n)` fixes the currency type from
+the marker. AUD, NZD, USD, EUR and GBP are distinct marker types. Applications
+can supply their own. Addition, subtraction, summation, equality and ordering
+require the same currency type. Integer scaling and negation preserve it.
+
+`Money.rate(source, target, num, den)` produces an opaque directional
+`Money.Rate(a, b)` or fails with `Money.InvalidRate(num, den)` if either
+integer is nonpositive. `Money.convert` accepts an amount in currency
+`a` and that rate, returning currency `b`. Multiply by the exact ratio of
+target to source minor units and round once to the nearest integer. On a tie
+choose the even integer, including for negative values.
 
 **Int** represents unbounded integers using BigInt. The divisor in `a // b` and `a % b` must be a nonzero Int literal with an optional minus sign. Division rounds toward negative infinity, so `-7 // 3 == -3` and `7 // -3 == -3`. The remainder takes the sign of the divisor, so `-7 % 3 == 2` and `a == (a // b) * b + a % b` always holds. For a computed divisor use `div` and `mod`, which round the same way and return None for zero.
 
@@ -643,7 +686,7 @@ The checker tracks two sets for each expression. `needs` lists the services the 
 
 **Errors with data**
 
-`error EmptyCart` declares an error without data. `error NotFound(Int)` declares one that carries data and is written like a constructor. Each field must be transparent data with Eq and no functions, so that errors can be compared, printed and passed to JavaScript. The built-in errors are `Timeout`, `JsError(Text)` and `BadData(Text)`.
+`error EmptyCart` declares an error without data. `error NotFound(Int)` declares one that carries data and is written like a constructor. Each field must be transparent data with Eq and no functions, so that errors can be compared, printed and passed to JavaScript. This rule applies recursively through type arguments, fields, constructors and the payloads of all members of an error union. An opaque type remains invalid even with explicit Eq. The built-in errors are `Timeout`, `JsError(Text)` and `BadData(Text)`.
 
 At any expected result type, `fail NotFound(id)` evaluates its operand and exits immediately, skipping the remaining steps.
 
