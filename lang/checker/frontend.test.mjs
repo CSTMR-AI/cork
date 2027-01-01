@@ -1,8 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { parse, sourceTree, printSource } from './parser.mjs'
-import { layout, tokenize, reserved } from './source.mjs'
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { inspect } from 'node:util'
+import { parse, parseTokens, sourceTree, printSource } from './parser.mjs'
+import { error, layout, tokenize, reserved } from './source.mjs'
+import { explain } from './explain.mjs'
 import { format } from './format.mjs'
 import { printChecked } from './print.mjs'
 import { check } from './check.mjs'
@@ -281,7 +287,6 @@ test('sampling incomplete edits across every program preserves exact input', () 
 
 test('format and roundtrip CLI commands leave their inputs intact', async () => {
   const { main } = await import('./cli.mjs')
-  const { fileURLToPath } = await import('node:url')
   const file = fileURLToPath(new URL('example.crk',import.meta.url))
   const original = readFileSync(file,'utf8')
   for (const command of ['check','format','parse','roundtrip']) {
@@ -292,4 +297,146 @@ test('format and roundtrip CLI commands leave their inputs intact', async () => 
     if (command === 'format') assert.equal(lines[0] + '\n',original)
   }
   assert.equal(readFileSync(file,'utf8'),original)
+})
+
+test('the standalone checker prints only the rendered syntax error',t=>{
+  const dir = mkdtempSync(join(tmpdir(),'cork-checker-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const file = join(dir,'Main.crk')
+  writeFileSync(file,'let x = 1\n# unrelated trailing comment\n')
+  const cli = fileURLToPath(new URL('cli.mjs',import.meta.url))
+  for (const command of ['parse','roundtrip','format','check','explore']) {
+    const {status,stdout,stderr} = spawnSync(process.execPath,[cli,command,file],{encoding:'utf8'})
+    assert.equal(status,1,command)
+    assert.equal(stdout,'')
+    assert.equal(stderr,file+':1:5: expected =, found x. Cork has no let. Write x = value inside do … end.\n',command)
+  }
+})
+
+test('non-recovering source errors keep diagnostic context out of inspection and JSON',()=>{
+  const source = 'let x = 1\n# unrelated trailing comment'
+  assert.throws(()=>sourceTree(source,{recover:false}),e=>{
+    assert.equal(e.diagnosticMessage,'expected =, found x')
+    assert.equal(e.source,source)
+    for (const output of [inspect(e),JSON.stringify(e)])
+      assert.doesNotMatch(output,/diagnosticMessage|unrelated trailing comment/)
+    return true
+  })
+})
+
+test('syntax errors from other languages name the Cork form',()=>{
+  const body = lines=>'f : Int -> Int\nf(n) = do\n  '+lines+'\nend'
+  for (const [source,hint] of [
+    [body('let x = n\n  x'),/Cork has no let\. Write x = value inside do … end\.$/],
+    [body('const x = n\n  x'),/Cork has no const\. Write x = value inside do … end\.$/],
+    [body('let count_2 = n\n  count_2'),/Cork has no let\. Write x = value inside do … end\.$/],
+    [body('return n'),/Cork has no return\. The last expression is the result\.$/],
+    ['f(n) = return n',/Cork has no return\. The last expression is the result\.$/],
+    [body('id: (Int -> Int) = x => x\n  id(n)'),/Write x -> value, not =>\.$/],
+    [body('let x: Int = n\n  x'),/Cork has no let\./],
+    ['f : Int -> Int\nf(n) {\n  n\n}',/Cork has no braces around code\./],
+    ['f : Int -> Int\nf(n) = if n > 0 { n } else { 0 }',/Cork has no braces around code\./],
+    ['f : Int -> Int\nf(n) = match n {\n}',/Cork has no braces around code\./],
+    ['test "one" { expect true }',/Cork has no braces around code\./],
+    ['f : List(Int) -> List(Int)\nf(xs) = map(xs, x => x)',/Write x -> value, not =>\.$/],
+    ['f : List(Int) -> List(Int)\nf(xs) = map(xs, (x) => x)',/Write x -> value, not =>\.$/],
+    ['f : () -> (() -> Int)\nf() = () => 42',/Write x -> value, not =>\.$/],
+    ['f : () -> ((Int, Int) -> Int)\nf() = (x, y) => x + y',/Write x -> value, not =>\.$/],
+    ['f : () -> ((Int, Int) -> Int)\nf() = do\n  (x, y) => x + y\nend',/^3:11: expected a name\. Write x -> value, not =>\.$/],
+    ['identity : () -> (Int -> Int)\nidentity() = do\n  x => x\nend',/^3:6: expected a name\. Write x -> value, not =>\.$/],
+    ['f : Maybe(Int) -> Int\nf(m) = match m do\n  Some(x) => x\n  None -> 0\nend',/Write x -> value, not =>\.$/]
+  ]) {
+    const {diagnostic} = sourceTree(source)
+    assert.match(diagnostic,hint,source)
+    for (const read of [parse,check,format]) assert.throws(()=>read(source),{message:diagnostic},source)
+    if (source.includes('=>') || source.includes('let ')) check(source.replace('=>','->').replace('let ',''))
+  }
+  // A new line is named in words, not printed into the message.
+  assert.throws(()=>parse(body('x y')),{message:/^3:5: expected a new line, found y$/})
+  // These names are not reserved, so programs using them still parse.
+  assert.ok(parse(body('let = n\n  return = let\n  return')))
+})
+
+for (const depth of [900,950,1000]) {
+  test(`check preserves bindings and arrow diagnostics at depth ${depth} on the default stack`,()=>{
+    const cli = fileURLToPath(new URL('../cork',import.meta.url))
+    const file = fileURLToPath(new URL('example.crk',import.meta.url))
+    const prefix = 'f : () -> Int\nf() = '+'do\n_ = '.repeat(depth)
+    function run(value,status) {
+      const input = prefix+value+'\n1\nend'.repeat(depth)
+      // Start cold without the test runner's execArgv or NODE_OPTIONS.
+      const result = spawnSync(process.execPath,[cli,'check','--stdin',file,'--json'],
+        {input,encoding:'utf8',env:{...process.env,NODE_OPTIONS:''}})
+      assert.equal(result.status,status,result.stderr || result.stdout)
+      return JSON.parse(result.stdout).diagnostics
+    }
+    assert.deepEqual(run('1',0),[])
+    const issues = run('x => x',1)
+    assert.equal(issues.length,1)
+    const [issue] = issues
+    assert.equal(issue.code,'SOURCE_ERROR')
+    assert.equal(issue.line,depth+2)
+    assert.equal(issue.column,7)
+    assert.deepEqual(issue.span,{start:prefix.length+2,end:prefix.length+3})
+    assert.equal(issue.message,'expected a new line, found =. Write x -> value, not =>.')
+  })
+}
+
+test('record braces survive the repair for a missing delimiter',()=>{
+  for (const [signature,equation,missing] of [
+    ['Row -> Row','f(r) { r | n: 1 }','='],
+    ['Int -> Row','f(x) { n: x }','='],
+    ['Bool -> Row','f(b) = if b { n: 1 } else { n: 2 }','then'],
+    ['Row -> Row','f(r) = if true { # update\n r | n: 2 } else r','then']
+  ]) {
+    const prefix = 'type Row = { n: Int }\nf : '+signature+'\n'
+    const source = prefix+equation
+    const message = '3:'+(equation.indexOf('{')+1)+': expected '+missing+', found {'
+    assert.equal(sourceTree(source).diagnostic,message)
+    assert.throws(()=>parseTokens(tokenize(source)),{message})
+    for (const read of [parse,check,format]) assert.throws(()=>read(source),{message})
+    check(prefix+equation.replace('{',missing+' {'))
+  }
+})
+
+test('all code block hints leave record prefixes and incomplete input alone',()=>{
+  for (const prefix of ['f(n)','f = if b','f = match r','f = attempt','type Row']) {
+    for (const record of ['{ n: 1 }','{ r | n: 1 }','{ # field\n type: Int }','{ n:','{ r |','{ n','{']) {
+      const source = prefix+' '+record
+      assert.match(sourceTree(source).diagnostic,/found \{$/,source)
+    }
+  }
+})
+
+test('habit hints require a matching grammar context and a valid binding name',()=>{
+  for (const source of [
+    'type Row = { let = Int }','type Row { n: Int }','f = { const = 1 }','f = { return = 1 }',
+    'let # note','let\nx = 1','const 42 = 1','let Name = 1','let state = 1','let x',
+    'f = do\n  let @ = 1\n  x\nend','f = do\n  const _ = 1\nend','f = do\n  return @\nend',
+    'f = do\n  row.let x = 1\nend','f = do\n  row.return x\nend','f = call(let x = 1)',
+    'f = do\n  n = let x = 1\nend','f = do\n  let "missing end\nend','f = do\n  x = > x\nend',
+    'type Row = { x => Int }','f = race do\n  let x = 1\n  2\nend','f = do\n  return x = 1\nend',
+    'f = ((x)) => x','f = (row.x) => x','f = (x, 1) => x','f = (x + y) => x','f = g(x) => x',
+    'f = map(xs, (x) = > x)','f = do\n  Some(x) => x\nend','f = do\n  (x, (y)) => x\nend',
+    'f = do\n  let x: Int => n\nend','f = do\n  let x: Int\nend','let x: Int = n'
+  ]) {
+    const {diagnostic} = sourceTree(source)
+    assert.doesNotMatch(diagnostic,/Cork has no|Write x ->|\n/,source)
+    assert.throws(()=>parse(source),{message:diagnostic},source)
+  }
+  check('type Row = { let: Int, const: Int, return: Int }')
+  check('identity : () -> (Int -> Int)\nidentity() = do\n  x -> x\nend')
+})
+
+test('only the original diagnostic determines classification and structured remedies',()=>{
+  const source = 'x', file = 'Main.crk', [at] = tokenize(source)
+  function report(message,hint) {
+    try { error(at,message,undefined,hint ? message+'. '+hint : message) }
+    catch (e) { return explain(file+':'+e.message,file,'check',1,e,()=>source) }
+  }
+  for (const message of ['expected a name','missing end']) {
+    const hint = 'unknown type Foo, missing end, unfilled hole ?x'
+    const original = report(message)
+    assert.deepEqual(report(message,hint),{...original,message:message+'. '+hint})
+  }
 })

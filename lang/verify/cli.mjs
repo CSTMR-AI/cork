@@ -1,6 +1,7 @@
 import { summarize,printSummary } from './summary.mjs'
 import { resolve } from 'node:path'
 import { fileSettings } from '../project/project.mjs'
+import { reportError } from '../checker/diagnostics.mjs'
 import { changed } from './selection.mjs'
 import { audited } from './cache.mjs'
 import { decode } from './runner.mjs'
@@ -78,5 +79,8 @@ export async function verificationCli([command,...argv],output = console,interna
     else if (summary) printSummary(report,output)
     else print(report,output)
     return report.ok ? 0 : 1
-  } catch (e) { output.error(e.message); return 2 }
+  } catch (e) {
+    reportError(output,e.message,e.messageOnly ? e : undefined)
+    return 2
+  }
 }

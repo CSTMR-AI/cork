@@ -143,8 +143,8 @@ export function invoke(root,id,args = {}) {
     if (!(error instanceof SyntaxError) && !error.node && !error.file)
       return {ok:false,error:error.message,code:error.details?.code}
     // Only report the inspected snapshot. Never reopen a diagnostic path.
-    const issue = diagnostic((error.file ? error.file+':' : '')+error.message,error.file,'check',1,
-      {...error,source:buffers.get(error.file) ?? error.source ?? ''})
+    error.source = buffers.get(error.file) ?? error.source ?? ''
+    const issue = diagnostic((error.file ? error.file+':' : '')+error.message,error.file,'check',1,error)
     return {ok:false,diagnostics:[issue]}
   }
 }

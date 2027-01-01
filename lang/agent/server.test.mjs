@@ -55,6 +55,17 @@ function checkSession(root) {
   return args=>answer(request(3,'tools/call',{name:'crk_check',arguments:args})).result
 }
 
+test('crk_check keeps the syntax diagnostic for a long binding name',t=>{
+  const {root} = fixture(t)
+  const source = 'let '+'x'.repeat(70000)+' = 1'
+  const {structuredContent:data} = checkSession(root)({drafts:[{file:'src/Main.crk',source}]})
+  assert.equal(data.error,undefined)
+  const [issue] = data.diagnostics
+  assert.equal(issue.code,'SOURCE_ERROR')
+  assert.deepEqual(issue.span,{start:4,end:70004})
+  assert.match(issue.message,/Cork has no let\. Write x = value inside do … end\.$/)
+})
+
 test('crk_check fits interpolation warnings to the UTF-8 result including draft metadata',t=>{
   const {root,main} = fixture(t,'project-🌷')
   const check = checkSession(root)
