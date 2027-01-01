@@ -207,3 +207,37 @@ test('a bound cannot publish a private nested service through a signature',()=>{
   pay() = Internal.Gateway.write()
 end`),/public signature mentions private service Internal.Gateway/)
 })
+
+const nested = (grant,signature,body,declarations,member) => `module Payments export (pay${grant})
+  import Payments.Inner (pay)
+  module Inner export (${member}, pay)
+    ${declarations}
+    pay : ${signature}
+    pay${body}
+  end
+end`
+
+test('a private service cannot appear on an export grant even when unused',t=>{
+  const filename = fixture(t,{Payments:''})
+  const source = nested(' needs Inner.Gateway','() -> Unit','() = ()',
+    'service Gateway do send : () -> Unit end','Gateway')
+  assert.throws(()=>check(source,{filename}),/public signature mentions private service Inner.Gateway/)
+  check(source.replace('(pay needs','(Inner, pay needs'),{filename})
+})
+
+for (const [space,member,signature,body,declaration] of [
+  ['service','Gateway','() -> Unit needs Gateway','() = Gateway.send()','service Gateway do send : () -> Unit end'],
+  ['type','Receipt','Receipt -> Receipt','(x) = x','type Receipt = { value: Int }'],
+  ['type','Denied','() -> Unit fails Denied','() = fail Denied','error Denied'],
+  ['interface','Label','a -> Text given Label(a)','(x) = label(x)','interface Label(a) do label : a -> Text end']
+]) test('re-exports check private '+member+' against the exporting module',t=>{
+  const filename = fixture(t,{Payments:''})
+  const grant = space === 'service' ? ' needs Inner.Gateway' : ' needs ()'
+  const source = nested(grant,signature,body,declaration,member)
+  check(source.replace('(pay needs','(Inner, pay needs'),{filename})
+  assert.throws(()=>check(source,{filename}),new RegExp('public signature mentions private '+space+' Inner[.]'+member))
+  // Unbounded listed imports already fail during header binding on develop.
+  assert.throws(()=>check(source.replace(grant,''),{filename}),/unknown or private name pay/)
+  if (space === 'service')
+    assert.throws(()=>check(source.replace(grant,' needs ()'),{filename}),/public signature mentions private service/)
+})
