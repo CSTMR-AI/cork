@@ -1,7 +1,8 @@
 import { assess,checkDecision } from '../../lang/feedback/compatibility.mjs'
 import { execFileSync } from 'node:child_process'
-import { lstatSync,readFileSync,readdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { lstatSync,readFileSync,readdirSync,realpathSync } from 'node:fs'
+import { resolve,sep } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 
 const records='scripts/stability/changes/'
 const baseline='scripts/stability/baselines/'
@@ -17,17 +18,35 @@ export function reviewDiff(added,modified) {
     throw Error('Add a compatibility record for '+surfaces[0])
 }
 
+function recordPath(root,name,directory=false) {
+  // resolve strips the trailing slash that would make lstat follow a directory
+  // link. Require the exact location under the canonical root even for ancestors.
+  const base=realpathSync(root)
+  const path=resolve(base,name)
+  const stat=lstatSync(path,{throwIfNoEntry:false})
+  if (!path.startsWith(base+sep) || !(directory ? stat?.isDirectory() : stat?.isFile()) || realpathSync(path)!==path)
+    throw Error('Missing or linked compatibility record '+name)
+  return path
+}
+
 function readRecord(root,dir,file) {
-  const path=join(root,dir,file)
-  if (!lstatSync(join(root,dir)).isDirectory() || !lstatSync(path,{throwIfNoEntry:false})?.isFile())
-    throw Error('Missing compatibility record '+dir+file)
-  return JSON.parse(readFileSync(path,'utf8'))
+  return JSON.parse(readFileSync(recordPath(root,dir+file),'utf8'))
+}
+
+function recordFiles(root,dir) {
+  const files=[]
+  for (const entry of readdirSync(recordPath(root,dir,true),{withFileTypes:true})) {
+    if (!entry.name.endsWith('.json')) continue
+    if (!entry.isFile()) throw Error('Expected regular compatibility record '+dir+entry.name)
+    files.push(entry.name)
+  }
+  return files.sort()
 }
 
 // Keep subsections (including §56's migration decision) with their numbered heading.
 function readLedger(root) {
   const entries=new Map()
-  const source=readFileSync(join(root,'lang/DECISIONS.md'),'utf8')
+  const source=readFileSync(recordPath(root,'lang/DECISIONS.md'),'utf8')
   for (const part of source.split(/^##\s+/m)) {
     const number=Number(part.match(/^(\d+)\./)?.[1])
     if (!number) continue
@@ -37,30 +56,58 @@ function readLedger(root) {
   return entries
 }
 
-function linkedSections(text) {
-  // Existing records use both "decision 54" and "lang/DECISIONS.md §56".
+// Yield as we go so even a very large range stops at the first missing entry.
+function* linkedSections(text) {
   const plain=text.replace(/[*_`]/g,'')
-  const refs=/\b(?:decisions?\.md[\s#§:,-]*(?:section\s+)?|decision\s+[§#]?\s*)(\d+)\b/gi
-  const numbers=new Set([...plain.matchAll(refs)].map(match=>Number(match[1])))
-  if (/\bdecisions\.md\b/i.test(plain)) {
-    for (const match of plain.matchAll(/§\s*(\d+)\b(?!\.\d)/g)) numbers.add(Number(match[1]))
-    if (!numbers.size) throw Error('Expected numbered lang/DECISIONS.md reference')
+  const ledger=/\bdecisions\.md\b/i.test(plain)
+  const refs=/\bdecisions?(?:\.md)?\b|§+/gi
+  const first=/[\s#§:,-]*(?:sections?\s+)?(\d+)\b(?!\.\d)/iy
+  const next=/\s*(,\s*(?:and\b|or\b)?|and\b|or\b|&|[-–—]|to\b|through\b)\s*[§#]*\s*(\d+)\b(?!\.\d)/iy
+  let found=false
+  for (let match; (match=refs.exec(plain));) {
+    // A standalone § may refer to the specification unless the ledger is named.
+    if (!ledger && match[0]==='§') continue
+    first.lastIndex=refs.lastIndex
+    const start=first.exec(plain)
+    if (!start) continue
+    found=true
+    let number=Number(start[1])
+    yield number
+    refs.lastIndex=next.lastIndex=first.lastIndex
+    for (let item; (item=next.exec(plain));) {
+      refs.lastIndex=next.lastIndex
+      const end=Number(item[2])
+      if (/^(?:[-–—]|to|through)$/i.test(item[1])) {
+        if (!Number.isSafeInteger(end) || end<number) throw Error('Invalid decision range §'+number+'–'+end)
+        while (number<end) yield ++number
+      } else {
+        number=end
+        yield number
+      }
+    }
   }
-  return numbers
+  if (ledger && !found) throw Error('Expected numbered lang/DECISIONS.md reference')
 }
 
-// Recognize affirmative class labels, including Markdown emphasis and D/E.
-// Prose is a cross-check. Only the structured, scoped decision grants approval.
+// Recognize affirmative class labels in both assessments and ledger entries.
+// Keep the words between a label and its value bounded to declaration grammar.
 function declarations(text) {
-  const plain=text.replace(/[*_`"]/g,'').replace(/\s+/g,' ')
+  const plain=text.replace(/[*_`"'“”‘’]/g,'').replace(/[()\s]+/g,' ')
   const levels=new Set()
-  const labels=/\bclass(?:ification)?(?: is)?[ :=-]+([A-E]\b(?: *(?:\/|or|and) *[A-E]\b)*)/gi
-  for (const match of plain.matchAll(labels)) {
+  const labels=/\b(?:class(?:es|ification)?|classified as)\b[ :=–—-]+(?:(?:is|are|was|becomes|now|currently|explicitly|as)\b[ :=–—-]+)*(?:an? )?([A-E])\b/gi
+  const next=/ *(?:, *(?:(?:and|or)\b)?|(?:\/|and\b|or\b|nor\b) *(?:class )?) *([A-E])\b/iy
+  for (let match; (match=labels.exec(plain));) {
+    const values=[match[1]]
+    next.lastIndex=labels.lastIndex
+    for (let item; (item=next.exec(plain));) {
+      values.push(item[1])
+      labels.lastIndex=next.lastIndex
+    }
     const prefix=plain.slice(0,match.index)
-    const suffix=plain.slice(match.index+match[0].length)
-    if (/\b(?:not|no|neither|nor|isn't|without) (?:an? )?$/i.test(prefix) ||
+    const suffix=plain.slice(labels.lastIndex)
+    if (/\b(?:not|no|neither|nor|isnt|without) (?:classified as )?(?:an? )?$/i.test(prefix) ||
         /^ (?:does not apply|is not applicable)\b/i.test(suffix)) continue
-    for (const level of match[1].toUpperCase().split(/ *(?:\/|OR|AND) */)) levels.add(level)
+    for (const value of values) levels.add(value.toUpperCase())
   }
   return levels
 }
@@ -69,6 +116,8 @@ function approvalFor(root,id,row,section) {
   if (!row.decision) throw Error(id+' requires an approved compatibility decision')
   const file=row.decision+'.json'
   const approval=checkDecision(readRecord(root,decisions,file))
+  if (!isDeepStrictEqual(approval.supersedes?.toSorted(),row.supersedes?.toSorted()))
+    throw Error(id+' supersedes list does not match decision '+row.decision)
   const entry=section(approval.section)
   if (approval.class!==row.class || approval.assessment!==id ||
       !declarations(entry).has(row.class) || !entry.includes('](../'+decisions+file+')'))
@@ -97,6 +146,7 @@ function reviewFiles(files,root) {
       }
       approvals.set(id,approvalFor(root,id,row,section))
       for (const prior of row.supersedes??[]) {
+        if (prior.startsWith(file+'#') && !all.has(prior)) throw Error(id+' cannot supersede '+prior)
         if (corrections.has(prior)) throw Error('Already superseded: '+prior)
         corrections.set(prior,id)
       }
@@ -114,14 +164,13 @@ function reviewFiles(files,root) {
           throw Error(id+' declares class '+level+(number?' in §'+number:'')+' but is labelled '+row.class)
       }
     }
-    const links=new Set()
     for (const [key,text] of Object.entries(row)) {
       if (['decision','supersedes','class'].includes(key)) continue
       check(text)
-      for (const number of linkedSections(text)) links.add(number)
+      for (const number of linkedSections(text)) check(section(number),number)
     }
-    if (approvals.has(id)) links.add(approvals.get(id).section)
-    for (const number of links) check(section(number),number)
+    const own=approvals.get(id)
+    if (own) check(section(own.section),own.section)
   }
 }
 
@@ -136,7 +185,9 @@ export function policy(root,base) {
       {cwd:root,encoding:'utf8'}).split('\0').filter(Boolean)
     reviewDiff(paths('A'),paths('a'))
   }
-  const files=readdirSync(join(root,records)).filter(f=>f.endsWith('.json')).sort()
+  // Check even decisions that no assessment references yet.
+  if (lstatSync(resolve(root,decisions),{throwIfNoEntry:false})) recordFiles(root,decisions)
+  const files=recordFiles(root,records)
   if (!files.length) throw Error('Missing compatibility assessments')
   reviewFiles(files.map(file=>[file,readRecord(root,records,file)]),root)
   return files

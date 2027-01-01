@@ -1,6 +1,7 @@
 {
   "class": "D",
   "assessment": "breaking-preview-3.json#1",
+  "supersedes": ["m1-record-privacy-and-export-heads.json#1"],
   "section": 56,
   "approved_by": "Daniel Groch (architecture owner)",
   "approved_at": "2027-01-01T18:44+11:00",

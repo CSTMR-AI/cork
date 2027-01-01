@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync,mkdtempSync,readFileSync,rmSync,symlinkSync,writeFileSync } from 'node:fs'
+import { mkdirSync,mkdtempSync,readFileSync,renameSync,rmSync,symlinkSync,writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { compare } from './contract.mjs'
@@ -34,8 +34,9 @@ test('history is append-only and compatible releases need evidence and migration
 
 const [example]=JSON.parse(readFileSync(new URL('changes/cycle-01.json',import.meta.url)))
 function fixture(t) {
-  const root=mkdtempSync(join(tmpdir(),'cork-policy-'))
-  t.after(()=>rmSync(root,{recursive:true,force:true}))
+  const temp=mkdtempSync(join(tmpdir(),'cork-policy-'))
+  const root=join(temp,'repo')
+  t.after(()=>rmSync(temp,{recursive:true,force:true}))
   const folder=join(root,'scripts/stability')
   for (const dir of ['changes','decisions']) mkdirSync(join(folder,dir),{recursive:true})
   mkdirSync(join(root,'lang'))
@@ -59,7 +60,7 @@ test('approved corrections raise only named rows and preserve all other validati
   const {rows,approve,check}=fixture(t)
   rows('old',{...example,impact:'See lang/DECISIONS.md §56.'},example)
   rows('new',correction)
-  approve(approved)
+  approve({...approved,supersedes:correction.supersedes})
   check()
   rows('old',example,{...example,impact:'Class D'})
   assert.throws(check,/old.json#2.*class D/)
@@ -70,6 +71,7 @@ test('approved corrections raise only named rows and preserve all other validati
   rows('old',example)
   for (const supersedes of [['missing.json#1'],['old.json#2'],['new.json#1'],['old.json#1','old.json#1'],[]]) {
     rows('new',{...correction,supersedes})
+    approve({...approved,supersedes})
     assert.throws(check,/supersed/i)
   }
   rows('new',{...example,supersedes:['old.json#1']})
@@ -114,7 +116,7 @@ test('a different ledger entry or a detached approval cannot cover a break',t=>{
   const {rows,ledger,check,approve}=fixture(t)
   rows('old',{...example,impact:'See decision 55.'})
   rows('new',correction)
-  approve(approved)
+  approve({...approved,supersedes:correction.supersedes})
   const link='[approval](../scripts/stability/decisions/change.json)'
   ledger('## 55. Earlier\nClass D\n## 56. Privacy\nClass D\n'+link)
   assert.throws(check,/old.json#1.*class D/)
@@ -148,6 +150,110 @@ test('class declarations in any field or the linked entry raise the floor',t=>{
   ledger('## 55. Earlier\nThis is class D.')
   assert.throws(check,/class D/)
 })
+
+for (const impact of [
+  "Class: 'E'",'Class (E)','Class is now E.',
+  'This change is classified as D because it breaks accepted programs.',
+  'This change is class C, E and therefore incompatible.',
+  '**Classification** is now **(“E”)**','Class C, B, and **D**','Class C / (D) / E',
+  'Not classified as D, but classified as E.','**Class**(E)','Class: now D',
+  'Not class D, class E.','Class C, **D** and E.'
+]) test('reject understated declaration: '+impact,()=>{
+  assert.throws(()=>reviewRecords([{...example,impact}]),/declares class [DE]/)
+})
+
+test('apply the same declaration rules inside the referenced decision',t=>{
+  const {ledger,rows,check}=fixture(t)
+  ledger('## 55. Earlier\nThis is classified as D.')
+  rows('old',{...example,impact:'See decision 55.'})
+  assert.throws(check,/declares class D in §55/)
+})
+
+test('negations, unrelated words and separate sentences do not raise the class',()=>{
+  for (const impact of ['not class D','no class E','neither class D nor E','not classified as D',
+    'Class is not E','not **class (D)** or E','Class D is not applicable','The class is now documented.',
+    'Not classified as class D','Neither class D nor class E','See SPEC.md §61.',
+    'Class C. E is a type parameter.','The classification of a D value','A class definition in D.js']) {
+    reviewRecords([{...example,impact}])
+  }
+})
+
+for (const reference of ['lang/DECISIONS.md §§55, 61','lang/DECISIONS.md §§55 and 61',
+  'lang/DECISIONS.md §§55–61','decisions 55 and 61','decisions 55, 56, and 61',
+  '§§55–62 of lang/DECISIONS.md','decisions 55-62','§§55, 61','§§55 and 61','§§55–61']) {
+  test('check every decision in '+reference,t=>{
+    const {ledger,rows,check}=fixture(t)
+    ledger(Array.from({length:8},(_,i)=>'## '+(55+i)+'. Entry\n'+(i===6?'Class E':'Unchanged')).join('\n'))
+    rows('old',{...example,impact:'See '+reference+'.'})
+    assert.throws(check,/declares class E in §61/)
+  })
+}
+
+test('do not skip missing sections inside a range',t=>{
+  const {ledger,rows,check}=fixture(t)
+  ledger('## 55. Earlier\nUnchanged\n## 57. Later\nUnchanged')
+  rows('old',{...example,impact:'See decisions 55–57.'})
+  assert.throws(check,/Missing .*§56/)
+})
+
+test('the host defect correction cannot cover a later integer division change',t=>{
+  const {ledger,rows,approve,check}=fixture(t)
+  ledger('## 61. Host defects (class E)\n[approval](../scripts/stability/decisions/change.json)')
+  const file='breaking-preview-3.json'
+  const prior='m2-scheduler-defects.json#1'
+  rows('m2-scheduler-defects',example)
+  rows('breaking-preview-3',example,example,
+    {...example,class:'E',decision:'change',supersedes:[prior,file+'#5']},example,
+    {...example,impact:'Class E. Integer division now rounds to nearest.'})
+  const host={...approved,class:'E',assessment:file+'#3',section:61,isolation:'Separate pins'}
+  approve(host)
+  assert.throws(check,/supersed/i)
+  approve({...host,supersedes:[prior]})
+  assert.throws(check,/supersed/i)
+  approve({...host,supersedes:[prior,file+'#5']})
+  assert.throws(check,/cannot supersede .*#5/)
+})
+
+test('approval must name exactly the corrected rows across files',t=>{
+  const {rows,approve,check}=fixture(t)
+  rows('old',example)
+  rows('other',{...example,impact:'Class D'})
+  rows('new',{...correction,supersedes:['old.json#1','other.json#1']})
+  approve(approved)
+  assert.throws(check,/supersed/i)
+  for (const supersedes of [['old.json#1'],['other.json#1','other.json#1'],['other.json#1','wrong.json#1']]) {
+    approve({...approved,supersedes})
+    assert.throws(check,/supersed/i)
+  }
+  approve({...approved,supersedes:['other.json#1','old.json#1']})
+  check()
+})
+
+for (const path of ['decisions','changes','decisions/change.json','changes/new.json','..','decisions/unused.json']) {
+  test('reject linked compatibility paths: '+path,t=>{
+    const {root,folder,rows,approve,check}=fixture(t)
+    rows('new',{...example,class:'D',decision:'change'})
+    approve(approved)
+    if (path==='decisions/unused.json') writeFileSync(join(folder,path),JSON.stringify(approved))
+    check()
+    const source=join(folder,path)
+    const target=join(root,'../outside')
+    renameSync(source,target)
+    symlinkSync(target,source,path.endsWith('.json')?'file':'dir')
+    assert.throws(check,/compatibility record/)
+  })
+}
+
+for (const bad of [{approved_by:'\u200b'},{approved_at:'2027-02-29T18:44+11:00'}]) {
+  test('reject invalid '+Object.keys(bad)[0],t=>{
+    const {rows,approve,check}=fixture(t)
+    rows('new',{...example,class:'D',decision:'change'})
+    approve({...approved,approved_at:'2028-02-29T00:01+11:00'})
+    check()
+    approve({...approved,...bad})
+    assert.throws(check,/approved_/)
+  })
+}
 
 test('decisions and probe inputs are also append-only',()=>{
   for (const path of ['decisions/change.json','probes.mjs'])

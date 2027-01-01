@@ -1,6 +1,7 @@
 {
   "class": "D",
   "assessment": "breaking-preview-3.json#2",
+  "supersedes": ["m1-visibility-and-dependencies.json#1", "m1-supply-keys.json#1"],
   "section": 60,
   "approved_by": "Daniel Groch (architecture owner)",
   "approved_at": "2027-01-01T18:44+11:00",

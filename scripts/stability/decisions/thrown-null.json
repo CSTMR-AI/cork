@@ -1,6 +1,7 @@
 {
   "class": "E",
   "assessment": "breaking-preview-3.json#3",
+  "supersedes": ["m2-scheduler-defects.json#1"],
   "section": 61,
   "approved_by": "Daniel Groch (architecture owner)",
   "approved_at": "2027-01-01T18:44+11:00",
