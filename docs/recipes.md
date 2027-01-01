@@ -7,13 +7,15 @@ npm ci --ignore-scripts
 npm run test:recipes
 ~~~
 
-The second command verifies a Cork fake, builds all seven modules and runs [the Vitest suite](../examples/recipes/recipes.test.mjs). The tests use loopback servers, an in-memory database and temporary keys. They need no accounts. The npm packages are development dependencies of this checkout. Install the ones your own host imports in that application.
+The second command verifies a Cork fake, builds nine modules and runs [the Vitest suite](../examples/recipes/recipes.test.mjs). The build includes seven recipe modules plus [Text](../lang/stdlib/Text.crk) and its dependency [List](../lang/stdlib/List.crk). The tests use loopback servers, an in-memory database and temporary keys. They need no accounts. The npm packages are development dependencies of this checkout. Install the ones your own host imports in that application.
 
 After editing Cork, repeat the test command or run `node lang/cork build examples/recipes`. Read the generated `.d.ts` files for the argument and result shapes. For service calls, use the runtime beside the generated module and [stop the application](../lang/compiler/README.md#application-supplied-callbacks) when its work ends.
 
 ## Decode a Node request and choose a response
 
-[Greeting.crk](../examples/recipes/src/Greeting.crk) exports a request record and a rule that rejects a blank name. [server.mjs](../examples/recipes/server.mjs) limits the body to 8 KiB, decodes UTF-8 and calls the generated `decodeRequest` on the JSON text. A malformed request gets HTTP 400. A well-formed request can still produce `Err(BlankName)`, which the handler maps to 422.
+[Greeting.crk](../examples/recipes/src/Greeting.crk) exports a request record and a rule that rejects a blank name. It uses `Text.trim` to remove surrounding whitespace, including nonbreaking spaces (U+00A0), then rejects the name if nothing remains.
+
+[server.mjs](../examples/recipes/server.mjs) limits the body to 8 KiB, decodes UTF-8 and calls the generated `decodeRequest` on the JSON text. A malformed request gets HTTP 400. A well-formed request can still produce `Err(BlankName)`, which the handler maps to 422.
 
 Start the server from a POSIX shell.
 
@@ -33,6 +35,7 @@ Try changing just the value of `name` and compare the status and response body. 
 | --- | --- | --- |
 | `" Ada "` | 200 | `Hello, Ada` |
 | `" "` | 422 | `Enter a name` |
+| `"\u00a0"` | 422 | `Enter a name` |
 | `4` | 400 | `Expected a JSON request with a text name` |
 
 ## Keep React in sync with a provider
@@ -51,7 +54,7 @@ The [local server](../examples/recipes/browser.mjs) bundles React and React DOM 
 
 ## Cancel fetch and substitute a fake
 
-[Feed.crk](../examples/recipes/src/Feed.crk) reads through the `Http` service and trims the response. Its Cork test uses a fake provider. The network provider delegates to `host:http`. [fetch.mjs](../examples/recipes/fetch.mjs) accepts a fetch implementation and a base origin. Supply your own origin as the second argument to `openFeed`. The default is an example address. The adapter forwards Cork’s final `AbortSignal` and throws on a non-success HTTP status, which becomes `JsError`.
+[Feed.crk](../examples/recipes/src/Feed.crk) reads through the `Http` service and removes surrounding whitespace from the response with `Text.trim`. Its Cork test uses a fake provider. The network provider delegates to `host:http`. [fetch.mjs](../examples/recipes/fetch.mjs) accepts a fetch implementation and a base origin. Supply your own origin as the second argument to `openFeed`. The default is an example address. The adapter forwards Cork’s final `AbortSignal` and throws on a non-success HTTP status, which becomes `JsError`.
 
 ~~~sh
 npm run test:recipes -- -t 'fetch'
@@ -71,7 +74,7 @@ The test creates an in-memory PostgreSQL database with PGlite, creates and fills
 
 ## Decode environment settings at startup
 
-[config.mjs](../examples/recipes/config.mjs) selects only `PORT` and `APP_NAME` from the supplied environment. [Settings.crk](../examples/recipes/src/Settings.crk) parses the port, checks the range 1–65535, trims the name and returns a typed `Config` record or `InvalidConfig`. The Node server unwraps the result before listening. It converts the checked bigint to a number for Node.
+[config.mjs](../examples/recipes/config.mjs) selects only `PORT` and `APP_NAME` from the supplied environment. [Settings.crk](../examples/recipes/src/Settings.crk) parses the port, checks the range 1–65535 and applies `Text.trim` to the name. An invalid port or a blank name produces `InvalidConfig`. Otherwise you get a typed `Config` record. The Node server unwraps the result before listening. It converts the checked bigint to a number for Node.
 
 ~~~sh
 npm run test:recipes -- -t startup
@@ -87,7 +90,7 @@ Try the server command again with `PORT=0`. Startup fails before the server bind
 npm run test:recipes -- -t subject
 ~~~
 
-The test signs a short-lived token with a fresh key pair and checks the greeting. It also checks rejection for a different audience and a different verification key. This example ends at identification. It makes no resource access decision.
+The test signs a short-lived token with a fresh key pair and checks the greeting. It also checks rejection for a blank subject, a different audience and a different verification key. This example ends at identification. It makes no resource access decision.
 
 ## Forward Console output to pino
 
@@ -105,7 +108,8 @@ Import `test` and `expect` from `vitest` and `greet` from `./build/Greeting.js` 
 
 ~~~js
 test('a blank name is a typed failure',()=>{
-  expect(greet({name:' '})).toMatchObject({tag:'Err',args:[{tag:'BlankName'}]})
+  for (const name of ['', ' ', '\u00a0'])
+    expect(greet({name})).toMatchObject({tag:'Err',args:[{tag:'BlankName'}]})
 })
 ~~~
 

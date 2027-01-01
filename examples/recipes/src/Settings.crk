@@ -1,4 +1,5 @@
 module Settings export (Config(..), InvalidConfig, load)
+import Text
 
 type Config = { port: Int, name: Text }
 
@@ -6,7 +7,7 @@ error InvalidConfig
 
 load : (Text, Text) -> Config fails InvalidConfig
 load(raw_port, raw_name) = do
-  name = trim(raw_name)
+  name = Text.trim(raw_name)
   match parse_int(raw_port) do
     Some(
       port

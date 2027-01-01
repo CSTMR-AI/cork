@@ -1,4 +1,5 @@
 module Feed export (Http, network, read)
+import Text
 
 service Http do
   fetch_text : Text -> Text fails JsError, BadData
@@ -13,7 +14,7 @@ provider network : Http needs Js do
 end
 
 read : Text -> Text needs Http fails JsError, BadData
-read(item) = trim(Http.fetch_text(item))
+read(item) = Text.trim(Http.fetch_text(item))
 
 provider fake : Http do
   fetch_text(item) = "  " <> item <> "  "

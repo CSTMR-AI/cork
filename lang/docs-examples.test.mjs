@@ -5,7 +5,7 @@ import { stripVTControlCharacters } from 'node:util'
 import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import MarkdownIt from 'markdown-it'
 import { npm, root } from '../scripts/pack.mjs'
@@ -257,8 +257,11 @@ test('all source modules linked by the npm recipes check together',async ()=>{
   const exit = await cli(['check',root,'--suggest','--json'],{log:s=>lines.push(s),error:assert.fail})
   assert.equal(exit,0,lines.join('\n'))
   const {modules} = JSON.parse(lines.join('\n'))
-  assert.ok(modules.length)
-  for (const {name} of modules) assert.ok(links.includes('../examples/recipes/src/'+name+'.crk'),name)
+  assert.equal(modules.length,9)
+  for (const {file} of modules) {
+    const source = relative(join(import.meta.dirname,'../docs'),file).replaceAll('\\','/')
+    assert.ok(links.includes(source),source)
+  }
 })
 
 // Only run known programs with argument arrays. Never evaluate Markdown in a shell.
@@ -287,7 +290,7 @@ async function checkGreeting(curl,port,markdown) {
   assert.deepEqual(input,{name:' Ada '})
   const headers = [header.split(': ')]
   const rows = [...markdown.matchAll(/^\| `([^`]+)` \| (\d+) \| `([^`]+)` \|$/gm)]
-  assert.deepEqual(rows.map(([,name])=>JSON.parse(name)),[input.name,' ',4])
+  assert.deepEqual(rows.map(([,name])=>JSON.parse(name)),[input.name,' ','\u00a0',4])
   for (const [,value,status,text] of rows) {
     const name = JSON.parse(value)
     const data = name===input.name ? body : JSON.stringify({...input,name})
@@ -323,7 +326,7 @@ test('npm recipes execute the documented commands and return the documented resu
   assert.ok(read('../CONTRIBUTING.md').includes(setup.split('\n')[0]+'\n'))
   recipes(null,10)
   const build = doc.take('command','node lang/cork build examples/recipes')
-  assert.match(run(...build.split(' ').slice(1)),/Built 7 modules/)
+  assert.match(run(...build.split(' ').slice(1)),/Built 9 modules/)
 
   const start = doc.take('sh','APP_NAME=Cards PORT=8080 node examples/recipes/server.mjs\n')
   const [app,port,,file] = start.trim().split(' ')

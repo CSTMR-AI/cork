@@ -14,7 +14,8 @@ import { CrkCancelled, unwrap } from './build/crk_runtime.js'
 import { greet } from './build/Greeting.js'
 
 test('a blank name is a typed failure',()=>{
-  expect(greet({name:' '})).toMatchObject({tag:'Err',args:[{tag:'BlankName'}]})
+  for (const name of ['', ' ', '\u00a0'])
+    expect(greet({name})).toMatchObject({tag:'Err',args:[{tag:'BlankName'}]})
 })
 
 test('HTTP distinguishes malformed input, typed failure and success',async ()=>{
@@ -24,7 +25,8 @@ test('HTTP distinguishes malformed input, typed failure and success',async ()=>{
     const post = body=>fetch('http://127.0.0.1:'+host.address().port+'/greet',{method:'POST',body})
     for (const body of ['{','{"name":4}']) expect((await post(body)).status).toBe(400)
     expect((await post('{"name":" "}')).status).toBe(422)
-    const response = await post('{"name":" Ada "}')
+    expect((await post('{"name":"\u00a0"}')).status).toBe(422)
+    const response = await post('{"name":"\u00a0Ada "}')
     expect(response.status).toBe(200)
     expect(await response.text()).toBe('Hello, Ada')
   } finally {
@@ -47,7 +49,7 @@ test('React subscribers see successive snapshots from one provider',async ()=>{
 })
 
 test('native fetch reads the response body on loopback',async ()=>{
-  const host = createServer((req,res)=>res.end('  '+req.url+'  ')).listen(0,'127.0.0.1')
+  const host = createServer((req,res)=>res.end('\u00a0'+req.url+'  ')).listen(0,'127.0.0.1')
   await once(host,'listening')
   try {
     const app = await openFeed(fetch,'http://127.0.0.1:'+host.address().port)
@@ -93,19 +95,21 @@ test('PostgreSQL groups orders by item within one region',async ()=>{
 },20000)
 
 test('startup accepts a valid port and rejects missing, invalid and out-of-range values',()=>{
-  expect(configuration({PORT:'8080',APP_NAME:' Cards '})).toEqual({port:8080n,name:'Cards'})
+  expect(configuration({PORT:'8080',APP_NAME:' Cards\u00a0'})).toEqual({port:8080n,name:'Cards'})
   for (const PORT of [undefined,'abc','0','65536'])
     expect(()=>configuration({PORT,APP_NAME:'Cards'})).toThrow()
-  expect(()=>configuration({PORT:'8080',APP_NAME:' '})).toThrow()
+  for (const APP_NAME of [' ', '\u00a0'])
+    expect(()=>configuration({PORT:'8080',APP_NAME})).toThrow()
 })
 
 test('only a verified subject reaches the Cork greeting',async ()=>{
   const {publicKey,privateKey} = await generateKeyPair('ES256')
-  const sign = audience=>new SignJWT({}).setProtectedHeader({alg:'ES256'})
-    .setIssuer('https://issuer.example').setAudience(audience).setSubject('Ada')
+  const sign = (audience,subject='Ada')=>new SignJWT({}).setProtectedHeader({alg:'ES256'})
+    .setIssuer('https://issuer.example').setAudience(audience).setSubject(subject)
     .setExpirationTime('1m').sign(privateKey)
   const token = await sign('cards')
   expect(await authenticate(publicKey,token)).toBe('Welcome, Ada')
+  await expect(authenticate(publicKey,await sign('cards','\u00a0'))).rejects.toThrow()
   await expect(authenticate(publicKey,await sign('other'))).rejects.toThrow()
   await expect(authenticate((await generateKeyPair('ES256')).publicKey,token)).rejects.toThrow()
 })
