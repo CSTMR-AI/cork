@@ -30,6 +30,10 @@ It checks types, pattern coverage and declared service and failure requirements 
 
 A valid program can still calculate the wrong total. Write an example for the price you promised, then a law for a property such as nonnegative discounts. The verifier labels **Sampled** results separately from **Exhaustive** checks. Neither establishes that the business rule itself was the right one.
 
+In checked Cork source, a module can hide a record’s fields and export a function to validate new values. On affected compiler revisions, including `fc34e15`, callers can bypass that function by decoding an error carrying the record. Check [whether your pin is affected](guarantees.md#opaque-records) and validate external data at the boundary.
+
+The [examples gallery](examples.md) compares a to-do app with a strict TypeScript baseline. Try the three edits and see which ones the behaviour tests catch.
+
 ## Is it stable?
 
 Cork is a developer preview targeting Node.js 24 and modern JavaScript. There is a working compiler, a local playground, editor tooling and an executable test suite. The language, standard library and generated interfaces can still change. Pin a version and [make the first adoption reversible](adoption.md).

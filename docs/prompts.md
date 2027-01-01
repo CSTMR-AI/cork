@@ -4,13 +4,15 @@ Pick a task, edit the prompt and paste it into your coding agent. Start with [a 
 
 ## Build your first Cork program
 
+The prompts clone `main`, the released line (0.1.0-preview.2). Use this local checkout for unreleased `develop` features (package 0.1.0-preview.3).
+
 Open a fresh workspace in your agent. Give it Node.js 24 and access to [the source](getting-started.md#from-a-checkout) or attach the ZIP.
 
 ~~~prompt first
 Build a greeting-card preview in Cork on Node.js 24. Use the local
-Cork checkout or clone https://github.com/CSTMR-AI/cork.git into a
-new folder. If you lack access, ask me for the source ZIP. Skip npm
-installs. Work from the folder containing lang/cork.
+Cork checkout or get the released line in a fresh directory with
+git clone --branch main https://github.com/CSTMR-AI/cork.git
+Skip npm installs. Work from the folder containing lang/cork.
 
 Run node lang/cork learn and node lang/cork init cards --agent.
 Use a fresh cards directory. Read cards/AGENTS.md and cards/crk.json.
@@ -40,13 +42,14 @@ Leave the live app and production data alone.
 
 Read the project instructions. Use Node.js 24. If @cstmr-ai/cork
 is installed locally, run npx --no-install cork learn. Otherwise use
-the project’s pinned compiler or a separate checkout of
-https://github.com/CSTMR-AI/cork.git and run node lang/cork learn
-from that checkout. Ask for the source ZIP if needed. Never install
-the npm package named cork.
+the project’s pinned compiler or get the released line separately with
+git clone --branch main https://github.com/CSTMR-AI/cork.git
+Run node lang/cork learn from that checkout. Never install the npm
+package named cork.
 
-For an authorised study, run `cork learn feedback`. Use one anonymous
-session per agent, worktree and task. Record friction, workarounds,
+For an authorised study on a build with feedback support, run
+`cork learn feedback`. Use one anonymous session per agent,
+worktree and task. Record friction, workarounds,
 host dependencies, prevented defects and successful patterns with
 `cork feedback record --json`. Report intended behaviour separately
 from compiler and test success. Keep customer data, private source
@@ -67,7 +70,8 @@ explain why it must stay. Check the adapters again for leftover rules.
 Use closed command variants and distinct validated ID types.
 Recheck consent and ownership at the point of action after waiting.
 Test ordered, missing, duplicate and forbidden calls using provider
-snapshots and Trace. Check rollback and lost replies. Preserve pins.
+snapshots and, where available, Trace. Check rollback and lost
+replies. Preserve pins.
 Separate authored checks, generated laws and independent parity.
 
 For each feature, compare old and new behaviour on ordinary inputs,

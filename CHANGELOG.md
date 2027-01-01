@@ -2,9 +2,14 @@
 
 ## Unreleased
 
+Read [Upgrade Cork](docs/upgrading.md) before changing a pin. The development package still shares its version with the preview 3 baseline.
+
+- The npm archive includes the [M3 to-do example and TypeScript comparison](docs/examples.md). The documentation site identifies the package version and build commit when available.
+- Generated applications reject ambiguous short service keys at startup. [Qualify both keys](docs/upgrading.md#ambiguous-service-keys).
+
 - Generated applications now reject with `CrkDefect` when a database adapter or console callback throws a falsy value. A rolled-back commit could previously return `Ok`.
 - Private module diagnostics name the module and its owner for import lists, dotted imports and `uses`.
-- `cork arch diff` distinguishes built-in types from same-named user types and ignores equivalent spellings of the same resolved type.
+- `cork arch diff` distinguishes built-in types from same-named user types and recognises equivalent spellings in common cases. See [known exceptions](docs/modules.md#what-to-review-by-hand).
 - An exported constructor no longer exposes the fields of a separate record with the same name. [Move direct field access into the defining module](docs/migration.md#move-hidden-record-access-into-the-defining-module) before upgrading.
 - `cork arch diff` reports changes to exported type parameters, opacity and interface requirements, even when the public members stay the same.
 - A type and a nested module in the same scope must have different names. Rename one and update its references before rebuilding M1 projects.

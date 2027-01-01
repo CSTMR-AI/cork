@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { compilerRevision } from '../lang/verify/identity.mjs'
 import { npm, pack } from './pack.mjs'
@@ -20,15 +20,31 @@ try {
   const files = archive.files.map(f=>f.path)
   for (const path of ['README.md','LICENSE','lang/crk','lang/cork','lang/SKILL.md','NOTICE.md',
     'lang/compiler/cli.mjs','lang/checker/prelude.crk','lang/examples/library/Tags.crk',
+    'examples/m3-todo/README.md','examples/m3-todo/COMPARISON.md','examples/m3-todo/demo.mjs',
+    'examples/m3-todo/cork/crk.json','examples/m3-todo/cork/src/Todos.crk',
+    'examples/m3-todo/cork/src/TodoApp.crk','examples/m3-todo/ts-baseline/app.ts',
     'docs/getting-started.md','assets/mark.svg','assets/cork.svg']) assert(files.includes(path),path)
   for (const file of files) {
-    assert.match(file,/^(?:lang\/|docs\/|assets\/|scripts\/|site\/|package\.json$|LICENSE$|[A-Z_]+\.md$)/)
+    assert.match(file,/^(?:lang\/|examples\/|docs\/|assets\/|scripts\/|site\/|package\.json$|LICENSE$|[A-Z_]+\.md$)/)
     assert(!/(?:^|\/)(?:node_modules|coverage|dist|build|\.git|\.crk-cache|\.env[^/]*)(?:\/|$)|\.(?:log|tgz|vsix|pem|tmp)$/.test(file),file)
   }
   const env = {npm_config_cache:join(tmp,'new-cache')}
   npm(cwd,['install','--offline','--ignore-scripts','--save-dev','./vendor/'+archive.filename],env)
   npm(cwd,['ci','--offline','--include=dev','--ignore-scripts'],env)
   const installed = join(cwd,'node_modules',pkg.name)
+  // Check relative example links after installation, without a checkout beside them.
+  const md = new MarkdownIt()
+  for (const file of files.filter(f=>f.endsWith('.md'))) {
+    const source = readFileSync(join(installed,file),'utf8')
+    for (const block of md.parse(source,{})) for (const token of block.children || []) {
+      if (token.type !== 'link_open') continue
+      const href = token.attrGet('href').split('#')[0]
+      if (!href || /^(?:[a-z]+:|\/)/i.test(href)) continue
+      const target = join(dirname(file),decodeURI(href)).replaceAll('\\','/')
+      if (target.startsWith('examples/') || target.startsWith('lang/examples/'))
+        assert(existsSync(join(installed,target)),file+' links to missing '+target)
+    }
+  }
   const json = JSON.parse(readFileSync(join(installed,'package.json')))
   assert.equal(json.name,pkg.name)
   assert.equal(json.version,pkg.version)
@@ -44,9 +60,16 @@ try {
   function node(...args) {
     return execFileSync(process.execPath,args,{cwd,encoding:'utf8',timeout:60000}).trim().replaceAll('\r\n','\n')
   }
+  assert.match(node(join(installed,'examples/m3-todo/demo.mjs')),/1 \[x\] Pack lunch$/)
   const cork = (...args)=>node(join(installed,json.bin.cork),...args)
   const snippet = (page,info)=>new MarkdownIt().parse(readFileSync(join(installed,'docs',page+'.md'),'utf8'),{})
     .find(t=>t.type==='fence' && t.info===info).content
+  mkdirSync(join(cwd,'counter'))
+  writeFileSync(join(cwd,'counter/package.json'),snippet('tables','json'))
+  writeFileSync(join(cwd,'counter/Counter.crk'),snippet('tables','crk'))
+  cork('build','counter/Counter.crk')
+  writeFileSync(join(cwd,'counter/count.mjs'),snippet('tables','js'))
+  assert.equal(node('counter/count.mjs'),'1n 2n')
   const local = JSON.parse(npm(cwd,['exec','--offline','--','cork','--version','--json'],env))
   assert.equal(local.compiler,compilerRevision())
   const tasks = JSON.parse(cork('learn','prompts','--json')).prompts

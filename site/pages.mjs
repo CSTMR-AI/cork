@@ -6,7 +6,9 @@ const chapters = [
     ['prompts','Agent prompts'],
     ['why-cork','Why Cork?'],
     ['adoption','Adopt one rule'],
-    ['migration','Move from Crk']
+    ['examples','Examples gallery'],
+    ['guarantees','Guarantees and limits'],
+    ['evaluating','Evaluate Cork']
   ]],
   ['Learn Cork', [
     ['language','Read a program'],
@@ -16,12 +18,15 @@ const chapters = [
     ['testing','Tests and laws'],
     ['services','Services and timeouts'],
     ['javascript','JavaScript & TypeScript'],
-    ['data','Decode external data']
+    ['data','Decode external data'],
+    ['modules','Nested modules'],
+    ['tables','Owned tables']
   ]],
   ['Develop', [
     ['tooling','Editors and agents'],
     ['feedback','Development evidence'],
     ['stability','Stability Charter'],
+    ['upgrading','Upgrade Cork'],
     ['troubleshooting','Troubleshooting']
   ]],
   ['Reference', [
@@ -42,6 +47,8 @@ const chapters = [
   ]],
   ['Project', [
     ['index','Guide index','docs/README.md'],
+    ['roadmap','Roadmap'],
+    ['migration','Move from Crk (historical)'],
     ['offline','Offline playground','lang/playground/README.md'],
     ['evaluation','Workflow tests','lang/evaluation/README.md'],
     ['research','Language research','lang/feedback/README.md'],

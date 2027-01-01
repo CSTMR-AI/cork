@@ -1,0 +1,18 @@
+[
+  {
+    "class": "B",
+    "impact": "Include the M3 example, source and strict TypeScript comparison in the npm archive. No change to CLI defaults or generated interfaces.",
+    "evidence": "Previously the installed package lacked examples/m3-todo/README.md. The package check now resolves links and runs the demo from an offline install.",
+    "migration": "Keep existing pins or install the new archive to use the example. Keep personal stores outside the package.",
+    "rollback": "Restore the earlier archive and lockfile together. The example remains available in a matching checkout.",
+    "regression": "scripts/package-test.mjs"
+  },
+  {
+    "class": "A",
+    "impact": "Distinguish released and development builds, explain upgrade risks and add checked guides and navigation.",
+    "evidence": "An unqualified clone followed the default branch. The guides now select main explicitly and the offline site identifies its build.",
+    "migration": "Keep the existing compiler pin and consult the guides matching its revision.",
+    "rollback": "Use the previous documentation bundle alongside the previous compiler.",
+    "regression": "site/test.mjs"
+  }
+]

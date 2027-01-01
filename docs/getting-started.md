@@ -1,6 +1,6 @@
 # Get started
 
-Run a program, break it on purpose and see which check catches the change. All you need for the local compiler is **Node.js 24**. The compiler runs straight from a source checkout.
+Use **Node.js 24** and [clone the released line](#from-a-checkout). Run the compiler straight from the checkout without installing any npm packages. You’ll run the program below, break it twice and see which check catches each change.
 
 **Using a coding agent?** [Copy the first prompt](prompts.md) to build a greeting-card preview. It includes examples you can check yourself.
 
@@ -24,11 +24,12 @@ A signature describes the input and result. The equation below it says how to ge
 
 ## From a checkout
 
-Open the extracted `cork` directory, or clone the repository if you have access.
+Start with the public repository’s released line, **main** (0.1.0-preview.2). This guide also covers **develop**, which contains newer, unreleased changes under package version 0.1.0-preview.3. Use a matching checkout for the [features on develop](roadmap.md). Record the commit as well as the version when comparing builds.
 
 ~~~sh
-git clone https://github.com/CSTMR-AI/cork.git
+git clone --branch main https://github.com/CSTMR-AI/cork.git
 cd cork
+git rev-parse HEAD
 ~~~
 
 From that directory, run the following commands. Choose another project name if `hello` already exists.
@@ -42,13 +43,21 @@ node lang/cork run hello
 node lang/cork verify hello --all --fresh
 ~~~
 
-Expect `v24.x`, a compiler version, a project with `hello/src/Main.crk` and a result of `42`. The verification summary includes the starter test and library checks. The compiler needs no build step. You only need `npm ci` to develop the tooling or build this website.
+Expect `v24.x`, a compiler version, a project with `hello/src/Main.crk` and a result of `42`. The verification summary includes the starter test and library checks. The compiler needs no build step. For contributor tools and the website, install dependencies with `npm ci --ignore-scripts`.
+
+### Tested platforms
+
+CI runs on Ubuntu (`ubuntu-latest`) with Node.js 24. The package declares `node >=24`. Other Node versions and platforms, including macOS and Windows, are untested in CI.
 
 ## Break it twice
 
 1. Open `hello/src/Main.crk`. Replace `n * 2` with `n * 3`. Run `node lang/cork check hello`. The result is still an integer, so checking passes. Run `node lang/cork verify hello --all --fresh`. The example reports a mismatch.
 2. Replace `n * 3` with `"forty-two"`, including the quotes. Check again. This time the type checker rejects the function before it runs.
 3. Restore `n * 2`. Run `node lang/cork build hello`. The compiler writes JavaScript, declarations and runtime support to `hello/generated/`. Change the source when you want different output.
+
+## Use a source ZIP
+
+Without Git, extract a trusted source ZIP and open the directory containing `lang/cork` and `package.json`. Run the [checkout commands](#from-a-checkout) starting at `node --version`. Keep the archive and its revision information for reproducibility.
 
 ## Install in an application
 
@@ -58,10 +67,12 @@ The npm package named `cork` belongs to an unrelated project. This preview ships
 npm pack --ignore-scripts
 ~~~
 
-If you have the complete kit, you can use the ready-made archive in `cork-docs/dist/downloads`. Copy `cstmr-ai-cork-0.1.0-preview.3.tgz` into a `vendor` directory inside your application. From the application directory containing `package.json`, run the following commands.
+### Vendor the archive
+
+Copy the resulting file or a trusted prebuilt archive into your application’s `vendor/` directory. From the directory containing the application’s `package.json`, use the exact filename you copied. The commands below use `main`. For this `develop` build substitute `cstmr-ai-cork-0.1.0-preview.3.tgz`.
 
 ~~~sh
-npm install --save-dev ./vendor/cstmr-ai-cork-0.1.0-preview.3.tgz
+npm install --save-dev ./vendor/cstmr-ai-cork-0.1.0-preview.2.tgz
 npx --no-install cork --version
 npx --no-install cork init rules --template library
 npx --no-install cork build rules
