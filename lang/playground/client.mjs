@@ -16,11 +16,14 @@ const glyphs = ['mail','braces','clock','file']
 const byName = (a,b)=>a.name.localeCompare(b.name)
 const ordered = entries.slice().sort(byName)
 let current, active, timer, noticeTimer, cursor = -1
+const language = row=>row?.lang ?? 'en'
+const guideHeading = ()=>current.lang==='es' ? 'De las guías' : 'From the guides'
 
-function node(tag,text,kind) {
+function node(tag,text,kind,lang) {
   const el = document.createElement(tag)
   if (text!==undefined) el.textContent = text
   if (kind) el.className = kind
+  if (lang) el.lang = lang
   return el
 }
 function icon(name) {
@@ -78,34 +81,43 @@ function markChoice(scroll) {
     if (selected && scroll) option.scrollIntoView({block:'nearest'})
   }
 }
+function choice(row) {
+  const button = node('button')
+  if (row.lang) button.lang = row.lang
+  button.dataset.name = row.name
+  button.title = row.summary
+  if (row.signature) {
+    const code = node('code')
+    const prefix = owner(row)+'.'
+    code.append(node('span',prefix),row.name.slice(prefix.length))
+    button.append(code)
+  } else button.append(icon(glyphs[samples.indexOf(row)] || 'file'),row.name)
+  button.onclick = ()=>select(row,button)
+  return button
+}
+const guideSection = node('div')
+function renderGuides(anchor) {
+  // A longer guide list can move the selected library button out of view.
+  const top = anchor && anchor.offsetTop - choices.scrollTop
+  const guides = lessons.filter(row=>row.lang===language(current))
+  if (guides.length) guideSection.replaceChildren(node('p',guideHeading(),'group',current.lang),...guides.map(choice))
+  else guideSection.replaceChildren()
+  if (anchor) choices.scrollTop = anchor.offsetTop - top
+}
 function renderChoices() {
   const query = $('term').value.trim()
   const group = $('modules').value
   const rows = group ? ordered.filter(row=>owner(row)===group) : ordered
   const fragment = document.createDocumentFragment()
-  const heading = text=>fragment.append(node('p',text,'group'))
-  const append = row=>{
-    const button = node('button')
-    button.dataset.name = row.name
-    button.title = row.summary
-    if (row.signature) {
-      const code = node('code')
-      const prefix = owner(row)+'.'
-      code.append(node('span',prefix),row.name.slice(prefix.length))
-      button.append(code)
-    } else button.append(icon(glyphs[samples.indexOf(row)] || 'file'),row.name)
-    button.onclick = ()=>select(row)
-    fragment.append(button)
-  }
   if (!group && !query) {
-    heading('Examples')
-    samples.forEach(append)
-    if (lessons.length) { heading('From the guides'); lessons.forEach(append) }
+    renderGuides()
+    fragment.append(node('p','Examples','group'),...samples.map(choice),guideSection)
   }
   const found = query ? findEntries(rows,query) : rows
-  heading(query ? found.length+' match'+(found.length===1?'':'es') : 'Library · '+(group || 'All'))
+  const heading = query ? found.length+' match'+(found.length===1?'':'es') : 'Library · '+(group || 'All')
+  fragment.append(node('p',heading,'group'))
   if (!found.length) fragment.append(node('p','No matches. Try fewer words or another module.'))
-  found.forEach(append)
+  for (const row of found) fragment.append(choice(row))
   choices.replaceChildren(fragment)
   choices.scrollTop = 0
   cursor = -1
@@ -130,35 +142,39 @@ choices.onkeydown = e=>{
 }
 function related(row) {
   const next = $('next')
-  next.replaceChildren(node('small',row.signature?'Related':'Try next'))
+  const label = row.lang==='es' ? 'Prueba también' : row.signature ? 'Related' : 'Try next'
+  next.replaceChildren(node('small',label,null,row.lang))
   const others = row.signature ? entries.filter(x=>owner(x)===owner(row)) : []
   const index = others.indexOf(row)
   const candidates = row.signature ? [...others.slice(index+1),...others.slice(0,index)] :
     [...samples.filter(x=>x!==row),programs.get('Text.trim')]
   for (const link of candidates.slice(0,3)) {
     const button = node('button',link.name)
-    button.onclick = ()=>{
-      $('term').value = $('modules').value = ''
-      select(link,true)
-    }
+    button.onclick = ()=>select(link)
     next.append(button)
   }
 }
-function select(row,refresh=false) {
+function select(row,button) {
   stop()
   const mobile = $('catalog').classList.contains('open')
   if (mobile) drawer(false)
+  const languageChanged = language(current)!==language(row)
   current = row
   const sample = !row.signature
   document.title = row.name+' · Cork Playground'
   $('title').textContent = row.name
   $('title').className = sample ? '' : 'api'
   $('intro').textContent = row.summary
-  $('category').textContent = lessons.includes(row) ? 'From the guides' : sample ? 'Example '+(samples.indexOf(row)+1)+' of '+samples.length : 'Library  /  '+owner(row)
+  $('category').textContent = lessons.includes(row) ? guideHeading() : sample ? 'Example '+(samples.indexOf(row)+1)+' of '+samples.length : 'Library  /  '+owner(row)
+  for (const id of ['category','title','intro']) $(id).lang = language(row)
   $('signature').hidden = sample
   $('signature').textContent = row.signature || ''
-  if (refresh) renderChoices()
-  markChoice(refresh)
+  // Links and history reveal the selection. Catalog clicks keep the current filters.
+  if (!button) $('term').value = $('modules').value = ''
+  if (guideSection.isConnected) {
+    if (languageChanged) renderGuides(sample || mobile ? null : button)
+  } else if (!button) renderChoices()
+  markChoice(!button)
   source.value = drafts.get(row.name) ?? row.source
   source.scrollTop = source.scrollLeft = 0
   source.setSelectionRange(0,0)
@@ -173,10 +189,7 @@ function decodeHash() {
 }
 window.onhashchange = ()=>{
   const row = programs.get(decodeHash()) || samples[0]
-  if (row!==current) {
-    $('term').value = $('modules').value = ''
-    select(row,true)
-  }
+  if (row!==current) select(row)
 }
 
 function position() {
@@ -220,7 +233,8 @@ function renderCode() {
 }
 function ready() {
   $('timing').textContent = ''
-  results.replaceChildren(node('p','Run the code to see results here.'))
+  const prompt = current.lang==='es' ? 'Ejecuta el código para ver los resultados aquí.' : 'Run the code to see results here.'
+  results.replaceChildren(node('p',prompt,null,current.lang))
 }
 function change() {
   stop()
@@ -386,4 +400,4 @@ document.addEventListener('keydown',e=>{
     run('run')
   }
 })
-select(programs.get(decodeHash()) || samples[0],true)
+select(programs.get(decodeHash()) || samples[0])

@@ -1,0 +1,13 @@
+[
+  {
+    "class": "A",
+    "decision_sections": [],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "cork learn habits no longer shows the Markdown table escape before a pipe character.",
+    "evidence": "The topic printed backslashes inside code spans, which are not Cork syntax.",
+    "migration": "No action.",
+    "rollback": "Restore the previous compiler pin.",
+    "regression": "lang/project/help.test.mjs"
+  }
+]

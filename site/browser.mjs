@@ -12,12 +12,94 @@ import { counterServer } from '../examples/recipes/browser.mjs'
 import { optimize } from './mida.mjs'
 import { guides } from './pages.mjs'
 
-const {download} = await buildSite()
+const {download,lessons} = await buildSite()
 const browser = await chromium.launch({executablePath:process.env.CHROMIUM})
 const host = server(out).listen(0,'127.0.0.1')
 await once(host,'listening')
 const address = 'http://127.0.0.1:'+host.address().port+'/'
 const errors = [], findings = new Set()
+
+async function checkGuideList(page,lang) {
+  const buttons = await page.locator('#choices button').evaluateAll(items=>items.map(b=>b.dataset.name))
+  const listed = buttons.filter(name=>lessons.some(row=>row.name===name))
+  assert.deepEqual(listed,lessons.filter(row=>row.lang===lang).map(row=>row.name))
+  assert.ok(listed.length)
+  assert.equal(await page.locator('#choices .group').nth(1).textContent(),lang==='es'?'De las guías':'From the guides')
+}
+
+async function checkCatalogNavigation(page) {
+  const choices = page.locator('#choices')
+  const modules = page.locator('#modules'), term = page.locator('#term')
+  for (const [scenario,name,previous,initialScroll] of [
+    ['module','Text.words','Text.upper'],
+    ['search','Text.words','Text.upper'],
+    ['example','Stock rollback','First program',60],
+    ['library','Text.words','Text.upper'],
+    ['library','Csv.parse','Csv.escape',0]
+  ]) {
+    if (scenario==='module') await modules.selectOption('Text')
+    if (scenario==='search') await term.fill('text')
+    const button = await choices.locator('[data-name="'+name+'"]').elementHandle()
+    await button.focus()
+    if (initialScroll!==undefined) await choices.evaluate((el,y)=>el.scrollTop = y,initialScroll)
+    const scroll = await choices.evaluate(el=>el.scrollTop)
+    if (initialScroll===undefined) assert.ok(scroll>0,scenario)
+    else assert.equal(scroll,initialScroll)
+    const top = await button.evaluate(el=>el.getBoundingClientRect().top)
+    await page.keyboard.press('Enter')
+    assert.equal(await page.locator('#title').textContent(),name)
+    assert.ok(await button.evaluate(el=>el===document.activeElement && el.matches('[aria-current]')),scenario)
+    // More guides appear above the unfiltered library. Keep the button in place on screen.
+    if (scenario==='library') assert.equal(await button.evaluate(el=>el.getBoundingClientRect().top),top)
+    else assert.equal(await choices.evaluate(el=>el.scrollTop),scroll,scenario)
+    await page.keyboard.press('ArrowUp')
+    assert.equal(await choices.locator('button:focus').getAttribute('data-name'),previous)
+    if (scenario==='module') await modules.selectOption('')
+    if (scenario==='search') await term.fill('')
+    await checkGuideList(page,'en')
+    await page.goBack()
+    await page.locator('#category',{hasText:'De las guías'}).waitFor()
+    await checkGuideList(page,'es')
+  }
+}
+
+async function checkHero(page) {
+  const viewport = page.viewportSize()
+  const variants = {experiment:'A strict language for cheeky agents',unbroken:'Unbroken'.repeat(20)}
+  const failures = []
+  await page.locator('#abhide').waitFor({state:'detached'})
+  for (const width of [360,768,1024,1280,1440]) {
+    await page.setViewportSize({...viewport,width})
+    const results = await page.locator('#hero-headline').evaluate((heading,variants)=>{
+      const original = [...heading.childNodes]
+      const measure = headline=>{
+        const box = heading.getBoundingClientRect()
+        const parent = heading.parentElement.getBoundingClientRect()
+        const hero = heading.closest('.hero').getBoundingClientRect()
+        return {
+          headline,
+          documentWidth:document.documentElement.scrollWidth,
+          headingWidth:heading.scrollWidth,
+          containerWidth:heading.parentElement.clientWidth,
+          fits:parent.left>=hero.left && parent.right<=hero.right &&
+            box.left>=parent.left && box.right<=parent.right && heading.scrollWidth<=heading.clientWidth
+        }
+      }
+      const results = [measure('default')]
+      // Experiments replace the built headline after the page loads.
+      for (const [name,text] of Object.entries(variants)) {
+        heading.textContent = text
+        results.push(measure(name))
+      }
+      heading.replaceChildren(...original)
+      return results
+    },variants)
+    for (const result of results)
+      if (result.documentWidth>width || !result.fits) failures.push({width,...result})
+  }
+  await page.setViewportSize(viewport)
+  assert.deepEqual(failures,[])
+}
 
 async function checkInlinePolicy(context) {
   const probe = await context.newPage()
@@ -89,9 +171,14 @@ try {
       await page.evaluate(()=>document.fonts.ready)
       await size(page)
     }
+    if (width===1360) {
+      await go('playground.html')
+      await checkGuideList(page,'en')
+    }
     await go('')
     if (full) await inspect(page,'Home')
     if (width===1360) {
+      await checkHero(page)
       for (const edge of [731,836,940,1021,1171]) {
         await page.setViewportSize({width:edge,height})
         await size(page)
@@ -173,9 +260,33 @@ try {
     await page.waitForURL('**/docs/getting-started-es.html')
     assert.equal(await $('main [lang="es"] h1').textContent(),'Primeros pasos')
     assert.equal(await $('main .page-feedback a').count(),2)
-    assert.equal(await $('main .edit').first().getAttribute('href'),'../playground.html#Prueba%20un%20programa')
+    const spanish = await $('main [lang="es"] .edit').first().getAttribute('href')
+    assert.equal(spanish,'../playground.html#Prueba%20un%20programa')
+    assert.equal(await page.getByText('editor interactivo',{exact:true}).getAttribute('href'),spanish)
     await size(page)
     if (full) await inspect(page,'Guía')
+    const lesson = decodeURIComponent(spanish.split('#')[1])
+    const spanishSource = await $('main [lang="es"] .snippet code').first().textContent()
+    await $('main [lang="es"] .edit').first().click()
+    await page.waitForURL('**/playground.html#Prueba%20un%20programa')
+    assert.equal(await $('#title').textContent(),lesson)
+    assert.equal((await $('#code').inputValue()).trim(),spanishSource.trim())
+    assert.equal(await $('#category').textContent(),'De las guías')
+    assert.equal(await $('#intro').textContent(),'Primeros pasos · Haz un cambio y pulsa Run.')
+    assert.equal(await $('#intro').getAttribute('lang'),'es')
+    assert.match(await $('#results').textContent(),/^Ejecuta el código/)
+    await checkGuideList(page,'es')
+    await size(page)
+    if (width===1360) await checkCatalogNavigation(page)
+    if (await $('#browse').isVisible()) await $('#browse').click()
+    await $('#choices button').first().click()
+    await checkGuideList(page,'en')
+    assert.equal(await $('#intro').getAttribute('lang'),'en')
+    assert.equal(await $('#results').textContent(),'Run the code to see results here.')
+    await page.goBack()
+    await page.locator('#category',{hasText:'De las guías'}).waitFor()
+    await checkGuideList(page,'es')
+    await page.goBack()
     await $('main nav a[hreflang="en"]').click()
     await page.waitForURL('**/docs/getting-started.html')
     await $('.run').first().click()
@@ -185,6 +296,8 @@ try {
     await $('.edit').first().click()
     await page.waitForURL('**/playground.html#Try%20a%20program')
     assert.equal((await $('#code').inputValue()).trim(),example.trim())
+    assert.equal(await $('#choices').getByText(lesson,{exact:true}).count(),0)
+    await checkGuideList(page,'en')
     await $('#run').click()
     await $('#results .pass').first().waitFor()
     await size(page)
