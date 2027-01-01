@@ -7,16 +7,20 @@ import { type, appliedType, resolve, show, substitute, solve, evaluateGoals, fol
 const givenSlots = new WeakMap()
 const resolutions = new WeakMap()
 
+export function givenEntry(proof,given) {
+  const slot = givenSlots.get(proof)
+  let entry = slot && given[slot.index]
+  for (const parent of slot?.parents || []) entry = entry?.dependencies.at(parent)
+  return entry
+}
+
 export function dictionary(proof,given,retain) {
   const entries = new Map(), work = [proof]
   while (work.length) {
     const site = work.pop()
     if (entries.has(site)) continue
     if (site.given) {
-      const slot = givenSlots.get(site)
-      let entry = slot && given[slot.index]
-      for (const parent of slot?.parents || []) entry = entry?.dependencies.at(parent)
-      entries.set(site,entry)
+      entries.set(site,givenEntry(site,given))
       continue
     }
     // A growing derivation carries both the general rule's field proofs
@@ -309,9 +313,16 @@ export function instances(items, arities, data, errors) {
   // parent interfaces. Leave all other slots empty, even for closed types.
   function exportProofs(sig) {
     function closed(root,holes) {
-      for (const t of parts(root)) {
-        if (value(t) || (t.name !== 'Errors' && t.name !== 'Fn' &&
+      const work = [root]
+      for (const t of work) {
+        // Union members are error declarations, not type constructors.
+        if (t.name === 'Errors') {
+          if (!t.args.length || t.args.some(a=>a.args.length || !errors.has(a.name))) return false
+          continue
+        }
+        if (value(t) || (t.name !== 'Fn' &&
             arities.get(t.name) !== t.args.length + (t === root ? holes : 0))) return false
+        appendAll(work,t.args)
       }
       return true
     }

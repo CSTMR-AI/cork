@@ -1,0 +1,24 @@
+[
+  {
+    "class": "B",
+    "decision_sections": [],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "Add the static card command, help and an exact conformance case. The command uses the existing project check and warning thresholds. It executes neither claims nor adapters.",
+    "evidence": "At 4640f0c, card --json in the Billing project returned COMMAND_ERROR. It now reports the project revision, an opaque Money export, price of type Int and separate claims, commentary and omissions. Private sibling services, hidden fields, broken projects, grants and high fan-in have regression tests.",
+    "migration": "No source or manifest changes. Request a card explicitly on a compiler that lists it in help.",
+    "rollback": "Restore the previous compiler pin and use explore for the earlier project overview.",
+    "regression": "lang/project/card.test.mjs"
+  },
+  {
+    "class": "A",
+    "decision_sections": [],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "Document M5 on the roadmap and record a one-module edit with a dependency card.",
+    "evidence": "The earlier roadmap called cards planned. The new guide uses the Todos.Store card to add try_complete to a disposable TodoApp. The example first fails with UNKNOWN_NAME and passes after the edit.",
+    "migration": "No migration. The worked example uses the development compiler.",
+    "rollback": "Use documentation from the previous compiler revision.",
+    "regression": "lang/docs-examples.test.mjs"
+  }
+]
