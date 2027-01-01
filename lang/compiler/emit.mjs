@@ -63,9 +63,8 @@ export function emitDefinitions(items, library = false, verify = false, scope = 
       const vars = operation ? [] : requirements.get(x.id)
       return 'R.select('+global+',$env,'+q(x.id)+','+q(keys)+','+q(vars || [])+','+operation+','+q(x.proofs.map(p=>p.type))+')'
     }
-    if (x.id.startsWith('state.')) return '$cell['+q(x.id.slice(6))+']'
-    if (x.id.includes('.') && !['Clock','Console'].includes(x.id.split('.')[0]))
-      return '$env.providers.get('+q(x.id)+')'
+    if (x.stateMethod) return '$cell['+q(x.stateMethod)+']'
+    if (x.providerMethod) return '$env.providers.get('+q(x.id)+')'
     const name = global+'['+q(x.id)+']'
     return constants.has(x.id) ? '(yield* '+name+'($env))' : name
   }

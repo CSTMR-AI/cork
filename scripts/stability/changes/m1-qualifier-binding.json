@@ -1,0 +1,10 @@
+[
+  {
+    "class": "C",
+    "impact": "The pinned preview has no nested modules. In unreleased M1, conflicting module qualifiers now fail at the binding. Supported flat programs retain their names and call targets.",
+    "evidence": "With import Charge (rate) and a nested Charge, rate() and Charge.rate() previously called different functions. Both check and build now report ambiguous qualifier Charge. Separate scopes emit one call apiece to their checked targets and return 42 and 0.",
+    "migration": "No changes for the pinned preview. For conflicting M1 sources, rename the nested module and update its references or remove an unused import, then check and rebuild. See decision 52.",
+    "rollback": "Restore the prior compiler and its generated files together.",
+    "regression": "lang/compiler/modules.test.mjs, lang/project/arch.test.mjs"
+  }
+]

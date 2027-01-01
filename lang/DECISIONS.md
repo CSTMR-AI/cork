@@ -562,3 +562,17 @@ syntax. The optional summary classifies jobs at the verifier, before formatting.
 Keep ordinary CLI output compatible and avoid inferring independent behavioural
 coverage from successful properties. Qualify colliding foreign methods with the
 existing linker so standalone and project verification retain the same wire names.
+
+## 52. Resolve each M1 qualifier in the checker
+
+A listed import such as `import Charge (rate)` binds both `Charge` and `rate`.
+The M1 development build allowed a nested `Charge` to take over the qualifier
+while the short call still used the imported function. Reject the conflicting
+binding at the import. The checker records the resolved call target and whether
+it uses a provider. Code generation consumes that decision. Architecture diffs
+use the linked dependencies and exports.
+
+This corrects unreleased nested module behaviour. The pinned preview has no
+nested modules. For an affected M1 project, rename the nested module and update
+its callers, or remove the unused import. Check and rebuild before upgrading.
+Keep the previous compiler and generated files together for rollback.

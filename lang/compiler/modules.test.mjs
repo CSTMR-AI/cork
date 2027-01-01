@@ -231,6 +231,102 @@ end
     /import cycle Billing\.Refunds -> Orders -> Billing\.Refunds/)
 })
 
+const charge = `module Charge export (rate)
+rate : () -> Int
+rate() = 42
+`
+
+test('a listed import and a nested module cannot split the Charge qualifier',t => {
+  const billing = `module Billing export (pay)
+import Charge (rate)
+  module Charge export (rate)
+    rate : () -> Int
+    rate() = 0
+  end
+pay : () -> Int
+pay() = rate() + Charge.rate()
+`
+  const p = project(t,{Charge:charge})
+  const filename = p.write('Billing',billing)
+  assert.throws(() => check(billing,{filename}),/ambiguous qualifier Charge/)
+  assert.throws(() => build(filename),/ambiguous qualifier Charge/)
+})
+
+test('qualifier conflicts with siblings are diagnosed even before use',t => {
+  const p = project(t,{Charge:charge,Other:`module Other export (Charge)
+  module Charge export ()
+  end
+`})
+  for (const header of ['import Charge','uses Charge','import Other (Charge)']) {
+    const billing = `module Billing export ()
+  module Payments export ()
+    ${header}
+  end
+  module Charge export ()
+  end
+`
+    assert.throws(() => check(billing,{filename:join(p.dir,'Billing.crk')}),/ambiguous qualifier Charge/)
+  }
+})
+
+test('a nested Prelude value keeps its explicit module binding',async t => {
+  const p = project(t)
+  assert.equal(await p.run(`main : () -> Int
+main() = Prelude.abs(Prelude.rate())
+module Prelude export (rate)
+  rate : () -> Int
+  rate() = -7
+end
+`),7n)
+})
+
+test('each Charge.rate call emits exactly the symbol resolved in its own scope',async t => {
+  const p = project(t,{Charge:charge})
+  const built = build(p.write('Billing',`module Billing export (pay, Payments)
+import Charge (rate)
+  module Payments export (pay)
+    module Charge export (rate)
+      rate : () -> Int
+      rate() = 0
+    end
+    pay : () -> Int
+    pay() = Charge.rate()
+  end
+pay : () -> Int
+pay() = Charge.rate()
+`))
+  for (const [name,origin,result] of [
+    ['Billing','Charge.rate',42n],
+    ['Billing.Payments','Billing.Payments.Charge.rate',0n],
+  ]) {
+    const file = join(dirname(built.path),name+'.js')
+    const equation = built.tree.find(d => d.kind === 'eq' && built.display(d.id) === name+'.pay')
+    const target = equation.body.callee
+    assert.equal(target.ref,origin)
+    const calls = [...readFileSync(file,'utf8').matchAll(/R\.call\(\$g\["([^"]+)"\]/g)]
+    assert.deepEqual(calls.map(match => match[1]),[target.id])
+    assert.equal((await import(pathToFileURL(file))).pay(),result)
+  }
+})
+
+test('a local service method uses the checked provider even with Charge.crk present',t => {
+  const p = project(t,{Charge:charge})
+  const built = build(p.write('Billing',`module Billing export (Payments)
+  module Payments export (Charge, pay)
+    service Charge do
+      charge : Int -> Int
+    end
+    pay : Int -> Int needs Charge
+    pay(x) = Charge.charge(x)
+  end
+`))
+  const target = built.tree.find(d => d.kind === 'eq').body.callee
+  assert.equal(target.ref,'Billing.Payments.Charge.charge')
+  assert.equal(target.providerMethod,true)
+  const js = readFileSync(join(dirname(built.path),'Billing.Payments.js'),'utf8')
+  assert.ok(js.includes('R.call($env.providers.get("'+target.id+'")'))
+})
+
 test('nested module calls retain qualified origins in checked trees',t => {
   const source = `module Billing export (Refunds, run)
   module Refunds export (check)

@@ -294,6 +294,8 @@ The run command calls a nullary `main` in the selected file. Its result type mus
 
 Exports are explicit. An import makes every public name of a module available behind its qualifier, as in `Shopping.total(cart)`, the type `Shopping.Money` and the clause `needs Orders.Payments`. An import with a list also brings the listed names into scope unqualified. `import Shopping` alone gives qualified access only. The checker rejects import cycles, including cycles through nested module names such as `Billing.Refunds`.
 
+A child module is in scope by its short name and takes precedence over a sibling of the same name. An `import`, a `uses` declaration or a module named in an import list cannot bind that qualifier to a different module. Reject the ambiguity even if the qualifier is unused. For a qualified reference, start with the longest module prefix bound in scope, then follow exported modules. A service can qualify its own methods.
+
 Types, values (including constructors), services and modules have separate namespaces. A module and a service in scope may not share a spelling, because both qualify a name with a dot.
 
 * An export or import entry `U` covers every public item with that spelling: a type, a service, an interface, or an error with its constructor. `T(..)` also exposes or imports a type's constructors or record fields. Bare `T` hides the representation. A constructor with the same spelling as its type occupies the value namespace.

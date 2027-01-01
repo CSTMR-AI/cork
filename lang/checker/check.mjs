@@ -200,7 +200,7 @@ function checkFile(source,tree,library,runnable = false,graph) {
     for (const id of d.fails) if (!errors.has(id)) error(d,'unknown error ' + id)
     if (service && (d.type.name !== 'Fn' || d.type.params.some(p => p.block) || d.needs.length))
       error(d,'service methods require ordinary parameters and implicit needs')
-    define(service ? service + '.' + d.id : d.id,d.type,service ? { ...d, needs:[service] } : d)
+    define(service ? service + '.' + d.id : d.id,d.type,service ? { ...d, service, needs:[service] } : d)
   }
   function transferable(t,seen = new Set(),field = false) {
     if (t.name === 'Fn' || !field && /^[a-z]/.test(t.name)) return false
@@ -319,10 +319,9 @@ function checkFile(source,tree,library,runnable = false,graph) {
       return local
     }
     const g = globals.get(node.id)
-    const root = node.id.split('.')[0]
-    const matched = graph?.origins.get(node.id) === undefined ? root : node.id
-    const origin = graph?.origins.get(matched)
-    node.ref = origin ? origin+node.id.slice(matched.length) :
+    const root = g?.service || node.id
+    const origin = graph?.origins.get(root)
+    node.ref = origin ? origin+node.id.slice(root.length) :
       (localNames.has(root) ? moduleName : 'Prelude') + '.' + node.id
     if (owner) dependencies.get(owner).add(node.id)
     if (!g) {
@@ -335,7 +334,8 @@ function checkFile(source,tree,library,runnable = false,graph) {
       }
       error(node,'unknown name ' + node.id,{code:'UNKNOWN_NAME',actual:node.id,names:[...names]})
     }
-    if (ctx.providerService && node.id.startsWith(ctx.providerService+'.'))
+    if (g.service && !library && !serviceDefs.get(g.service).builtin) node.providerMethod = true
+    if (ctx.providerService && g.service === ctx.providerService)
       error(node,'provider method cannot call its own service')
     if (!direct && (g.needs.length || g.fails.length)) error(node,'effectful function requires a block position')
     const vars = new Map()
@@ -374,6 +374,7 @@ function checkFile(source,tree,library,runnable = false,graph) {
     if (x.callee.kind === 'ref' && ['state.get','state.put'].includes(x.callee.id)) {
       if (!ctx.state) error(x,'state outside provider or captured by ordinary lambda')
       const put = x.callee.id === 'state.put'
+      x.callee.stateMethod = put ? 'put' : 'get'
       if (x.args.length !== Number(put)) error(x,'wrong state arity')
       if (put) infer(x.args[0],ctx,ctx.state.type)
       return put ? unit : ctx.state.type

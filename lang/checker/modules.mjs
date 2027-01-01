@@ -51,9 +51,6 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
     const entry = {root:null,modules:new Map(),records:[],body:items}
     files.set(path,entry)
     entry.root = makeRecord(entry,header,null,file,text)
-    for (const m of entry.records) if (m.parent)
-      for (const sibling of m.parent.children) if (sibling !== m && !m.scope.has('module:'+sibling.shortName))
-        m.scope.set('module:'+sibling.shortName,{id:sibling.shortName,key:sibling.name,owner:sibling,d:sibling.header})
     return entry
   }
   function makeRecord(entry,header,parent,file,text) {
@@ -67,10 +64,7 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
     names.set(name,m)
     entry.modules.set(name,m)
     entry.records.push(m)
-    if (parent) {
-      parent.children.push(m)
-      parent.scope.set('module:'+m.shortName,{id:m.shortName,key:m.name,owner:m,d:header})
-    }
+    if (parent) parent.children.push(m)
     for (const d of items) if (d.kind === 'module') makeRecord(entry,d,m,file,text)
     return m
   }
@@ -243,10 +237,21 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
   }
   function declare(m) {
     if (m.header) context.set(m.header,m)
-    for (const {dep} of m.imports.values()) {
-      const key = 'module:'+dep.name
-      if (!m.scope.has(key)) m.scope.set(key,{id:dep.name,key:dep.name,owner:dep,d:dep.header})
+    // Children shadow siblings. Imports, uses and listed modules must
+    // agree with that lexical scope before any member is looked up.
+    function bindQualifier(id,owner,pos) {
+      const key = 'module:'+id
+      const previous = m.scope.get(key)
+      if (previous && previous.owner !== owner) error(pos,'ambiguous qualifier '+id)
+      if (previous) error(pos,'name collision '+id)
+      m.scope.set(key,{id,key:owner.name,owner,d:owner.header})
     }
+    for (const child of m.children) bindQualifier(child.shortName,child,child.header)
+    for (const sibling of m.parent?.children || []) {
+      if (sibling !== m && !m.scope.has('module:'+sibling.shortName))
+        bindQualifier(sibling.shortName,sibling,sibling.header)
+    }
+    for (const {dep,d} of m.imports.values()) bindQualifier(dep.name,dep,d)
     m.key = id => linked ? id+sep+m.name.replaceAll('.',sep) : id
     function add(space,id,d,parent) {
       const key = space+':'+id
@@ -276,8 +281,11 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
           if (expose) error(pos,'hidden or unavailable representation '+id)
           if (moduleEntry.owner && !moduleEntry.owner.visible && moduleEntry.owner.parent !== m)
             error(pos,'cannot re-export private module '+moduleEntry.owner.name)
-          if (to.has('module:'+id)) error(pos,'name collision '+moduleEntry.id)
-          to.set('module:'+id,{...moduleEntry,exposed:true})
+          if (to === m.scope) bindQualifier(id,moduleEntry.owner,pos)
+          else {
+            if (to.has('module:'+id)) error(pos,'name collision '+id)
+            to.set('module:'+id,{...moduleEntry,exposed:true})
+          }
           found = true
           // A sibling re-export must install its target even when no
           // declaration in this module refers to it directly.
@@ -304,7 +312,7 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
     for (const {d,dep,imported,entries} of m.imports.values())
       if (imported) listing(d,entries,dep.exports,m.scope)
     const modules = [...m.scope.keys()].filter(key => key.startsWith('module:')).map(key => key.slice(7))
-    for (const id of [m.name,'Prelude',...m.imports.keys(),...modules])
+    for (const id of [m.name,'Prelude',...modules])
       if (m.scope.has('service:'+id)) error(m.header || m.items[0],'module and service collide '+id)
   }
   for (const m of order) inModule(m.file,m.text,()=>recordVisibility(m))
@@ -328,29 +336,6 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
 
   for (const m of order) inModule(m.file,m.text,()=>link(m))
   function link(m) {
-    function modulePrefix(id) {
-      const parts = id.split('.')
-      for (let cut = parts.length-1; cut >= 1; cut--) {
-        const prefix = parts.slice(0,cut).join('.')
-        const entry = m.scope.get('module:'+prefix)
-        if (entry) return {entry,prefix,rest:parts.slice(cut)}
-      }
-      return null
-    }
-    function resolveModule(ref,space) {
-      let module = ref.entry.owner
-      for (let i = 0; i < ref.rest.length-1; i++) {
-        const child = module.exports.get('module:'+ref.rest[i])
-        if (!child) return {missing:'child',module,index:i,prefix:ref.prefix+'.'+ref.rest.slice(0,i+1).join('.')}
-        module = child.owner
-      }
-      const name = ref.rest.at(-1), key = space+':'+name
-      const entry = module.exports.get(key)
-      // A selective qualifier can lead through a re-export to a different
-      // owner. Keep that owner separate from the direct edges used by builds.
-      if (entry && entry.owner !== m) m.qualifiedOwners.add(entry.owner)
-      return {entry,module,key,name}
-    }
     function missing(space,id,pos,dep,key,prefix,name) {
       const message = 'unknown or private '+space+' '+id
       if (space==='value' && dep && pos.kind==='ref' && pos.text===prefix) {
@@ -367,23 +352,48 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
     function find(space,id,pos) {
       const parts = id.split('.')
       if (parts.length === 1) return m.scope.get(space+':'+id)
-      if (parts[0] === 'Prelude') return
-      const ref = modulePrefix(id)
-      if (ref) {
-        const resolved = resolveModule(ref,space)
-        if (resolved.entry) {
-          recordQualifier(m,ref.entry.owner,pos)
-          return resolved.entry
-        }
-        if (resolved.missing === 'child') error(pos,'unknown or private module '+resolved.prefix)
-        return missing(space,id,pos,resolved.module,resolved.key,ref.prefix,resolved.name)
+      // Start at the longest bound prefix (including dotted imports),
+      // then follow only exported children. A final service can own a method.
+      let cut = parts.length-1, prefix, binding
+      for (; cut >= 1; cut--) {
+        prefix = parts.slice(0,cut).join('.')
+        binding = m.scope.get('module:'+prefix)
+        if (binding) break
       }
-      const [prefix,name] = parts
-      const dep = m.imports.get(prefix)?.dep
-      const key = space+':'+name
-      const entry = dep?.exports.get(key)
-      if (!entry) missing(space,id,pos,dep,key,prefix,name)
-      return entry
+      const name = parts.at(-1)
+      // A nested Prelude can supply a value. Other names still reach
+      // the implicit prelude, including explicitly qualified builtins.
+      if (parts[0] === 'Prelude' && (!binding || space !== 'value' ||
+          parts.length === 2 && !binding.owner.exports.has('value:'+name))) {
+        if (pos.kind === 'ref') pos.prelude = true
+        return
+      }
+      if (!binding) {
+        if (space === 'value' && parts.length === 2)
+          return {key:use('service',parts[0],pos)+'.'+name}
+        return missing(space,id,pos)
+      }
+      let dep = binding.owner
+      function member(namespace,memberName,path) {
+        const key = namespace+':'+memberName
+        const entry = dep.exports.get(key)
+        if (!entry) missing(namespace,path,pos,dep,key,prefix,memberName)
+        recordQualifier(m,binding.owner,pos)
+        // Re-exports can lead to a different owner from the direct build edge.
+        if (entry.owner !== m) m.qualifiedOwners.add(entry.owner)
+        return entry
+      }
+      for (let i = cut; i < parts.length-1; i++) {
+        const child = dep.exports.get('module:'+parts[i])
+        if (!child) {
+          const path = parts.slice(0,i+1).join('.')
+          if (space === 'value' && i === parts.length-2)
+            return {key:member('service',parts[i],path).key+'.'+name}
+          error(pos,'unknown or private module '+path)
+        }
+        dep = child.owner
+      }
+      return member(space,name,id)
     }
     function use(space,id,pos,pub = false) {
       const item = find(space,id,pos)
@@ -394,37 +404,14 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
       }
       return item?.key || id.replace(/^Prelude\./,'')
     }
-    function value(id,pos) {
-      const ref = modulePrefix(id)
-      let servicePath = false
-      if (ref) {
-        const resolved = resolveModule(ref,'value')
-        if (resolved.entry) {
-          recordQualifier(m,ref.entry.owner,pos)
-          return resolved.entry.key
-        }
-        if (resolved.missing === 'child') servicePath = true
-        else return use('value',id,pos)
-      }
-      const parts = id.split('.')
-      if (servicePath || parts.length === 2 && !m.imports.has(parts[0]) && parts[0] !== 'Prelude') {
-        const method = parts.pop()
-        return use('service',parts.join('.'),pos)+'.'+method
-      }
-      return use('value',id,pos)
-    }
     const visited = new WeakSet()
     function walk(x,pub = false,pattern = false) {
       if (!x || typeof x !== 'object' || visited.has(x)) return
       visited.add(x)
       context.set(x,m)
       if (x.name && x.args && /^[A-Z]/.test(x.name) && x.text !== '(')
-        x.name = pattern ? value(x.name,x) : use('type',x.name,x,pub)
-      if (x.kind === 'ref') {
-        if (x.id.startsWith('Prelude.')) x.prelude = true
-        if (x.id.includes('.') || /^[A-Z]/.test(x.id)) x.id = value(x.id,x)
-        else if (m.scope.has('value:'+x.id)) x.id = use('value',x.id,x)
-      }
+        x.name = pattern ? use('value',x.name,x) : use('type',x.name,x,pub)
+      if (x.kind === 'ref') x.id = use('value',x.id,x)
       if (x.kind === 'record' && x.base) x.base = use('value',x.base,x)
       if (x.kind === 'call' && x.callee.id === 'snapshot' && x.args[0]?.kind === 'ref') {
         const arg = x.args[0]
