@@ -1,0 +1,76 @@
+module TodoApp export (Todo(..), add, complete, remove, get, list, main)
+  uses Todos.Store
+
+  type Todo = { id: Int, title: Text, done: Bool }
+
+  add : Text -> Int needs Database fails Todos.Store.InvalidTitle
+  add(title) = Todos.Store.add(title)
+
+  complete : Int -> Unit needs Database fails Todos.Store.NotFound
+  complete(id) = Todos.Store.complete(id)
+
+  remove : Int -> Unit needs Database fails Todos.Store.NotFound
+  remove(id) = Todos.Store.remove(id)
+
+  get : Int -> Maybe(Todo) needs Database
+  get(id) = match Todos.Store.removed_view.read(id) do
+    Some(false) -> match (Todos.Store.todos_view.read(id), Todos.Store.done_view.read(id)) do
+      (Some(title), Some(done)) -> Some({ id: id, title: title, done: done })
+      _ -> None
+    end
+    _ -> None
+  end
+
+  collect : (Int, List(Todo)) -> List(Todo) needs Database
+  collect(id, items) = if id <= 0 then items else match get(id) do
+    None -> collect(id - 1, items)
+    Some(item) -> collect(id - 1, prepend(items, item))
+  end
+
+  list : () -> List(Todo) needs Database
+  list() = match Todos.Store.meta_view.read(0) do
+    None -> []
+    Some(id) -> collect(id, [])
+  end
+
+  main : () -> List(Todo) needs Database fails Todos.Store.InvalidTitle, Todos.Store.NotFound
+  main() = do
+    id = add(" Pack lunch ")
+    other = add("Buy milk")
+    complete(id)
+    remove(other)
+    list()
+  end
+
+  test "trim titles, assign IDs and preserve order" do
+    expect add("  Pack lunch ") == 1
+    expect add("Read") == 2
+    expect list() == [
+      { id: 1, title: "Pack lunch", done: false },
+      { id: 2, title: "Read", done: false }
+    ]
+  end
+
+  test "invalid titles leave even the counter absent" do
+    expect add("") fails Todos.Store.InvalidTitle
+    expect add("  \t") fails Todos.Store.InvalidTitle
+    expect add(
+      "123456789012345678901234567890123456789012345678901234567890123456789012345678901"
+    ) fails Todos.Store.InvalidTitle
+    expect Todos.Store.meta_view.read(0) == None
+    expect list() == []
+  end
+
+  test "completion and removal respect missing IDs" do
+    expect get(1) == None
+    expect complete(1) fails Todos.Store.NotFound(1)
+    id = add("Read")
+    complete(id)
+    expect get(id) == Some({ id: 1, title: "Read", done: true })
+    remove(id)
+    expect get(id) == None
+    expect list() == []
+    expect remove(id) fails Todos.Store.NotFound(1)
+    expect add("Walk") == 2
+  end
+end

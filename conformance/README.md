@@ -42,3 +42,20 @@ pending case counts toward both `pending` and `failed`.
 - Default mode exits 0 only when every non-pending case matches and every
   pending pin matches. A mismatch or runner error fails the suite.
   `--strict` also exits 1 whenever any case is pending or any known gap remains.
+
+## M3 to-do proof
+
+All four M3 cases check a disposable copy of the [to-do project](../examples/m3-todo/cork/).
+The clean case requires zero diagnostics. Each other case applies one
+[edit](../examples/m3-todo/faults/) and pins the exact code and message.
+
+| Case | Expected result |
+| --- | --- |
+| `m3-todo-clean` | Project check succeeds |
+| `m3-todo-proof` | `TABLE_OWNERSHIP` names `Todos.Store` and `Todos.Store.todos_view` |
+| `m3-todo-cycle` | `SOURCE_ERROR` traces the cycle through `Todos.Store` and `TodoApp` |
+| `m3-todo-internals` | `SOURCE_ERROR` identifies the private module and its parent |
+
+The [app tests](../examples/m3-todo/README.md) also undo each edit and check
+the repaired project. Only `m4-narrow-capabilities` and `m5-module-cards`
+remain pending. Strict mode also tracks the plain-Money gap.

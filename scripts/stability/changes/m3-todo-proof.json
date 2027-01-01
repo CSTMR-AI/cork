@@ -1,0 +1,10 @@
+[
+  {
+    "class": "B",
+    "impact": "Add a checkout-only to-do project, CLI and strict TypeScript comparison. Four active M3 checks exercise the real project. Compiler behaviour and package contents for applications are unchanged.",
+    "evidence": "The previous pending example checked one write against a minimal fixture. The real project checks cleanly, rejects a cycle, a private import and a direct write, and checks cleanly again after each repair. Tests also exercise persistent rollback and a published view change.",
+    "migration": "Keep existing Cork sources and compiler pins. Conformance report consumers should expect two pending cases and four active M3 cases.",
+    "rollback": "Revert the example, validation wiring and M3 cases together to restore the previous pending pin. Keep any local to-do JSON files separate.",
+    "regression": "examples/m3-todo/m3-todo.test.mjs"
+  }
+]
