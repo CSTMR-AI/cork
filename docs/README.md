@@ -8,7 +8,7 @@ These guides describe the **0.2.0-preview.3** development package, including unr
 
 ### Learn Cork yourself
 
-[Get started](getting-started.md) runs a first program and breaks it twice. Then [read a program](language.md), [model its data](types.md) and [declare effects and failures](effects.md). Follow the [card order lessons](#learn-by-changing-a-card-order) or pick a project in the [examples gallery](examples.md).
+[Get started](getting-started.md) ([Español](getting-started-es.md)) runs a first program and breaks it twice. Then [read a program](language.md), [model its data](types.md) and [declare effects and failures](effects.md). Follow the [card order lessons](#learn-by-changing-a-card-order) or pick a project in the [examples gallery](examples.md).
 
 - [Ship a card receipt](tutorial.md) takes you from an empty directory to a tested two-module program with a TypeScript host.
 - [Syntax reference](syntax.md) shows how to write each form, from literals to service contracts.
@@ -50,19 +50,21 @@ Compare [measured build times, runtime and bundle sizes](benchmarks.md) for a sm
 - [Development evidence](feedback.md) covers opt-in research, privacy, proposals and trials.
 - [Debug a Cork program](debugging.md) covers inspecting values, recording calls, replaying failures and reading stacks.
 - [Troubleshooting](troubleshooting.md) covers setup, type errors, generated files and runtime surprises.
-- [Contributing](../CONTRIBUTING.md) explains the repository and its tests.
+- [Contributing](../CONTRIBUTING.md) explains the repository and its tests. See [governance](governance.md) to ask a question or propose a change.
 - [Upgrade Cork](upgrading.md) covers preview pins, breaking changes and rollback.
 - [Move from Crk (historical)](migration.md) explains the original name and tooling changes.
-- [Release notes](../CHANGELOG.md) describe the preview and compatibility.
+- [Release notes](../CHANGELOG.md) describe the preview and compatibility. [Licence and versions](licence.md) covers redistribution and obtaining a specific revision.
 
 ## Reference
 
 | Find | Read | Ask the compiler |
 | --- | --- | --- |
+| Operations, operators, reserved words, diagnostics and commands | [A–Z index](az.md) | |
 | Syntax and precedence | [Syntax reference](syntax.md) | `cork learn` |
 | Terms and functional interfaces | [Glossary](glossary.md) | |
 | Everyday programming patterns | [Cork idioms](idioms.md) | `cork find "filter"` |
 | Language rules | [Specification](../lang/SPEC.md) | `cork learn` |
+| Implementation status | [Architecture checks](implementation.md) | `node conformance/run.mjs --json` |
 | Worked programs | [Samples](../lang/SAMPLES.md) | `cork examples checkout` |
 | Diagnostic codes | [Diagnostic index](diagnostics.md) | `cork check FILE --suggest --json` |
 | Commands and manifests | [Compiler reference](../lang/README.md) | `cork help build` |
@@ -70,6 +72,6 @@ Compare [measured build times, runtime and bundle sizes](benchmarks.md) for a sm
 | JS and TypeScript | [Interop reference](../lang/compiler/README.md) | `cork interop` |
 | Tests and laws | [Verification](../lang/verify/README.md) | `cork help verify` |
 | Agent workflow | [Agent guide](../lang/SKILL.md) | `cork learn effects` |
-| Design rationale | [Decisions](../lang/DECISIONS.md) | |
+| Design rationale | [Design thesis](design.md) · [Case studies](case-studies.md) · [Decisions](../lang/DECISIONS.md) | |
 
 [Build the searchable website and playground](../README.md#read-the-docs-offline) or read these pages directly in your checkout.

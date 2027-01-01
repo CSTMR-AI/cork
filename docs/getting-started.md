@@ -26,6 +26,8 @@ A signature describes the input and result. The equation below it says how to ge
 
 Start with the public repository’s released line, **main** (0.1.0-preview.2). This guide also covers the unreleased 0.2.0-preview.3 build. Use a matching checkout for the [features on develop](roadmap.md). Record the commit as well as the version when comparing builds.
 
+**Not checked by the offline docs tests.** These commands fetch the repository from GitHub.
+
 ~~~sh
 git clone --branch main https://github.com/CSTMR-AI/cork.git
 cd cork
