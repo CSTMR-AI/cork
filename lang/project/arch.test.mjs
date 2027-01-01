@@ -707,3 +707,27 @@ test('interface parents use resolved names across imports and linker keys',()=>{
   assert.deepEqual(diff(base,snapshot('Rules.Rate','# __')).modules.changed,[])
   assert.deepEqual(diff(base,snapshot('Ord')).exports.changed,['Billing.Payments.Fee'])
 })
+
+test('arch diff compares the resolved table and row type of a published view',async t=>{
+  const before = `module Billing export (Refunds)
+  module Refunds export (refunds_view)
+    owns table refunds
+    owns table audit
+    publishes view refunds_view
+  end
+end
+`
+  const after = before.replace('table refunds','table refunds : Text')
+  const report = await checkedArchDiff(t,before,after)
+  assert.deepEqual(report.modules.changed,['Billing.Refunds'])
+  assert.deepEqual(report.exports,{added:[],removed:[],changed:['Billing.Refunds.refunds_view']})
+  assert.match(formatDiff(report),/~ export Billing\.Refunds\.refunds_view/)
+
+  const snapshot = source => extract({'Billing.crk':source}).modules
+  const compare = source => diff(snapshot(before),snapshot(source))
+  const view = 'publishes view refunds_view'
+  for (const replacement of [view+' from audit','refunds_view : Int\n    refunds_view = 0'])
+    assert.deepEqual(compare(before.replace(view,replacement)).exports.changed,['Billing.Refunds.refunds_view'])
+  assert.deepEqual(compare(before.replace(view,view+' from refunds')
+    .replace('table refunds','table refunds : Int').replace('table audit','table audit : Bool')).modules.changed,[])
+})

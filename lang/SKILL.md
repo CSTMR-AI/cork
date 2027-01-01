@@ -198,6 +198,8 @@ Use transparent records and sums when structural behaviour is appropriate. For a
 
 ## Services, cancellation and resource safety
 
+Declare `owns table refunds` in the writing module and export `publishes view refunds_view` for readers. Use `needs Database` for `refunds.write(id, amount)` and `refunds_view.read(id)`. Declare `transaction record(refunds)` before using `transaction record do … end`. Test both commit and rollback with the [simulated store](../docs/services.md#give-one-module-permission-to-write). Only the owner can declare migrations and call `refunds.migrate()`.
+
 Read [stock.crk](examples/stock.crk) for a complete stateful contract and rollback example. Read [Orders.crk](examples/shop/Orders.crk) for payment errors, simulated charge history and failure expectations.
 
 * A service declares method signatures. A provider supplies equations for all its methods. List the provider's own dependencies. A with binding supplies the service and preserves its typed errors. Resolve the whole supply together. Duplicate entries, cycles and shadowing an enclosing supply are errors.

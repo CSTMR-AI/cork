@@ -320,8 +320,9 @@ end
     execute: ctx => nestedSignatureDiff(ctx, 'Int -> Int needs Payments.S'),
   },
   {
-    ...pendingCase('m2-table-ownership'),
+    id: 'm2-table-ownership',
     milestone: 'M2',
+    expected: { exitCode: 1, ok: false, diagnosticCodes: ['TABLE_OWNERSHIP'], command: 'check', stderr: '' },
     description: 'A cross-module write to an owned table fails to compile and names the owner.',
     execute(ctx) {
       ctx.writeFiles({
@@ -343,6 +344,7 @@ end
     },
   },
   {
+    // M2 already rejects the write. The M3 proof remains pending.
     ...pendingCase('m3-todo-proof'),
     milestone: 'M3',
     description: 'The to-do proof app uses nested modules and rejects a cross-module write to its owned table, naming the owner.',
