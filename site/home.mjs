@@ -33,11 +33,11 @@ export function home(version,total) {
 <main id="main" tabindex="-1">
   <section class="frame hero">
     <div class="intro">
-      <h1>Architecture is<br>part of the<br><span class="underlined">program<em>.</em><svg viewBox="0 0 530 31" aria-hidden="true" preserveAspectRatio="none"><path d="M4 21Q229 -6 519 12L524 19Q301 8 15 29Z"/><path d="M45 25Q272 1 480 23Q236 11 46 30Z"/></svg></span></h1>
-      <p>Cork is a typed language that compiles to JavaScript. It is being built so that module boundaries, data ownership and protected decisions are part of what a program means, checked by the compiler, so AI coding agents and humans cannot quietly turn an application into a kluge.</p>
+      <h1 id="hero-headline">Architecture is<br>part of the<br><span class="underlined">program<em>.</em><svg viewBox="0 0 530 31" aria-hidden="true" preserveAspectRatio="none"><path d="M4 21Q229 -6 519 12L524 19Q301 8 15 29Z"/><path d="M45 25Q272 1 480 23Q236 11 46 30Z"/></svg></span></h1>
+      <p id="hero-sub">Cork is a typed language that compiles to JavaScript. It is being built so that module boundaries, data ownership and protected decisions are part of what a program means, checked by the compiler, so AI coding agents and humans cannot quietly turn an application into a kluge.</p>
       <p class="status-note">Developer preview ${escape(version)} · <span class="status available">Available today</span> <span class="status progress">In progress</span> <span class="status planned">Planned</span> · <a class="under" href="docs/roadmap.html">see the status</a></p>
       <div class="choices">
-        <a class="button primary" href="docs/prompts.html">Start with an agent</a>
+        <a id="cta-primary" class="button primary" href="docs/prompts.html">Start with an agent</a>
         <a class="button plain" href="docs/why-cork.html">Why Cork</a>
       </div>
       <a class="under terminal-start" href="${guideStart}#from-a-checkout">${icon('terminal')}Get started in the terminal</a>
@@ -65,7 +65,7 @@ export function home(version,total) {
         <p><code>owns table</code> and read-only views, currency-typed <code>Money(Currency)</code>, narrow capabilities on exports, and generated module cards.</p>
       </div>
     </div>
-    <a class="under" href="docs/roadmap.html">See the full roadmap</a>
+    <a id="cta-docs" class="under" href="docs/roadmap.html">See the full roadmap</a>
   </section>
   <section id="preview" class="band">
     <div class="frame split">

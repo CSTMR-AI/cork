@@ -40,5 +40,5 @@ export function writeDownloads(dest,download,{repo,origin,bundles=false}) {
     <a class="under" href="downloads/SHA256SUMS.txt">SHA-256 checksums</a>
     <a class="under" href="docs/changes.html">Release notes</a></div>
   </main>`
-  writeFileSync(join(dest,'downloads.html'),layout({title,description,path:'downloads.html',body,active:'downloads',repo,origin}))
+  return layout({title,description,path:'downloads.html',body,active:'downloads',repo,origin})
 }
