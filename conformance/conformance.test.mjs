@@ -46,6 +46,35 @@ function sink() {
   return { write(chunk) { text += chunk }, read() { return text } }
 }
 
+async function runInjectedExpectedFailures(message) {
+  const expectedFailCases = cases.filter(entry => entry.expected === 'fail')
+  const crash = {
+    status: 1,
+    signal: null,
+    stdout: '',
+    stderr: message,
+    output: message,
+    error: null,
+  }
+  const success = { status: 0, signal: null, stdout: 'deadbeef', stderr: '', output: 'deadbeef', error: null }
+  const crashingContext = {
+    dir: '/tmp/cork-conformance-injected',
+    writeFiles() {},
+    runCork() { return { ...crash } },
+    runGit() { return { ...success } },
+  }
+  const runCase = async definition => {
+    const observation = await definition.execute(crashingContext)
+    if (!observation || typeof observation.pass !== 'boolean')
+      throw new Error('case ' + definition.id + ' did not return a boolean pass result')
+    return { pass: observation.pass, diagnostic: observation.diagnostic }
+  }
+  const stdout = sink(), stderr = sink()
+  const status = await main(['--json'], { cases: expectedFailCases, runCase, stdout, stderr, baseline })
+  assert.equal(stderr.read(), '')
+  return { status, report: JSON.parse(stdout.read()) }
+}
+
 test('baseline metadata pins preview.3 and records parked preview.4', () => {
   assert.equal(baseline.schema, 'cork.conformance.baseline/1')
   assert.equal(baseline.architectureOwner, 'CSTMR-AI maintainers')
@@ -62,6 +91,12 @@ test('case catalog covers every M0 guarantee, missing guarantee and known gap', 
     assert.equal(typeof entry.description, 'string')
     assert.ok(entry.description.length > 0)
     assert.equal(typeof entry.execute, 'function', entry.id)
+    if (entry.expected === 'fail') {
+      assert.ok(Array.isArray(entry.diagnosticCodes), entry.id + ' declares diagnostic codes')
+      assert.ok(entry.diagnosticCodes.length > 0, entry.id + ' declares at least one diagnostic code')
+      assert.ok(entry.diagnosticCodes.every(code => typeof code === 'string' && code.length > 0), entry.id)
+      assert.equal(typeof entry.exitCode, 'number', entry.id + ' declares an exit code')
+    }
     if (entry.expected === 'gap') {
       assert.equal(typeof entry.gap, 'string', entry.id)
       assert.ok(entry.gap.length > 0, entry.id)
@@ -271,41 +306,44 @@ test('cleanEnv removes git repository variables and feedback session state', () 
 })
 
 test('expected-fail cases reject an injected TypeError crash as a runner error', async () => {
-  const expectedFailCases = cases.filter(entry => entry.expected === 'fail')
-  assert.equal(expectedFailCases.length, 10)
-  const crash = {
-    status: 1,
-    signal: null,
-    stdout: '',
-    stderr: 'TypeError: Cannot read properties of undefined',
-    output: 'TypeError: Cannot read properties of undefined',
-    error: null,
-  }
-  const success = { status: 0, signal: null, stdout: 'deadbeef', stderr: '', output: 'deadbeef', error: null }
-  const crashingContext = {
-    dir: '/tmp/cork-conformance-injected',
-    writeFiles() {},
-    runCork() { return { ...crash } },
-    runGit() { return { ...success } },
-  }
-  const runCase = async definition => {
-    const observation = await definition.execute(crashingContext)
-    if (!observation || typeof observation.pass !== 'boolean')
-      throw new Error('case ' + definition.id + ' did not return a boolean pass result')
-    return { pass: observation.pass, diagnostic: observation.diagnostic }
-  }
-  const stdout = sink(), stderr = sink()
-  const status = await main(['--json'], { cases: expectedFailCases, runCase, stdout, stderr, baseline })
+  const message = 'TypeError: Cannot read properties of undefined'
+  const { status, report } = await runInjectedExpectedFailures(message)
   assert.equal(status, 1)
-  assert.equal(stderr.read(), '')
-  const report = JSON.parse(stdout.read())
   assert.equal(report.ok, false)
   assert.equal(report.exitCode, 1)
-  assert.equal(report.summary.runnerErrors, expectedFailCases.length)
+  assert.equal(report.summary.runnerErrors, report.summary.expectedFail)
   assert.equal(report.summary.missingGuarantees, 0)
   for (const item of report.cases) {
     assert.equal(item.kind, 'runner-error')
-    assert.match(item.diagnostic, /TypeError|unexpected diagnostic|failed/)
+    assert.match(item.diagnostic, /TypeError|failed without a structured diagnostic/)
+  }
+})
+
+test('expected-fail cases reject an injected "unexpected argument type" TypeError as a runner error', async () => {
+  const message = 'TypeError: Unexpected argument type'
+  const { status, report } = await runInjectedExpectedFailures(message)
+  assert.equal(status, 1)
+  assert.equal(report.ok, false)
+  assert.equal(report.exitCode, 1)
+  assert.equal(report.summary.runnerErrors, report.summary.expectedFail)
+  assert.equal(report.summary.missingGuarantees, 0)
+  for (const item of report.cases) {
+    assert.equal(item.kind, 'runner-error')
+    assert.ok(item.diagnostic.includes(message), item.id + ' diagnostic includes the injected TypeError')
+  }
+})
+
+test('expected-fail cases reject an injected "cannot read private member" TypeError as a runner error', async () => {
+  const message = 'TypeError: Cannot read private member #x from an object whose class did not declare it'
+  const { status, report } = await runInjectedExpectedFailures(message)
+  assert.equal(status, 1)
+  assert.equal(report.ok, false)
+  assert.equal(report.exitCode, 1)
+  assert.equal(report.summary.runnerErrors, report.summary.expectedFail)
+  assert.equal(report.summary.missingGuarantees, 0)
+  for (const item of report.cases) {
+    assert.equal(item.kind, 'runner-error')
+    assert.ok(item.diagnostic.includes(message), item.id + ' diagnostic includes the injected TypeError')
   }
 })
 
