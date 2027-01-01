@@ -1,33 +1,34 @@
-# Cork milestones after M5: draft
+# Cork milestones after M5
 
-**Status:** draft for review. Implementation has not started; review of this plan comes before opening any milestone issue or starting M6.
+**Status:** approved on 2 Jan 2027 at 6:37am AEDT, with the split of M7 into M7a and M7b and the move of #36 into M6. Implementation has not started; M6 begins when M5 merges.
 **Baseline:** `develop` at `b3f20b53a0b625cef69526055cceeb0d98a3c73b` (0.2.0-preview.3). M5 module cards (#52, PR #54) is assumed complete before work starts.
 
-Factory-ready means that agents and teams can build and maintain production applications in Cork reliably: store and migrate data, adopt an existing database, accept and validate external input, call external services, run background work, and review the effect of a change. After fixing the checker crashes in #48, the first storage milestone puts Cork table ownership on PostgreSQL, including tables whose schema another tool already manages.
+Factory-ready means that agents and teams can build and maintain production applications in Cork reliably: store and migrate data, adopt an existing database, accept and validate external input, call external services, run background work, and review the effect of a change. After fixing the checker crashes in #48 and the initialisation cycles in #36, the first storage milestone puts Cork table ownership on PostgreSQL, including tables whose schema another tool already manages.
 
-The plan has nine milestones, M6 to M14. M8 runs in parallel with M6 and M7 because it does not depend on the database work. Native query language support and a kysely adapter are held until a real application shows the need. **M14 marks factory-ready**, subject to its acceptance criteria.
+The plan runs from M6 to M14, with M7 split into M7a and M7b. M8 runs in parallel with M6, M7a and M7b because it does not depend on the database work. Native query language support and a kysely adapter are held until a real application shows the need. **M14 marks factory-ready**, subject to its acceptance criteria.
 
 | Milestone | Name | Compatibility | Depends on | Size |
 |---|---|---|---|---|
-| M6 | Checker fixes for deep and shared types (#48) | C | M5 | S–M |
-| M7 | Asynchronous PostgreSQL and ownership of existing tables (#59) | C; possible E for #23 | M6 | L |
+| M6 | Checker scale fixes (#48) and constant init cycle (#36) | C for #48; D for separate #36 fix | M5 | M |
+| M7a | Asynchronous PostgreSQL and ownership of existing tables (#59) | C | M6 | L |
+| M7b | Owner-bound host writes (#59) and transaction defect handling (#23) | C; possible E for separate #23 fix | M7a | M |
 | M8 (parallel) | HTTP client and web request handlers (#60, #61) | B | M5; starts alongside M6 | M |
-| M9 | Record-valued tables and text keys | C | M6, M7 | M |
-| M10 | Derived JSON decoders and native application services (#62, #66, #67) | C for derivation and native services; B for adapters; D for separate #36 fix | M6 | M |
-| M11 | Authentication, React and time-zone adapters (#63, #64, #65) | B | M5; integrated example uses M7, M8 | M |
+| M9 | Record-valued tables and text keys | C | M6, M7a, M7b | M |
+| M10 | Derived JSON decoders and native application services (#62, #66, #67) | C for derivation and native services; B for adapters | M6 | M |
+| M11 | Authentication, React and time-zone adapters (#63, #64, #65) | B | M5; integrated example uses M7a, M8 | M |
 | M12 | Impact queries and a searchable policy and type index | B | M5; indexes M6–M11 | M |
-| M13 | Typed background jobs | C | M7, M9, M10, M12 | L |
+| M13 | Typed background jobs | C | M7a, M9, M10, M12 | L |
 | M14 | Refund proof programme and production acceptance | A, with B for test harnesses | M5–M13 | L |
 
 Sizes count focused PRs: **S** is one PR, **M** is two or three, **L** is three or four stacked PRs. If a stack grows beyond four, split the milestone before continuing.
 
 ## Tracking bindings under epic #68
 
-All bindings stay on the existing issues under [epic #68](https://github.com/CSTMR-AI/cork/issues/68). Track each binding on its existing issue, and add any further acceptance criteria there. Do not create duplicate binding or done-when issues for these bindings. Other work also reuses existing issues where possible: #48 for M6, and #35 for candidates it already lists.
+All bindings stay on the existing issues under [epic #68](https://github.com/CSTMR-AI/cork/issues/68). Track each binding on its existing issue, and add any further acceptance criteria there. Do not create duplicate binding or done-when issues for these bindings. Other work also reuses existing issues where possible, such as #35 for candidates it already lists. M6 covers two bugs, so it has a combined done-when issue linked to #48 and #36.
 
 | Issue | Binding | Delivery |
 |---|---|---|
-| [#59](https://github.com/CSTMR-AI/cork/issues/59) | Asynchronous PostgreSQL and ownership of existing tables, with both `pg` and `postgres` | M7 |
+| [#59](https://github.com/CSTMR-AI/cork/issues/59) | Asynchronous PostgreSQL and ownership of existing tables, with both `pg` and `postgres` | M7a and M7b; close #59 after M7b |
 | [#60](https://github.com/CSTMR-AI/cork/issues/60) | HTTP client over built-in `fetch` | M8, parallel |
 | [#61](https://github.com/CSTMR-AI/cork/issues/61) | Web request handler on standard `Request` and `Response` | M8, parallel |
 | [#62](https://github.com/CSTMR-AI/cork/issues/62) | Structured logging with `pino` | M10 |
@@ -59,46 +60,64 @@ Every adapter below is generic, self-contained and independent of any one applic
 - CI pins and tests stated package versions. Third-party packages remain separate dependencies that the application installs.
 - A database capability is granted only to the module that owns the relevant tables.
 
-## M6 · Checker fixes for deep and shared types
+## M6 · Checker scale fixes and constant initialisation cycles
 
-**Goal:** Fix the three crashes and the exponential proof growth in #48 before adding features that traverse nested and shared types. Keep the same set of accepted programs.
+**Goal:** Fix the three crashes and the exponential proof growth in #48 before adding features that traverse nested and shared types. In a separate PR, fix #36 so that the checker rejects constant initialisation cycles through interface implementations and providers, as SPEC §3.1 requires.
 
 **Done when:**
 
-1. `m6-scale-law`, `m6-scale-roundtrip` and `m6-scale-shared-proof` run the three #48 reproducers: law checking on 4,000 nested records, `cork roundtrip` on 2,200 records, and derivation on 22 shared branching records under `--max-old-space-size=96`. None ends with a native stack overflow or memory exhaustion.
-2. Any checker limit produces a normal source diagnostic without rejecting programs that previously checked successfully. Roundtrip preserves the program.
-3. Shared subgoals reuse evidence. CI counts proof nodes and requires the count for the shared structure to grow linearly with depth.
-4. Differential tests on the existing corpus show the same accepted programs. The existing deep-chain and wide-type stress tests still pass.
+1. `m6-scale-law`, `m6-scale-roundtrip` and `m6-scale-shared-proof` run the three #48 reproducers: law checking on 4,000 nested records, `cork roundtrip` on 2,200 records, and derivation on 22 shared branching records under `--max-old-space-size=96`. Each finishes within 60 seconds. None ends with a native stack overflow or memory exhaustion.
+2. Law checking succeeds or returns a normal source diagnostic. Any checker limit produces a normal source diagnostic without rejecting programs that previously checked successfully. Roundtrip completes and preserves the program.
+3. Shared subgoals reuse evidence. CI records stored proof-node counts `N(d)` for the shared structure at depths 11, 14, 22 and 44. The depth-22 check succeeds under the 96 MB heap limit. Each doubling at most triples the count: `N(22) ≤ 3 × N(11)` and `N(44) ≤ 3 × N(22)`. The depth-44 check runs under the default heap limit.
+4. Differential tests on the existing corpus show the same accepted programs for #48. The existing deep-chain and wide-type stress tests still pass.
+5. **#36, separate PR:** reject constant initialisation cycles through interface implementations and providers at `check` and `build`, by following every reference an initialiser can reach. Active regression conformance cases cover both reproducers in #36 and a cycle across modules; each reports a constant initialisation cycle diagnostic naming the cycle. Acyclic programs using interfaces and providers continue to check and run.
+6. The #36 PR includes a class D compatibility decision approved by Daniel, with migration, verification and rollback notes, before it merges. The #48 PR can merge independently. M6 is complete only when both fixes have merged.
+7. Previously accepted programs still check and keep their behaviour, except the constant initialisation cycles covered by the approved #36 decision.
 
-**Compatibility:** C.
-**Dependencies:** M5.
-**Size:** S–M, in one or two PRs.
+**Compatibility:** C for #48. **D** for the separate #36 fix, because it rejects programs that currently pass `check` and `build`, even though SPEC §3.1 already requires their rejection.
+**Dependencies:** M5. Start after M5 merges.
+**Size:** M, in two or three PRs: one or two for #48, and one for #36.
 
-## M7 · Asynchronous PostgreSQL and ownership of existing tables
+## M7a · Asynchronous PostgreSQL and ownership of existing tables
 
-**Goal:** Deliver #59 by adding an asynchronous database adapter contract with implementations for both **pg** and **postgres**. A module can claim an existing PostgreSQL table migrated by another tool, such as Drizzle, and the compiler prevents other modules from writing it. This first version covers ownership only: filtering, joins, ordering and paging that an application needs stay in host adapters owned by that module. Use a separate asynchronous contract so existing synchronous adapters continue to work (decision §58).
+**Goal:** Deliver the first part of #59 by adding an asynchronous database adapter contract with implementations for both **pg** and **postgres**. A module can claim an existing PostgreSQL table migrated by another tool, such as Drizzle, and the compiler prevents other modules from writing it. This version covers ownership only and adds no query language. Use a separate asynchronous contract so existing synchronous adapters continue to work (decision §58).
 
 **Done when:**
 
 1. One shared conformance suite runs against the synchronous in-memory store, an asynchronous fake, and real PostgreSQL in CI with both `pg` and `postgres`. It covers existing Int, Bool and Text values, Int keys, transactions and migrations. Cases specific to asynchronous or externally managed tables run on the fake and both drivers. No test depends on an external database.
 2. `m7-existing-table` lets a module claim an existing table created by an external migration fixture that models Drizzle. Cork checks the expected columns and types at startup. A missing column or incompatible type stops startup without changing data. An additional column that is nullable or has a default does not stop startup, so an application can move to Cork one module at a time and an older version can keep running. Cork never runs its own migrations on the claimed table and never changes its constraints, triggers or role grants.
 3. A write from another Cork module, or through a read-only view, fails to compile. Two modules claiming the same database table fail at startup.
-4. The owning module can bind named host operations to its claimed tables, and those operations can read and write multi-column rows with text or UUID keys. Only the owner receives the binding. A consumer importing the owner can call its exported functions but cannot invoke the host binding directly. A host operation called inside a transaction must be declared for that transaction and use its database connection; any other host operation is rejected inside the transaction. This gives applications access to existing schemas before M9 without adding a query language.
-5. `m7-async-transactions` shows read-your-writes, atomic commit across several tables of one owner, and full rollback on typed failure, cancellation and defect. A failure handled inside the transaction can still allow a commit. Cancellation while acquiring a connection, during a read or write, and before commit releases every connection, and CI checks that both drivers' pools return to their idle state.
-6. Two independent application processes run conflicting transactions. One commits; the other receives a typed conflict and leaves no partial writes. Unique-constraint violations, conflicts and unavailable connections are distinct typed failures on both drivers. Existing synchronous adapters keep their current failure behaviour.
-7. If the connection is lost during commit and the outcome is unknown, the adapter reports that distinct outcome and does not retry automatically. Each transaction uses one dedicated connection. All values are sent as query parameters.
-8. For Cork-managed tables, when two processes apply the same migration concurrently, each migration version runs once, and an interrupted migration leaves neither partial rows nor a new version. A database version newer than the program remains an error.
-9. **#23:** reproduce the inline transaction defect case. In a separate PR of this stack, fix defect handling so the original defect is preserved and siblings are cancelled before they can write. Add the reproducer for the synchronous store and the asynchronous adapters. New asynchronous adapters must meet this requirement from the start. If the fix for existing synchronous programs changes their observable behaviour, record it separately as E; the rest of M7 can merge first if that approval is pending, but #23 must be closed before M14.
-10. The example moves one module of an existing application onto an externally migrated PostgreSQL table while older host code continues to use the same database, then rolls that module back to the older code. Documentation states that Cork checks ownership in Cork source and that trusted host code with a raw adapter can still write to the wrong table.
+4. `m7a-async-transactions` shows read-your-writes, atomic commit across several tables of one owner, and full rollback on typed failure, cancellation and defect. A failure handled inside the transaction can still allow a commit. Cancellation while acquiring a connection, during a read or write, and before commit releases every connection, and CI checks that both drivers' pools return to their idle state.
+5. Two independent application processes run conflicting transactions. One commits; the other receives a typed conflict and leaves no partial writes. Unique-constraint violations, conflicts and unavailable connections are distinct typed failures on both drivers. Existing synchronous adapters keep their current failure behaviour.
+6. If the connection is lost during commit and the outcome is unknown, the adapter reports that distinct outcome and does not retry automatically. Each transaction uses one dedicated connection. All values are sent as query parameters.
+7. For Cork-managed tables, when two processes apply the same migration concurrently, each migration version runs once, and an interrupted migration leaves neither partial rows nor a new version. A database version newer than the program remains an error.
+8. The example moves one module of an existing application onto an externally migrated PostgreSQL table while older host code continues to use the same database, then rolls that module back to the older code. Documentation states that Cork checks ownership in Cork source and that trusted host code with a raw adapter can still write to the wrong table.
 
-**Compatibility:** C. Existing synchronous adapters and table programs are unchanged. The #23 fix is a separate assessment, possibly E.
+**Compatibility:** C. Existing synchronous adapters and table programs are unchanged.
 **Dependencies:** M6.
-**Size:** L, in four PRs at most: asynchronous contract, shared tests and one driver; second driver; existing-table ownership, owner-bound host operations and example; separate #23 fix.
-**Out of scope:** a query language, native record tables and text keys (M9), transactions spanning owners, and automatic conversion of existing schemas.
+**Size:** L, in three PRs: asynchronous contract, shared tests and one driver; second driver; existing-table ownership and example.
+**Out of scope:** a query language, owner-bound multi-column host writes (M7b), native record tables and text keys (M9), transactions spanning owners, and automatic conversion of existing schemas.
+
+## M7b · Owner-bound host writes and transaction defect handling
+
+**Goal:** Complete #59 by letting the owner of an existing table use its own host operations to read and write multi-column rows with text or UUID keys. In a separate PR, fix #23 so that an inline transaction defect cancels sibling work in time and preserves the original error. Filtering, joins, ordering and paging remain in these owner-bound host adapters.
+
+**Done when:**
+
+1. `m7b-owner-host-writes`: the owning module can bind named host operations to its claimed tables, and those operations can read and write multi-column rows with text or UUID keys. Host operations use parameterised values.
+2. Only the owner receives the binding. A consumer importing the owner can call its exported functions but cannot invoke the host binding directly, and a write from another module fails to compile.
+3. A host operation called inside a transaction must be declared for that transaction and use its database connection; any other host operation is rejected inside the transaction. Rows written through host operations commit or roll back with the rest of that transaction.
+4. Extend the M7a shared suite with these cases and run them on the asynchronous fake and on real PostgreSQL with both `pg` and `postgres`. Unique violations and write conflicts remain typed failures.
+5. The example extends M7a by writing and reading a multi-column row of an externally migrated table under a UUID key, without adding a query language.
+6. **#23, separate PR:** reproduce the inline transaction defect case. Fix defect handling so the original defect is preserved and siblings are cancelled before they can write. Add the reproducer as a regression conformance case for the synchronous store and for the asynchronous fake and both PostgreSQL drivers. If this changes the observable behaviour of existing programs, record it as class E and obtain Daniel's approval with migration and rollback notes before merging. The host-write PR can merge independently. M7b is complete only when both parts have merged; if approval is pending, #23 must still close before M14.
+
+**Compatibility:** C for owner-bound host operations. The separate #23 fix is possibly **E**.
+**Dependencies:** M7a. The #23 fix can be written independently after M6.
+**Size:** M, in two PRs: owner-bound host operations, and #23.
 
 ## M8 · HTTP client and web request handlers (parallel)
 
-**Goal:** Deliver #60 and #61 alongside M6 and M7, so applications can call HTTP services and receive web requests without waiting for the database work. Use Node's built-in `fetch` and build request handling on standard web `Request` and `Response`. Decode request data with the existing JSON facilities; M10 can later replace manual decoders with derived ones.
+**Goal:** Deliver #60 and #61 alongside M6, M7a and M7b, so applications can call HTTP services and receive web requests without waiting for the database work. Use Node's built-in `fetch` and build request handling on standard web `Request` and `Response`. Decode request data with the existing JSON facilities; M10 can later replace manual decoders with derived ones.
 
 **Done when:**
 
@@ -125,13 +144,13 @@ Every adapter below is generic, self-contained and independent of any one applic
 2. `m9-text-keys` covers empty keys, Unicode keys that differ by normalisation, quotes and SQL-like text. Int key `1` and Text key `"1"` are distinct. Using the wrong key type is a type error. A PostgreSQL UUID key can be read and written as validated text.
 3. Negative cases reject functions, unconstrained polymorphic data and opaque values as stored data or keys. A module may store a transparent projection and reconstruct its own opaque value through its constructor. Direct writes from a parent, sibling or child, and writes through a view, still fail with the existing ownership diagnostic.
 4. `m9-record-migration` commits rows and migration versions together and rolls both back on failure. Corrupt stored rows produce a diagnostic naming the table rather than a missing value. `cork arch diff` and `cork card` report changes to key and value types.
-5. An existing table claimed in M7 accepts native Cork reads and writes when its owner maps columns to a record and names its primary key. Cork still does not migrate that table.
+5. An existing table claimed in M7a accepts native Cork reads and writes when its owner maps columns to a record and names its primary key. Cork still does not migrate that table.
 6. Existing Int, Bool and Text tables keep their default Int keys and work unchanged with existing synchronous adapters. The new encodings are a versioned extension of the adapter contract; an old adapter given a new table fails at startup with a clear diagnostic.
-7. Extend the M7 shared suite with these cases and run it on the in-memory store, the asynchronous fake, and real PostgreSQL with both drivers.
+7. Extend the M7a and M7b shared suite with these cases and run it on the in-memory store, the asynchronous fake, and real PostgreSQL with both drivers.
 8. The example converts the M3 to-do app's separate title and completion tables into one record table keyed by text, restarts against PostgreSQL and reads back the same data.
 
 **Compatibility:** C. Existing declarations are unchanged.
-**Dependencies:** M6 and M7.
+**Dependencies:** M6, M7a and M7b.
 **Size:** M, in two or three PRs.
 
 ## M10 · Derived JSON decoders and native application services
@@ -151,11 +170,10 @@ Every adapter below is generic, self-contained and independent of any one applic
    - **#62:** **pino** is a sink for structured logs. Its tests confirm that redacted fields do not reach the output.
    - **#66:** a small Cork library decodes an environment snapshot supplied by the host into a typed record. It reads only declared variables and uses a derived decoder. It does not wrap dotenv; the host may use dotenv or another loader before passing the snapshot. Tests supply configuration without touching the process environment. A missing or malformed variable stops startup before serving requests, names the variable and does not print its value.
 8. The example is a configured service that creates an order with a generated ID, decodes its input and logs the outcome. Its fakes reproduce the same output on every run. The M8 request handler accepts a derived decoder without breaking its existing manual-decoder API.
-9. **#36:** in a separate PR, reject constant initialisation cycles through interface implementations and providers at check time, by following every reference an initialiser can reach. Add both reproducers, a cross-module cycle and a valid acyclic case. Because this rejects programs that currently pass `check`, it needs Daniel's approval as a separate class D decision. It does not block the other PRs in M10, but it must be closed before M14.
 
-**Compatibility:** C for compiler-derived decoders and native services; B for the adapters and library additions. The separate **#36** fix is **D**, even though SPEC §3.1 already requires rejection of constant initialisation cycles. Console output and existing JSON codecs are unchanged.
+**Compatibility:** C for compiler-derived decoders and native services; B for the adapters and library additions. Console output and existing JSON codecs are unchanged.
 **Dependencies:** M6 for scalable derivation. This milestone can start before M9 if capacity allows; M9 is only needed if its example stores records.
-**Size:** M, in four PRs at most: derived decoders; native services; adapters; separate #36 fix.
+**Size:** M, in three PRs at most: derived decoders; native services; adapters.
 
 ## M11 · Authentication, React and time-zone adapters
 
@@ -169,7 +187,7 @@ Every adapter below is generic, self-contained and independent of any one applic
 4. An integration example starts a server using the M8 request handler with PostgreSQL, verifies a token, stores a record and displays it in the React sample. CI runs it once with real local servers and database, and runs every adapter's contract tests with its fake.
 
 **Compatibility:** B.
-**Dependencies:** M5 for the individual adapters; M7 and M8 for the integrated example only.
+**Dependencies:** M5 for the individual adapters; M7a and M8 for the integrated example only.
 **Size:** M, in three PRs at most.
 
 ## M12 · Impact queries and a searchable policy and type index
@@ -196,7 +214,7 @@ Every adapter below is generic, self-contained and independent of any one applic
 **Done when:**
 
 1. `m13-job-types` declares a job with a transparent payload type, handler, version and retry policy. Enqueueing the wrong payload fails to compile. The handler's `needs` and `fails` are visible to callers of the worker registration and obey export bounds. Only the module that owns a job can declare its handler.
-2. `m13-job-outbox` lets the owning module enqueue its own job in the same transaction as writes to its tables, including an existing table claimed in M7. The transaction declares the job queue as well as its tables. Committing stores both; rolling back stores neither. This does not permit transactions across different owners.
+2. `m13-job-outbox` lets the owning module enqueue its own job in the same transaction as writes to its tables, including an existing table claimed in M7a. The transaction declares the job queue as well as its tables. Committing stores both; rolling back stores neither. This does not permit transactions across different owners.
 3. Two workers claiming jobs never both hold a valid lease for the same job. A worker that stops or loses its lease can be replaced after expiry, and a stale worker cannot mark the replacement's job complete. CI kills a worker after the external side effect and before acknowledgement, then shows that the retry receives the same idempotency key.
 4. Delayed jobs use `Clock`. Retries are bounded, use a declared backoff, and move exhausted jobs or undecodable payloads to a failed state that can be inspected and requeued by the owner. Cancellation and defects follow SPEC §7. Shutdown stops claiming jobs and waits for active jobs or cancels them within a declared bound.
 5. A worker refuses or leaves queued any job with an unknown payload version; it never drops such a job silently.
@@ -204,7 +222,7 @@ Every adapter below is generic, self-contained and independent of any one applic
 7. The example queues a notification after an order is stored, restarts the worker and completes it. CI runs the PostgreSQL and fake versions.
 
 **Compatibility:** C. Existing applications have no workers unless the host starts one.
-**Dependencies:** M7, M9 and M10. M12 is needed only to add jobs to the impact and search tools.
+**Dependencies:** M7a, M9 and M10. M12 is needed only to add jobs to the impact and search tools.
 **Size:** L, in three or four PRs: job declarations and checking; PostgreSQL queue and leases; worker lifecycle and fake; example and tooling.
 **Out of scope:** cron schedules, event streams and exactly-once external effects.
 
@@ -220,7 +238,7 @@ Every adapter below is generic, self-contained and independent of any one applic
 4. Run a fixed set of mutations against both: substitute another refund's amount, mix currencies, write another module's table, record a failed refund, forge an approval, introduce an import cycle, and change a comparison inside the authorised policy. Record the first detector for each: compiler, lint, architecture or impact report, test, or none. Include cases neither implementation catches.
 5. Freeze an editing trial before running it: tasks, models, budgets, sample size and thresholds. Use at least two model families, fresh sessions and matched budgets, with agents given only the published docs and tools. Compare correct completion, retries, boundary violations and escaped defects. The proposed acceptance threshold is at least 8 of 10 independently scored Cork tasks completed correctly, with no accepted Cork change that bypasses table ownership, module visibility or capability bounds. Report TypeScript results alongside; marking Cork factory-ready does not depend on beating TypeScript.
 6. Extend the slice into a reference application with the standard web request handler, jose authentication, PostgreSQL, derived decoders, structured logs and a background job for recording or notifying completed refunds. CI installs Cork from a built archive into a clean project, applies migrations, runs the end-to-end tests against real local services, restarts the application and verifies persisted data. A separate test checks shutdown and rollback of the application version against the documented schema.
-7. Verify that #36 (M10) and #23 (M7) are closed and that their regression cases remain active. No open bug that causes data loss, a boundary bypass, a compiler crash on supported code, or a mismatch that prevents the reference application from running remains unresolved.
+7. Verify that #36 (M6) and #23 (M7b) are closed and that their regression cases remain active. No open bug that causes data loss, a boundary bypass, a compiler crash on supported code, or a mismatch that prevents the reference application from running remains unresolved.
 8. Commit the harness, raw results and a report stating scope, maintenance cost and limitations. Normal CI runs the reduced upstream fixtures and both implementations offline; the editing trial is run once before acceptance and its records are stored.
 
 **Compatibility:** A for the study and report; B for test harnesses.
@@ -246,11 +264,11 @@ This is a technical readiness claim for the application patterns tested. It does
 | Input | Where it goes |
 |---|---|
 | #48 checker crashes and proof expansion | M6 |
-| #23 inline transaction defects | M7, separate PR |
-| #36 constant initialisation cycles | M10, separate class D PR; latest closure is before M14 completes |
+| #23 inline transaction defects | M7b, separate PR |
+| #36 constant initialisation cycles | M6, separate class D PR |
 | #49 capability diagnostic precision | M5; M12 only if still open |
-| #35 item 2, asynchronous database adapters | M7, tracked with #59 |
-| #35 item 1, richer tables and text keys | M9; M7 host operations already support existing rows and keys |
+| #35 item 2, asynchronous database adapters | M7a, tracked with #59 |
+| #35 item 1, richer tables and text keys | M9; M7b host operations already support existing rows and keys |
 | #35 item 3, read queries | Held |
 | #35 items 4–6, derived JSON, randomness and IDs, structured logging | M10, with #62, #66 and #67 |
 | #35 item 7, shared HTTP service | M8, tracked in #60 |
