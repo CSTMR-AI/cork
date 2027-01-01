@@ -35,6 +35,7 @@ These guides describe the **0.1.0-preview.3** package on `develop`, including un
 ## Work on a real project
 
 - [Nested modules and architecture diffs](modules.md) covers exports, dependencies and comparing a Git revision.
+- [Security and capabilities](security.md) explains where Cork checks end and host responsibilities begin.
 - [Share code](sharing.md) explains vendoring and import search order.
 - [Deploy a Cork build](deployment.md) covers Vite, React, Node, CommonJS and npm libraries.
 - [Owned tables](tables.md) covers read-only views, transactions, migrations and a JavaScript adapter.

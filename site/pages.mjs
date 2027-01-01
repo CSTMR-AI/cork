@@ -25,6 +25,7 @@ const chapters = [
   ]],
   ['Develop', [
     ['tooling','Editors and agents'],
+    ['capabilities','Security and capabilities','docs/security.md'],
     ['sharing','Share code'],
     ['deployment','Deploy a build'],
     ['feedback','Development evidence'],

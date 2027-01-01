@@ -25,7 +25,7 @@ cork verify --all --fresh
 cork build
 ~~~
 
-Expect two modules in `generated/` beside `crk_runtime.js`. Preserve relative paths. For a service application, ship any imported adapters too and use the runtime built with those modules. See [host setup and shutdown](javascript.md). Build only [trusted code](../SECURITY.md#know-what-runs).
+Expect two modules in `generated/` beside `crk_runtime.js`. Preserve relative paths. For a service application, ship any imported adapters too and use the runtime built with those modules. See [host setup and shutdown](javascript.md). Build only [trusted code](security.md#decide-what-to-run).
 
 ## Bundle a page with Vite
 
