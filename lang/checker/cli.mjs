@@ -78,7 +78,10 @@ export function main(argv, output = console) {
         const again = check(printed,{filename:file,paths:settings.paths,tree:true})
         if (!isDeepStrictEqual(again.tree,report.tree)) throw new Error('checked tree round trip failed')
         output.log(printed.replace(/\n$/,''))
-      } else output.log(checkJSON({ file, ...report }))
+      } else {
+        output.log(checkJSON({ file, ...report }))
+        if (!output.json) for (const warning of report.warnings ?? []) output.error(warning.message)
+      }
     } catch (err) {
       if (!(err instanceof SyntaxError || err.code)) throw err
       output.error((err.file || file) + ':' + err.message,err)

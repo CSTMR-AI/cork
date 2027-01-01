@@ -1,3 +1,5 @@
+import { fileURLToPath } from 'node:url'
+import { spawnSync } from 'node:child_process'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -99,4 +101,24 @@ test('learn serves the habits table from the idioms guide',async () => {
   assert.match(content,/`a && !a`, `a \|\| b`/)
   assert.doesNotMatch(content,/\\\|/)
   assert.match((await json('learn')).content,/cork learn habits/)
+})
+
+test('check warns about ${} in Text without failing',t=>{
+  const dir = mkdtempSync(join(tmpdir(),'cork-interpolation-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const file = join(dir,'Greet.crk')
+  const check = source=>{
+    writeFileSync(file,'greet : Text -> Text\ngreet(name) = '+source+'\n')
+    const run = spawnSync(process.execPath,[fileURLToPath(new URL('../cork',import.meta.url)),'check',file],{encoding:'utf8'})
+    assert.equal(run.status,0,run.stderr)
+    return run
+  }
+  const warned = check('"hi ${name}"')
+  assert.match(warned.stderr,/Greet\.crk:2:15: Text has no interpolation/)
+  assert.equal(JSON.parse(warned.stdout).warnings[0].code,'TEXT_INTERPOLATION')
+  for (const source of ['"hi " <> name','"cost $" <> name','"$" <> "{name}"','"${}"']) {
+    const quiet = check(source)
+    assert.equal(quiet.stderr,'',source)
+    assert.equal(JSON.parse(quiet.stdout).warnings,undefined,source)
+  }
 })
