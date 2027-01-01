@@ -28,7 +28,10 @@ const expectedCases = [
   ['m1-arch-nested-type', 'M1', false],
   ['m1-arch-nested-service', 'M1', false],
   ['m2-table-ownership', 'M2', false],
-  ['m3-todo-proof', 'M3', true],
+  ['m3-todo-clean', 'M3', false],
+  ['m3-todo-proof', 'M3', false],
+  ['m3-todo-cycle', 'M3', false],
+  ['m3-todo-internals', 'M3', false],
   ['m4-currency-money', 'M4', false],
   ['m4-narrow-capabilities', 'M4', true],
   ['m5-module-cards', 'M5', true],
@@ -210,40 +213,53 @@ for (const [problem, diagnostics] of [
   })
 }
 
-test('M2 rejects both writes with TABLE_OWNERSHIP while the M3 proof remains pending', async () => {
+test('M2 and M3 pin the exact owner and published view', async () => {
   const pin = { exitCode: 1, ok: false, diagnosticCodes: ['TABLE_OWNERSHIP'], command: 'check', stderr: '' }
   assert.deepEqual(ownership.expected, { ...pin, diagnosticMessages: [ownershipMessage] })
-  assert.deepEqual(todo.expected, pin)
+  assert.deepEqual(todo.expected, { ...pin, diagnosticMessages: [
+    'Todos.Store owns table todos. Only the owner may access it directly. Read through view Todos.Store.todos_view',
+  ] })
   for (const entry of [ownership, todo]) {
     await assertMismatch(entry, compilerResult({ ...entry.expected, diagnosticCodes: ['SOURCE_ERROR'] }))
     await assertMismatch(entry, compilerResult({ exitCode: 0, ok: true, diagnosticCodes: [], command: 'check', stderr: '' }))
   }
-  assert.equal(todo.pending, true)
+  assert.ok(!todo.pending)
+})
+
+test('M3 rejects changes to each of the three fault messages', async () => {
+  for (const id of ['m3-todo-proof', 'm3-todo-cycle', 'm3-todo-internals']) {
+    const entry = cases.find(item => item.id === id)
+    const { expected } = entry
+    assert.equal(expected.diagnosticMessages.length, 1)
+    await assertMismatch(entry, compilerResult({ ...expected, diagnosticMessages: ['wrong owner or cycle'] }))
+  }
 })
 
 for (const mode of ['default', 'strict']) {
   const args = mode === 'strict' ? ['--strict'] : []
+  const narrow = cases.find(entry => entry.id === 'm4-narrow-capabilities')
   const cards = cases.find(entry => entry.id === 'm5-module-cards')
 
   test(mode + ' reports matching pending pins separately from passes', async () => {
-    const { status, report } = await runInjectedCases([ownership, todo, cards],
+    const { status, report } = await runInjectedCases([ownership, todo, narrow, cards],
       entry => compilerResult(entry.expected), args)
     assert.equal(status, mode === 'strict' ? 1 : 0)
     assert.equal(report.exitCode, status)
     assert.equal(report.expectationsMet, true)
     assert.ok(report.cases.every(item => item.ok))
-    assert.deepEqual(report.cases.map(item => item.status), ['PASS', 'PENDING', 'PENDING'])
-    assert.deepEqual(report.summary, { total: 3, passed: 1, failed: 0, pending: 2, knownGaps: 0, runnerErrors: 0 })
+    assert.deepEqual(report.cases.map(item => item.status), ['PASS', 'PASS', 'PENDING', 'PENDING'])
+    assert.deepEqual(report.summary, { total: 4, passed: 2, failed: 0, pending: 2, knownGaps: 0, runnerErrors: 0 })
     const text = formatReport(report)
     assert.match(text, /^PASS \[M2\] m2-table-ownership/m)
-    assert.match(text, /^PENDING \(pin matched\) \[M3\] m3-todo-proof/m)
+    assert.match(text, /^PASS \[M3\] m3-todo-proof/m)
+    assert.match(text, /^PENDING \(pin matched\) \[M4\] m4-narrow-capabilities/m)
     assert.match(text, /^PENDING \(pin matched\) \[M5\] m5-module-cards/m)
-    assert.doesNotMatch(text, /^PASS \[M[35]\]/m)
-    assert.match(text, /Summary: 3 cases - 1 passed - 0 failed - 2 pending/)
+    assert.doesNotMatch(text, /^PASS \[M[45]\]/m)
+    assert.match(text, /Summary: 4 cases - 2 passed - 0 failed - 2 pending/)
   })
 
   test(mode + ' fails changed pending pins and non-pending mismatches', async () => {
-    for (const entry of [ownership, todo]) {
+    for (const entry of [ownership, todo, narrow, cards]) {
       const { status, report } = await runInjectedCases([entry],
         item => compilerResult({ ...item.expected, stderr: 'changed' }), args)
       assert.equal(status, 1)
@@ -279,7 +295,7 @@ test('strict mode blocks outstanding pending cases and the plain-Money known gap
   const { status, report } = await runInjectedCases(cases, matching)
   assert.equal(status, 0)
   assert.equal(report.ok, true)
-  assert.deepEqual(report.summary, { total: 19, passed: 16, failed: 0, pending: 3, knownGaps: 1, runnerErrors: 0 })
+  assert.deepEqual(report.summary, { total: 22, passed: 20, failed: 0, pending: 2, knownGaps: 1, runnerErrors: 0 })
   const text = formatReport(report)
   assert.match(text, /Pending/)
   assert.match(text, /Known gaps/)

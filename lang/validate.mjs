@@ -2,7 +2,7 @@
 import { cli } from './compiler/cli.mjs'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -10,6 +10,15 @@ import { fileURLToPath } from 'node:url'
 const root = fileURLToPath(new URL('.', import.meta.url))
 const tests = ['checker', 'compiler', 'verify', 'project', 'stdlib', 'editor', 'agent', 'feedback'].flatMap(dir =>
   readdirSync(join(root, dir)).filter(name => name.endsWith('.test.mjs')).sort().map(name => join(dir, name)))
+// Top-level examples live in the checkout only, outside the npm archive.
+const todo = join(root, '../examples/m3-todo')
+if (existsSync(todo)) {
+  tests.push(join(todo, 'm3-todo.test.mjs'), join(todo, 'ts-baseline/app.test.mjs'))
+  if (process.env.CRK_TSC) {
+    execFileSync(process.execPath, [process.env.CRK_TSC, '--noEmit', '-p', join(todo, 'ts-baseline/tsconfig.json')], { stdio: 'inherit' })
+    tests.push(join(todo, 'ts-baseline/faults.test.mjs'))
+  }
+}
 execFileSync(process.execPath, ['--test', '--test-isolation=none', ...tests], { cwd: root, stdio: 'inherit' })
 
 const dir = mkdtempSync(join(tmpdir(), 'crk-release-'))

@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "source": "src",
+  "out": "build",
+  "main": "src/TodoApp.crk"
+}

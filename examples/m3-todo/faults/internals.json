@@ -1,0 +1,5 @@
+{
+  "file": "src/TodoApp.crk",
+  "match": "  uses Todos.Store",
+  "replace": "  uses Todos.Store, Todos.Internal\n  import Todos.Internal"
+}

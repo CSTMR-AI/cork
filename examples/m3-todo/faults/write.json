@@ -1,0 +1,5 @@
+{
+  "file": "src/TodoApp.crk",
+  "match": "  complete(id) = Todos.Store.complete(id)",
+  "replace": "  complete(id) = Todos.Store.todos.write(id, \"overwritten\")"
+}
