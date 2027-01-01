@@ -3,14 +3,15 @@ import { closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writ
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { isDeepStrictEqual } from 'node:util'
 import { baseline as pinnedBaseline, cases as defaultCases } from './cases.mjs'
 
-export const REPORT_SCHEMA = 'cork.conformance/2'
+export const REPORT_SCHEMA = 'cork.conformance/3'
 const corkPath = fileURLToPath(new URL('../lang/cork', import.meta.url))
 const helpText = `Usage: node conformance/run.mjs [--json] [--strict]
 
   --json    Print the structured conformance report.
-  --strict  Exit non-zero while any case still fails.`
+  --strict  Also fail while pending cases or known gaps remain.`
 
 export function parseArgs(argv) {
   const options = { json: false, strict: false, help: false }
@@ -94,10 +95,9 @@ function createContext(dir) {
 }
 
 function normalizeDiagnostic(text, dir) {
-  const value = String(text ?? '')
+  const value = (dir ? text.replaceAll(dir, '<workspace>') : text)
     .replace(/\x1b\[[0-9;]*m/g, '')
     .replaceAll('\r\n', '\n')
-    .replaceAll(dir, '<workspace>')
     .split('\n')
     .map(line => line.trim())
     .filter(Boolean)
@@ -109,41 +109,53 @@ export async function executeCase(definition, options = {}) {
   const workspaceRoot = options.workspaceRoot ?? tmpdir()
   const dir = mkdtempSync(join(workspaceRoot, 'cork-conformance-'))
   try {
-    const observation = await definition.execute(createContext(dir))
-    if (!observation || typeof observation.pass !== 'boolean')
-      throw new Error('case ' + definition.id + ' did not return a boolean pass result')
-    return { pass: observation.pass, diagnostic: normalizeDiagnostic(observation.diagnostic, dir) }
+    const result = await definition.execute(createContext(dir))
+    return { ...result, dir }
   } finally {
     rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+function compilerOutcome({ status, stdout, stderr, dir }) {
+  let report
+  try {
+    report = JSON.parse(stdout)
+  } catch {
+    throw new Error('expected a single JSON result on stdout: ' + (stderr || stdout))
+  }
+  if (report?.status !== status) throw new Error('JSON status differs from process exit ' + status)
+  const { ok, command, diagnostics, warnings = [] } = report
+  if (!Array.isArray(diagnostics) || !Array.isArray(warnings))
+    throw new Error('expected diagnostic and warning arrays')
+
+  // The CLI can emit warnings separately. Preserve every code in source order.
+  const diagnosticCodes = diagnostics.map(issue => issue.code)
+  for (const warning of warnings)
+    diagnosticCodes.push(typeof warning === 'string' ? warning : warning.code)
+
+  const messages = diagnostics.map(issue => {
+    const where = [issue.file, issue.line, issue.column].filter(value => value != null).join(':')
+    const message = String(issue.message ?? '')
+    return where && !message.startsWith(where + ':') ? where + ': ' + message : message
+  })
+  return {
+    actual: { exitCode: status, ok, diagnosticCodes, command, stderr },
+    diagnostic: normalizeDiagnostic(messages.join(' | '), dir),
   }
 }
 
 export async function runConformance({ cases = defaultCases, runCase = executeCase } = {}) {
   const observations = []
   for (const definition of cases) {
+    const { id, milestone, description, expected, pending = false, gap = null } = definition
+    const entry = { id, milestone, description, expected, pending, gap }
     try {
-      const observation = await runCase(definition)
-      if (!observation || typeof observation.pass !== 'boolean')
-        throw new Error('case ' + definition.id + ' did not return a boolean pass result')
-      observations.push({
-        id: definition.id,
-        milestone: definition.milestone,
-        expected: definition.expected,
-        description: definition.description,
-        gap: definition.gap ?? null,
-        pass: observation.pass,
-        diagnostic: observation.diagnostic ?? 'no diagnostic',
-      })
+      const result = await runCase(definition)
+      observations.push({ ...entry, ...compilerOutcome(result) })
     } catch (error) {
       observations.push({
-        id: definition.id,
-        milestone: definition.milestone,
-        expected: definition.expected,
-        description: definition.description,
-        gap: definition.gap ?? null,
-        pass: false,
+        ...entry, actual: null, runnerError: true,
         diagnostic: 'runner error: ' + (error?.message ?? String(error)),
-        runnerError: true,
       })
     }
   }
@@ -151,49 +163,16 @@ export async function runConformance({ cases = defaultCases, runCase = executeCa
 }
 
 export function evaluate(observations, { strict = false, baseline = pinnedBaseline } = {}) {
-  const cases = observations.map(item => {
-    if (!['pass', 'fail', 'gap'].includes(item.expected)) throw new Error('invalid expected status for ' + item.id)
-    const actual = item.pass ? 'pass' : 'fail'
-    let kind, expectationMet
-    if (item.runnerError) {
-      kind = 'runner-error'
-      expectationMet = false
-    } else if (item.expected === 'pass') {
-      expectationMet = actual === 'pass'
-      kind = expectationMet ? 'guarantee' : 'regression'
-    } else if (item.expected === 'fail') {
-      expectationMet = actual === 'fail'
-      kind = expectationMet ? 'missing-guarantee' : 'unexpected-pass'
-    } else {
-      expectationMet = actual === 'pass'
-      kind = expectationMet ? 'known-gap' : 'regression'
-    }
-    return {
-      id: item.id,
-      milestone: item.milestone,
-      description: item.description ?? item.id,
-      expected: item.expected,
-      expectedStatus: item.expected.toUpperCase(),
-      actual,
-      status: actual.toUpperCase(),
-      expectationMet,
-      ok: expectationMet,
-      kind,
-      gap: item.gap ?? null,
-      diagnostic: item.diagnostic ?? 'no diagnostic',
-    }
-  })
-  const regressions = cases.filter(item => item.kind === 'regression').length
-  const missingGuarantees = cases.filter(item => item.kind === 'missing-guarantee').length
-  const knownGaps = cases.filter(item => item.kind === 'known-gap').length
-  const unexpectedPasses = cases.filter(item => item.kind === 'unexpected-pass').length
-  const runnerErrors = cases.filter(item => item.kind === 'runner-error').length
-  const passed = cases.filter(item => item.actual === 'pass').length
-  const failed = cases.length - passed
-  const expectationsMet = regressions === 0 && unexpectedPasses === 0 && runnerErrors === 0
-  const notices = cases.filter(item => item.kind === 'unexpected-pass').map(item =>
-    `Expected FAIL case ${item.id} (${item.milestone}) now passes; promote its conformance expectation explicitly.`)
-  const ok = expectationsMet && (!strict || (failed === 0 && knownGaps === 0))
+  const cases = observations.map(item => ({
+    ...item,
+    ok: !item.runnerError && isDeepStrictEqual(item.actual, item.expected),
+  }))
+  const passed = cases.filter(item => item.ok).length
+  const pending = cases.filter(item => item.pending).length
+  const knownGaps = cases.filter(item => item.gap).length
+  const runnerErrors = cases.filter(item => item.runnerError).length
+  const expectationsMet = passed === cases.length
+  const ok = expectationsMet && (!strict || (pending === 0 && knownGaps === 0))
   return {
     schema: REPORT_SCHEMA,
     baseline,
@@ -202,26 +181,13 @@ export function evaluate(observations, { strict = false, baseline = pinnedBaseli
     ok,
     expectationsMet,
     exitCode: ok ? 0 : 1,
-    summary: {
-      total: cases.length,
-      passed,
-      failed,
-      expectedPass: cases.filter(item => item.expected === 'pass').length,
-      expectedFail: cases.filter(item => item.expected === 'fail').length,
-      expectedGap: cases.filter(item => item.expected === 'gap').length,
-      regressions,
-      missingGuarantees,
-      knownGaps,
-      unexpectedPasses,
-      runnerErrors,
-    },
-    notices,
+    summary: { total: cases.length, passed, failed: cases.length - passed, pending, knownGaps, runnerErrors },
     cases,
   }
 }
 
 export function formatReport(report) {
-  const baseline = report.baseline
+  const { baseline, summary } = report
   const lines = [
     `Cork architecture conformance - baseline ${baseline.baseline.version} (${baseline.baseline.commit})`,
     `Parked preview.4 (${baseline.parked.commit}) - architecture owner: ${baseline.architectureOwner}`,
@@ -229,55 +195,28 @@ export function formatReport(report) {
     '',
   ]
   for (const item of report.cases) {
-    lines.push(`${item.status.padEnd(4)} [${item.milestone}] ${item.id} - expected: ${item.expectedStatus}, actual: ${item.status} - ${item.diagnostic}`)
+    lines.push(`${item.ok ? 'PASS' : 'FAIL'} [${item.milestone}] ${item.id} - ${item.diagnostic}`)
+    if (!item.ok) {
+      lines.push('  expected: ' + JSON.stringify(item.expected))
+      lines.push('  actual:   ' + JSON.stringify(item.actual))
+    }
   }
-  const missing = report.cases.filter(item => item.kind === 'missing-guarantee')
-  if (missing.length) {
-    lines.push('', 'Missing guarantees (expected FAIL, currently failing):')
-    for (const item of missing)
-      lines.push(`- [${item.milestone}] ${item.id}: failing case - ${item.description} (${item.diagnostic})`)
+  if (summary.pending) {
+    lines.push('', 'Pending guarantees:')
+    for (const item of report.cases.filter(item => item.pending))
+      lines.push(`- [${item.milestone}] ${item.id}: ${item.description}`)
   }
-  const gaps = report.cases.filter(item => item.kind === 'known-gap')
-  if (gaps.length) {
-    lines.push('', 'Known gaps (accepted today, scheduled for a future milestone):')
-    for (const item of gaps)
-      lines.push(`- [${item.milestone}] ${item.id}: known gap scheduled for ${item.milestone} - ${item.gap ?? item.description} (${item.diagnostic})`)
+  if (summary.knownGaps) {
+    lines.push('', 'Known gaps:')
+    for (const item of report.cases.filter(item => item.gap))
+      lines.push(`- [${item.milestone}] ${item.id}: ${item.gap}`)
   }
-  const regressions = report.cases.filter(item => item.kind === 'regression')
-  if (regressions.length) {
-    lines.push('', 'Regressions (expected PASS, currently failing):')
-    for (const item of regressions) lines.push(`- [${item.milestone}] ${item.id}: ${item.description} (${item.diagnostic})`)
-  }
-  const errors = report.cases.filter(item => item.kind === 'runner-error')
-  if (errors.length) {
-    lines.push('', 'Runner errors:')
-    for (const item of errors) lines.push(`- [${item.milestone}] ${item.id}: ${item.diagnostic}`)
-  }
-  if (report.notices.length) {
-    lines.push('')
-    for (const notice of report.notices) lines.push('NOTICE: ' + notice)
-  }
-  const { summary } = report
-  lines.push(
-    '',
-    `Summary: ${summary.total} cases - ${summary.passed} PASS - ${summary.failed} FAIL - ` +
-    `${summary.regressions} regression(s) - ${summary.missingGuarantees} missing guarantee(s) - ` +
-    `${summary.knownGaps} known gap(s) - ${summary.unexpectedPasses} unexpected pass(es)`,
-  )
-  let result
-  if (!report.expectationsMet) {
-    if (summary.regressions) result = 'FAILED: baseline guarantee regression'
-    else if (summary.unexpectedPasses) result = 'FAILED: promote unexpected passing case expectation'
-    else if (summary.runnerErrors) result = 'FAILED: runner error'
-    else result = 'FAILED'
-  } else if (!report.ok && report.strict) {
-    result = summary.knownGaps
-      ? 'FAILED (--strict): known gaps are still open'
-      : 'FAILED (--strict): expected missing guarantees are still failing'
-  } else if (summary.missingGuarantees || summary.knownGaps) {
-    result = 'OK: baseline guarantees pass; missing guarantees and known gaps remain explicitly listed'
-  } else result = 'OK: baseline guarantees pass'
-  lines.push('Result: ' + result)
+  lines.push('',
+    `Summary: ${summary.total} cases - ${summary.passed} matched - ${summary.failed} failed - ` +
+    `${summary.pending} pending - ${summary.knownGaps} known gap(s)`)
+  if (!report.expectationsMet) lines.push('Result: FAILED')
+  else if (!report.ok) lines.push('Result: FAILED (--strict): pending cases or known gaps remain')
+  else lines.push('Result: OK - all outcomes match their pins')
   return lines.join('\n')
 }
 

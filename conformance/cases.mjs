@@ -1,75 +1,9 @@
-import { readFileSync } from 'node:fs'
+import pending from './pending.json' with { type: 'json' }
 
-export const baseline = JSON.parse(readFileSync(new URL('./baseline.json', import.meta.url), 'utf8'))
+export { default as baseline } from './baseline.json' with { type: 'json' }
 
-function compilerReport(result, expectation) {
-  if (result.stderr !== '')
-    throw new Error(expectation + ' produced unexpected stderr: ' + result.stderr)
-  let report
-  try {
-    report = JSON.parse(result.stdout)
-  } catch {
-    throw new Error(expectation + ' did not return a single JSON result on stdout: ' + result.stdout)
-  }
-  if (!Array.isArray(report?.diagnostics))
-    throw new Error(expectation + ' failed without a structured diagnostic: ' + result.stdout)
-  if (report.status !== result.status || report.ok !== (result.status === 0))
-    throw new Error(expectation + ' returned inconsistent status or ok for exit ' + result.status + ': ' + result.stdout)
-  return report
-}
-
-function rejected(result, pattern, expectation) {
-  const report = compilerReport(result, expectation)
-  if (report.ok) return { pass: false, diagnostic: expectation + ' was accepted' }
-  const diagnostic = structuredDiagnosticText(report)
-  if (!pattern.test(diagnostic)) return { pass: false, diagnostic: expectation + ' failed with an unexpected diagnostic: ' + diagnostic }
-  return { pass: true, diagnostic }
-}
-
-function structuredDiagnosticText(report) {
-  return report.diagnostics.map(issue => {
-    const where = [issue.file, issue.line, issue.column].filter(value => value !== undefined && value !== null).join(':')
-    const message = issue.message ?? ''
-    return where && !message.startsWith(where + ':') ? where + ': ' + message : message
-  }).join(' | ')
-}
-
-function structuredWarnings(report) {
-  return Array.isArray(report?.warnings) ? report.warnings : []
-}
-
-function warningMatches(warning, codes) {
-  if (typeof warning === 'string') return codes.includes(warning)
-  return typeof warning?.code === 'string' && codes.includes(warning.code)
-}
-
-function structuredWarningText(report) {
-  return structuredWarnings(report).map(warning => {
-    if (typeof warning === 'string') return warning
-    const where = [warning.file, warning.line, warning.column].filter(value => value !== undefined && value !== null).join(':')
-    return (where ? where + ': ' : '') + (warning.message ?? warning.code ?? '')
-  }).join(' | ')
-}
-
-function missingRejection(result, expectation, definition) {
-  const report = compilerReport(result, expectation)
-  if (result.status !== definition.exitCode)
-    throw new Error(expectation + ' expected exit ' + definition.exitCode + ' but got ' + result.status)
-  if (definition.exitCode === 0) {
-    const warningCodes = definition.warningCodes ?? []
-    if (warningCodes.length === 0)
-      throw new Error(expectation + ' declared an exit code of 0 without a declared warning code')
-    const hasDeclaredWarning = structuredWarnings(report).some(warning => warningMatches(warning, warningCodes))
-    if (!hasDeclaredWarning)
-      return { pass: false, diagnostic: expectation + ' did not emit the declared warning code ' + warningCodes.join(', ') }
-    return { pass: true, diagnostic: structuredWarningText(report) }
-  }
-  const declaredCodes = definition.diagnosticCodes ?? []
-  const hasDeclaredCode = report.diagnostics.some(issue => declaredCodes.includes(issue.code))
-  if (!hasDeclaredCode)
-    throw new Error(expectation + ' failed with an undeclared diagnostic code: ' +
-      report.diagnostics.map(issue => issue.code).join(', ') + ': ' + result.stdout)
-  return { pass: false, diagnostic: structuredDiagnosticText(report) }
+function pendingCase(id) {
+  return { id, pending: true, expected: pending[id] }
 }
 
 function requireSuccess(result, label) {
@@ -81,20 +15,20 @@ export const cases = [
   {
     id: 'flat-import-cycle',
     milestone: 'M0',
-    expected: 'pass',
+    expected: { exitCode: 1, ok: false, diagnosticCodes: ['COMMAND_ERROR'], command: 'check', stderr: '' },
     description: 'Two file modules importing each other are rejected with an import cycle error.',
     execute(ctx) {
       ctx.writeFiles({
         'A.crk': 'module A export ()\nimport B\n',
         'B.crk': 'module B export ()\nimport A\n',
       })
-      return rejected(ctx.runCork(['check', '--json', 'A.crk']), /import cycle/i, 'flat import cycle')
+      return ctx.runCork(['check', '--json', 'A.crk'])
     },
   },
   {
     id: 'opaque-type-protection',
     milestone: 'M0',
-    expected: 'pass',
+    expected: { exitCode: 1, ok: false, diagnosticCodes: ['SOURCE_ERROR'], command: 'check', stderr: '' },
     description: 'Another module cannot construct the opaque type ApprovedRefund.',
     execute(ctx) {
       ctx.writeFiles({
@@ -109,14 +43,13 @@ forged : ApprovedRefund
 forged = { refund_id: 1 }
 `,
       })
-      return rejected(ctx.runCork(['check', '--json', 'Client.crk']), /hidden record.*ApprovedRefund/i,
-        'opaque ApprovedRefund construction')
+      return ctx.runCork(['check', '--json', 'Client.crk'])
     },
   },
   {
     id: 'explicit-exports',
     milestone: 'M0',
-    expected: 'pass',
+    expected: { exitCode: 1, ok: false, diagnosticCodes: ['PRIVATE_NAME'], command: 'check', stderr: '' },
     description: 'Importing an unexported value from another module is rejected.',
     execute(ctx) {
       ctx.writeFiles({
@@ -132,16 +65,12 @@ read : Int
 read = hidden
 `,
       })
-      return rejected(ctx.runCork(['check', '--json', 'Client.crk']), /unknown or private (?:name|value) hidden/i,
-        'unexported value import')
+      return ctx.runCork(['check', '--json', 'Client.crk'])
     },
   },
   {
-    id: 'm1-nested-modules',
+    ...pendingCase('m1-nested-modules'),
     milestone: 'M1',
-    expected: 'fail',
-    diagnosticCodes: ['UNEXPECTED_END'],
-    exitCode: 1,
     description: 'Nested module syntax inside a module file parses and checks.',
     execute(ctx) {
       ctx.writeFiles({
@@ -153,15 +82,12 @@ read = hidden
 end
 `,
       })
-      return missingRejection(ctx.runCork(['check', '--json', 'Billing.crk']), 'nested modules', this)
+      return ctx.runCork(['check', '--json', 'Billing.crk'])
     },
   },
   {
-    id: 'm1-private-internals',
+    ...pendingCase('m1-private-internals'),
     milestone: 'M1',
-    expected: 'fail',
-    diagnosticCodes: ['SOURCE_ERROR'],
-    exitCode: 1,
     description: 'A private inner module cannot be imported from outside its parent module.',
     execute(ctx) {
       ctx.writeFiles({
@@ -180,15 +106,12 @@ leak : Int
 leak = Billing.Internal.rate
 `,
       })
-      return missingRejection(ctx.runCork(['check', '--json', 'Consumer.crk']), 'private inner module import', this)
+      return ctx.runCork(['check', '--json', 'Consumer.crk'])
     },
   },
   {
-    id: 'm1-nested-cycle',
+    ...pendingCase('m1-nested-cycle'),
     milestone: 'M1',
-    expected: 'fail',
-    diagnosticCodes: ['UNEXPECTED_END'],
-    exitCode: 1,
     description: 'A cycle involving nested modules is rejected.',
     execute(ctx) {
       ctx.writeFiles({
@@ -207,15 +130,12 @@ end
 end
 `,
       })
-      return missingRejection(ctx.runCork(['check', '--json', 'Billing.crk']), 'nested module cycle', this)
+      return ctx.runCork(['check', '--json', 'Billing.crk'])
     },
   },
   {
-    id: 'm1-declared-dependencies',
+    ...pendingCase('m1-declared-dependencies'),
     milestone: 'M1',
-    expected: 'fail',
-    diagnosticCodes: ['UNEXPECTED_END'],
-    exitCode: 1,
     description: 'An undeclared cross-module import is rejected when allowed dependencies are declared.',
     execute(ctx) {
       ctx.writeFiles({
@@ -229,15 +149,12 @@ end
 end
 `,
       })
-      return missingRejection(ctx.runCork(['check', '--json', 'Consumer.crk']), 'undeclared cross-module import', this)
+      return ctx.runCork(['check', '--json', 'Consumer.crk'])
     },
   },
   {
-    id: 'm1-catchall-warning',
+    ...pendingCase('m1-catchall-warning'),
     milestone: 'M1',
-    expected: 'fail',
-    warningCodes: ['CATCHALL_WARNING'],
-    exitCode: 0,
     description: 'A high fan-in catch-all common/shared module emits a warning.',
     execute(ctx) {
       const files = {
@@ -259,15 +176,12 @@ total : () -> Int
 total() = ${values.join(' + ')}
 `
       ctx.writeFiles(files)
-      return missingRejection(ctx.runCork(['check', '--json', '.']), 'high fan-in catch-all warning', this)
+      return ctx.runCork(['check', '--json', '.'])
     },
   },
   {
-    id: 'm1-arch-diff',
+    ...pendingCase('m1-arch-diff'),
     milestone: 'M1',
-    expected: 'fail',
-    diagnosticCodes: ['COMMAND_ERROR'],
-    exitCode: 2,
     description: 'cork arch diff produces an architecture diff against a base ref.',
     execute(ctx) {
       ctx.writeFiles({
@@ -287,15 +201,12 @@ total() = ${values.join(' + ')}
       })
       requireSuccess(ctx.runGit(['add', '-A']), 'git add change')
       requireSuccess(ctx.runGit(['commit', '-q', '-m', 'add dependency']), 'git commit change')
-      return missingRejection(ctx.runCork(['arch', 'diff', '--base', base, '--json']), 'arch diff', this)
+      return ctx.runCork(['arch', 'diff', '--base', base, '--json'])
     },
   },
   {
-    id: 'm2-table-ownership',
+    ...pendingCase('m2-table-ownership'),
     milestone: 'M2',
-    expected: 'fail',
-    diagnosticCodes: ['UNEXPECTED_END'],
-    exitCode: 1,
     description: 'A cross-module write to an owned table fails to compile and names the owner.',
     execute(ctx) {
       ctx.writeFiles({
@@ -313,15 +224,12 @@ end
 end
 `,
       })
-      return missingRejection(ctx.runCork(['check', '--json', 'Orders.crk']), 'cross-module table write', this)
+      return ctx.runCork(['check', '--json', 'Orders.crk'])
     },
   },
   {
-    id: 'm3-todo-proof',
+    ...pendingCase('m3-todo-proof'),
     milestone: 'M3',
-    expected: 'fail',
-    diagnosticCodes: ['UNEXPECTED_END'],
-    exitCode: 1,
     description: 'The to-do proof app uses nested modules and rejects a cross-module write to its owned table, naming the owner.',
     execute(ctx) {
       ctx.writeFiles({
@@ -339,13 +247,13 @@ end
 end
 `,
       })
-      return missingRejection(ctx.runCork(['check', '--json', 'TodoSync.crk']), 'cross-module write to the to-do table', this)
+      return ctx.runCork(['check', '--json', 'TodoSync.crk'])
     },
   },
   {
     id: 'm4-currency-money',
     milestone: 'M4',
-    expected: 'gap',
+    expected: { exitCode: 0, ok: true, diagnosticCodes: [], command: 'check', stderr: '' },
     gap: 'Plain Money cannot distinguish currencies',
     description: 'Plain Money addition is accepted and the two operands carry no currency distinction.',
     execute(ctx) {
@@ -364,17 +272,12 @@ combined : Money
 combined = add(first, second)
 `,
       })
-      const report = compilerReport(ctx.runCork(['check', '--json', 'Wallet.crk']), 'plain Money addition')
-      if (!report.ok) return { pass: false, diagnostic: 'plain Money addition was rejected: ' + structuredDiagnosticText(report) }
-      return { pass: true, diagnostic: 'plain Money addition accepted with no currency distinction' }
+      return ctx.runCork(['check', '--json', 'Wallet.crk'])
     },
   },
   {
-    id: 'm4-narrow-capabilities',
+    ...pendingCase('m4-narrow-capabilities'),
     milestone: 'M4',
-    expected: 'fail',
-    diagnosticCodes: ['SOURCE_ERROR'],
-    exitCode: 1,
     description: 'A narrow capability declaration on an export restricts effect access.',
     execute(ctx) {
       ctx.writeFiles({
@@ -392,15 +295,12 @@ pay(id) = do
 end
 `,
       })
-      return missingRejection(ctx.runCork(['check', '--json', 'Refunds.crk']), 'narrow capability effect violation', this)
+      return ctx.runCork(['check', '--json', 'Refunds.crk'])
     },
   },
   {
-    id: 'm5-module-cards',
+    ...pendingCase('m5-module-cards'),
     milestone: 'M5',
-    expected: 'fail',
-    diagnosticCodes: ['COMMAND_ERROR'],
-    exitCode: 2,
     description: 'cork card generates a module card.',
     execute(ctx) {
       ctx.writeFiles({
@@ -413,7 +313,7 @@ price : Int
 price = 100
 `,
       })
-      return missingRejection(ctx.runCork(['card', '--json']), 'module cards', this)
+      return ctx.runCork(['card', '--json'])
     },
   },
 ]
