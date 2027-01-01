@@ -14,6 +14,7 @@ Preview 2 and `0.1.0-preview.3` accepted the first four cases. Read [Upgrade Cor
 
 ### Other changes
 
+- Syntax errors caused by `let`, `const`, `return`, braces around code or `=>` now name the Cork form to write instead.
 - The home page wraps long headlines and shows one availability badge for the developer preview. Planned milestones keep their own badges.
 - The playground lists lessons in the selected guide’s language. Links from [Primeros pasos](docs/getting-started-es.md) open the example with Spanish instructions.
 - `cork check` warns with [`TEXT_INTERPOLATION`](docs/diagnostics.md#text_interpolation) when a Text literal contains `${name}`, which Cork keeps as written. Exit status is unchanged.

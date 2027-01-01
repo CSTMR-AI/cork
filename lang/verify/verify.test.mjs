@@ -7,6 +7,7 @@ import { verify } from './runner.mjs'
 import { isolated } from './watch.mjs'
 import { mutate } from './mutate.mjs'
 import { cli } from '../compiler/cli.mjs'
+import { verificationCli } from './cli.mjs'
 
 const programs = [...readFileSync(new URL('../SAMPLES.md',import.meta.url),'utf8')
   .matchAll(/~~~crk\n([\s\S]*?)~~~/g)].map(m => m[1])
@@ -42,6 +43,37 @@ for (const i of [1,2,4,5,8,9]) test('run the checks in Sample '+i,async t => {
 
 test('an omitted expect is a static error',async t => {
   await assert.rejects(verify(file(t,'test "empty" do () end'),quick),/top-level expect/)
+})
+
+test('verification keeps worker classification private on the default console',async t=>{
+  const path = file(t,'let x = 1\n# unrelated trailing comment')
+  await assert.rejects(isolated(path,quick),e=>{
+    assert.equal(e.diagnosticMessage,'expected =, found x')
+    assert.deepEqual(Object.keys(e),[])
+    return true
+  })
+  const stderr = t.mock.method(console,'error',()=>{})
+  assert.equal(await verificationCli(['verify',path,'--fresh']),2)
+  assert.deepEqual(stderr.mock.calls.map(c=>c.arguments),[
+    ['1:5: expected =, found x. Cork has no let. Write x = value inside do … end.']
+  ])
+})
+
+test('worker diagnostics classify the original text before rendering newlines and hints',async t=>{
+  for (const [command,source,code,expected,actual] of [
+    ['verify','f = do\n  let count = 1\n  count\nend','SOURCE_ERROR'],
+    ['verify','let x = 1','TYPE_MISMATCH','=','x'],
+    ['mutate','f = map(xs, x => x)','TYPE_MISMATCH',')','=']
+  ]) {
+    const path = file(t,source)
+    let issue
+    await cli([command,path,'--json'],{log:s=>{ [issue] = JSON.parse(s).diagnostics },error:assert.fail})
+    assert.match(issue.message,/Cork has no let|Write x ->/)
+    assert.equal(issue.code,code)
+    assert.equal(issue.expected,expected)
+    assert.equal(issue.actual,actual)
+    assert.equal(issue.suggestion,expected && 'Supply '+expected+' at this expression or change the enclosing signature if its contract is incorrect.')
+  }
 })
 
 test('filters do not count as successes and empty domains block',async t => {
