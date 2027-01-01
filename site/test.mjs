@@ -200,3 +200,32 @@ test('the searchable index matches diagnostic identifiers in the compiler source
   const headings = state.search.filter(([,,path])=>path.startsWith('docs/diagnostics.html#')).map(([title])=>title)
   assert.deepEqual(headings.sort(),[...codes].sort())
 })
+
+test('each article and source viewer links to its editable source and identifies its build on GitHub',()=>{
+  const repo = pkg.repository.url.replace(/^git\+/,'').replace(/\.git$/,'')
+  const sources = new Map(guides.map(g=>[g.path,g.file]))
+  sources.set('docs/cli.html','lang/project/help.mjs')
+  sources.set('docs/diagnostics.html','site/diagnostics.mjs')
+  sources.set('docs/starter-guide.html','lang/project/agent.md')
+  sources.set('library/index.html','site/pages.mjs')
+  for (const {path,key} of state.modules.slice(1)) sources.set(path,'lang/examples/reference/'+key+'Examples.crk')
+  for (const [source,path] of state.files) sources.set(path,path.endsWith('/index.html')?'site/build.mjs':source)
+  for (const [path,{all}] of pages) {
+    if (!/^(docs|library|source)\//.test(path)) continue
+    const source = sources.get(path)
+    assert(source && existsSync(source),path)
+    const main = all.find(n=>n.tagName==='main')
+    const links = [...nodes(main)].filter(n=>n.tagName==='a')
+    const href = label=>attr(links.find(n=>content(n)===label),'href')
+    assert.equal(href('Edit this page'),repo+'/edit/develop/'+source,path)
+    const url = new URL(href('Report a documentation problem'))
+    assert.equal(url.origin+url.pathname,repo+'/issues/new')
+    const edition = [...nodes(main)].filter(n=>attr(n,'class')==='crumb').map(content).find(s=>s.startsWith('Cork '))
+    assert.match(edition,/ · commit (?:unavailable|[0-9a-f]{12,})$/)
+    assert(edition?.includes(pkg.version),path)
+    for (const key of ['title','body']) {
+      assert(url.searchParams.get(key).includes(path),path)
+      assert(url.searchParams.get(key).includes(edition),path)
+    }
+  }
+})

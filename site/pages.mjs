@@ -62,8 +62,9 @@ const chapters = [
     ['license','License','LICENSE']
   ]]
 ]
+const generators = {cli:'lang/project/help.mjs',diagnostics:'site/diagnostics.mjs'}
 export const guides = chapters.flatMap(([group,items])=>items.map(([key,label,file='docs/'+key+'.md'])=>
-  ({group,key,label,file,path:'docs/'+key+'.html',guide:file?.startsWith('docs/') && key!=='index'})))
+  ({group,key,label,file,editFile:generators[key],path:'docs/'+key+'.html',guide:file?.startsWith('docs/') && key!=='index'})))
 
 export const descriptions = {
   Trace:'Check required order, forbidden calls and repeated effects in recorded provider events.',
@@ -83,9 +84,9 @@ export const descriptions = {
 
 export function libraryPages(entries) {
   const groups = Object.groupBy(entries,e=>e.name.split('.')[0])
-  return [{path:'library/index.html',key:'index',group:'Standard library',label:'Overview'},
+  return [{path:'library/index.html',editFile:'site/pages.mjs',key:'index',group:'Standard library',label:'Overview'},
     ...Object.entries(descriptions).map(([key,description])=>({
-      group:'Modules',key,label:key,description,path:'library/'+key+'.html',entries:groups[key]
+      group:'Modules',key,editFile:'lang/examples/reference/'+key+'Examples.crk',label:key,description,path:'library/'+key+'.html',entries:groups[key]
     }))]
 }
 export const guideStart = guides[0].path
