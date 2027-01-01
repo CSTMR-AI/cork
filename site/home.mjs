@@ -5,11 +5,11 @@ import { guideStart, libraryStart } from './pages.mjs'
 
 const questions = [
   ['What can I use today?',
-    'A typed language that compiles to ES modules and TypeScript declarations, with checked effects, typed failures, opaque types, explicit exports, import-cycle rejection, and laws verified with generated inputs. This build also includes the conformance suite, nested modules and owned tables. Try the CLI, LSP, VS Code extension, read-only MCP server or playground. <a href="docs/roadmap.html">See the roadmap</a> for the exact split.'],
+    'A typed language that compiles to ES modules and TypeScript declarations, with checked effects, typed failures, opaque types, explicit exports, import-cycle rejection, and laws verified with generated inputs. This build also includes the conformance suite, nested modules, owned tables, narrow capabilities and currency-typed money. Try the CLI, LSP, VS Code extension, read-only MCP server or playground. <a href="docs/roadmap.html">See the roadmap</a> for the exact split.'],
   ['I already use TypeScript. Why add Cork?',
     'TypeScript teams can use branded types and lint rules to enforce boundaries. Cork lets you declare module dependencies and table ownership in the program so the compiler can check them. Try one rule first and compare. <a href="docs/why-cork.html">Compare the trade-offs</a>.'],
   ['When are module ownership and architecture diffs shipping?',
-    'The <code>develop</code> branch includes nested and private modules, declared dependencies, <code>cork arch diff</code> and owned tables. Try the <a href="docs/examples.html">to-do proof app</a> and check the <a href="docs/modules.html#what-to-review-by-hand">limits of architecture diffs</a>. These features are unreleased. Narrow capabilities and currency-typed money are in review. Module cards are planned.'],
+    'The <code>develop</code> branch includes nested and private modules, declared dependencies, <code>cork arch diff</code>, owned tables, narrow capabilities and currency-typed money. Try the <a href="docs/examples.html">to-do proof app</a> and check the <a href="docs/modules.html#what-to-review-by-hand">limits of architecture diffs</a>. These features are unreleased. Module cards are planned.'],
   ['Will my team need to rewrite the app?',
     'Keep the UI, framework, SDKs and deployment. Import one generated module and compare its output with the existing implementation. <a href="docs/adoption.html">Try a reversible adoption</a>.'],
   ['Can I use this with a coding agent?',
@@ -39,7 +39,7 @@ export function home(version,total) {
     <div class="intro">
       <h1 id="hero-headline">Architecture is<br>part of the<br><span class="underlined">program<em>.</em><svg viewBox="0 0 530 31" aria-hidden="true" preserveAspectRatio="none"><path d="M4 21Q229 -6 519 12L524 19Q301 8 15 29Z"/><path d="M45 25Q272 1 480 23Q236 11 46 30Z"/></svg></span></h1>
       <p id="hero-sub">Cork is a typed language that compiles to JavaScript. It is being built so that module boundaries, data ownership and protected decisions are part of what a program means, checked by the compiler, so AI coding agents and humans cannot quietly turn an application into a kluge.</p>
-      <p class="status-note">Developer preview ${escape(version)} · <span class="status available">Available today</span> <span class="status progress">In review</span> <span class="status planned">Planned</span> · <a class="under" href="docs/roadmap.html">see the status</a> · <a class="under" href="docs/stability.html">Stability Charter</a> · <a class="under" href="#evolution">How Cork evolves</a></p>
+      <p class="status-note">Developer preview ${escape(version)} · <span class="status available">Available today</span> <span class="status planned">Planned</span> · <a class="under" href="docs/roadmap.html">see the status</a> · <a class="under" href="docs/stability.html">Stability Charter</a> · <a class="under" href="#evolution">How Cork evolves</a></p>
       <div class="choices">
         <a id="cta-primary" class="button primary" href="docs/prompts.html">Start with an agent</a>
         <a class="button plain" href="docs/why-cork.html">Why Cork</a>
@@ -51,7 +51,7 @@ export function home(version,total) {
   <section class="frame status-band">
     <div class="eyebrow"><i></i>Developer preview ${escape(version)}</div>
     <h2>Where Cork stands today.</h2>
-    <p class="measure">M0 through M3 are available in this development build. The released preview on <code>main</code> is still 0.1.0-preview.2.</p>
+    <p class="measure">M0 through M4 are available in this development build. The released preview on <code>main</code> is still 0.1.0-preview.2.</p>
     <div class="status-grid">
       <div class="status-card">
         <span class="status available">Available today</span>
@@ -74,9 +74,9 @@ export function home(version,total) {
         <p>Compare a <a class="under" href="docs/examples.html">working to-do CLI</a> with strict TypeScript. Try adding a cycle, importing a private helper or writing outside the owner.</p>
       </div>
       <div class="status-card">
-        <span class="status progress">In review</span>
+        <span class="status available">Available today</span>
         <h3>M4 · Narrow capabilities and currency-typed money</h3>
-        <p>The proposal would let exports specify service limits and give amounts distinct types by currency.</p>
+        <p>Limit the services an export can use. Use <code>Money</code> to keep currencies distinct and convert amounts explicitly.</p>
       </div>
       <div class="status-card">
         <span class="status planned">Planned</span>

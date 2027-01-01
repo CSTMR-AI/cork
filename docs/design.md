@@ -63,11 +63,12 @@ Start with the operation that matters to the caller. Ask the agent to explain wh
 
 Keeping a small, explicit service interface makes it possible to [supply a test provider](services.md) and check which calls occurred. Test the real adapter separately. Neither a simulated provider nor a module boundary can establish what a remote system persisted.
 
+In this development build, the [Money library](services.md#convert-currencies-explicitly) requires explicit conversion before adding amounts in different currencies. [Service bounds](services.md#limit-the-services-an-export-can-use) let a module limit the services an export can use.
+
 ## Proposals to evaluate
 
 These ideas are proposals. The current compiler provides no general rule that a decision must come from one policy or be consumed exactly once.
 
-- The [currency and capability proposals](roadmap.md#next) would distinguish amounts by currency and allow an export to impose a service bound. In the current conformance example, a plain `Money` value wraps an `Int`. The checker accepts addition even if the caller intended different currencies. A function’s existing `needs` clause describes its services.
 - A decision could bind an amount, currency and destination to one operation. A design for single use would have to explain what happens after a timeout and restart.
 - The [proposed module card](roadmap.md#later) could separate compiler facts, executable contracts and authored explanations, with a list of omitted details. Measure whether it reduces the context needed to make a correct change.
 - A proposed `cork impact` query could list callers, policies and checks affected by an edit. A searchable inventory of policies could help authors find existing decisions. Neither facility is a command in this build.

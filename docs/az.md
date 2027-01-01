@@ -28,11 +28,13 @@ Generated from the library reference, command help, parser, lexer and diagnostic
 ## A
 
 - [`Prelude.abs`](../lang/examples/reference/PreludeExamples.crk#L264) · Get the absolute value of an integer.
+- [`Money.add`](../lang/examples/reference/MoneyExamples.crk#L20) · Add two amounts in the same currency.
 - [`Date.add_days`](../lang/examples/reference/DateExamples.crk#L70) · Shift by a signed number of calendar days, returning None on overflow.
 - [`Date.add_months`](../lang/examples/reference/DateExamples.crk#L83) · Shift by calendar months and clamp a missing day to the last day of the target month.
 - [`Prelude.all`](../lang/examples/reference/PreludeExamples.crk#L111) · Require every value to satisfy a predicate. An empty collection gives true.
 - [`AMBIGUOUS_RECORD`](diagnostics.md#ambiguous_record) · Diagnostic. The fields alone do not identify one record type.
 - [`AMBIGUOUS_TYPE`](diagnostics.md#ambiguous_type) · Diagnostic. The checker cannot infer a concrete type here.
+- [`Money.amount`](../lang/examples/reference/MoneyExamples.crk#L15) · Read signed minor units as an integer.
 - [`and`](syntax.md#operator-precedence) · Operator
 - [`and`](syntax.md#reserved-words) · Reserved word
 - [`Prelude.any`](../lang/examples/reference/PreludeExamples.crk#L116) · Check whether at least one value satisfies a predicate.
@@ -62,6 +64,7 @@ Generated from the library reference, command help, parser, lexer and diagnostic
 ## C
 
 - [`CALL_ARITY`](diagnostics.md#call_arity) · Diagnostic. The target cannot be called with this many arguments.
+- [`CAPABILITY_EXCEEDED`](diagnostics.md#capability_exceeded) · Diagnostic. An export requires a service outside its declared bound.
 - [`Text.capitalise`](../lang/examples/reference/TextExamples.crk#L147) · Change case by making the first scalar uppercase and the rest lowercase.
 - [`CATCHALL_WARNING`](diagnostics.md#catchall_warning) · Diagnostic. Five modules import Shared. Project check warns at five importers for Shared, Common, Core or Utils and eight for other names. Look in `warnings`. Exit status stays zero.
 - [`Number.ceil`](../lang/examples/reference/NumberExamples.crk#L35) · Round a finite float up toward positive infinity. Nonfinite values give None.
@@ -87,6 +90,7 @@ Generated from the library reference, command help, parser, lexer and diagnostic
 - [`Text.contains`](../lang/examples/reference/TextExamples.crk#L85) · Check for a literal substring anywhere in the text.
 - [`cork context`](../lang/project/help.mjs#L63) · Get focused source, types, callers, checks and edit paths.
 - [`contract`](syntax.md#reserved-words) · Reserved word
+- [`Money.convert`](../lang/examples/reference/MoneyExamples.crk#L54) · Exchange minor units at a rational rate with ties to even.
 - [`Prelude.count`](../lang/examples/reference/PreludeExamples.crk#L121) · Count the values that pass a predicate.
 - [`Date.create`](../lang/examples/reference/DateExamples.crk#L30) · Build a validated calendar date from year, month and day. Years range from 1 to 9999.
 - [`Text.cut`](../lang/examples/reference/TextExamples.crk#L75) · Split once at the first literal delimiter. An empty or absent delimiter gives None.
@@ -291,6 +295,7 @@ Generated from the library reference, command help, parser, lexer and diagnostic
 ## N
 
 - [`needs`](syntax.md#reserved-words) · Reserved word
+- [`Money.negate`](../lang/examples/reference/MoneyExamples.crk#L32) · Reverse the sign of an amount.
 - [`Text.nfc`](../lang/examples/reference/TextExamples.crk#L162) · Normalize Unicode to canonical composed form, combining equivalent spellings.
 - [`Text.nfkd`](../lang/examples/reference/TextExamples.crk#L167) · Normalize Unicode to compatibility decomposed form, splitting accents and ligatures.
 - [`NON_EXHAUSTIVE`](diagnostics.md#non_exhaustive) · Diagnostic. Some inputs have no matching branch.
@@ -300,6 +305,7 @@ Generated from the library reference, command help, parser, lexer and diagnostic
 
 ## O
 
+- [`Money.of`](../lang/examples/reference/MoneyExamples.crk#L5) · Construct an amount from a currency marker and exact minor units.
 - [`Prelude.of`](../lang/examples/reference/PreludeExamples.crk#L35) · Lift a value into an applicative context. Use the result type to choose the context.
 - [`opaque`](syntax.md#reserved-words) · Reserved word
 - [`or`](syntax.md#operator-precedence) · Operator
@@ -338,6 +344,7 @@ Generated from the library reference, command help, parser, lexer and diagnostic
 
 - [`race`](syntax.md#reserved-words) · Reserved word
 - [`List.range`](../lang/examples/reference/ListExamples.crk#L5) · Generate ascending integers from the start up to the exclusive end.
+- [`Money.rate`](../lang/examples/reference/MoneyExamples.crk#L49) · Reject an exchange rate with a zero denominator.
 - [`READ_ONLY_VIEW`](diagnostics.md#read_only_view) · Diagnostic. A published view permits reads only.
 - [`Result.recover`](../lang/examples/reference/ResultExamples.crk#L34) · Try a fallible fallback for an error. A success passes through untouched.
 - [`List.reduce`](../lang/examples/reference/ListExamples.crk#L120) · Fold with the first element as the seed, returning None for an empty list.
@@ -362,6 +369,7 @@ Generated from the library reference, command help, parser, lexer and diagnostic
 - [`Prelude.same`](../lang/examples/reference/PreludeExamples.crk#L86) · Compare observations using a supplied Observe implementation, seed and size.
 - [`Set.same`](../lang/examples/reference/SetExamples.crk#L71) · Compare set members regardless of insertion order.
 - [`Text.scalar`](../lang/examples/reference/TextExamples.crk#L157) · Turn a valid Unicode scalar number into one character. Surrogates give None.
+- [`Money.scale`](../lang/examples/reference/MoneyExamples.crk#L37) · Multiply a price by an integer quantity.
 - [`List.scan`](../lang/examples/reference/ListExamples.crk#L100) · Collect the initial accumulator followed by every running total or intermediate result.
 - [`cork search`](../lang/project/help.mjs#L69) · Find functions by compatible signature.
 - [`Prelude.seconds`](../lang/examples/reference/PreludeExamples.crk#L440) · Construct a duration from a count of seconds.
@@ -391,7 +399,9 @@ Generated from the library reference, command help, parser, lexer and diagnostic
 - [`Json.stringify`](../lang/examples/reference/JsonExamples.crk#L95) · Encode compact JSON after validating the spelling of every number.
 - [`Text.strip_prefix`](../lang/examples/reference/TextExamples.crk#L110) · Remove the prefix once if present. A mismatch gives None.
 - [`Text.strip_suffix`](../lang/examples/reference/TextExamples.crk#L115) · Remove the suffix once if present. A mismatch gives None.
+- [`Money.sub`](../lang/examples/reference/MoneyExamples.crk#L26) · Subtract a payment from the balance.
 - [`succeeds`](syntax.md#reserved-words) · Reserved word
+- [`Money.sum`](../lang/examples/reference/MoneyExamples.crk#L42) · Total a list in one currency, including the empty list.
 - [`Prelude.sum`](../lang/examples/reference/PreludeExamples.crk#L131) · Add integers in a foldable container. The empty sum is zero.
 
 ## T
@@ -472,6 +482,7 @@ Generated from the library reference, command help, parser, lexer and diagnostic
 
 ## Z
 
+- [`Money.zero`](../lang/examples/reference/MoneyExamples.crk#L10) · Start with zero in a specified currency.
 - [`Maybe.zip`](../lang/examples/reference/MaybeExamples.crk#L25) · Pair two optional values if both are present.
 - [`Prelude.zip`](../lang/examples/reference/PreludeExamples.crk#L201) · Pair corresponding elements up to the length of the shorter list.
 - [`List.zip_with`](../lang/examples/reference/ListExamples.crk#L25) · Combine two lists pairwise up to the end of the shorter one.

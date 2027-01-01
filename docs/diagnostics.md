@@ -129,6 +129,30 @@ value : Int
 value = length([1])
 ~~~
 
+## CAPABILITY_EXCEEDED
+
+An export requires a service outside its declared bound.
+
+Run `cork check Main.crk --suggest --json` with these files.
+
+`Main.crk`
+
+~~~cork
+module Main export (elapsed needs ())
+elapsed : Int -> Int needs Clock
+elapsed(start) = Clock.now() - start
+~~~
+
+**Fix** — Keep the export pure by passing the current time as an argument.
+
+`Main.crk`
+
+~~~cork
+module Main export (elapsed needs ())
+elapsed : (Int, Int) -> Int
+elapsed(start, now) = now - start
+~~~
+
 ## CATCHALL_WARNING
 
 Five modules import Shared. Project check warns at five importers for Shared, Common, Core or Utils and eight for other names. Look in `warnings`. Exit status stays zero.
