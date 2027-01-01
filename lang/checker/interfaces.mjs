@@ -13,7 +13,7 @@ function specialize(t, variable, head) {
   return { ...t,args }
 }
 
-export function instances(items, arities, data) {
+export function instances(items, arities, data, errors) {
   const interfaces = new Map(), explicit = new Map(), methods = [], operations = []
   const evidence = [], requests = []
   for (const d of items.filter(d => d.kind === 'interface')) {
@@ -140,7 +140,9 @@ export function instances(items, arities, data) {
       const vars = new Map(impl.slots.map((s,i) => [s.name,t.args[i]]))
       for (const r of impl.requirements) need(r.id,substitute(r.type,vars))
     } else if (!builtin(id,t)) error(pos,'no evidence for ' + goal)
-    else if (derived.has(id) && t.name !== 'Errors') {
+    else if (t.name === 'Errors' && id === 'Json') {
+      for (const member of t.args) for (const field of errors.get(member.name)) need(id,field)
+    } else if (derived.has(id) && t.name !== 'Errors') {
       const d = data.get(t.name)
       if (d) {
         const fields = d.fields ? d.fields.map(f => f.value) : d.constructors.flatMap(c => c.args)

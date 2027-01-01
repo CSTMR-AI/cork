@@ -75,6 +75,20 @@ error Good(Text)
 error Bad(Packet)`),/foreign signature requires concrete transparent data/)
 })
 
+test('Json derives evidence for nested error payloads and terminates on back edges',()=>{
+  const {evidence} = check(`error Detail(Int)
+error More(Errors(Detail), List(Errors(More)))
+send : Errors(More) -> Text
+send(value) = encode(value)
+read : Text -> Maybe(Errors(More))
+read(text) = decode(text)`)
+  assert.equal(evidence.length,2)
+  for (const proof of evidence) {
+    assert.equal(proof.dependencies[0].dependencies[0].key,'Json/Int')
+    assert.ok(proof.dependencies[1].dependencies[0].recursive)
+  }
+})
+
 test('transparent records in errors round-trip through host and JSON',async t=>{
   const file = fixture(t,`module App export (Info(..), Notice, read)
 type Info = { values: List(Int) }
