@@ -1,0 +1,18 @@
+[
+  {
+    "class": "A",
+    "impact": "Private module imports identify the module and its owner in text and JSON. Listed names retain the PRIVATE_NAME diagnostic code.",
+    "evidence": "Importing Billing (Internal) previously reported unknown or private name Internal. It now identifies Billing.Internal and lists the exports of Billing. A missing name still reports unknown or private name.",
+    "migration": "No change to valid source. Import a public module or explicitly export the child from its owner.",
+    "rollback": "Use the prior compiler pin to restore the earlier diagnostic wording.",
+    "regression": "lang/compiler/modules.test.mjs"
+  },
+  {
+    "class": "B",
+    "impact": "Architecture snapshots share the checker's built-in and prelude bindings. The exports.changed format stays the same.",
+    "evidence": "Switching the parameter of Billing.fee from a built-in pair to Billing.Pair previously produced an empty diff. Both directions now list Billing.fee. Spelling the built-in pair as Prelude.Pair leaves the diff empty.",
+    "migration": "No source edits required. Review exports.changed for resolved signature changes.",
+    "rollback": "Compare the same source revisions with the previous compiler pin to reproduce the earlier report.",
+    "regression": "lang/project/arch.test.mjs"
+  }
+]

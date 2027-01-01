@@ -1,6 +1,6 @@
 import { checkLaws } from './law-check.mjs'
 import { load, lookupBinding } from './modules.mjs'
-import { readFileSync } from 'node:fs'
+import { baseArities, prelude } from './prelude.mjs'
 import { textValue } from './source.mjs'
 import { parse, error } from './parser.mjs'
 import { type, fn, fresh, union, resolve, solve, accept, instantiate, substitute, members, show } from './types.mjs'
@@ -8,17 +8,11 @@ import { resolved } from './resolved.mjs'
 import { instances } from './interfaces.mjs'
 import { coverage } from './patterns.mjs'
 
-const prelude = readFileSync(new URL('./prelude.crk', import.meta.url), 'utf8')
 // These operations cross the boundary of the language (scheduler, text,
 // numeric representations or opaque durations). Step 3 supplies the code.
 const primitives = new Set(`concurrent concurrent_limit parse_int floor to_float decimal_div
 to_decimal decimal_floor parse_decimal format_decimal text_length split trim seconds milliseconds
 text_lower text_upper text_slice text_join text_starts_with text_ends_with text_index text_code text_scalar text_nfc text_nfkd text_category encode_component decode_component parse_float unfold`.split(/\s+/))
-const baseArities = new Map(Object.entries({ Int:0, Decimal:0, Float:0, Bool:0, Text:0, Unit:0, Duration:0,
-  Exit:0, List:1, Pair:2, Result:2, Maybe:1 }))
-const preludeNames = new Set([...baseArities.keys(),'Timeout','JsError','BadData','Js','None','Some',
-  'Err','Ok','Completed','Failed','Cancelled','Crashed',
-  ...parse(prelude).flatMap(d => [d.id,...(d.methods || []).map(m=>m.id)])])
 const unit = type('Unit'), bool = type('Bool'), int = type('Int')
 const effects = () => ({ needs:new Set(), fails:new Set() })
 function include(dst, src) {
@@ -30,7 +24,7 @@ export function checkPrelude({ tree = false } = {}) {
 }
 
 export function check(source, options = {}) {
-  const graph = load(source,options,preludeNames)
+  const graph = load(source,options)
   if (options.holes) graph.holes = []
   if (options.localTypes) graph.localTypes = new Map()
   let report

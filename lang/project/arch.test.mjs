@@ -610,6 +610,83 @@ ${equation}
   assert.deepEqual(diff(base,snapshot('Prelude.Int -> Int','fee(n) = n + 1')).modules.changed,[])
 })
 
+function pairFee(input) {
+  return `module Billing export (Pair, fee)
+type Pair(a, b) do Token(a, b) end
+fee : ${input} -> Int
+fee(x) = 42
+`
+}
+
+for (const [before,after] of [
+  ['((Int, Int))','Pair(Int, Int)'],
+  ['Pair(Int, Int)','((Int, Int))'],
+]) test(`resolved export types from ${before} to ${after}`,async t=>{
+  const report = await checkedArchDiff(t,pairFee(before),pairFee(after))
+  assert.deepEqual(report.exports,{added:[],removed:[],changed:['Billing.fee']})
+  assert.deepEqual(report.modules.changed,['Billing'])
+  assert.match(formatDiff(report),/~ export Billing\.fee/)
+})
+
+for (const [name,vars,args] of [
+  ['List','a','Int'],['Maybe','a','Int'],['Result','a, b','Int, Text'],
+]) test('resolved export types distinguish a shadowed '+name,async t=>{
+  const source = prefix => `module Billing export (${name}, fee)
+type ${name}(${vars}) do Token(${vars}) end
+fee : ${prefix}${name}(${args}) -> Int
+fee(x) = 42
+`
+  const report = await checkedArchDiff(t,source('Prelude.'),source(''))
+  assert.deepEqual(report.exports,{added:[],removed:[],changed:['Billing.fee']})
+})
+
+test('resolved export types in a nested module distinguish built-in and local names',async t=>{
+  const source = input => payments(`type Pair(a, b) do Token(a, b) end
+    fee : List(${input}) -> Int
+    fee(x) = 42`,'Pair, fee')
+  const report = await checkedArchDiff(t,source('(Int, Int)'),source('Pair(Int, Int)'))
+  assert.deepEqual(report.exports,{added:[],removed:[],changed:['Billing.Payments.fee']})
+})
+
+test('resolved export types ignore equivalent spellings under shadowing',async t=>{
+  const report = await checkedArchDiff(t,pairFee('((Int, Int))'),pairFee('Prelude.Pair(Int, Int)'))
+  assert.deepEqual(report.modules.changed,[])
+})
+
+test('resolved export types ignore qualification of a listed user type',async t=>{
+  const source = input => `module Billing export (fee)
+import Rates (List)
+fee : ${input}(Int) -> Int
+fee(x) = 42
+`
+  const rates = 'module Rates export (List)\ntype List(a) do Token(a) end\n'
+  const qualified = await checkedArchDiff(t,source('List'),source('Rates.List'),{'Rates.crk':rates})
+  assert.deepEqual(qualified.modules.changed,[])
+})
+
+test('resolved export types ignore a private constructor named like a built-in type',async t=>{
+  const source = ctor => `module Billing export (fee)
+type Token do ${ctor} end
+fee : List(Int) -> Int
+fee(x) = 42
+`
+  const report = await checkedArchDiff(t,source('Ticket'),source('List'))
+  assert.deepEqual(report.modules.changed,[])
+})
+
+test('resolved export types in public payloads follow the same bindings as functions',()=>{
+  const snapshot = input => extract({'Billing.crk':`module Billing export (Pair, Fee(..), Charge, Refused)
+type Pair(a, b) do Token(a, b) end
+type Fee = { value: ${input} }
+service Charge do
+  pay : List(${input}) -> Int
+end
+error Refused(${input})
+`}).modules
+  const report = diff(snapshot('(Int, Int)'),snapshot('Pair(Int, Int)'))
+  assert.deepEqual(report.exports.changed,['Billing.Charge','Billing.Fee','Billing.Refused'])
+})
+
 test('arch diff compares resolved member signatures independently of linker keys',()=>{
   const snapshot = (type,comment='') => extract({'Billing.crk':`module Billing export (Payments)
   module Payments export (Fee, Charge, read)

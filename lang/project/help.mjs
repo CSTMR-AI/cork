@@ -55,6 +55,7 @@ define('arch','Compare architecture snapshots','diff --base REF [DIR]',
   {'--base REF':'Compare against this git ref.'},
   ['Compares modules, visibility, exports and dependencies between the working tree and the base ref.',
    'Reports changes to export kinds, parameter types and return types even when names stay the same.',
+   'Type comparisons distinguish built-in types from user types with the same name.',
    'Dependencies include qualified types and services in nested module signatures.'])
 define('explore','Map imports, exports, services and declared checks','[FILE | DIR]',['explore --json'],paths,
   ['Private nested modules remain visible for inspection. Only public signatures count as exports.'])

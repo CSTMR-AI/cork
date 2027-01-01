@@ -144,6 +144,56 @@ end
   ]) assert.throws(() => p.check(source),/cannot import private module Billing\.Internal \(owner Billing exports \(Refunds\)\)/)
 })
 
+const privateBilling = `module Billing export ()
+  module Internal export (rate)
+    rate : Int
+    rate = 1
+  end
+end
+`
+const nestedBilling = `module Billing export (Payments)
+  module Payments export (other)
+    other : Int
+    other = 2
+    module Internal export (rate)
+      rate : Int
+      rate = 1
+    end
+  end
+end
+`
+
+for (const [header,source,owner,exports] of [
+  ['import Billing (Internal)',privateBilling,'Billing',''],
+  ['import Billing (Internal, other)',privateBilling.replace('export ()','export (other)\n  other : Int\n  other = 2'),'Billing','other'],
+  ['import Billing.Internal',privateBilling,'Billing',''],
+  ['import Billing.Internal (rate)',privateBilling,'Billing',''],
+  ['uses Billing.Internal',privateBilling,'Billing',''],
+  ['import Billing.Payments (other, Internal)',nestedBilling,'Billing.Payments','other'],
+  ['import Billing.Payments.Internal (rate)',nestedBilling,'Billing.Payments','other'],
+  ['uses Billing.Payments.Internal',nestedBilling,'Billing.Payments','other'],
+  ['import Billing (Missing)',privateBilling],
+]) test('module import diagnostics for '+header,async t => {
+  const p = project(t,{Billing:source})
+  const file = p.write('Client',`module Client export ()\n${header}\n`)
+  const message = owner
+    ? `cannot import private module ${owner}.Internal (owner ${owner} exports (${exports}))`
+    : 'unknown or private name Missing'
+  const human = [], json = []
+  assert.equal(await cli(['check',file],{log:assert.fail,error:s=>human.push(s)}),1)
+  assert.equal(await cli(['check',file,'--suggest','--json'],{log:s=>json.push(s),error:assert.fail}),1)
+  const [issue] = JSON.parse(json[0]).diagnostics
+  assert.deepEqual([human[0],issue.message],[file+':2:1: '+message,message])
+  assert.deepEqual([issue.file,issue.line,issue.column],[file,2,1])
+})
+
+test('module import diagnostics allow public children and same-named exported interfaces',t => {
+  const p = project(t,{Billing:privateBilling.replace('export ()','export (Internal)')})
+  p.check('import Billing (Internal)\nx : Int\nx = Internal.rate\n')
+  p.write('Billing',privateBilling.replace('export ()','export (Internal)\n  interface Internal(a) do fee : a -> Int end'))
+  p.check('import Billing (Internal)\n')
+})
+
 test('uses validates imports, keeps unqualified names import-only and resolves qualified modules',t => {
   const p = project(t,{
     'Listed':'module Listed export (value)\nvalue : Int\nvalue = 1\n',

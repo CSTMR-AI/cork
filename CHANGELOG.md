@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Private module diagnostics name the module and its owner for import lists, dotted imports and `uses`.
+- `cork arch diff` distinguishes built-in types from same-named user types and ignores equivalent spellings of the same resolved type.
 - An exported constructor no longer exposes the fields of a separate record with the same name. [Move direct field access into the defining module](docs/migration.md#move-hidden-record-access-into-the-defining-module) before upgrading.
 - `cork arch diff` reports changes to exported type parameters, opacity and interface requirements, even when the public members stay the same.
 - A type and a nested module in the same scope must have different names. Rename one and update its references before rebuilding M1 projects.

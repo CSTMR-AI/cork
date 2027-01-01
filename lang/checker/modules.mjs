@@ -2,6 +2,7 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { basename, dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parse, error } from './parser.mjs'
+import { preludeNames } from './prelude.mjs'
 import { tokenize } from './source.mjs'
 
 // Load once per physical file. Resolve imports relative to the importer, even
@@ -74,7 +75,7 @@ function inModule(file,text,fn) {
   }
 }
 
-export function load(source, {filename, paths = [], tree, graph, projectSeparator, hasSource, readSource = f => readFileSync(f,'utf8')} = {}, preludeNames = new Set()) {
+export function load(source, {filename, paths = [], tree, graph, projectSeparator, hasSource, readSource = f => readFileSync(f,'utf8')} = {}) {
   const files = new Map(), names = new Map(), order = []
   const physical = file => file && existsSync(file) ? realpathSync(file) : file
   const checkable = d => !['module','uses','import'].includes(d.kind)
@@ -174,12 +175,6 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
         if (d.kind === 'module') continue
         error(d,'expected module header then imports before declarations')
       }
-    if (record.uses.size) for (const [id,item] of record.imports) {
-      if (item.imported && !record.uses.has(id))
-        error(item.d,`undeclared dependency ${id} (uses: ${[...record.uses].join(', ')})`)
-      if (item.imported && item.entries?.length)
-        error(item.d,`declared dependency ${id} must be imported behind a qualifier (use import ${id} without a list)`)
-    }
   }
 
   function rejectCycles(includeQualifiers = false) {
@@ -267,7 +262,12 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
   let sep = projectSeparator || '__'
   while (!projectSeparator && order.some(m => m.text.includes(sep))) sep += '_'
   const origins = new Map(), context = new WeakMap()
-  for (const m of order) inModule(m.file,m.text,()=>declare(m))
+  // Bind every owner's exports before resolving imports. A dependency can
+  // be visited before its parent, even when its whole file is already known.
+  const bindImports = order.map(m => {
+    const bind = inModule(m.file,m.text,()=>declare(m))
+    return () => inModule(m.file,m.text,bind)
+  })
   function recordQualifier(m,dep,pos) {
     if (dep === m) return
     m.qualifiers.add(dep)
@@ -345,28 +345,42 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
       }
     }
     if (m.header) listing(m.header,m.header.entries,m.scope,m.exports)
-    for (const {d,dep,imported,entries} of m.imports.values())
-      if (imported) listing(d,entries,dep.exports,m.scope)
-    for (const item of m.scope.values()) {
-      if (item.space === 'service' && (item.id === m.name || item.id === 'Prelude' || lookupBinding(m.scope,'module',item.id)))
-        error(m.header || m.items[0],'module and service collide '+item.id)
+    return () => {
+      for (const [id,{d,dep,entries,imported}] of m.imports) {
+        checkImport(m,dep,d)
+        for (const {id:name} of entries || []) {
+          // An exported interface takes the spelling of a same-named child.
+          if (lookupBinding(dep.exports,'interface',name)) continue
+          const target = lookupBinding(dep.exports,'module',name)?.owner || names.get(dep.name+'.'+name)
+          if (target) checkImport(m,target,d,{code:'PRIVATE_NAME',suggestion:'Check the defining module’s export list.'})
+        }
+        if (imported && m.uses.size) {
+          if (!m.uses.has(id)) error(d,`undeclared dependency ${id} (uses: ${[...m.uses].join(', ')})`)
+          if (entries?.length)
+            error(d,`declared dependency ${id} must be imported behind a qualifier (use import ${id} without a list)`)
+        }
+        listing(d,entries,dep.exports,m.scope)
+      }
+      for (const item of m.scope.values()) {
+        if (item.space === 'service' && (item.id === m.name || item.id === 'Prelude' || lookupBinding(m.scope,'module',item.id)))
+          error(m.header || m.items[0],'module and service collide '+item.id)
+      }
     }
   }
 
-  // Every parent has finished binding its exports, irrespective of visit order.
   function visible(m) {
     return m.visible ??= !m.parent || visible(m.parent) && lookupBinding(m.parent.exports,'module',m.shortName)?.owner === m
   }
+  function checkImport(m,dep,pos,details) {
+    if (dep.visible || inside(m,dep.parent)) return
+    const owner = dep.parent
+    const exported = (owner.header?.entries || []).map(e => e.id).join(', ')
+    error(pos,`cannot import private module ${dep.name} (owner ${owner.name} exports (${exported}))`,details)
+  }
   for (const m of order) visible(m)
+  for (const bind of bindImports) bind()
   for (const m of order) inModule(m.file,m.text,()=>recordVisibility(m))
   function recordVisibility(m) {
-    for (const {dep,d} of m.imports.values()) {
-      if (!dep.visible && !inside(m,dep.parent)) {
-        const owner = dep.parent
-        const exported = (owner.header?.entries || []).map(e => e.id).join(', ')
-        error(d,`cannot import private module ${dep.name} (owner ${owner.name} exports (${exported}))`)
-      }
-    }
     for (const item of m.exports.values()) {
       if (item.space === 'module' && !item.owner.visible && item.owner.parent !== m)
         error(m.header,'cannot re-export private module '+item.owner.name)
