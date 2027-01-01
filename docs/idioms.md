@@ -2,12 +2,43 @@
 
 Start with the task you want to express. Each Cork example stands alone. Run a `main` with `cork run FILE` or check the claims with `cork verify FILE`. For spellings and precedence, use the [syntax reference](syntax.md).
 
+- [Habits to drop](#habits-to-drop)
 - [Variables](#how-do-i-declare-or-change-a-variable) · [Conditions](#how-do-i-choose-between-branches) · [Early return](#how-do-i-return-early) · [Strings](#how-do-i-build-a-string)
 - [Loops](#how-do-i-write-a-for-or-while-loop) · [Map, filter and fold](#how-do-i-map-filter-and-fold) · [Lookups](#how-do-i-update-a-dictionary)
 - [Null](#how-do-i-handle-null-or-missing-values) · [Errors](#how-do-i-recover-from-an-error) · [JSON](#how-do-i-decode-external-data)
 - [Records](#how-do-i-update-a-record) · [Enums](#how-do-i-model-an-enum-with-data) · [Generics](#how-do-i-write-a-generic-function) · [Interfaces](#how-do-i-define-an-interface) · [Privacy](#how-do-i-hide-an-implementation)
 - [Dependency injection](#how-do-i-inject-a-dependency) · [State](#how-do-i-keep-mutable-state) · [Transactions](#how-do-i-roll-back-several-writes) · [Async](#how-do-i-run-async-work-concurrently) · [Tests](#how-do-i-test-a-rule)
 - [Anti-patterns](#anti-patterns) · [Coming from TypeScript](#coming-from-typescript) · [Coming from Python](#coming-from-python)
+
+## Habits to drop
+
+If a line looks right because it would work in another language, check it here.
+
+**String interpolation compiles and does nothing.** `"hi ${name}"` is ordinary text, so the result contains `${name}`. Write `"hi " <> name`.
+
+| Write this | Not this |
+| --- | --- |
+| `x = n` inside `do … end` | `let x = n`, `const x = n` |
+| A new name, such as `total = x + 1` | `x = x + 1`, `x += 1` |
+| `f : Int -> Int` then `f(n) = n` | `fn f(n: Int) -> Int`, `def f(n):`, `function f(n)` |
+| The value as the last expression | `return n` |
+| `do … end` for several steps | `{ … }`, `;` |
+| `if n > 0 then n else 0` | `if (n > 0) { n }`, `n > 0 ? n : 0`, a closing `end` |
+| `a and (not a)`, `a or b` | `a && !a`, `a \|\| b` |
+| `x -> x + 1` | `x => x + 1`, `\|x\| x + 1` |
+| `xs \|> map(double)` or `map(xs, double)` | `xs.map(double)` |
+| `match m do` with `Some(x) -> x` | `match m {` with `Some(x) => x,` |
+| `each(xs, …)` or recursion | `for`, `while` |
+| `at(xs, 0)`, which returns `Maybe` | `xs[0]` |
+| `None`, `Some(x)` | `null`, `None()` |
+| `Text`, `Maybe(a)`, `List(Int)` | `String`, `Option`, `List<Int>`, `List[Int]` |
+| `"text"` | `'text'` |
+| `a <> b` to join text | `a + b` |
+| `text_length(s)` for Text | `length(s)` |
+| `n // 2` for Int | `n / 2` |
+| `fail Bad` | `throw Bad` |
+| `{ r \| a: 1 }` | `{ ...r, a: 1 }` |
+| `# comment` | `// comment` |
 
 ## How do I declare or change a variable?
 
