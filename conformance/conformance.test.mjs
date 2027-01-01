@@ -178,6 +178,42 @@ test('a pending case that starts checking successfully requires a deliberate pin
   await assertMismatch(ownership, compilerResult({ exitCode: 0, ok: true, diagnosticCodes: [], command: 'check', stderr: '' }))
 })
 
+for (const mode of ['default', 'strict']) {
+  const args = mode === 'strict' ? ['--strict'] : []
+  const active = cases.find(entry => entry.id === 'flat-import-cycle')
+  const cards = cases.find(entry => entry.id === 'm5-module-cards')
+
+  test(mode + ' reports matching pending pins separately from passes', async () => {
+    const { status, report } = await runInjectedCases([active, ownership, cards],
+      entry => compilerResult(entry.expected), args)
+    assert.equal(status, mode === 'strict' ? 1 : 0)
+    assert.equal(report.exitCode, status)
+    assert.equal(report.expectationsMet, true)
+    assert.ok(report.cases.every(item => item.ok))
+    assert.deepEqual(report.cases.map(item => item.status), ['PASS', 'PENDING', 'PENDING'])
+    assert.deepEqual(report.summary, { total: 3, passed: 1, failed: 0, pending: 2, knownGaps: 0, runnerErrors: 0 })
+    const text = formatReport(report)
+    assert.match(text, /^PASS \[M0\] flat-import-cycle/m)
+    assert.match(text, /^PENDING \(pin matched\) \[M2\] m2-table-ownership/m)
+    assert.match(text, /^PENDING \(pin matched\) \[M5\] m5-module-cards/m)
+    assert.doesNotMatch(text, /^PASS \[M[25]\]/m)
+    assert.match(text, /Summary: 3 cases - 1 passed - 0 failed - 2 pending/)
+  })
+
+  test(mode + ' fails changed pending pins and non-pending mismatches', async () => {
+    for (const entry of [ownership, active]) {
+      const { status, report } = await runInjectedCases([entry],
+        item => compilerResult({ ...item.expected, stderr: 'changed' }), args)
+      assert.equal(status, 1)
+      assert.equal(report.expectationsMet, false)
+      assert.equal(report.summary.failed, 1)
+      assert.equal(report.summary.passed, 0)
+      assert.equal(report.cases[0].status, entry.pending ? 'PENDING-CHANGED' : 'FAIL')
+      assert.match(formatReport(report), entry.pending ? /^PENDING-CHANGED /m : /^FAIL /m)
+    }
+  })
+}
+
 test('JSON and human reports show both tuples for a mismatch', async () => {
   const { status, report } = await runInjectedCases([ownership], entry =>
     compilerResult({ ...entry.expected, diagnosticCodes: ['OTHER'] }))
@@ -187,7 +223,7 @@ test('JSON and human reports show both tuples for a mismatch', async () => {
   assert.equal(report.expectationsMet, false)
   assert.deepEqual(report.summary, { total: 1, passed: 0, failed: 1, pending: 1, knownGaps: 0, runnerErrors: 0 })
   const text = formatReport(report)
-  assert.match(text, /FAIL \[M2\] m2-table-ownership/)
+  assert.match(text, /PENDING-CHANGED \[M2\] m2-table-ownership/)
   assert.match(text, /SOURCE_ERROR/)
   assert.match(text, /OTHER/)
 })
@@ -200,7 +236,7 @@ test('strict mode blocks outstanding pending cases and the plain-Money known gap
   const { status, report } = await runInjectedCases(cases, matching)
   assert.equal(status, 0)
   assert.equal(report.ok, true)
-  assert.deepEqual(report.summary, { total: 19, passed: 19, failed: 0, pending: 4, knownGaps: 1, runnerErrors: 0 })
+  assert.deepEqual(report.summary, { total: 19, passed: 15, failed: 0, pending: 4, knownGaps: 1, runnerErrors: 0 })
   const text = formatReport(report)
   assert.match(text, /Pending/)
   assert.match(text, /Known gaps/)

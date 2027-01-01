@@ -1,0 +1,10 @@
+[
+  {
+    "class": "B",
+    "impact": "M0 adds a JSON case status and excludes pending cases from the pass count. Exact outcome comparisons and compiler behaviour stay unchanged.",
+    "evidence": "With all 14 pins matching, the runner previously counted 14 passes. It now reports 4 passes and 10 pending cases. A changed pending pin fails both modes. Strict mode also fails with matching pending pins.",
+    "migration": "Keep the compiler pin. Read case status for PASS, FAIL, PENDING or PENDING-CHANGED and use case ok for exact pin equality.",
+    "rollback": "Restore the previous conformance runner and tests together. Retain the compiler pin and stability history.",
+    "regression": "conformance/conformance.test.mjs"
+  }
+]
