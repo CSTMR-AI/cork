@@ -137,6 +137,26 @@ summary::-webkit-details-marker{display:none}
 .finish h2{max-width:17em}
 .finish .button.ink{background:#1e1d1a;color:#fffcf6;box-shadow:0 3px 0 #ffeac6;border-color:#1e1d1a;flex:none}
 
+/* Status badges and roadmap snapshot */
+.status{display:inline-block;font:650 12px/1.5 var(--mono);letter-spacing:.04em;text-transform:uppercase;border-radius:999px;padding:2px 10px;white-space:nowrap;vertical-align:middle}
+.status.available{color:var(--positive);background:#e2f4ec;border:1px solid currentColor}
+.status.progress{color:var(--accent);background:var(--active);border:1px solid currentColor}
+.status.planned{color:var(--sub);background:var(--subtle);border:1px dashed var(--line)}
+.status.partial{color:var(--positive);background:var(--subtle);border:1px dashed currentColor}
+[data-theme=dark] .status.available{background:#14352b}
+[data-theme=dark] .status.progress{background:#3d241b}
+[data-theme=dark] .status.planned{background:#2c2b28}
+.status-note{margin:18px 0 26px;font-size:14.5px;line-height:2;color:var(--sub)}
+.status-band{padding-block:clamp(56px,5.4vw,90px)}
+.status-band .measure{max-width:720px}
+.status-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;margin:34px 0 30px}
+.status-card{background:var(--sheet);border:1px solid var(--rule);border-radius:14px;padding:24px 23px}
+.status-card .status{margin-bottom:14px}
+.status-card h3{font-size:23px;letter-spacing:-.03em;font-weight:700;line-height:1.2}
+.status-card p{margin-top:9px;font-size:15.5px}
+.status-card code{font-size:.88em}
+.sketch{font-size:14.5px;color:var(--sub);margin:14px 0 0}
+
 /* Readable source and live examples */
 .snippet{overflow:hidden;background:var(--dark);border:1px solid #202125;border-radius:16px;color:#f4f1ec;min-width:0;font:14px/1.73 var(--mono);letter-spacing:-.01em}
 .snippet-row{background:#2b2c30;border-bottom:1px solid #414247;display:flex;align-items:center;justify-content:space-between;padding:7px 13px 7px 23px;gap:9px}
@@ -315,6 +335,8 @@ dialog::backdrop{background:#18161482}
   .nav{gap:16px}
   .navlinks{gap:13px}
   .button{min-height:49px;font-size:15px;padding-inline:17px}
+  .status-grid{grid-template-columns:1fr}
+  .status-band{padding-block:46px}
   .columns{display:block}
   .side{display:none}
   .mobile-nav{display:block;border-bottom:1px solid var(--rule);padding-block:12px}

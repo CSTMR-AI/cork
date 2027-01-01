@@ -3,17 +3,27 @@
 </p>
 
 <h1 align="center">Cork</h1>
-<p align="center"><strong>Unscrew your application.</strong></p>
+<p align="center"><strong>Architecture, checked by the compiler.</strong></p>
 
 <p align="center">
-  A typed language that compiles to JavaScript.<br>
-  Tell callers what a function needs and how it can fail. Cork checks the promise.<br>
+  Cork is a typed language that compiles to JavaScript.<br>
+  It is being built so that module boundaries, data ownership and protected decisions<br>
+  are part of what a program means, checked by the compiler,<br>
+  so AI coding agents and humans cannot quietly turn an application into a kluge.<br>
   Created by <a href="https://github.com/dgroch">Daniel Groch</a> · Backed by <a href="https://github.com/CSTMR-AI">CSTMR</a>
+</p>
+
+<p align="center">
+  <strong>Developer preview</strong> · <a href="docs/roadmap.md">Roadmap and status</a><br>
+  Available today: checked effects, typed failures, opaque types, explicit exports, laws and the verifier.<br>
+  In progress or planned: nested modules, table ownership, architecture diffs, currency-typed money.
 </p>
 
 <p align="center">
   <a href="docs/prompts.md"><strong>Start with an agent</strong></a> ·
   <a href="docs/prompts.md#rewrite-my-application-in-cork">Rewrite my app</a> ·
+  <a href="docs/why-cork.md">Why Cork</a> ·
+  <a href="docs/roadmap.md">Roadmap</a> ·
   <a href="docs/getting-started.md">Get started</a> ·
   <a href="lang/playground/README.md">Playground</a> ·
   <a href="docs/README.md">Docs</a> ·
@@ -122,6 +132,10 @@ end
 ~~~
 
 Returning the empty string every time would also satisfy that law. Keep the example. The example pins down one answer and the law checks a pattern across many inputs. Cork distinguishes passing examples, sampled laws and exhaustive checks.
+
+## Where this is going
+
+The examples above check what a function needs and how it can fail — and that part ships today. The larger goal is to make architecture part of what a program means: compiler-checked module boundaries, table ownership with read-only views, and protected decisions that only their owning module can make. Those features are in progress or planned, and the [roadmap](docs/roadmap.md) separates them from what is available today.
 
 ## Bring one module to a JavaScript project
 

@@ -111,7 +111,7 @@ export function layout({path,active,title,description,body,repo='',origin='',com
     '<meta property="og:title" content="'+escape(label)+'"><meta property="og:description" content="'+escape(description)+'">'+
     '<meta property="og:type" content="website"><meta name="theme-color" content="#fffaf1">'+
     '<meta name="twitter:card" content="summary_large_image"><meta property="og:image" content="'+escape(origin?origin+'/':base)+'assets/social-preview.png">'+
-    '<meta property="og:image:alt" content="Cork · Unscrew your application. A typed language that compiles to JavaScript.">'+
+    '<meta property="og:image:alt" content="Cork · Architecture, checked by the compiler. A typed language that compiles to JavaScript.">'+
     (origin?'<link rel="canonical" href="'+escape(origin+'/'+path.replace(/index\.html$/,''))+'">':'')+
     '<link rel="icon" href="'+base+'assets/mark.svg" type="image/svg+xml">'+
     '<script src="'+base+'assets/theme.js"></script><link rel="stylesheet" href="'+base+'assets/style.css">'+
