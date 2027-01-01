@@ -328,7 +328,11 @@ supply discharges a need and contributes its provider dependencies. A bound
 neither changes the signature nor handles failures. A violation reports
 `CAPABILITY_EXCEEDED` at the export. A listed import, including a function
 from a nested module, can be re-exported with a bound. Check each such
-export against the original declaration.
+export against the original declaration. Check public visibility of the
+signature and grants from the exporting module. A private nested service
+cannot appear in a grant, even if the function never uses it. Provider
+requirements include needs inferred from all methods and their callees,
+including needs omitted from the provider declaration.
 
 **Collisions and the prelude**
 

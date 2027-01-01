@@ -137,6 +137,9 @@ Keep the constructor of `ApprovedRefund(c)` private in `Approval`. A caller
 then has to supply the result of approval. Reading a table inside `pay` or
 calling a helper that requires `Database` reports `CAPABILITY_EXCEEDED`.
 The test can supply just the gateway with `with PaymentGateway = fake_gateway`.
+If a local provider writes to a table, the bound still counts `Database`,
+even when the provider omits it from its declared needs. When re-exporting
+a function, check that its signature and grant expose no private nested names.
 
 Use `needs ()` to forbid service requirements or `needs (PaymentGateway, Clock)`
 to permit two. A grant is an upper bound. The signature still tells callers

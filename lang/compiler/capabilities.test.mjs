@@ -241,3 +241,42 @@ for (const [space,member,signature,body,declaration] of [
   if (space === 'service')
     assert.throws(()=>check(source.replace(grant,' needs ()'),{filename}),/public signature mentions private service/)
 })
+
+const supplied = `module App export (pay needs ())
+owns table refunds
+service Gateway do send : () -> Unit end
+provider fake : Gateway do
+  send() = refunds.write(1, 2)
+end
+pay : () -> Unit
+pay() = with Gateway = fake do Gateway.send() end`
+
+test('omitted provider needs reach the bound and remain errors when granted or unbounded',()=>{
+  for (const grant of ['', ' needs Database'])
+    assert.throws(()=>check(supplied.replace(' needs ()',grant)),e=>
+      e.details?.code === 'MISSING_EFFECT' && /send omits needs Database/.test(e.message))
+  exceeded(supplied,/pay requires Database, .*\(none\)/)
+})
+
+test('a private helper called by a provider contributes its inferred needs to callers',()=>{
+  const source = supplied.replace('refunds.write(1, 2)','record()')+`
+record : () -> Unit
+record() = refunds.write(1, 2)`
+  exceeded(source,/pay requires Database, .*\(none\)/)
+})
+
+test('provider dependencies propagate through local chains and aggregate all methods',()=>{
+  const source = supplied.replace('provider fake : Gateway do',`service Store do
+  write : () -> Unit
+  clear : () -> Unit
+end
+provider disk : Store do
+  write() = ()
+  clear() = refunds.write(1, 2)
+end
+provider fake : Gateway needs Store do`).replace('send() = refunds.write(1, 2)','send() = Store.write()')
+    .replace('Gateway = fake','Gateway = fake, Store = disk')
+  exceeded(source,/pay requires Database, .*\(none\)/)
+  exceeded(source.replace('needs Store',''),/pay requires Database, .*\(none\)/)
+  check(source.replace('refunds.write(1, 2)','()'))
+})

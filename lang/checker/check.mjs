@@ -164,6 +164,11 @@ function checkFile(source,tree,library,runnable = false,graph) {
     for (const id of granted) if (!services.has(id)) error(entry,'unknown service '+id)
   }
 
+  function recordCall(callee,supplies) {
+    if (!callers || !owner) return
+    if (!callers.has(callee)) callers.set(callee,[])
+    callers.get(callee).push({caller:owner,supplies})
+  }
   function checkBounds() {
     // Calls already contribute their signature needs. Propagate any omitted
     // needs back through callers too, stopping at a local supply or a cycle.
@@ -330,7 +335,12 @@ function checkFile(source,tree,library,runnable = false,graph) {
       done.add(service)
     }
     // Every binding must be well supplied, even if no method is called.
-    for (const n of local.keys()) expand(n)
+    for (const [service,provider] of local) {
+      expand(service)
+      // The provider's inferred needs see the same simultaneous supplies
+      // as its declared needs, even when the body never calls its methods.
+      recordCall(provider.id,supplies)
+    }
     const actual = effects()
     const t = infer(x.body,{ ...ctx, effects:actual, supplies },expected)
     for (const n of actual.needs) expand(n)
@@ -352,10 +362,7 @@ function checkFile(source,tree,library,runnable = false,graph) {
       (localNames.has(root) ? moduleName : 'Prelude') + '.' + node.id
     if (owner) {
       dependencies.get(owner).add(node.id)
-      if (callers) {
-        if (!callers.has(node.id)) callers.set(node.id,[])
-        callers.get(node.id).push({caller:owner,supplies:ctx.supplies})
-      }
+      recordCall(node.id,ctx.supplies)
     }
     if (!g) {
       const m = graph?.context.get(node)
@@ -690,8 +697,10 @@ function checkFile(source,tree,library,runnable = false,graph) {
   const checked = [], required = new Map(), omitted = []
   let missing
   for (const [sig,eqs] of definitions) {
-    owner = sig.provider || sig.implementation ? null : sig.id
-    if (owner) dependencies.set(owner,new Set())
+    // All methods contribute to the same provider node. Without bounds,
+    // retain the ordinary immediate diagnostics for individual methods.
+    owner = sig.implementation ? null : sig.provider ? callers && sig.provider.id : sig.id
+    if (owner && !dependencies.has(owner)) dependencies.set(owner,new Set())
     if (library && !eqs.length && primitives.has(sig.id)) continue
     if (!eqs.length) error(sig,'missing equation ' + sig.id)
     const constant = eqs[0].params === null
@@ -711,7 +720,10 @@ function checkFile(source,tree,library,runnable = false,graph) {
       infer(eq.body,ctx,constant ? t : t.args.at(-1))
     }
     matrix.finish()
-    if (callers && owner) required.set(owner,new Set([...sig.needs,...actual.needs]))
+    if (callers && owner) {
+      if (!required.has(owner)) required.set(owner,new Set(sig.needs))
+      for (const service of actual.needs) required.get(owner).add(service)
+    }
     for (const key of ['needs','fails']) for (const n of actual[key]) {
       if (sig[key].includes(n)) continue
       if (!callers || !owner) missingEffect(sig,key,n)
