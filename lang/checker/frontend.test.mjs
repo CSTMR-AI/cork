@@ -293,3 +293,21 @@ test('format and roundtrip CLI commands leave their inputs intact', async () => 
   }
   assert.equal(readFileSync(file,'utf8'),original)
 })
+
+test('syntax errors from other languages name the Cork form',()=>{
+  const body = lines=>'f : Int -> Int\nf(n) = do\n  '+lines+'\nend'
+  for (const [source,hint] of [
+    [body('let x = n\n  x'),/Cork has no let\. Write x = value inside do … end\.$/],
+    [body('const x = n\n  x'),/Cork has no const\. Write x = value inside do … end\.$/],
+    [body('return n'),/Cork has no return\. The last expression is the result\.$/],
+    ['f : Int -> Int\nf(n) {\n  n\n}',/Cork has no braces around code\./],
+    ['f : Int -> Int\nf(n) = if n > 0 { n } else { 0 }',/Cork has no braces around code\./],
+    ['f : Int -> Int\nf(n) = match n {\n}',/Cork has no braces around code\./],
+    ['f : List(Int) -> List(Int)\nf(xs) = map(xs, x => x)',/Write x -> value, not =>\.$/],
+    ['f : Maybe(Int) -> Int\nf(m) = match m do\n  Some(x) => x\n  None -> 0\nend',/Write x -> value, not =>\.$/]
+  ]) assert.throws(()=>parse(source),hint,source)
+  // A new line is named in words, not printed into the message.
+  assert.throws(()=>parse(body('x y')),{message:/^3:5: expected a new line, found y$/})
+  // These names are not reserved, so programs using them still parse.
+  assert.ok(parse(body('let = n\n  return = let\n  return')))
+})

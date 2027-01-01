@@ -5,14 +5,37 @@ const precedence = { or:1, and:2, '==':3, '!=':3, '<':3, '>':3, '<=':3, '>=':3,
   '+':4, '-':4, '<>':4, '*':5, '//':5, '/':5, '%':5 }
 
 export function parse(source) {
-  return read(layout(tokenize(source)))
+  const tokens = tokenize(source)
+  return guided(tokens,()=>read(layout(tokens)))
+}
+
+// Name the Cork form when a syntax error comes from a habit from another language.
+// This only adds to errors, so it never changes what parses.
+function guided(tokens,run) {
+  try { return run() }
+  catch (e) {
+    const hint = e instanceof SyntaxError && e.node && habit(tokens,e.node,e.message)
+    if (hint) e.message += '. '+hint
+    throw e
+  }
+}
+
+function habit(tokens,at,message) {
+  const before = tokens.slice(0,at.index).findLast(t=>t.kind === 'token')
+  if (before?.line === at.line && ['let','const'].includes(before.text))
+    return 'Cork has no '+before.text+'. Write '+at.text+' = value inside do … end.'
+  if (before?.line === at.line && before.text === 'return')
+    return 'Cork has no return. The last expression is the result.'
+  if (at.text === '{' && /expected (=|then|do), found/.test(message))
+    return 'Cork has no braces around code. Write f(x) = value, if c then a else b, or do … end.'
+  if (at.text === '=' && tokens[at.index+1]?.text === '>') return 'Write x -> value, not =>.'
 }
 
 export function sourceTree(source) {
   const tokens = tokenize(source)
   const parts = []
   let items, diagnostic
-  try { items = read(layout(tokens),tokens,parts) }
+  try { items = guided(tokens,()=>read(layout(tokens),tokens,parts)) }
   catch (e) {
     if (!(e instanceof SyntaxError)) throw e
     diagnostic = e.message
@@ -22,13 +45,15 @@ export function sourceTree(source) {
   return { ...tree, items, diagnostic }
 }
 
+const shown = text => text === '\n' ? 'a new line' : text
+
 function read(tokens, raw, parts) {
   let i = 0
   const at = () => tokens[i]
   const peek = (n = 0) => tokens[i+n]?.text
   const eat = text => peek() === text && !!tokens[i++]
   function take(text) {
-    if (!eat(text)) error(at(), `expected ${text}, found ${peek()}`)
+    if (!eat(text)) error(at(), `expected ${shown(text)}, found ${shown(peek())}`)
   }
   function name(re = /^[a-zA-Z]/) {
     if (reserved.has(peek()) && !at().field && !['true','false','state'].includes(peek())) error(at(),'reserved name ' + peek())
