@@ -6,6 +6,8 @@ import { tmpdir } from 'node:os'
 import { pathToFileURL } from 'node:url'
 import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
+import { isDeepStrictEqual } from 'node:util'
+import history from './history.json' with {type:'json'}
 import { previewProbes } from './probes.mjs'
 
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex')
@@ -92,4 +94,28 @@ export function compare(base,current) {
     for (const key of Object.keys(actual)) if (!Object.hasOwn(expected,key)) additions.push({surface,key})
   }
   return {baseline:base.compiler,checked,differences,additions,ok:differences.length===0}
+}
+
+// A failed check or startup rejects a program. Once started, even a rejected
+// Promise is a runtime outcome. Keep this separate from exact contract checks.
+export function probeMinimums(base,current) {
+  const extra=Object.values(history.pins).includes(base.compiler) ? history.observations : {}
+  const changes=[]
+  for (const surface of ['diagnostics','behaviour']) {
+    const expected={...extra[surface],...base.contracts[surface]}
+    for (const [key,before] of Object.entries(expected)) {
+      const probe=surface+'.'+key
+      const after=current.contracts[surface][key]
+      assert.notEqual(after,undefined,'Missing probe '+probe)
+      if (isDeepStrictEqual(before,after)) continue
+      if (surface==='diagnostics') {
+        if (before.status===0 && after.status!==0) changes.push({probe,minimum:'D'})
+      } else if (key==='shortA' || key==='shortB') {
+        if (before==='started') changes.push({probe,minimum:'D'})
+      } else {
+        changes.push({probe,minimum:'E'})
+      }
+    }
+  }
+  return changes
 }

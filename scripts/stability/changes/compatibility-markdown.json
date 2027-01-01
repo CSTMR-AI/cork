@@ -1,10 +1,13 @@
 [
   {
     "class": "B",
-    "impact": "Read formatted declarations and numbered references in the offline compatibility gate. Compiler behaviour, pins and decision fields stay unchanged.",
-    "evidence": "A heading in a fenced example could hide a later breaking declaration. The gate now checks the whole entry and accepts ordinary abbreviations in compatible assessments.",
-    "migration": "Install the pinned development tools before running the gate. Cite each ledger entry by number and record the highest applicable change class.",
-    "rollback": "Keep all assessments and decisions. Use the previous checkout for comparison and review formatted declarations and references manually.",
+    "decision_sections": [],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "Derive compatibility classes from structured impact fields and probe observations. Check numbered ledger headings and decision links independently of wording.",
+    "evidence": "Prose could hide a break or trigger a false alarm. The gate now checks five old-pin observations against the candidate and requires matching coverage even with both flags false.",
+    "migration": "Install the pinned development tools before running the gate. Include decision_sections and both impact flags on every new row. Use the highest applicable class.",
+    "rollback": "Keep all assessments and decisions. Use the previous checkout for comparison and review the evidence manually.",
     "regression": "scripts/stability/policy.test.mjs"
   }
 ]

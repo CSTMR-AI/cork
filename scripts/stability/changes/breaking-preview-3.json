@@ -1,6 +1,9 @@
 [
   {
     "class": "D",
+    "decision_sections": [56],
+    "rejects_previously_accepted_programs": true,
+    "changes_runtime_behaviour_of_accepted_programs": false,
     "decision": "hidden-records",
     "supersedes": ["m1-record-privacy-and-export-heads.json#1"],
     "impact": "M1 (0851a49) rejects previously accepted flat access to Billing.Secret when Tag exports a constructor named Secret. See lang/DECISIONS.md §56.",
@@ -11,6 +14,9 @@
   },
   {
     "class": "D",
+    "decision_sections": [60],
+    "rejects_previously_accepted_programs": true,
+    "changes_runtime_behaviour_of_accepted_programs": false,
     "decision": "service-keys",
     "supersedes": ["m1-visibility-and-dependencies.json#1", "m1-supply-keys.json#1"],
     "impact": "M1 (9d5263d) rejects mixed full and ambiguous short keys at JavaScript startup. This corrects the class for the service supply change in both assessments. Other visibility and dependency findings stand. See lang/DECISIONS.md §60.",
@@ -21,6 +27,9 @@
   },
   {
     "class": "E",
+    "decision_sections": [61],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": true,
     "decision": "thrown-null",
     "supersedes": ["m2-scheduler-defects.json#1"],
     "impact": "M2 (a3fed07) changes the result of an accepted program when a host callback throws a falsy value. See lang/DECISIONS.md §61.",
@@ -31,6 +40,9 @@
   },
   {
     "class": "B",
+    "decision_sections": [],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
     "impact": "Validate scoped compatibility approvals and corrections in the offline gate and add five observations to the frozen corpus.",
     "evidence": "Previously a lower label hid an incompatible declaration and every correctly labelled break failed even after approval.",
     "migration": "Keep prior assessments. Add a correction and a separate approval for each breaking change as described in docs/stability.md.",

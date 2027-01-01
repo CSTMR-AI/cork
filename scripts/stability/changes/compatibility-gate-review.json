@@ -1,7 +1,10 @@
 [
   {
     "class": "B",
-    "impact": "Tighten the offline review of class declarations, decision references, correction scope and local record paths. Compiler behaviour and consumer pins stay unchanged.",
+    "decision_sections": [],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "Check approval details, correction scope and local record paths in the offline gate. Compiler behaviour and consumer pins stay unchanged.",
     "evidence": "A host defect correction could cover a later integer division change. The gate now rejects that target and accepts the original correction with matching approval.",
     "migration": "List the exact prior rows on both a correction and its decision. Keep review files in the repository and provide a visible approver name and a valid zoned timestamp.",
     "rollback": "Use the previous checkout for historical comparisons and retain all assessments and decisions.",

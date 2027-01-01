@@ -12,7 +12,7 @@ Preview 2 and `0.1.0-preview.3` accepted all three cases. Keep your pin until yo
 
 ### Other changes
 
-- The [compatibility gate](docs/stability.md#review-a-breaking-change) checks class lists in formatted text and follows decision references through lists, ranges and subsections. Example headings inside code blocks no longer cut a decision short.
+- The [compatibility gate](docs/stability.md#review-a-breaking-change) uses structured impact flags and behavioural probes to check change classes. New assessments list numbered decisions explicitly. Placeholder approvals fail review.
 - Private module diagnostics name the module and its owner for import lists, dotted imports and `uses`.
 - `cork arch diff` distinguishes built-in types from same-named user types and ignores equivalent spellings of the same resolved type.
 - `cork arch diff` reports changes to exported type parameters, opacity and interface requirements, even when the public members stay the same.

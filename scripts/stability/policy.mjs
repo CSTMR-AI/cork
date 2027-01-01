@@ -1,5 +1,6 @@
-import { assessmentProse,ledgerEntries } from './prose.mjs'
-import { assess,checkDecision } from '../../lang/feedback/compatibility.mjs'
+import MarkdownIt from 'markdown-it'
+import history from './history.json' with {type:'json'}
+import { assessRecord,checkDecision } from '../../lang/feedback/compatibility.mjs'
 import { execFileSync } from 'node:child_process'
 import { lstatSync,readFileSync,readdirSync,realpathSync } from 'node:fs'
 import { resolve,sep } from 'node:path'
@@ -11,7 +12,7 @@ const decisions='scripts/stability/decisions/'
 export function reviewDiff(added,modified) {
   for (const path of modified) {
     if (path.startsWith(baseline) || path.startsWith(records) || path.startsWith(decisions) ||
-        path==='scripts/stability/Adapter.crk' || path==='scripts/stability/probes.mjs')
+        path==='scripts/stability/history.json' || path==='scripts/stability/Adapter.crk' || path==='scripts/stability/probes.mjs')
       throw Error('Protected history changed: '+path)
   }
   const surfaces=[...added,...modified].filter(p=>/^(lang\/|site\/|package\.json$|docs\/|AGENTS.md$)/.test(p))
@@ -44,7 +45,29 @@ function recordFiles(root,dir) {
   return files.sort()
 }
 
-function approvalFor(root,id,row,section) {
+// Only numbered top-level H2s and actual Markdown links have policy meaning.
+function ledgerEntries(source) {
+  const entries=new Map()
+  const tokens=new MarkdownIt().parse(source,{})
+  let links
+  for (const [index,token] of tokens.entries()) {
+    if (token.type!=='inline') continue
+    const open=tokens[index-1]
+    if (open.type==='heading_open' && open.level===0 && open.tag==='h2') {
+      const title=token.children.map(child=>child.content).join('')
+      const number=Number(title.match(/^(\d+)\./)?.[1])
+      if (number) {
+        if (entries.has(number)) throw Error('Duplicate decision §'+number)
+        links=new Set()
+        entries.set(number,links)
+      }
+    }
+    for (const child of token.children) if (child.type==='link_open') links?.add(child.attrGet('href'))
+  }
+  return entries
+}
+
+function checkApproval(root,id,row,section) {
   if (!row.decision) throw Error(id+' requires an approved compatibility decision')
   const file=row.decision+'.json'
   const approval=checkDecision(readRecord(root,decisions,file))
@@ -52,16 +75,14 @@ function approvalFor(root,id,row,section) {
     throw Error(id+' supersedes list does not match decision '+row.decision)
   const entry=section(approval.section)
   if (approval.class!==row.class || approval.assessment!==id ||
-      !entry.levels.has(row.class) || !entry.links.has('../'+decisions+file))
+      !row.decision_sections.includes(approval.section) || !entry.has('../'+decisions+file))
     throw Error(id+' does not match decision '+row.decision)
-  return approval
 }
 
-function reviewFiles(files,root) {
-  const all=new Map(),corrections=new Map(),approvals=new Map()
-  let ledger
+function reviewFiles(files,root,probes=[]) {
+  const all=new Map(),corrections=new Map()
+  const ledger=ledgerEntries(readFileSync(recordPath(root,'lang/DECISIONS.md'),'utf8'))
   function section(number) {
-    ledger??=ledgerEntries(readFileSync(recordPath(root,'lang/DECISIONS.md'),'utf8'))
     if (!ledger.has(number)) throw Error('Missing lang/DECISIONS.md §'+number)
     return ledger.get(number)
   }
@@ -69,14 +90,20 @@ function reviewFiles(files,root) {
   // Validate every row before applying corrections, regardless of filename order.
   for (const [file,rows] of files) {
     if (!Array.isArray(rows) || !rows.length) throw Error('Expected compatibility assessments in '+file)
-    for (const [index,row] of rows.entries()) {
+    for (const [index,value] of rows.entries()) {
       const id=file+'#'+(index+1)
-      all.set(id,assess(row))
+      const legacy=history.legacy_sections[id]
+      const row=assessRecord(legacy ? {
+        decision_sections:legacy,rejects_previously_accepted_programs:false,
+        changes_runtime_behaviour_of_accepted_programs:false,...value
+      } : value)
+      all.set(id,row)
+      for (const number of row.decision_sections) section(number)
       if (row.class<'D') {
         if (row.decision || row.supersedes) throw Error(id+' needs a D or E correction')
         continue
       }
-      approvals.set(id,approvalFor(root,id,row,section))
+      checkApproval(root,id,row,section)
       for (const prior of row.supersedes??[]) {
         if (prior.startsWith(file+'#') && !all.has(prior)) throw Error(id+' cannot supersede '+prior)
         if (corrections.has(prior)) throw Error('Already superseded: '+prior)
@@ -88,22 +115,20 @@ function reviewFiles(files,root) {
     if (!all.has(prior) || all.get(prior).class>=all.get(id).class)
       throw Error(id+' cannot supersede '+prior)
   }
+  function requireClass(id,minimum,reason) {
+    const effective=corrections.get(id)??id
+    const level=all.get(effective)?.class
+    if (!level || level<minimum)
+      throw Error(effective+' '+reason+' requires at least class '+minimum+' (found '+(level??'no record')+')')
+  }
   for (const [id,row] of all) {
-    const approval=approvals.get(corrections.get(id)??id)
-    const check=({levels},number)=>{
-      for (const level of levels) {
-        if (level>row.class && !(approval?.class===level && (!number || approval.section===number)))
-          throw Error(id+' declares class '+level+(number?' in §'+number:'')+' but is labelled '+row.class)
-      }
-    }
-    for (const [key,text] of Object.entries(row)) {
-      if (['decision','supersedes','class'].includes(key)) continue
-      const prose=assessmentProse(text)
-      check(prose)
-      for (const number of prose.sections) check(section(number),number)
-    }
-    const own=approvals.get(id)
-    if (own) check(section(own.section),own.section)
+    if (row.changes_runtime_behaviour_of_accepted_programs) requireClass(id,'E','runtime change')
+    else if (row.rejects_previously_accepted_programs) requireClass(id,'D','rejection')
+  }
+  for (const {probe,minimum} of probes) {
+    const targets=history.coverage[probe]
+    if (!targets?.length) throw Error(probe+' requires class '+minimum+' coverage')
+    for (const id of targets) requireClass(id,minimum,probe)
   }
 }
 
@@ -111,7 +136,7 @@ export function reviewRecords(rows,root=process.cwd(),file='assessment.json') {
   reviewFiles([[file,rows]],root)
 }
 
-export function policy(root,base) {
+export function policy(root,base,probes=[]) {
   if (base) {
     if (!/^[a-f0-9]{40}$/.test(base)) throw Error('Expected full base commit')
     const paths=filter=>execFileSync('git',['diff','--no-renames','--name-only','-z','--diff-filter='+filter,base,'HEAD','--'],
@@ -122,6 +147,6 @@ export function policy(root,base) {
   if (lstatSync(resolve(root,decisions),{throwIfNoEntry:false})) recordFiles(root,decisions)
   const files=recordFiles(root,records)
   if (!files.length) throw Error('Missing compatibility assessments')
-  reviewFiles(files.map(file=>[file,readRecord(root,records,file)]),root)
+  reviewFiles(files.map(file=>[file,readRecord(root,records,file)]),root,probes)
   return files
 }
