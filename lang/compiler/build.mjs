@@ -252,17 +252,28 @@ function emitModule(m,tree,items,imports,options,graph,mapping) {
   if (methods.length) {
     js.push('export const start=R.application($entry,'+q(methods)+',$types,'+(options.maxFrames ?? 1000000)+',__load,$hostKeys);')
     const required = [...new Set(methods.flatMap(m => m.needs))]
-    // User providers can depend on services at any nesting depth. Preserve
-    // the existing declaration for applications using only built-ins.
-    let key = 'K extends `${string}.${infer N}` ? N : K'
+    // Keep built-in-only declarations stable. For user services, resolve
+    // short names against the combined application and provider requirements.
+    const dependencies = runtimeType+'Dependencies<T>'
+    let supply
     if (required.some(name => name.includes('.'))) {
-      types.push('type $ServiceName<K extends string> = K extends `${string}.${infer N}` ? $ServiceName<N> : K;')
-      key = '$ServiceName<K>'
+      types.push(
+        'type $ServiceName<K extends string> = K extends `${string}.${infer N}` ? $ServiceName<N> : K;',
+        'type $Key<S extends string, K extends S, Keys> = K extends Keys ? K :',
+        '  $ServiceName<K> extends $ServiceName<Exclude<S, K>> ? K : $ServiceName<K>;',
+        'type $Bindings<S extends string, Keys> = { [K in S as $Key<S, K, Keys>]: '+runtimeType+'Provider<K, string> };',
+        'type $Supply<S extends string, Keys extends PropertyKey> = $Bindings<S, Keys> &',
+        '  Record<Exclude<Keys, keyof $Bindings<S, Keys>>, never>;',
+        'type $Needs<T> = string extends '+dependencies+' ? never : '+dependencies+';')
+      supply = 'start<T extends object>(supply: T & $Supply<'+union(required)+' | $Needs<T>, keyof T>'
+    } else {
+      types.push('type $Supply<S extends string> = { [K in S as K extends `${string}.${infer N}` ? N : K]: '+runtimeType+'Provider<K, string> };')
+      supply = 'start<T extends $Supply<'+union(required)+'>>(supply: T & $Supply<'+dependencies+'>'
     }
-    types.push('type $Supply<S extends string> = { [K in S as '+key+']: '+runtimeType+'Provider<K, string> };',
+    types.push(
       'export interface $Methods {',...signatures,'}',
       'type $Hosts<T> = $Host & '+runtimeType+'HostOf<T>;',
-      'export declare function start<T extends $Supply<'+union(required)+'>>(supply: T & $Supply<'+runtimeType+'Dependencies<T>>, options?: $Options & {readonly host?: $Hosts<T>}): Promise<$Methods & {',
+      'export declare function '+supply+', options?: $Options & {readonly host?: $Hosts<T>}): Promise<$Methods & {',
       'withHost(host: '+runtimeType+'HostSlice<$Hosts<T>>): $Methods;',
       'stop(): Promise<void>;','}>;')
   }
