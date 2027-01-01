@@ -13,6 +13,62 @@ function requireSuccess(result, label) {
   return result
 }
 
+function commitBase(ctx) {
+  requireSuccess(ctx.runGit(['init', '-q']), 'git init')
+  requireSuccess(ctx.runGit(['config', 'user.name', 'Cork Conformance']), 'git config user.name')
+  requireSuccess(ctx.runGit(['config', 'user.email', 'conformance@example.invalid']), 'git config user.email')
+  requireSuccess(ctx.runGit(['config', 'commit.gpgsign', 'false']), 'git config commit.gpgsign')
+  requireSuccess(ctx.runGit(['add', '-A']), 'git add base')
+  requireSuccess(ctx.runGit(['commit', '-q', '-m', 'base']), 'git commit base')
+  return requireSuccess(ctx.runGit(['rev-parse', 'HEAD']), 'git rev-parse base').stdout.trim()
+}
+
+const billing = `module Billing export (Refunds)
+  module Internal export (rate, Price(..), Detail)
+    rate : Int
+    rate = 10
+    type Price = { cents: Int }
+    module Detail export (amount)
+      amount : () -> Int
+      amount() = 1
+    end
+  end
+  module Refunds export (total)
+    total : () -> Int
+    total() = Internal.rate
+  end
+end
+`
+
+function nestedSignatureDiff(ctx, signature, dependency) {
+  const source = type => `module Billing export (Invoices, Payments, Refunds)
+  module Invoices export (T(..))
+    type T = { cents: Int }
+  end
+  module Payments export (S)
+    service S do
+      charge : Int -> Int
+    end
+  end
+  module Refunds export (refund)
+    refund : ${type}
+    refund(x) = x
+  end
+end
+`
+  ctx.writeFiles({
+    'crk.json': '{"version":1,"source":"src","out":"generated"}\n',
+    'src/Billing.crk': source('Int -> Int'),
+  })
+  requireSuccess(ctx.runCork(['check', 'src/Billing.crk']), 'check base')
+  const base = commitBase(ctx)
+  ctx.writeFiles({ 'src/Billing.crk': source(signature) })
+  requireSuccess(ctx.runCork(['check', 'src/Billing.crk']), 'check changed signature')
+  const result = ctx.runCork(['arch', 'diff', '--base', base])
+  const edge = '+ dependency Billing.Refunds -> Billing.' + dependency
+  return { pass: result.status === 0 && result.stdout.split(/\r?\n/).includes(edge), diagnostic: result.output }
+}
+
 export const cases = [
   {
     id: 'flat-import-cycle',
@@ -210,13 +266,7 @@ total() = ${values.join(' + ')}
         'src/Shared.crk': 'module Shared export (answer)\nanswer : Int\nanswer = 40\n',
         'src/App.crk': 'module App export (answer)\nanswer : Int\nanswer = 2\n',
       })
-      requireSuccess(ctx.runGit(['init', '-q']), 'git init')
-      requireSuccess(ctx.runGit(['config', 'user.name', 'Cork Conformance']), 'git config user.name')
-      requireSuccess(ctx.runGit(['config', 'user.email', 'conformance@example.invalid']), 'git config user.email')
-      requireSuccess(ctx.runGit(['config', 'commit.gpgsign', 'false']), 'git config commit.gpgsign')
-      requireSuccess(ctx.runGit(['add', '-A']), 'git add base')
-      requireSuccess(ctx.runGit(['commit', '-q', '-m', 'base']), 'git commit base')
-      const base = requireSuccess(ctx.runGit(['rev-parse', 'HEAD']), 'git rev-parse base').stdout.trim()
+      const base = commitBase(ctx)
       ctx.writeFiles({
         'src/App.crk': 'module App export (answer)\nimport Shared\nanswer : Int\nanswer = Shared.answer + 2\n',
       })
@@ -228,6 +278,79 @@ total() = ${values.join(' + ')}
         return { pass: false, diagnostic: 'arch diff did not describe the new dependency: ' + result.output }
       return { pass: true, diagnostic: result.output }
     },
+  },
+  {
+    id: 'm1-private-interop',
+    milestone: 'M1',
+    expected: 'fail',
+    description: 'cork interop excludes private nested modules and their descendants from JavaScript exports.',
+    execute(ctx) {
+      ctx.writeFiles({ 'Billing.crk': billing })
+      const result = ctx.runCork(['interop', 'Billing.crk', '--json'])
+      if (result.status !== 0) return { pass: false, diagnostic: result.output }
+      const { modules } = JSON.parse(result.stdout)
+      const names = modules.flatMap(m => [...m.functions, ...m.providers, ...m.codecs].map(d => m.name + '.' + d.name))
+      return { pass: names.length === 1 && names[0] === 'Billing.Refunds.total', diagnostic: 'interop exports ' + names.join(', ') }
+    },
+  },
+  {
+    id: 'm1-private-explore',
+    milestone: 'M1',
+    expected: 'fail',
+    description: 'cork explore excludes private nested signatures and types from public exports.',
+    execute(ctx) {
+      ctx.writeFiles({ 'Billing.crk': billing })
+      const result = ctx.runCork(['explore', 'Billing.crk', '--json'])
+      if (result.status !== 0) return { pass: false, diagnostic: result.output }
+      const { modules, counts } = JSON.parse(result.stdout)
+      const names = modules.flatMap(m => [...m.exports, ...m.shapes.filter(s => s.exported)].map(d => d.name))
+      const pass = counts.exports === 1 && names.length === 1 && names[0] === 'Billing.Refunds.total'
+      return { pass, diagnostic: 'explore exports ' + names.join(', ') }
+    },
+  },
+  {
+    id: 'm1-interop-root-stub',
+    milestone: 'M1',
+    expected: 'fail',
+    description: 'cork interop FILE --stub selects the root foreign declaration and rejects private child adapters.',
+    execute(ctx) {
+      ctx.writeFiles({
+        'Ledger.crk': 'module Ledger export ()\n',
+        'Billing.crk': `module Billing export (Refunds)
+  import Ledger
+  foreign "host:billing" do
+    lookup : Int -> Int needs Js fails JsError, BadData
+  end
+  module Refunds export ()
+  end
+  module Internal export ()
+    foreign "host:internal" do
+      secret : Int -> Int needs Js fails JsError, BadData
+    end
+  end
+end
+`,
+      })
+      const root = ctx.runCork(['interop', 'Billing.crk', '--stub', 'host:billing'])
+      if (root.status !== 0 || !root.stdout.includes('Billing.js') || !root.stdout.includes('"lookup"(arg0, signal)') ||
+          root.stdout.includes('secret')) return { pass: false, diagnostic: root.output }
+      return rejected(ctx.runCork(['interop', 'Billing.crk', '--stub', 'host:internal']),
+        /no foreign declaration for host:internal/, 'private nested adapter stub')
+    },
+  },
+  {
+    id: 'm1-arch-nested-type',
+    milestone: 'M1',
+    expected: 'fail',
+    description: 'cork arch diff reports a new nested type dependency from a signature alone.',
+    execute: ctx => nestedSignatureDiff(ctx, 'Invoices.T -> Invoices.T', 'Invoices'),
+  },
+  {
+    id: 'm1-arch-nested-service',
+    milestone: 'M1',
+    expected: 'fail',
+    description: 'cork arch diff reports a new nested service dependency from a needs clause alone.',
+    execute: ctx => nestedSignatureDiff(ctx, 'Int -> Int needs Payments.S', 'Payments'),
   },
   {
     id: 'm2-table-ownership',
