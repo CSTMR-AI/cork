@@ -50,6 +50,19 @@ test('a new project works from subdirectories and init never overwrites user sou
   assert.ok(result.results[0].checks.some(c=>c.name.includes('twice')))
 })
 
+test('file and project checks warn once per nested literal and retain project fan-in',async t=>{
+  const {root,file,write} = fixture(t)
+  write('A.crk','module A export (Shared)\n  module Shared export (x)\n    x : Text\n    x = "${name}"\n  end\nend\n')
+  for (let i=0;i<5;i++) write('M'+i+'.crk','module M'+i+' export ()\nimport A.Shared')
+  for (const target of [file('A.crk'),file('M0.crk'),root]) {
+    const {ok,warnings} = await run('check',target)
+    assert.equal(ok,true)
+    assert.deepEqual(warnings.map(w=>w.code),target===root ?
+      ['CATCHALL_WARNING','TEXT_INTERPOLATION'] : ['TEXT_INTERPOLATION'])
+    assert.match(warnings.at(-1).message,/A\.crk:4:9:/)
+  }
+})
+
 test('independent roots share one stable link for an explicitly imported leaf',async t=>{
   const {root,file,write} = fixture(t)
   write('crk.json',JSON.stringify({version:1,source:'app',paths:['lib'],out:'client/out'}))

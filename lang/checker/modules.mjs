@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { basename, dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { parse, error } from './parser.mjs'
+import { parseTokens, error } from './parser.mjs'
 import { preludeNames } from './prelude.mjs'
 import { declareTables, denyTable, linkTables } from './tables.mjs'
 import { tokenize } from './source.mjs'
@@ -76,7 +76,7 @@ function inModule(file,text,fn) {
   }
 }
 
-export function load(source, {filename, paths = [], tree, graph, projectSeparator, hasSource, readSource = f => readFileSync(f,'utf8')} = {}) {
+export function load(source, {filename, paths = [], tree, graph, projectSeparator, hasSource, scanSource, readSource = f => readFileSync(f,'utf8')} = {}) {
   const files = new Map(), names = new Map(), order = []
   const physical = file => file && existsSync(file) ? realpathSync(file) : file
   const checkable = d => !['module','uses','import'].includes(d.kind)
@@ -88,7 +88,9 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
       if (expected && entry.root.name !== expected) throw new SyntaxError('expected module '+expected)
       return entry
     }
-    const items = parse(text)
+    const tokens = tokenize(text)
+    const items = parseTokens(tokens)
+    scanSource?.(path,file,tokens)
     const header = items[0]?.kind === 'module' ? items.shift() : null
     const entry = {root:null,modules:new Map(),records:[],body:items}
     files.set(path,entry)

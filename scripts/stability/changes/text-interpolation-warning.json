@@ -1,0 +1,14 @@
+[
+  {
+    "class": "B",
+    "decision_sections": [],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "cork check and crk_check warn once per matching decoded Text literal. MCP limits warnings to the remaining structured result budget and reports warningsOmitted, using _meta.warningsOmitted when the count alone cannot fit. Exit status and generated code are unchanged.",
+    "evidence": "\"hi ${name}\" compiled without a message and produced the literal characters. Regression tests cover shared nested sources, repeated unclosed prefixes, 1500 warnings and a full 192 KiB draft result.",
+    "migration": "No action. To keep the characters without a warning, write \"$\" <> \"{name}\".",
+    "rollback": "Restore the previous compiler pin.",
+    "regression": "lang/agent/server.test.mjs",
+    "notes": "See also lang/checker/check.test.mjs, lang/project/project.test.mjs and lang/project/help.test.mjs."
+  }
+]

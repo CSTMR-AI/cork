@@ -5,7 +5,10 @@ const precedence = { or:1, and:2, '==':3, '!=':3, '<':3, '>':3, '<=':3, '>=':3,
   '+':4, '-':4, '<>':4, '*':5, '//':5, '/':5, '%':5 }
 
 export function parse(source) {
-  const tokens = tokenize(source)
+  return parseTokens(tokenize(source))
+}
+
+export function parseTokens(tokens) {
   return guided(tokens,()=>read(layout(tokens)))
 }
 
