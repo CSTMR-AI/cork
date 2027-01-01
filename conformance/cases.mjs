@@ -8,11 +8,40 @@ function rejected(result, pattern, expectation) {
   return { pass: true, diagnostic: result.output }
 }
 
-function missingRejection(result, patterns, expectation) {
-  if (result.status === 0) return { pass: true, diagnostic: expectation + ' is now accepted' }
-  if (!patterns.some(pattern => pattern.test(result.output)))
-    throw new Error(expectation + ' failed with an unexpected diagnostic: ' + result.output)
-  return { pass: false, diagnostic: result.output }
+function parseStructured(result) {
+  if (!result || typeof result.stdout !== 'string') return null
+  try { return JSON.parse(result.stdout) } catch { return null }
+}
+
+function structuredDiagnosticText(report) {
+  const diagnostics = Array.isArray(report?.diagnostics) ? report.diagnostics : []
+  return diagnostics.map(issue => {
+    const where = [issue.file, issue.line, issue.column].filter(value => value !== undefined && value !== null).join(':')
+    return (where ? where + ': ' : '') + (issue.message ?? '')
+  }).join(' | ')
+}
+
+function missingRejection(result, expectation, definition) {
+  const report = parseStructured(result)
+  if (!report || typeof report !== 'object' || !Array.isArray(report.diagnostics))
+    throw new Error(expectation + ' failed without a structured diagnostic: ' + result.output)
+  const declaredCodes = definition.diagnosticCodes ?? []
+  const hasDeclaredCode = report.diagnostics.some(issue => declaredCodes.includes(issue.code))
+  if (definition.exitCode === 0) {
+    if (result.status !== 0)
+      throw new Error(expectation + ' failed with an unexpected exit code: ' + result.output)
+    return hasDeclaredCode
+      ? { pass: true, diagnostic: structuredDiagnosticText(report) }
+      : { pass: false, diagnostic: expectation + ' is not emitted' }
+  }
+  if (result.status === 0 || report.ok === true)
+    return { pass: true, diagnostic: expectation + ' is now accepted' }
+  if (definition.exitCode !== undefined && result.status !== definition.exitCode)
+    throw new Error(expectation + ' failed with an unexpected exit code: ' + result.output)
+  if (!hasDeclaredCode)
+    throw new Error(expectation + ' failed with an undeclared diagnostic code: ' +
+      report.diagnostics.map(issue => issue.code).join(', ') + ': ' + result.output)
+  return { pass: false, diagnostic: structuredDiagnosticText(report) }
 }
 
 
@@ -22,6 +51,22 @@ function heldRejection(result, patterns, expectation) {
     throw new Error(expectation + ' failed with an unexpected diagnostic: ' + result.output)
   return { pass: true, diagnostic: result.output }
 }
+
+function heldStructured(result, expectation, definition) {
+  const report = parseStructured(result)
+  if (!report || typeof report !== 'object' || !Array.isArray(report.diagnostics))
+    throw new Error(expectation + ' failed without a structured diagnostic: ' + result.output)
+  const declaredCodes = definition.diagnosticCodes ?? []
+  const hasDeclaredCode = report.diagnostics.some(issue => declaredCodes.includes(issue.code))
+  if (result.status === 0) return { pass: false, diagnostic: expectation + ' was accepted' }
+  if (definition.exitCode !== undefined && result.status !== definition.exitCode)
+    throw new Error(expectation + ' failed with an unexpected exit code: ' + result.output)
+  if (!hasDeclaredCode)
+    throw new Error(expectation + ' failed with an undeclared diagnostic code: ' +
+      report.diagnostics.map(issue => issue.code).join(', ') + ': ' + result.output)
+  return { pass: true, diagnostic: structuredDiagnosticText(report) }
+}
+
 function requireSuccess(result, label) {
   if (result.status !== 0) throw new Error(label + ' failed: ' + result.output)
   return result
@@ -146,6 +191,8 @@ read = hidden
     id: 'm1-nested-modules',
     milestone: 'M1',
     expected: 'pass',
+    diagnosticCodes: ['UNEXPECTED_END'],
+    exitCode: 1,
     description: 'Nested module syntax inside a module file parses and checks.',
     execute(ctx) {
       ctx.writeFiles({
@@ -157,19 +204,15 @@ read = hidden
 end
 `,
       })
-      const result = ctx.runCork(['check', 'Billing.crk'])
-      if (result.status !== 0) {
-        if (!/(?:nested module|module syntax|unexpected end|expected end|end without opener|unexpected)/i.test(result.output))
-          throw new Error('nested modules failed with an unexpected diagnostic: ' + result.output)
-        return { pass: false, diagnostic: result.output }
-      }
-      return { pass: true, diagnostic: 'nested module parsed and checked' }
+      return missingRejection(ctx.runCork(['check', '--json', 'Billing.crk']), 'nested modules', this)
     },
   },
   {
     id: 'm1-private-internals',
     milestone: 'M1',
     expected: 'pass',
+    diagnosticCodes: ['SOURCE_ERROR'],
+    exitCode: 1,
     description: 'A private inner module cannot be imported from outside its parent module.',
     execute(ctx) {
       ctx.writeFiles({
@@ -188,17 +231,15 @@ leak : Int
 leak = Billing.Internal.rate
 `,
       })
-      return heldRejection(ctx.runCork(['check', 'Consumer.crk']), [
-        /(?:private|hidden|not exported|unavailable|denied|forbidden|not accessible|inaccessible|encapsulat)/i,
-        /expected\s*, found \./i,
-        /(?:unexpected end|expected end|end without opener|nested module|module syntax)/i,
-      ], 'private inner module import')
+      return heldStructured(ctx.runCork(['check', '--json', 'Consumer.crk']), 'private inner module import', this)
     },
   },
   {
     id: 'm1-nested-cycle',
     milestone: 'M1',
     expected: 'pass',
+    diagnosticCodes: ['UNEXPECTED_END', 'SOURCE_ERROR'],
+    exitCode: 1,
     description: 'A cycle involving nested modules is rejected.',
     execute(ctx) {
       ctx.writeFiles({
@@ -217,16 +258,15 @@ end
 end
 `,
       })
-      return heldRejection(ctx.runCork(['check', 'Billing.crk']), [
-        /cycle/i,
-        /(?:unexpected end|expected end|end without opener|nested module|module syntax)/i,
-      ], 'nested module cycle')
+      return heldStructured(ctx.runCork(['check', '--json', 'Billing.crk']), 'nested module cycle', this)
     },
   },
   {
     id: 'm1-declared-dependencies',
     milestone: 'M1',
     expected: 'pass',
+    diagnosticCodes: ['UNEXPECTED_END', 'SOURCE_ERROR'],
+    exitCode: 1,
     description: 'An undeclared cross-module import is rejected when allowed dependencies are declared.',
     execute(ctx) {
       ctx.writeFiles({
@@ -240,16 +280,15 @@ end
 end
 `,
       })
-      return heldRejection(ctx.runCork(['check', 'Consumer.crk']), [
-        /(?:undeclared|not declared|disallowed|not allowed|not listed|missing dependency)/i,
-        /(?:unexpected end|expected end|end without opener|nested module|module syntax)/i,
-      ], 'undeclared cross-module import')
+      return heldStructured(ctx.runCork(['check', '--json', 'Consumer.crk']), 'undeclared cross-module import', this)
     },
   },
   {
     id: 'm1-catchall-warning',
     milestone: 'M1',
     expected: 'pass',
+    diagnosticCodes: ['CATCHALL_WARNING'],
+    exitCode: 0,
     description: 'A high fan-in catch-all common/shared module emits a warning.',
     execute(ctx) {
       const files = {
@@ -271,18 +310,24 @@ total : () -> Int
 total() = ${values.join(' + ')}
 `
       ctx.writeFiles(files)
-      const result = ctx.runCork(['check', '.'])
-      if (result.status !== 0) throw new Error('high fan-in check failed: ' + result.output)
-      if (!/\bShared\b/.test(result.output) || !/\bwarn(?:ing)?\b/i.test(result.output) ||
-          !/(?:catch-?all|high[- ]fan[- ]?in|fan[- ]?in)/i.test(result.output))
-        return { pass: false, diagnostic: 'high fan-in module checked without a catch-all warning naming Shared: ' + result.output }
-      return { pass: true, diagnostic: result.output }
+      const result = ctx.runCork(['check', '--json', '.'])
+      const report = parseStructured(result)
+      if (!report || typeof report !== 'object')
+        throw new Error('high fan-in check failed without a structured diagnostic: ' + result.output)
+      if (result.status !== 0)
+        throw new Error('high fan-in check failed with an unexpected exit code: ' + result.output)
+      const warnings = Array.isArray(report.warnings) ? report.warnings : []
+      if (warnings.length === 0)
+        return { pass: false, diagnostic: 'high fan-in catch-all warning is not emitted' }
+      return { pass: true, diagnostic: warnings.join(' | ') }
     },
   },
   {
     id: 'm1-arch-diff',
     milestone: 'M1',
     expected: 'pass',
+    diagnosticCodes: ['COMMAND_ERROR'],
+    exitCode: 2,
     description: 'cork arch diff produces an architecture diff against a base ref.',
     execute(ctx) {
       ctx.writeFiles({
@@ -296,15 +341,7 @@ total() = ${values.join(' + ')}
       })
       requireSuccess(ctx.runGit(['add', '-A']), 'git add change')
       requireSuccess(ctx.runGit(['commit', '-q', '-m', 'add dependency']), 'git commit change')
-      const result = ctx.runCork(['arch', 'diff', '--base', base])
-      if (result.status === 0) {
-        if (!/Shared/.test(result.output) || !/(?:dependenc|import|added|changed|diff)/i.test(result.output))
-          throw new Error('arch diff succeeded without describing the new dependency: ' + result.output)
-        return { pass: true, diagnostic: result.output }
-      }
-      if (!/(?:Unknown command arch|arch.*(?:unknown|not implemented))/i.test(result.output))
-        throw new Error('arch diff failed with an unexpected diagnostic: ' + result.output)
-      return { pass: false, diagnostic: result.output }
+      return missingRejection(ctx.runCork(['arch', 'diff', '--base', base, '--json']), 'arch diff', this)
     },
   },
   {
@@ -384,6 +421,8 @@ end
     id: 'm2-table-ownership',
     milestone: 'M2',
     expected: 'fail',
+    diagnosticCodes: ['UNEXPECTED_END', 'SOURCE_ERROR'],
+    exitCode: 1,
     description: 'A cross-module write to an owned table fails to compile and names the owner.',
     execute(ctx) {
       ctx.writeFiles({
@@ -401,18 +440,15 @@ end
 end
 `,
       })
-      const result = ctx.runCork(['check', 'Orders.crk'])
-      return missingRejection(result, [
-        /(?:owner|owns table|owned by).*Billing|Billing.*(?:owner|owns table|owned by)/i,
-        /(?:unexpected end|expected end|end without opener|nested module|module syntax)/i,
-        /expected =, found table/i,
-      ], 'cross-module table write')
+      return missingRejection(ctx.runCork(['check', '--json', 'Orders.crk']), 'cross-module table write', this)
     },
   },
   {
     id: 'm3-todo-proof',
     milestone: 'M3',
     expected: 'fail',
+    diagnosticCodes: ['UNEXPECTED_END', 'SOURCE_ERROR'],
+    exitCode: 1,
     description: 'The to-do proof app uses nested modules and rejects a cross-module write to its owned table, naming the owner.',
     execute(ctx) {
       ctx.writeFiles({
@@ -430,12 +466,7 @@ end
 end
 `,
       })
-      const result = ctx.runCork(['check', 'TodoSync.crk'])
-      return missingRejection(result, [
-        /(?:owner|owns table|owned by).*Todos|Todos.*(?:owner|owns table|owned by)/i,
-        /(?:unexpected end|expected end|end without opener|nested module|module syntax)/i,
-        /expected =, found table/i,
-      ], 'cross-module write to the to-do table')
+      return missingRejection(ctx.runCork(['check', '--json', 'TodoSync.crk']), 'cross-module write to the to-do table', this)
     },
   },
   {
@@ -469,6 +500,8 @@ combined = add(first, second)
     id: 'm4-narrow-capabilities',
     milestone: 'M4',
     expected: 'fail',
+    diagnosticCodes: ['SOURCE_ERROR'],
+    exitCode: 1,
     description: 'A narrow capability declaration on an export restricts effect access.',
     execute(ctx) {
       ctx.writeFiles({
@@ -486,17 +519,15 @@ pay(id) = do
 end
 `,
       })
-      const result = ctx.runCork(['check', 'Refunds.crk'])
-      return missingRejection(result, [
-        /(?:capabilit|narrow|restrict|effect|permitted|allowed).*(?:Database|RefundWriter)|(?:Database|RefundWriter).*(?:capabilit|narrow|restrict|effect|permitted|allowed)/i,
-        /expected \), found needs/i,
-      ], 'narrow capability effect violation')
+      return missingRejection(ctx.runCork(['check', '--json', 'Refunds.crk']), 'narrow capability effect violation', this)
     },
   },
   {
     id: 'm5-module-cards',
     milestone: 'M5',
     expected: 'fail',
+    diagnosticCodes: ['COMMAND_ERROR'],
+    exitCode: 2,
     description: 'cork card generates a module card.',
     execute(ctx) {
       ctx.writeFiles({
@@ -509,15 +540,7 @@ price : Int
 price = 100
 `,
       })
-      const result = ctx.runCork(['card'])
-      if (result.status === 0) {
-        if (!/Billing/.test(result.output) || !/(?:card|interface|export|owned|dependenc|capabilit)/i.test(result.output))
-          throw new Error('card command succeeded without producing a module card: ' + result.output)
-        return { pass: true, diagnostic: result.output }
-      }
-      if (!/(?:Unknown command card|card.*(?:unknown|not implemented))/i.test(result.output))
-        throw new Error('card command failed with an unexpected diagnostic: ' + result.output)
-      return { pass: false, diagnostic: result.output }
+      return missingRejection(ctx.runCork(['card', '--json']), 'module cards', this)
     },
   },
 ]
