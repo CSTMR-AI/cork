@@ -2,7 +2,7 @@
   {
     "class": "A",
     "impact": "Publish a Markdown copy of each documentation and library page, link llms.txt to those copies and add llms-full.txt. Existing HTML addresses stay. Compiler, runtime, library and package behaviour are unchanged.",
-    "evidence": "llms.txt listed 20 HTML pages and the site served no Markdown. site/test.mjs checks that the copies exist, keep their code blocks, resolve their relative links and are served as text/markdown.",
+    "evidence": "llms.txt listed 50 HTML pages and the site served no Markdown. site/test.mjs checks that the copies exist, preserve inline and block code, resolve relative links and fragments and are served as text/markdown.",
     "migration": "No changes to applications, existing links or compiler pins required. A reader that followed an HTML link from llms.txt now gets the Markdown copy.",
     "rollback": "Restore the prior site sources and the tooling guide and rebuild the documentation.",
     "regression": "site/test.mjs",

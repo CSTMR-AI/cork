@@ -2,25 +2,30 @@
 // They come from the same sources and inventories as the HTML pages.
 import { posix } from 'node:path'
 import MarkdownIt from 'markdown-it'
+import { parser, Table } from '@lezer/markdown'
 import { catalog, commandInfo } from '../lang/project/help.mjs'
 
 const md = new MarkdownIt({html:false})
 export const markdownPath = path=>path.replace(/\.html(?=$|#)/,'.md')
 
-// Change link targets and leave every other byte, including code blocks, alone.
+// markdown-it provides block line numbers. Lezer gives the exact source range
+// of each destination, including those in reference definitions and tables.
+const markdown = parser.configure(Table)
 export function relink(source,change) {
-  const links = new Set(), code = new Set()
-  for (const t of md.parse(source,{})) {
-    if (t.type==='fence' || t.type==='code_block')
-      for (let line=t.map[0];line<t.map[1];line++) code.add(line)
-    for (const child of t.children || [])
-      if (child.type==='link_open') links.add(child.attrGet('href'))
-  }
-  return source.split('\n').map((line,i)=>code.has(i)?line:
-    line.replace(/\]\(([^()\s]+)\)/g,(match,target)=>{
-      const href = md.normalizeLink(target)
-      return links.has(href)?']('+change(href)+')':match
-    })).join('\n')
+  let result = '', cursor = 0
+  markdown.parse(source).iterate({enter({name,node,from,to}) {
+    if (name!=='URL' || node.parent.name==='Autolink') return
+    const dest = md.helpers.parseLinkDestination(source,from,to)
+    if (!dest.ok || dest.pos!==to) return
+    const href = md.normalizeLink(dest.str)
+    if (!md.validateLink(href)) return
+    const target = change(href)
+    if (target===href) return
+    if (source[from]==='<') { from++; to-- }
+    result += source.slice(cursor,from)+target
+    cursor = to
+  }})
+  return result+source.slice(cursor)
 }
 
 const fence = (lang,text)=>'~~~'+lang+'\n'+text.replace(/\n$/,'')+'\n~~~'
@@ -30,7 +35,7 @@ export function cliMarkdown() {
     'In a checkout, substitute `node lang/cork` for `cork`. In an application, use `npx --no-install cork`.','',
     ...catalog.flatMap(({name})=>{
       const {usage,summary,notes,examples,options,execution} = commandInfo(name)
-      return ['## cork '+name,'',summary+'. Execution scope: '+execution+'.','',fence('text',usage),'',
+      return ['<a id="'+name+'"></a>','','## cork '+name,'',summary+'. Execution scope: '+execution+'.','',fence('text',usage),'',
         ...notes.flatMap(n=>[n,'']),
         ...Object.entries(options).map(([key,value])=>'- `'+key+'` '+value),
         ...(examples.length?['',fence('sh',examples.join('\n'))]:[]),'']

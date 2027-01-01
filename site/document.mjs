@@ -145,6 +145,11 @@ export function fromMarkdown(page,{search,files,lessons,download,routes,report,t
       t.attrSet('class','lead')
     }
     for (const child of t.children || []) {
+      if (child.type==='image') {
+        const src = child.attrGet('src')
+        if (src && !links.has(src) && !/^(?:[a-z]+:|#|\/)/i.test(src))
+          links.set(src,linkFrom(page.path,posix.join(posix.dirname(page.file),src)))
+      }
       if (child.type!=='link_open') continue
       const href = child.attrGet('href')
       if (page.key==='samples' && href.startsWith(localPlayground)) {
@@ -170,7 +175,8 @@ export function fromMarkdown(page,{search,files,lessons,download,routes,report,t
   if (page.key==='implementation') {
     html += architectureTable(report,page,search)
     markdown += '\n| Milestone | Case | Behaviour under test | Status |\n| --- | --- | --- | --- |\n'+
-      report.cases.map(c=>'| '+[c.milestone,'`'+c.id+'`',c.description,status(c)].join(' | ')+' |').join('\n')+'\n'
+      report.cases.map(c=>'| '+[c.milestone,'`'+c.id+'`',c.description,status(c)]
+        .map(cell=>cell.replaceAll('|','\\|')).join(' | ')+' |').join('\n')+'\n'
   }
   const base = rootFor(page.path)
   if (page.key==='prompts' && download.source) {

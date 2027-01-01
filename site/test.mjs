@@ -9,6 +9,8 @@ import MarkdownIt from 'markdown-it'
 import { buildSite, out } from './build.mjs'
 import { baseline, cases } from '../conformance/cases.mjs'
 import { guides } from './pages.mjs'
+import { relink } from './llm.mjs'
+import { slug } from './markup.mjs'
 import { server } from './server.mjs'
 import { reserved } from '../lang/checker/source.mjs'
 import { catalog } from '../lang/project/help.mjs'
@@ -231,25 +233,67 @@ test('the README, editable agent prompts and first working answer agree',async (
   assert.deepEqual(answer.checks.map(c=>c.status),['Passed','Passed','Passed'])
 })
 
-test('agents get a Markdown edition of each page with working links and unchanged code',async()=>{
-  const code = text=>md.parse(text,{}).filter(t=>t.type==='fence').map(t=>t.content)
-  for (const page of guides) {
+test('relink edits only parsed destinations, including images and reference definitions',()=>{
+  const sample = prefix=>[
+    '`[example](a.md)` and ](a.md) and [real]('+prefix+'a.md) and ``[more](a.md)``',
+    '\\[escaped](a.md) [label](<'+prefix+'a.md> "title ](a.md)") ![alt]('+prefix+'a(b).png "image")',
+    '', '    [indented](a.md)', '', '~~~', '[fenced](a.md)', '~~~', '',
+    '[reference][ref] and ![picture][ref]', '', '[ref]: '+prefix+'a.md "title"', '',
+    '| Example | Link |', '| --- | --- |', '| `[same](a.md)` | [same]('+prefix+'a.md) |'
+  ].join('\r\n')
+  assert.equal(relink(sample(''),href=>'docs/'+href),sample('docs/'))
+})
+
+test('documentation, starter and library pages advertise Markdown copies with unchanged code',()=>{
+  const code = text=>md.parse(text,{}).flatMap(t=>t.children || [t])
+    .filter(t=>['fence','code_block','code_inline'].includes(t.type)).map(t=>t.content)
+  const starter = {path:'docs/starter-guide.html',file:'lang/project/agent.md'}
+  for (const page of [...guides,starter,...state.modules]) {
     const twin = page.path.replace(/html$/,'md')
     assert(artifacts.has(twin),twin)
-    if (page.key!=='cli') assert.deepEqual(code(html(twin)),code(read(page.file)),twin)
-    const link = pages.get(page.path).all.find(n=>attr(n,'type')==='text/markdown')
-    assert.equal(attr(link,'href'),posix.basename(twin),page.path)
+    if (page.file) {
+      const source = code(read(page.file))
+      if (page.key==='implementation') source.push(...cases.map(c=>c.id))
+      assert.deepEqual(code(html(twin)),source,twin)
+    }
+    const link = pages.get(page.path).all.find(n=>n.tagName==='link' && attr(n,'rel')==='alternate' && attr(n,'type')==='text/markdown')
+    assert.equal(link && attr(link,'href'),posix.basename(twin),page.path)
   }
-  const texts = [...artifacts].filter(path=>path.endsWith('.md') || /^llms.*\.txt$/.test(path))
-  const missing = []
-  for (const from of texts) for (const t of md.parse(html(from),{})) for (const child of t.children || []) {
-    if (child.type!=='link_open') continue
-    const href = child.attrGet('href')
-    if (/^[a-z]+:/i.test(href) || href.startsWith('#')) continue
-    const target = posix.join(posix.dirname(from),decodeURIComponent(href.split('#')[0]))
-    if (!artifacts.has(target)) missing.push(from+' links to missing '+href)
+})
+
+test('Markdown editions and both llms files resolve local files and fragments',()=>{
+  const reader = new MarkdownIt({html:true})
+  const targets = new Map(fragments), links = [], missing = []
+  targets.set('playground.html',names)
+  for (const from of artifacts) {
+    if (!from.endsWith('.md') && !/^llms.*\.txt$/.test(from)) continue
+    const text = html(from), ids = new Set()
+    assert.doesNotMatch(text,/mida\.so|googletagmanager\.com|google-analytics\.com/i,from)
+    targets.set(from,ids)
+    for (const n of nodes(parse(reader.render(text)))) {
+      assert.notEqual(n.tagName,'script',from)
+      if (attr(n,'id')) ids.add(attr(n,'id'))
+      if (/^h[1-6]$/.test(n.tagName)) {
+        const base = slug(content(n))
+        let id = base, i = 0
+        while (ids.has(id)) id = base+'-'+(++i)
+        ids.add(id)
+      }
+      const href = attr(n,'href') ?? attr(n,'src')
+      if (href!==undefined) links.push([from,href])
+    }
+  }
+  for (const [from,href] of links) {
+    if (/^[a-z]+:/i.test(href)) continue
+    const [relative,fragment] = href.split('#').map(decodeURIComponent)
+    const target = relative?posix.join(posix.dirname(from),relative):from
+    if (relative.startsWith('/') || !artifacts.has(target)) missing.push(from+' links to missing '+href)
+    else if (fragment && !targets.get(target)?.has(fragment)) missing.push(from+' links to missing section '+href)
   }
   assert.deepEqual(missing,[])
+})
+
+test('the agent index links to Markdown and the local server serves it as text/markdown',async()=>{
   for (const name of ['library/Text.md','docs/agent.md','docs/cli.md']) assert(html('llms.txt').includes('('+name+')'),name)
   const full = html('llms-full.txt')
   for (const text of ['Source: docs/agent.md','Source: docs/spec.md','## cork check','## Text.trim']) assert(full.includes(text),text)
