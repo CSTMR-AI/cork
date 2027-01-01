@@ -208,3 +208,130 @@ test('a dependency from outside the source directory can be read by its resolved
   assert.deepEqual(result.cards[0].facts.data.types.find(t=>t.name==='Money'),{name:'Money',visibility:'opaque'})
   assert.doesNotMatch(JSON.stringify(result.cards[0].facts),/minor/)
 })
+
+test('a headerless Main is private, as are descendants of a private child',t=>{
+  const {run,card,write} = fixture(t,{'Scratch.crk':`owns table hidden
+test "internal check" do expect true end`})
+  assert.deepEqual(card().cards,[])
+  assert.doesNotMatch(run('card').stdout,/Main|hidden|internal check/)
+  write('Public.crk',`module Public export ()
+  module Internal export (Child)
+    module Child export ()
+      test "internal check" do expect true end
+    end
+  end
+end`)
+  assert.deepEqual(card().cards.map(c=>c.module),['Public'])
+  for (const name of ['Main','Public.Internal','Public.Internal.Child']) {
+    const result = card(name)
+    assert.equal(result.status,1)
+    assert.equal(result.diagnostics[0].code,'MODULE_NOT_FOUND')
+    assert.equal(result.cards,undefined)
+    assert.doesNotMatch(JSON.stringify(result),/hidden|internal check/)
+  }
+})
+
+test('an explicitly named Main is public',t=>{
+  const {card} = fixture(t,{'Main.crk':'module Main export ()'})
+  assert.deepEqual(card('Main').cards.map(c=>c.module),['Main'])
+})
+
+test('required capabilities cover public signatures including methods and providers',t=>{
+  const {card,run} = fixture(t,{'App.crk':`module App export (Wire, Send, supply, items_view)
+service Wire do
+  go : Int -> Int
+  next : () -> Int
+end
+interface Send(a) do send : a -> Int end
+provider supply : Wire needs Clock do
+  go(x) = x
+  next() = Clock.now()
+end
+owns table items
+publishes view items_view
+service Private do other : Int -> Int end`})
+  const {facts} = card('App').cards[0]
+  assert.deepEqual(facts.interface.find(e=>e.name==='Wire').methods.map(m=>m.needs),[['App.Wire'],['App.Wire']])
+  assert.deepEqual(facts.interface.find(e=>e.name==='Send').methods[0].needs,[])
+  assert.deepEqual(facts.interface.find(e=>e.name==='supply').needs,['Clock'])
+  assert.deepEqual(facts.capabilities,{required:['App.Wire','Clock','Database'],granted:[]})
+  assert.match(run('card').stdout,/required App\.Wire, Clock, Database/)
+})
+
+test('cards include resolved qualifiers and owners while masking private dependencies',t=>{
+  const {card,run} = fixture(t,{'App.crk':`module App export (A, B)
+  module B export (y, Inner)
+    y : Int
+    y = 42
+    module Inner export (z)
+      z : Int
+      z = 0
+    end
+  end
+  module Secret export (value)
+    value : Int
+    value = 1
+  end
+  module A export (x)
+    x : Int
+    x = B.y + B.Inner.z + Secret.value
+  end
+end`})
+  const result = card('App.A'), human = run('card','App.A')
+  assert.deepEqual(result.cards[0].facts.dependencies,
+    {imports:[],uses:[],nested:[],implicit:['(private)','App.B','App.B.Inner']})
+  assert.match(human.stdout,/implicit \(private\), App\.B, App\.B\.Inner/)
+  assert.doesNotMatch(JSON.stringify(result)+human.stdout,/Secret/)
+})
+
+test('a nested reference records its parent qualifier and private imports stay anonymous',t=>{
+  const {card} = fixture(t,{'App.crk':`module App export (Client, Parent)
+  module Parent export (Child)
+    module Child export (T)
+      type T = { value: Int }
+    end
+  end
+  module Internal export ()
+  end
+  module Client export (identity)
+    uses App.Internal
+    import App.Internal
+    identity : Parent.Child.T -> Parent.Child.T
+    identity(x) = x
+  end
+end`})
+  assert.deepEqual(card('App.Client').cards[0].facts.dependencies,{
+    imports:['(private)'],uses:['(private)'],nested:[],implicit:['App.Parent','App.Parent.Child']
+  })
+})
+
+test('card repairs distinguish representation exports from imports and check the repaired source',t=>{
+  const bare = 'module App export (V)\nopaque type V = { hidden: Int }'
+  const {write,card,run} = fixture(t,{'App.crk':bare})
+  for (const [file,source,repair] of [
+    ['App.crk',bare,/export (?:the bare type )?V\b/i],
+    ['Client.crk','module Client export ()\nimport App (V)',/import (?:the bare type )?V\b/i]
+  ]) {
+    write(file,source.replace('(V)','(V(..))'))
+    const result = card()
+    assert.equal(result.status,1)
+    assert.match(result.diagnostics[0].suggestion,repair)
+    assert.match(run('card').stderr,repair)
+    write(file,source)
+    assert.equal(card().status,0)
+  }
+})
+
+test('card boundary repairs match the failing declaration',t=>{
+  const {write,card} = fixture(t,{'App.crk':'module App export ()'})
+  for (const [source,repair] of [
+    ['module App export ()\nowns table items\npublishes view items_view',/items_view.*export|export.*items_view/i],
+    ['module App export (v)\npublishes view v from missing',/local table.*missing/i],
+    ['module App export (Wire needs Clock)\nservice Wire do go : Int -> Int end',/needs.*value|remove.*needs/i],
+    ['module App export (Missing)',/declare.*Missing|remove.*Missing/i],
+    ['module Review export ()',/file.*header|rename.*file/i]
+  ]) {
+    write('App.crk',source)
+    assert.match(card().diagnostics[0].suggestion,repair)
+  }
+})

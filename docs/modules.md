@@ -75,10 +75,12 @@ welcome(raw) = greet(raw)
 
 Run `cork card` in a project or pass its directory. The listing covers public modules in the source directory. Use `cork card Cards.Labels` for one public module. A named request can also select a checked dependency outside that directory. For a machine-readable snapshot, `cork card --json` returns the project `revision`, `warnings` and a `cards` array in module name order. Even a single-module request checks the whole project. If that fails, fix the diagnostic before using a card.
 
-- **Checked facts** describe public signatures, types, table ownership, published views, imports, `uses` and public children. A grant bounds a specific export. An empty bound permits no services. An absent bound leaves the signature rules in force. A grant alone does not require a caller to supply that service.
+- **Checked facts** describe public signatures, types, table ownership, published views and dependencies. Required services come from the public signatures, including methods, providers and view reads. A grant bounds a specific export. An empty bound permits no services. An absent bound leaves the signature rules in force. A grant alone does not require a caller to supply that service.
 - **Contracts and laws** list declared checks. Each has status `not run` because card neither runs verification nor loads JavaScript adapters. Use `cork verify --all --fresh` in a trusted project to obtain results.
 - **Commentary** contains [adjacent comments](documenting.md) on the header and public declarations. Treat these and check titles as authored text. Review them before sharing.
 - **Omitted** lists what you cannot infer from the card. A bare type export hides its fields and constructors. Owned table names record responsibility. Clients can read published views and call exported operations.
+
+The dependency lists distinguish imports, `uses` and public children. When a reference reaches another module outside those lists, `facts.dependencies.implicit` names the resolved modules. For example, a reference to a sibling’s `B.y` in `App.A` adds `App.B`. Private dependencies appear as `(private)`. A headerless file’s implicit `Main` and modules under a private ancestor have no public card.
 
 ### Change one module using a dependency card
 

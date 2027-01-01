@@ -13,7 +13,7 @@ Preview 2 and `0.1.0-preview.3` accepted all four cases. Read [Upgrade Cork](doc
 
 ### Other changes
 
-- [Module cards](docs/modules.md#read-a-module-card) describe public boundaries, declared checks, commentary and omissions. Use `cork card --json` for a project snapshot or name one public module.
+- [Module cards](docs/modules.md#read-a-module-card) describe public boundaries, required services, resolved dependencies, declared checks, commentary and omissions. Use `cork card --json` for a project snapshot or name one public module.
 
 - Bounded exports now distinguish a database read reached through a concrete error-union constraint from an unrelated read in a recursive implementation ([#49](https://github.com/CSTMR-AI/cork/issues/49)).
 - [Export bounds](docs/services.md#limit-the-services-an-export-can-use) check the services a function may require. Architecture diffs report changes to those bounds.

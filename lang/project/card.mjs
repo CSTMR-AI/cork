@@ -6,6 +6,28 @@ import { fanInWarnings } from './arch.mjs'
 const omitted = ['Private declarations and modules', 'Hidden type representations',
   'Bodies, provider state and adapter details', 'Verification results', 'Other comments']
 
+// Linker visibility tracks nested exports. A root also needs a public header.
+const publicModule = m=>m.header && m.visible
+const dependencyName = m=>publicModule(m) ? m.name : '(private)'
+
+function dependenciesOf(m) {
+  const nested = m.children.filter(publicModule).map(c=>c.name)
+  const dependencies = {imports:[],uses:[],nested}
+  for (const {dep,imported,uses} of m.imports.values()) {
+    if (imported) dependencies.imports.push(dependencyName(dep))
+    if (uses) dependencies.uses.push(dependencyName(dep))
+  }
+  // As in arch, a qualifier and the owner reached through it may differ.
+  // Keep references outside the declared lists distinct from actual imports.
+  const listed = new Set([...m.imports.keys(),...nested])
+  const implicit = new Set()
+  for (const edges of [m.qualifiers,m.qualifiedOwners]) {
+    for (const dep of edges) if (!listed.has(dep.name)) implicit.add(dependencyName(dep))
+  }
+  if (implicit.size) dependencies.implicit = [...implicit].sort()
+  return dependencies
+}
+
 // Only adjacent, whole-line comments on public declarations are documentation.
 // Never slice a declaration out of source: its body may contain private names.
 function moduleCard(m,{display,origins},constants,services) {
@@ -72,7 +94,8 @@ function moduleCard(m,{display,origins},constants,services) {
         entry.methods = [{name:'read',type:'Int -> Maybe('+d.storage.row+')',needs:entry.needs,given:[],fails:[]}]
         break
     }
-    for (const service of entry.needs || []) required.add(service)
+    for (const signature of [entry,...(entry.methods || [])])
+      for (const service of signature.needs || []) required.add(service)
     for (const service of entry.bound || []) granted.add(service)
     exports.push(entry)
   }
@@ -88,13 +111,7 @@ function moduleCard(m,{display,origins},constants,services) {
     if (published.has(d) && ['service','interface'].includes(d.kind))
       for (const method of d.methods) if (method.kind === 'law') claim(method,display(d.id))
   }
-  const dependencies = {imports:[],uses:[],nested:m.children.filter(c=>c.visible).map(c=>c.name)}
-  for (const {dep,imported,uses} of m.imports.values()) {
-    if (!dep.visible) continue
-    if (imported) dependencies.imports.push(dep.name)
-    if (uses) dependencies.uses.push(dep.name)
-  }
-  const facts = {interface:exports,data:{types,tables,views},dependencies,
+  const facts = {interface:exports,data:{types,tables,views},dependencies:dependenciesOf(m),
     capabilities:{required:[...required].sort(),granted:[...granted].sort()}}
   return {module:m.name,facts,contracts,commentary,omitted}
 }
@@ -104,10 +121,10 @@ export function moduleCards({project,revision,checked,moduleGraph},target) {
   for (const {graph} of checked) {
     const constants = new Set(graph.items.filter(d=>d.kind === 'eq' && d.params === null).map(d=>d.id))
     const services = new Set()
-    for (const m of graph.order) if (m.visible)
+    for (const m of graph.order) if (publicModule(m))
       for (const item of m.exports.values()) if (item.space === 'service') services.add(item.key)
     for (const m of graph.order) {
-      if (!m.visible) continue
+      if (!publicModule(m)) continue
       visible.add(m.name)
       // List project sources by default. A caller can also request a
       // checked dependency from a search directory by its public name.
