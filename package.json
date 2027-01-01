@@ -60,6 +60,7 @@
     "test:docs": "node --test --test-isolation=none site/test.mjs lang/docs-examples.test.mjs lang/docs-guides.test.mjs",
     "test:recipes": "node lang/cork verify examples/recipes/src/Feed.crk --all --fresh --summary && node lang/cork build examples/recipes && vitest run examples/recipes/recipes.test.mjs",
     "test:browser": "node lang/cork build examples/recipes && node site/browser.mjs",
+    "uat": "node site/uat/run.mjs",
     "test:offline": "node lang/playground/browser.mjs",
     "test:playground": "node --test --test-isolation=none lang/playground/playground.test.mjs",
     "test:compat": "node --test --test-isolation=none scripts/stability/policy.test.mjs && node scripts/stability/check.mjs",

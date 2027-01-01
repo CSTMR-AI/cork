@@ -1,0 +1,13 @@
+[
+  {
+    "class": "A",
+    "decision_sections": [],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "Document and exercise website acceptance journeys before publication. The checks run in contributor CI and leave Cork commands, language, runtime and application contracts unchanged.",
+    "evidence": "An English playground could list Prueba un programa without a release review failure. The website report now records that label and captures the list for review.",
+    "migration": "Keep the existing application pin. Reviewers attach the UAT report and inspect desktop and mobile screenshots.",
+    "rollback": "Revert the site acceptance workflow, tests and release checklist together. No application rollback is needed.",
+    "regression": "site/uat/rules.test.mjs and the browser journeys in site/uat/UATS.md run by site/uat/run.mjs"
+  }
+]

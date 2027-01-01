@@ -44,6 +44,10 @@ Check that [the repository](https://github.com/CSTMR-AI/cork), [the issue tracke
 
 The repository preview image is [assets/social-preview.png](assets/social-preview.png). The static site output is `dist/`. A static host must support nested paths, local JavaScript, Blob workers and downloads. The site needs no API credentials or application server.
 
+### Visual review before publish
+
+Before any corklang.dev publish, run `npm run uat` against the candidate site. Follow the instructions in `site/uat/UATS.md`. A reviewer must look at the UAT run’s screenshots at both desktop and mobile widths. Attach the UAT report to the publish request. Code review alone is not enough.
+
 ## Prepare the npm preview
 
 The CLI is called `cork`. The package name is `@cstmr-ai/cork`. The unscoped package belongs to another project. GitHub and npm manage organization membership independently. Before a public release, confirm control of the `cstmr-ai` scope on npm and the publishing rights of the intended release account. Use two-factor authentication and keep tokens out of the repository.

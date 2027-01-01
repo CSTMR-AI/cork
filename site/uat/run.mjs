@@ -1,0 +1,135 @@
+import { execFileSync } from 'node:child_process'
+import { once } from 'node:events'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { resolve } from 'node:path'
+import { stripVTControlCharacters } from 'node:util'
+import { chromium } from 'playwright-core'
+import { server } from '../server.mjs'
+import { optimize } from '../mida.mjs'
+import { classify } from './rules.mjs'
+import { journeys } from './journeys.mjs'
+import { sweep } from './sweep.mjs'
+
+const local = !process.env.BASE_URL
+const output = 'uat-report'
+await mkdir(output+'/screenshots',{recursive:true})
+const spec = await readFile(new URL('UATS.md',import.meta.url),'utf8')
+const results = [...spec.matchAll(/^\| (UAT-[A-Z]+-\d+) \|/gm)].map(([,id])=>({
+  id,checks:0,failures:[],screenshots:[]
+}))
+const report = {timestamp:new Date().toISOString(),results}
+try {
+  report.runnerCommit = execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim()
+} catch { /* A site checkout can be an extracted archive. */ }
+
+function result(id) {
+  const row = results.find(r=>r.id===id)
+  if (!row) throw new Error('Undocumented UAT '+id)
+  return row
+}
+function fail(id,page,message) {
+  message = stripVTControlCharacters(message)
+  const url = new URL(page.url())
+  console.log(id,url.pathname,page.viewportSize().width,message.split('\n')[0].slice(0,150))
+  result(id).failures.push({page:url.pathname,width:page.viewportSize().width,message})
+}
+async function shot(id,page,label='') {
+  const row = result(id)
+  const file = `screenshots/${id}-${page.viewportSize().width}${label?'-'+label:''}.png`
+  if (row.screenshots.includes(file)) return
+  try {
+    await page.screenshot({path:output+'/'+file,animations:'disabled'})
+    row.screenshots.push(file)
+  } catch (e) { fail(id,page,'Screenshot failed. '+e.message) }
+}
+async function check(id,page,task,capture=true) {
+  const row = result(id)
+  row.checks++
+  const before = row.failures.length
+  try {
+    const errors = await task()
+    for (const message of errors || []) fail(id,page,message)
+  } catch (e) { fail(id,page,e.message) }
+  if (capture) await shot(id,page)
+  else if (row.failures.length>before) await shot(id,page,'failure')
+}
+
+async function writeReport() {
+  for (const row of results) {
+    if (!row.checks) row.failures.push({message:'Journey did not run'})
+    if (!row.screenshots.length) row.failures.push({message:'Missing screenshot'})
+    row.status = row.failures.length?'fail':'pass'
+    row.policy = classify(row.id,row.failures.map(f=>f.message))
+    if (row.policy==='unexpected pass') console.warn('Review known-failures.json for '+row.id)
+  }
+  const total = results.length
+  const passed = results.filter(r=>r.status==='pass').length
+  const blocking = results.filter(r=>r.policy==='blocking').length
+  report.totals = {total,passed,failed:total-passed,known:total-passed-blocking,blocking}
+  const lines = ['# Cork website acceptance run','',
+    'Target '+report.target,'','Build '+(report.build || 'unavailable'),'',
+    'Runner '+(report.runnerCommit || 'unavailable')+' · Chromium '+report.chromium+' · '+report.timestamp,'',
+    `${report.pages || 0} pages · ${report.links || 0} internal destinations`,'',
+    `${total} journeys · ${passed} passed · ${total-passed} failed · ${total-passed-blocking} known · ${blocking} blocking`,'',
+    '| ID | Result | Policy | Screenshots |','| --- | --- | --- | --- |']
+  for (const row of results) {
+    const links = row.screenshots.map(s=>'['+s.slice(('screenshots/'+row.id+'-').length,-4)+']('+s+')')
+    lines.push(`| ${row.id} | ${row.status} | ${row.policy} | ${links.join(' ')} |`)
+  }
+  for (const row of results.filter(r=>r.failures.length)) {
+    lines.push('','## '+row.id,'')
+    for (const f of row.failures) {
+      const where = f.page?f.page+' · '+f.width+'px · ':''
+      lines.push('- '+where+f.message.replace(/\s+/g,' ').replaceAll('<','&lt;'))
+    }
+  }
+  await writeFile(output+'/report.json',JSON.stringify(report,null,2)+'\n')
+  await writeFile(output+'/report.md',lines.join('\n')+'\n')
+  console.log(report.totals,output+'/report.md')
+  if (blocking) process.exitCode = 1
+}
+
+let host, browser
+try {
+  if (local) {
+    await readFile('dist/.cork-docs').catch(()=>{throw new Error('Build dist with node site/build.mjs first.')})
+    host = server(resolve('dist')).listen(0,'127.0.0.1')
+    await once(host,'listening')
+  }
+  const input = local?'http://127.0.0.1:'+host.address().port+'/':process.env.BASE_URL
+  if (!URL.canParse(input)) throw new Error('Invalid BASE_URL')
+  const base = new URL(input)
+  if (!['http:','https:'].includes(base.protocol) || base.username || base.password || base.search || base.hash)
+    throw new Error('Expected an HTTP(S) site root without credentials, query or fragment.')
+  if (!base.pathname.endsWith('/')) base.pathname+='/'
+  report.target = base.href
+  browser = await chromium.launch({executablePath:process.env.CHROMIUM})
+  report.chromium = browser.version()
+  console.log('Testing',base.href,'in Chromium',report.chromium)
+  const suite = {base,local,check,shot,report}
+  for (const mobile of [false,true]) {
+    const viewport = mobile?{width:360,height:800}:{width:1440,height:900}
+    const context = await browser.newContext({viewport,isMobile:mobile,hasTouch:mobile,colorScheme:'light'})
+    try {
+      await context.grantPermissions(['clipboard-read','clipboard-write'],{origin:base.origin})
+      if (local) await context.route(optimize,r=>r.fulfill({contentType:'text/javascript',body:''}))
+      const page = await context.newPage()
+      page.setDefaultTimeout(8000)
+      page.setDefaultNavigationTimeout(25000)
+      const consoleId = 'UAT-CONSOLE-01'
+      result(consoleId).checks++
+      page.on('pageerror',e=>fail(consoleId,page,e.message))
+      page.on('console',m=>{
+        if (m.type()==='error') fail(consoleId,page,m.location().url.split('?')[0]+' '+m.text().slice(0,300))
+      })
+      await journeys(page,suite)
+      await shot(consoleId,page)
+      console.log('Completed interactions at '+viewport.width+'px')
+      if (!mobile) await sweep(page,suite)
+    } finally { await context.close() }
+  }
+} finally {
+  host?.close()
+  await browser?.close()
+  await writeReport()
+}

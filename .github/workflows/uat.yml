@@ -1,0 +1,44 @@
+name: Website UAT
+
+on:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: Site root to test
+        type: string
+        required: false
+        default: https://corklang.dev
+
+permissions:
+  contents: read
+
+jobs:
+  website-uat:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts
+      - run: node --test site/uat/rules.test.mjs
+      - run: npx playwright-core install --with-deps --only-shell chromium
+      - name: Build candidate site
+        if: github.event_name == 'pull_request'
+        run: node site/build.mjs
+      - name: Run website acceptance tests
+        env:
+          BASE_URL: ${{ github.event_name == 'workflow_dispatch' && (inputs.base_url || 'https://corklang.dev') || '' }}
+        run: npm run uat
+      - name: Upload UAT report and screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: website-uat
+          path: uat-report/
+          if-no-files-found: warn
