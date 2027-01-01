@@ -133,6 +133,8 @@ function checkFile(source,tree,library,runnable = false,graph) {
   const tests = []
   const providers = new Map()
   services.add('Js')
+  if (graph?.hasTables) services.add('Database')
+  const simulated = id => ['Console','Clock'].includes(id) || (graph?.hasTables && id === 'Database')
   const serviceDefs = new Map()
   function define(id, t, sig = {}) {
     if (globals.has(id)) error(sig, 'duplicate declaration ' + id)
@@ -329,6 +331,8 @@ function checkFile(source,tree,library,runnable = false,graph) {
       error(node,'unknown name ' + node.id,{code:'UNKNOWN_NAME',actual:node.id,names:[...names]})
     }
     if (g.service && !library && !serviceDefs.get(g.service).builtin) node.providerMethod = true
+    if (ctx.atomic && (g.needs.length || g.type.params?.some(p => p.block)))
+      error(node,ctx.atomic.kind+' requires direct table access or pure helpers')
     if (ctx.providerService && g.service === ctx.providerService)
       error(node,'provider method cannot call its own service')
     if (!direct && (g.needs.length || g.fails.length)) error(node,'effectful function requires a block position')
@@ -356,6 +360,19 @@ function checkFile(source,tree,library,runnable = false,graph) {
     return t
   }
   function call(x,ctx,expected) {
+    if (x.storage) {
+      const {op,key,row} = x.storage
+      if (ctx.atomic && !ctx.atomic.keys.includes(key)) error(x,key+' outside declared '+ctx.atomic.kind)
+      if (ctx.atomic && op === 'migrate') error(x,'cannot migrate inside '+ctx.atomic.kind)
+      const args = op === 'migrate' ? [] : op === 'read' ? [int] : [int,type(row)]
+      if (args.length !== x.args.length) error(x,op+' expects '+args.length+' arguments')
+      x.args.forEach((arg,i) => {
+        if (arg.label) error(arg,'table operations take positional arguments')
+        infer(arg,ctx,args[i])
+      })
+      ctx.effects.needs.add('Database')
+      return op === 'read' ? type('Maybe',type(row)) : unit
+    }
     if (x.callee.kind === 'ref' && x.callee.id === 'snapshot' && ctx.test &&
         x.args.length === 1 && x.args[0].kind === 'ref') {
       const id = x.args[0].id
@@ -436,7 +453,13 @@ function checkFile(source,tree,library,runnable = false,graph) {
   }
   function expression(x,ctx,expected) {
     const checkAt = (v,t) => infer(v,ctx,t)
+    if (ctx.atomic && (['parallel','race','timeout','with'].includes(x.kind) || x.kind === 'retry' && x.delay))
+      error(x,x.kind+' is not allowed inside '+ctx.atomic.kind)
     switch (x.kind) {
+      case 'transaction':
+        if (ctx.atomic) error(x,'nested transaction inside '+ctx.atomic.kind)
+        ctx.effects.needs.add('Database')
+        return infer(x.body,{ ...ctx,atomic:x,forbid:true,state:null,test:false },expected)
       case 'hole':
         if (!graph?.holes) error(x,'unfilled hole ?'+x.id+' — use cork hole '+x.id+' FILE')
         graph.holes.push({node:x,locals:new Map(ctx.locals)})
@@ -607,6 +630,11 @@ function checkFile(source,tree,library,runnable = false,graph) {
     }
   }
 
+  for (const d of items.filter(d => d.kind === 'migration')) {
+    const actual = effects()
+    infer(d.body,{ locals:new Map(),effects:actual,atomic:d },unit)
+    if (actual.fails.size) error(d,'migration must handle all failures')
+  }
   for (const provider of providers.values()) {
     if (!provider.state) continue
     const { type:t, value } = provider.state
@@ -706,7 +734,7 @@ function checkFile(source,tree,library,runnable = false,graph) {
           if (path.has(id)) error(d,'cyclic contract supply')
           const provider = required.get(id)
           if (!provider) {
-            if (!['Clock','Console'].includes(id) && !(d.integration && id === 'Js')) error(d,'missing contract supply ' + id)
+            if (!simulated(id) && !(d.integration && id === 'Js')) error(d,'missing contract supply ' + id)
             return
           }
           for (const n of provider.needs) verify(n,new Set(path).add(id))
@@ -720,7 +748,7 @@ function checkFile(source,tree,library,runnable = false,graph) {
     const actual = effects()
     nextSlot = 0
     supplied(d,{ locals:new Map(), effects:actual, test:true, claimsHandle:true },unit)
-    for (const n of actual.needs) if (!['Console','Clock'].includes(n) && !(d.integration && n === 'Js')) error(d,'missing test supply ' + n)
+    for (const n of actual.needs) if (!simulated(n) && !(d.integration && n === 'Js')) error(d,'missing test supply ' + n)
     tests.push(d.title)
   }
   // No constraint may disappear when its result is discarded or returned.

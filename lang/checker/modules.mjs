@@ -3,6 +3,7 @@ import { basename, dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parse, error } from './parser.mjs'
 import { preludeNames } from './prelude.mjs'
+import { declareTables, denyTable, linkTables } from './tables.mjs'
 import { tokenize } from './source.mjs'
 
 // Load once per physical file. Resolve imports relative to the importer, even
@@ -240,7 +241,8 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
   const root = initial.root
   // Keep source spelling separate from linker keys. A user name can never
   // spell a generated key, even when it contains double underscores.
-  const linked = !!projectSeparator || order.length > 1 || /\bPrelude\./.test(source) ||
+  const hasTables = order.some(m => m.decls.some(d => d.kind === 'table'))
+  const linked = hasTables || !!projectSeparator || order.length > 1 || /\bPrelude\./.test(source) ||
     root.decls.some(d => (d.kind === 'provider' || /^[A-Z]/.test(d.id) && d.kind !== 'impl') && preludeNames.has(d.id) ||
       // Foreign signatures are module values, including names like Json.decode.
       d.kind === 'foreign' && d.methods.some(op=>preludeNames.has(op.id)) ||
@@ -315,12 +317,13 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
         m.records.add(m.key(d.id))
         for (const c of d.constructors) add('value',c.id,c,d)
       }
-      if (['sig','provider','error'].includes(d.kind)) add('value',d.id,d)
+      if (['sig','provider','error','table','view'].includes(d.kind)) add('value',d.id,d)
       if (['interface','service'].includes(d.kind)) add(d.kind,d.id,d)
       if (['interface','foreign'].includes(d.kind))
         for (const op of d.methods) if (op.kind === 'sig') add('value',op.id,op,d)
     }
-    function listing(pos,entries,from,to) {
+    declareTables(m)
+    function listing(pos,entries,from,to,dependency) {
       for (const {id,expose} of entries || []) {
         const type = lookupBinding(from,'type',id)
         if (expose && (type?.d.kind !== 'data' || type.d.opaque || from !== m.scope && !type.exposed))
@@ -341,7 +344,11 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
           if (module && to === m.exports && m.parent && item.owner.parent === m.parent)
             recordQualifier(m,item.owner,pos)
         }
-        if (!found) error(pos,'unknown or private name '+id)
+        if (!found) {
+          const hidden = dependency && lookupBinding(dependency.scope,'value',id)
+          if (hidden?.d.kind === 'table') denyTable(pos,hidden)
+          error(pos,'unknown or private name '+id)
+        }
       }
     }
     if (m.header) listing(m.header,m.header.entries,m.scope,m.exports)
@@ -359,7 +366,7 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
           if (entries?.length)
             error(d,`declared dependency ${id} must be imported behind a qualifier (use import ${id} without a list)`)
         }
-        listing(d,entries,dep.exports,m.scope)
+        listing(d,entries,dep.exports,m.scope,dep)
       }
       for (const item of m.scope.values()) {
         if (item.space === 'service' && (item.id === m.name || item.id === 'Prelude' || lookupBinding(m.scope,'module',item.id)))
@@ -406,6 +413,8 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
   for (const m of order) inModule(m.file,m.text,()=>link(m))
   function link(m) {
     function missing({space,id,dep,prefix,name},pos) {
+      const hidden = dep && lookupBinding(dep.scope,space,name)
+      if (hidden?.d.kind === 'table') denyTable(pos,hidden)
       const message = 'unknown or private '+space+' '+id
       if (space==='value' && dep && pos.kind==='ref' && pos.text===prefix) {
         // Preserve the qualifier and any intervening trivia. A real private
@@ -413,7 +422,7 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
         const [dot,member] = tokenize(m.text).slice(pos.index+1).filter(t=>t.kind==='token')
         if (dot?.text==='.' && member?.text===name) {
           const names = [...dep.exports].filter(([k])=>k.startsWith('value:')).map(([,item])=>item.id)
-          error(member,message,lookupBinding(dep.scope,space,name) ? undefined : {actual:name,names})
+          error(member,message,hidden ? undefined : {actual:name,names})
         }
       }
       error(pos,message)
@@ -437,6 +446,8 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
       }
       return item?.key || prelude || id
     }
+    const findValue = (id,pos) => find('value',id,pos).entry
+    const linkAccess = linkTables(m,findValue)
     const visited = new WeakSet()
     function walk(x,pub = false,pattern = false) {
       if (!x || typeof x !== 'object' || visited.has(x)) return
@@ -444,6 +455,11 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
       context.set(x,m)
       if (x.name && x.args && /^[A-Z]/.test(x.name) && x.text !== '(')
         x.name = pattern ? use('value',x.name,x) : use('type',x.name,x,pub)
+      if (x.kind === 'transaction') linkAccess(x)
+      if (hasTables && x.kind === 'call' && x.callee.kind === 'select' && x.callee.value.kind === 'ref') {
+        const ref = x.callee.value
+        linkAccess(x,findValue(ref.id,ref))
+      }
       if (x.kind === 'ref') x.id = use('value',x.id,x)
       if (x.kind === 'record' && x.base) x.base = use('value',x.base,x)
       if (x.kind === 'call' && x.callee.id === 'snapshot' && x.args[0]?.kind === 'ref') {
@@ -483,6 +499,6 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
   for (const m of order) m.decls.forEach((item,index) => { item.checkIndex = m.name+':'+index })
   const display = text => linked ? text.replace(/[A-Za-z]\w*/g,id => origins.get(id) || id) : text
   const items = [...(root.header ? [root.header] : []),...order.flatMap(m => m.decls)]
-  return {root,order,context,origins,linked,display,spelling,entry,
+  return {root,order,context,origins,linked,display,spelling,entry,hasTables,
     items}
 }

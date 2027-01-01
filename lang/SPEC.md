@@ -122,6 +122,11 @@ In this EBNF, quoted tokens are literal, brackets mean optional, braces repeat, 
 file      = lines(item)
 item      = header | import | data | error | sig | eq | interface | impl
           | service | provider | foreign | test | law | contract
+          | table | view | migration | transaction
+table     = "owns" "table" n [":" ("Int" | "Bool" | "Text")]
+view      = "publishes" "view" n ["from" n]
+migration = "migration" n digits body
+transaction = "transaction" n "(" list(n) ")"
 header    = "module" U "export" "(" [list(export)] ")"
 export    = n | U ["(..)"]
 import    = "import" Q ["(" list(n | U ["(..)"]) ")"]
@@ -173,7 +178,7 @@ primary   = n | U | "state" | "?" n | lit | "(" E ")" | "(" E "," E ")"
           | "[" [list(E) ["," ".." E]] "]"
           | "{" [n "|"] list(n ":" E) "}"
           | "match" E "do" lines(P "->" E) "end"
-          | body | "attempt" body | supply body
+          | body | "attempt" body | supply body | "transaction" n body
           | "ensure" [n "=" E] "do" lines(step) "cleanup" n "do" lines(step) "end"
           | ("race" | "parallel") "do" lines(E) "end"
           | "retry" "(" "attempts" "(" digits ")" ["," "delay" ":" E] ")" body
@@ -776,6 +781,47 @@ The runner enters the `with` afresh for every generated input. Each case therefo
 A contract whose supply reaches a real service must be marked `integration`, as in `integration contract Payments with Payments = stripe`. It runs only under `cork verify --integration`, against whatever account or database the host configured for integration tests.
 
 A provider of a service with laws that no contract names is reported as **not covered**. That is a warning and does not block verification. A provider that keeps only the last write must fail the first claim above. Test promised failure behaviour and concurrent access separately. Passing contracts cannot establish provider equivalence or justify rewriting a program.
+
+### 6.4 Owned tables
+
+`owns table refunds` introduces a private, non-transferable capability in the
+declaring module. Its storage key is the full module path followed by the
+table name. A parent, sibling or child has no implicit access. Tables and
+views occupy the value namespace and can appear only as receivers of direct
+operations. The declaration words are contextual.
+
+Keys are Int. Values default to Int and may be declared as Int, Bool or Text.
+For value type T, `refunds.write(id, value)` inserts or replaces an entry and
+returns Unit. `refunds.read(id)` returns Maybe(T). These operations and
+transactions require `needs Database`. This built-in effect is available in
+graphs with owned tables. Ordinary service name resolution still applies.
+
+`publishes view refunds_view` must appear with a matching export. A view
+permits only `.read(id)`. An explicit `from refunds` selects a local table.
+Otherwise remove a matching `_view` suffix to find the table, falling back to
+the sole owned table. Ambiguous or unknown targets are errors.
+
+`transaction record(refunds, audit)` declares a local name and a nonempty
+list of distinct owned tables. `transaction record do … end` evaluates the
+block once and returns its result. The block sees its own writes. Normal
+return commits all changes together. An escaping failure, cancellation or
+defect discards them. An error handled inside the block allows normal return.
+A write outside a transaction takes effect immediately.
+
+`migration refunds 1 do … end` declares a Unit block that must handle all
+typed failures. Versions per table start at one and increase by one in
+source order. The owner calls `refunds.migrate()` with `needs Database` to
+apply pending versions in one transaction and return Unit. A stored version
+ahead of the declarations is a defect. Checking and building never run
+migrations.
+
+Transaction and migration bodies may access only their declared tables.
+They may call ordinary helpers without service needs or block parameters.
+They cannot directly use other services, provider state, outer blocks,
+supplies, parallel work, deadlines, delayed retry, nested transactions or
+migration calls. The [adapter contract](compiler/README.md#database-adapter)
+defines the host operations. Each CLI run and verification example uses a
+fresh simulated store.
 
 ## 7. Time and child lifetimes
 

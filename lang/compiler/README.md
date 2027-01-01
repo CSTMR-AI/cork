@@ -141,3 +141,42 @@ const checked = Line.tryFrom({ id: 'seven', price: { units: 0n } })
 `cork interop lang/examples/shop/StripeAdapter.crk --stub ./stripe.js` prints an ESM starter with JSDoc references to the generated module's `$Adapters` type. The command looks up the foreign declaration in the root module of the specified file. It works before the adapter exists and writes nothing. Review the template and replace throwing bodies with implementations. For a relative adapter, the imports assume the declared file location. For host or package templates, place the output beside the declaring source. Pass `--out DIR` to match a nondefault build directory. Generated `$Host` includes host groups across the current module's imports. Generated `$Adapters` includes only declarations in the current module.
 
 Run `CRK_TSC="$(command -v tsc)" node lang/validate.mjs` with TypeScript installed to include strict checks of the example client, rejected calls and provider inference. The ordinary Node-only release suite still runs the example and its runtime assertions.
+
+## Database adapter
+
+Use the runtime generated with your modules. An application with `needs Database`
+accepts a provider made by `database()`. Each start gets a fresh in-memory store.
+Pass an explicit adapter to share the same store across applications.
+
+~~~js
+import { database, simulatedStore, unwrap } from './crk_runtime.js'
+import { start } from './Billing.js'
+
+const store = simulatedStore()
+const app = await start({ Database: database(store) })
+try {
+  console.log(unwrap(await app.main()))
+} finally {
+  await app.stop()
+}
+~~~
+
+The generated `DatabaseAdapter` and `DatabaseTransaction` types describe a
+synchronous contract. Supply only trusted adapters. Table names are fully
+qualified, such as `Billing.Refunds.refunds`. Keys are bigint. Values are
+bigint, boolean or string according to the table declaration.
+
+- `read(table, id)` returns a value or `undefined` for a missing key.
+- `write(table, id, value)` inserts or replaces one entry.
+- `begin(tables)` returns a transaction with its own reads and writes on the
+  listed tables. Reads see staged writes. `version(table)` starts at zero and
+  `setVersion(table, n)` stages an integer migration version.
+- `commit()` publishes all staged rows and versions atomically. If it throws,
+  the adapter must still allow `rollback()` to discard the changes. Writes,
+  version updates, commit and rollback return `undefined`. Adapter errors
+  propagate as defects.
+
+The simulation rejects a commit when a listed table has changed since
+`begin`. Data lasts only as long as the in-memory store. The compiler checks
+ownership in Cork source. Host code with direct access to an adapter is
+responsible for its own access controls.
