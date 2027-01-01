@@ -143,9 +143,13 @@ function emitModule(m,tree,items,imports,options,graph,mapping) {
   const header = m.header
   const publish = m.visible
   const exported = publicExports(m)
-  const sigs = items.filter(d => d.kind === 'sig')
-  const functions = new Set(items.filter(d => d.kind === 'eq' && d.params).map(d => d.id))
-  const main = sigs.find(d => d.id === m.key('main'))
+  // Re-exported functions are already installed by the dependency. Publish
+  // their wrappers here without emitting a second copy of the equations.
+  const forwarded = new Set(m.reexports.map(item=>item.key))
+  const members = forwarded.size ? items.concat(tree.filter(d=>forwarded.has(d.id))) : items
+  const sigs = members.filter(d => d.kind === 'sig')
+  const functions = new Set(members.filter(d => d.kind === 'eq' && d.params).map(d => d.id))
+  const main = sigs.find(d => exported.get(d.id) === 'main')
   const data = tree.filter(d => ['data','error'].includes(d.kind))
   const adapters = items.filter(d=>d.adapter).map(d=>d.adapter)
   const hosts = tree.filter(d=>d.adapter?.host).map(d=>d.adapter)

@@ -128,7 +128,7 @@ view      = "publishes" "view" n ["from" n]
 migration = "migration" n digits body
 transaction = "transaction" n "(" list(n) ")"
 header    = "module" U "export" "(" [list(export)] ")"
-export    = n | U ["(..)"]
+export    = n ["needs" (Q | "(" [list(Q)] ")")] | U ["(..)"]
 import    = "import" Q ["(" list(n | U ["(..)"]) ")"]
 data      = ["opaque"] "type" head ("=" "{" list(field) "}" | "do" lines(ctor) "end")
 head      = U ["(" list(n) ")"]
@@ -308,6 +308,28 @@ Types and modules share one name table per scope. Reject a type and an inner mod
 * An interface carries its operations and laws. Listing it brings its operations into the value namespace. A method equation implements the existing operation without introducing a new name.
 * Public signatures may mention only public types and requirements. Public implementations become available automatically under §4.1.
 
+**Service bounds on exports**
+
+A lowercase function or value export may specify a set of permitted services.
+`export (pay needs Billing.Writer, total)` bounds only `pay`. Use
+`needs (Billing.Writer, Clock)` for several services and `needs ()` for
+none. Omitting the bound preserves the ordinary signature rules. Applying a
+bound to an uppercase name, provider or view is an error.
+
+Resolve each name as a service in the exporting module. Repeated references
+to one service grant it once. A bound may name a local service without
+exporting its methods. Built-in service names include Clock, Database and
+Random. A same-named local service has a distinct identity.
+
+Both the signature needs and the body's remaining service needs (§6.1) must
+be subsets of the grant. Calls include transitive requirements. Owned table
+operations, view reads and transactions require Database (§6.4). A local
+supply discharges a need and contributes its provider dependencies. A bound
+neither changes the signature nor handles failures. A violation reports
+`CAPABILITY_EXCEEDED` at the export. A listed import, including a function
+from a nested module, can be re-exported with a bound. Check each such
+export against the original declaration.
+
 **Collisions and the prelude**
 
 Two unqualified names with one spelling in one namespace collide when both come from import lists, or one comes from an import list and the other from the file's own declarations. Remove one entry from its list and qualify its uses.
@@ -330,7 +352,20 @@ An implementation for a type with parameters states what it needs of them, as in
 
 ### 3.3 Numbers
 
-Addition, subtraction, negation and multiplication preserve the operand type. Both operands must have the same numeric type. Use distinct nominal wrappers such as `Money(Int)` for minor units and `Quantity(Int)` for counts. Unwrap them explicitly to multiply. Applications enforce currency and range checks.
+Addition, subtraction, negation and multiplication preserve the operand type. Both operands must have the same numeric type. Use distinct nominal wrappers such as `Money(Int)` for minor units and `Quantity(Int)` for counts. Unwrap them explicitly to multiply. Applications choose any range limits.
+
+The optional `Money` module represents `Money.Money(c)` as an opaque amount
+in integer minor units. `Money.of(marker, n)` fixes the currency type from
+the marker. AUD, NZD, USD, EUR and GBP are distinct marker types. Applications
+can supply their own. Addition, subtraction, summation, equality and ordering
+require the same currency type. Integer scaling and negation preserve it.
+
+`Money.rate(source, target, num, den)` produces an opaque directional
+`Money.Rate(a, b)` or fails with `Money.InvalidRate(num, den)` if either
+integer is nonpositive. `Money.convert` accepts an amount in currency
+`a` and that rate, returning currency `b`. Multiply by the exact ratio of
+target to source minor units and round once to the nearest integer. On a tie
+choose the even integer, including for negative values.
 
 **Int** represents unbounded integers using BigInt. The divisor in `a // b` and `a % b` must be a nonzero Int literal with an optional minus sign. Division rounds toward negative infinity, so `-7 // 3 == -3` and `7 // -3 == -3`. The remainder takes the sign of the divisor, so `-7 % 3 == 2` and `a == (a // b) * b + a % b` always holds. For a computed divisor use `div` and `mod`, which round the same way and return None for zero.
 

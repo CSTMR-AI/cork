@@ -33,7 +33,10 @@ const expectedCases = [
   ['m3-todo-cycle', 'M3', false],
   ['m3-todo-internals', 'M3', false],
   ['m4-currency-money', 'M4', false],
-  ['m4-narrow-capabilities', 'M4', true],
+  ['m4-narrow-capabilities', 'M4', false],
+  ['m4-valid-capabilities', 'M4', false],
+  ['m4-pure-export', 'M4', false],
+  ['m4-convert-money', 'M4', false],
   ['m5-module-cards', 'M5', true],
 ]
 
@@ -247,15 +250,15 @@ for (const mode of ['default', 'strict']) {
     assert.equal(report.exitCode, status)
     assert.equal(report.expectationsMet, true)
     assert.ok(report.cases.every(item => item.ok))
-    assert.deepEqual(report.cases.map(item => item.status), ['PASS', 'PASS', 'PENDING', 'PENDING'])
-    assert.deepEqual(report.summary, { total: 4, passed: 2, failed: 0, pending: 2, knownGaps: 0, runnerErrors: 0 })
+    assert.deepEqual(report.cases.map(item => item.status), ['PASS', 'PASS', 'PASS', 'PENDING'])
+    assert.deepEqual(report.summary, { total: 4, passed: 3, failed: 0, pending: 1, knownGaps: 0, runnerErrors: 0 })
     const text = formatReport(report)
     assert.match(text, /^PASS \[M2\] m2-table-ownership/m)
     assert.match(text, /^PASS \[M3\] m3-todo-proof/m)
-    assert.match(text, /^PENDING \(pin matched\) \[M4\] m4-narrow-capabilities/m)
+    assert.match(text, /^PASS \[M4\] m4-narrow-capabilities/m)
     assert.match(text, /^PENDING \(pin matched\) \[M5\] m5-module-cards/m)
-    assert.doesNotMatch(text, /^PASS \[M[45]\]/m)
-    assert.match(text, /Summary: 4 cases - 2 passed - 0 failed - 2 pending/)
+    assert.doesNotMatch(text, /^PASS \[M5\]/m)
+    assert.match(text, /Summary: 4 cases - 3 passed - 0 failed - 1 pending/)
   })
 
   test(mode + ' fails changed pending pins and non-pending mismatches', async () => {
@@ -287,20 +290,19 @@ test('JSON and human reports show both tuples for a mismatch', async () => {
   assert.match(text, /OTHER/)
 })
 
-test('strict mode blocks outstanding pending cases and the plain-Money known gap', async () => {
+test('strict mode blocks only the outstanding module card case', async () => {
   const money = cases.find(entry => entry.id === 'm4-currency-money')
-  assert.deepEqual(money.expected, { exitCode: 0, ok: true, diagnosticCodes: [], command: 'check', stderr: '' })
-  assert.equal(money.gap, 'Plain Money cannot distinguish currencies')
+  assert.deepEqual(money.expected.diagnosticCodes, ['TYPE_MISMATCH'])
+  assert.equal(money.gap, undefined)
   const matching = entry => compilerResult(entry.expected)
   const { status, report } = await runInjectedCases(cases, matching)
   assert.equal(status, 0)
   assert.equal(report.ok, true)
-  assert.deepEqual(report.summary, { total: 22, passed: 20, failed: 0, pending: 2, knownGaps: 1, runnerErrors: 0 })
+  assert.deepEqual(report.summary, { total: 25, passed: 24, failed: 0, pending: 1, knownGaps: 0, runnerErrors: 0 })
   const text = formatReport(report)
   assert.match(text, /Pending/)
-  assert.match(text, /Known gaps/)
-  assert.match(text, /Plain Money cannot distinguish currencies/)
-  for (const entry of [money, ...cases.filter(entry => entry.pending)]) {
+  assert.doesNotMatch(text, /Known gaps/)
+  for (const entry of cases.filter(entry => entry.pending)) {
     const strict = await runInjectedCases([entry], matching, ['--strict'])
     assert.equal(strict.status, 1)
     assert.equal(strict.report.mode, 'strict')

@@ -105,7 +105,7 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
     const items = parent ? header.items : entry.body
     const m = {name,shortName,parent,file,text,header,items,
       decls:items.filter(checkable),imports:new Map(),uses:new Set(),scope:new Map(),exports:new Map(),
-      records:new Set(),children:[],qualifiers:new Set(),qualifiedOwners:new Set(),qualifierAt:new Map(),state:'new'}
+      records:new Set(),reexports:[],children:[],qualifiers:new Set(),qualifiedOwners:new Set(),qualifierAt:new Map(),state:'new'}
     names.set(name,m)
     entry.modules.set(name,m)
     entry.records.push(m)
@@ -242,7 +242,8 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
   // Keep source spelling separate from linker keys. A user name can never
   // spell a generated key, even when it contains double underscores.
   const hasTables = order.some(m => m.decls.some(d => d.kind === 'table'))
-  const linked = hasTables || !!projectSeparator || order.length > 1 || /\bPrelude\./.test(source) ||
+  const hasBounds = order.some(m => m.header?.entries.some(e => e.needs))
+  const linked = hasBounds || hasTables || !!projectSeparator || order.length > 1 || /\bPrelude\./.test(source) ||
     root.decls.some(d => (d.kind === 'provider' || /^[A-Z]/.test(d.id) && d.kind !== 'impl') && preludeNames.has(d.id) ||
       // Foreign signatures are module values, including names like Json.decode.
       d.kind === 'foreign' && d.methods.some(op=>preludeNames.has(op.id)) ||
@@ -351,7 +352,9 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
         }
       }
     }
-    if (m.header) listing(m.header,m.header.entries,m.scope,m.exports)
+    // A bounded value may be a listed import. Bind those exports after
+    // their dependencies, keeping the original declaration as the target.
+    if (m.header) listing(m.header,m.header.entries.filter(e=>!e.needs),m.scope,m.exports)
     return () => {
       for (const [id,{d,dep,entries,imported}] of m.imports) {
         checkImport(m,dep,d)
@@ -367,6 +370,16 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
             error(d,`declared dependency ${id} must be imported behind a qualifier (use import ${id} without a list)`)
         }
         listing(d,entries,dep.exports,m.scope,dep)
+      }
+      for (const e of m.header?.entries || []) {
+        if (!e.needs) continue
+        context.set(e,m)
+        const target = lookupBinding(m.scope,'value',e.id)
+        if (target?.d.kind !== 'sig' || target.parent)
+          error(e,'needs requires a function or value export: '+e.id)
+        const item = {...target,exposed:false}
+        bind(m.exports,item,e)
+        if (target.owner !== m) m.reexports.push(item)
       }
       for (const item of m.scope.values()) {
         if (item.space === 'service' && (item.id === m.name || item.id === 'Prelude' || lookupBinding(m.scope,'module',item.id)))
@@ -410,6 +423,7 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
     }
   }
 
+  const bounds = new Map()
   for (const m of order) inModule(m.file,m.text,()=>link(m))
   function link(m) {
     function missing({space,id,dep,prefix,name},pos) {
@@ -442,9 +456,19 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
       if (pub && item?.owner) {
         const local = item.owner === m && !lookupBinding(m.exports,space,item.id)
         const privateNested = m.visible && item.owner !== m && !item.owner.visible
-        if (local || privateNested) error(pos,'public signature mentions private '+space+' '+id)
+        // A bound names local services at the public boundary. Check those
+        // needs against the grant without exposing a private nested module.
+        const bounded = space === 'service' && bounds.get(pos)?.some(b=>b.module === m)
+        if (local && !bounded || privateNested) error(pos,'public signature mentions private '+space+' '+id)
       }
       return item?.key || prelude || id
+    }
+    for (const e of m.header?.entries || []) {
+      if (!e.needs) continue
+      const item = lookupBinding(m.exports,'value',e.id)
+      item.capabilities = [...new Set(e.needs.map(id=>use('service',id,e)))]
+      if (!bounds.has(item.d)) bounds.set(item.d,[])
+      bounds.get(item.d).push({module:m,entry:e,granted:item.capabilities})
     }
     const findValue = (id,pos) => find('value',id,pos).entry
     const linkAccess = linkTables(m,findValue)
@@ -499,6 +523,6 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
   for (const m of order) m.decls.forEach((item,index) => { item.checkIndex = m.name+':'+index })
   const display = text => linked ? text.replace(/[A-Za-z]\w*/g,id => origins.get(id) || id) : text
   const items = [...(root.header ? [root.header] : []),...order.flatMap(m => m.decls)]
-  return {root,order,context,origins,linked,display,spelling,entry,hasTables,
+  return {root,order,context,origins,linked,display,spelling,entry,hasTables,bounds,
     items}
 }

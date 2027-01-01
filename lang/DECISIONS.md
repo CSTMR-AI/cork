@@ -668,3 +668,19 @@ Views follow the existing rule for functions. An export does not bring a
 name into the child’s scope or permit an import cycle. The underlying table
 stays private to its owner (§6.4).
 See [issue #13](https://github.com/CSTMR-AI/cork/issues/13).
+
+## 60. Bound service requirements at the export
+
+An optional export bound gives reviewers a separate limit that survives
+changes to the function signature. Check the resolved declaration and its
+body, including calls and provider dependencies. Compare service identities
+as sets in architecture diffs. Keep actual adapter requirements in the
+signature so unused grants cost callers nothing.
+
+## 61. Represent currencies in an ordinary library module
+
+A type parameter distinguishes currencies without reserving any names.
+Opaque amounts and directional rates make mixed arithmetic and unchecked
+rates unrepresentable through the public constructors. Integer products and
+floor division permit one rounding step with symmetric ties to even. Local
+modules retain the usual search priority.

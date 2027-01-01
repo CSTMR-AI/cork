@@ -56,8 +56,12 @@ function wrap(tokens, depth, clauses = true) {
     return [0,...points].flatMap((start,i) =>
       wrap(tokens.slice(start,points[i]),depth + Number(i > 0),false))
   }
-  const clausesAt = indexes(['given','needs','fails'])
-  if (clauses && tokens.some(t => t.signature) && clausesAt.length) return split(clausesAt)
+  // Export bounds belong to their list entries. Only signature clauses
+  // can be split independently of the surrounding group.
+  if (clauses && tokens.some(t => t.signature)) {
+    const clausesAt = indexes(['given','needs','fails'])
+    if (clausesAt.length) return split(clausesAt)
+  }
   for (let i = 0; i < tokens.length; i++) {
     if (!['(','[','{'].includes(tokens[i].text)) continue
     let level = 1

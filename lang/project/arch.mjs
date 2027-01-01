@@ -31,7 +31,9 @@ function architecture(m,origins) {
   // signature structure without source positions or equation bodies.
   const name = id => origins.get(id) || id
   // A constant can itself have an arrow type. Its equation determines the kind.
-  const constants = new Set(m.decls.filter(d => d.kind === 'eq' && d.params === null).map(d => d.id))
+  const constants = new Set()
+  for (const owner of new Set([m,...m.reexports.map(item=>item.owner)]))
+    for (const d of owner.decls) if (d.kind === 'eq' && d.params === null) constants.add(d.id)
   function type(t) {
     const id = /^[A-Z]/.test(t.name) ? name(t.name) : t.name
     return [id,t.args.map(type),t.params?.map(p => [p.label,!!p.block])]
@@ -58,6 +60,7 @@ function architecture(m,origins) {
       continue
     }
     const kind = item.d.kind === 'sig' ? (constants.has(item.d.id) ? 'const' : 'fn') : item.d.kind
+    if (item.capabilities) binding.signature.push(JSON.stringify(['capabilities',unique(item.capabilities.map(name))]))
     binding.signature.push(JSON.stringify([item.space,kind,item.owner.name,item.id,signature(item.d)]))
     if (item.space === 'module') dependencies.push(item.owner.name)
     else if (!item.parent && item.exposed) {

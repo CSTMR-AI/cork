@@ -114,6 +114,7 @@ function checkFile(source,tree,library,runnable = false,graph) {
   const moduleName = items[0].kind === 'module' ? items[0].id : 'Main'
   const localNames = new Set(items.flatMap(d => [d.id,...(d.constructors || []).map(c => c.id)]))
   const dependencies = new Map()
+  const callers = graph?.bounds.size ? new Map() : null
   let owner
   let nextSlot = 0
   const arities = new Map(baseArities)
@@ -133,7 +134,8 @@ function checkFile(source,tree,library,runnable = false,graph) {
   const tests = []
   const providers = new Map()
   services.add('Js')
-  if (graph?.hasTables) services.add('Database')
+  if (graph?.hasTables || graph?.bounds.size) services.add('Database')
+  if (graph?.bounds.size) services.add('Random')
   const simulated = id => ['Console','Clock'].includes(id) || (graph?.hasTables && id === 'Database')
   const serviceDefs = new Map()
   function define(id, t, sig = {}) {
@@ -156,6 +158,35 @@ function checkFile(source,tree,library,runnable = false,graph) {
       if (services.has(d.id)) error(d,'duplicate service')
       services.add(d.id)
       serviceDefs.set(d.id,d)
+    }
+  }
+  for (const targets of graph?.bounds.values() || []) for (const {entry,granted} of targets) {
+    for (const id of granted) if (!services.has(id)) error(entry,'unknown service '+id)
+  }
+
+  function checkBounds() {
+    // Calls already contribute their signature needs. Propagate any omitted
+    // needs back through callers too, stopping at a local supply or a cycle.
+    for (const [callee,service] of omitted) {
+      for (const {caller,supplies} of callers.get(callee) || []) {
+        const needs = required.get(caller)
+        if (supplies?.has(service) || needs.has(service)) continue
+        needs.add(service)
+        omitted.push([caller,service])
+      }
+    }
+    for (const [sig,targets] of graph.bounds) for (const {module:m,entry,granted} of targets) {
+      const denied = [...required.get(sig.id)].filter(id=>!granted.includes(id))
+      if (!denied.length) continue
+      const names = ids => ids.map(id=>{
+        const full = graph.display(id)
+        const short = full.split('.').at(-1)
+        const local = lookupBinding(m.scope,'service',short)
+        if (local?.key === id) return short
+        return local && full === short ? 'Prelude.'+full : full
+      }).sort().join(', ')
+      error(entry,`Export ${entry.id} requires ${names(denied)}, which is outside its declared capabilities (${names(granted) || 'none'})`,
+        {code:'CAPABILITY_EXCEEDED'})
     }
   }
   function validate(t, variables = true) {
@@ -319,7 +350,13 @@ function checkFile(source,tree,library,runnable = false,graph) {
     const origin = graph?.origins.get(root)
     node.ref = origin ? origin+node.id.slice(root.length) :
       (localNames.has(root) ? moduleName : 'Prelude') + '.' + node.id
-    if (owner) dependencies.get(owner).add(node.id)
+    if (owner) {
+      dependencies.get(owner).add(node.id)
+      if (callers) {
+        if (!callers.has(node.id)) callers.set(node.id,[])
+        callers.get(node.id).push({caller:owner,supplies:ctx.supplies})
+      }
+    }
     if (!g) {
       const m = graph?.context.get(node)
       const names = new Set([...ctx.locals.keys(),...[...globals.keys()].filter(id=>!graph?.origins.has(id.split('.')[0]))])
@@ -643,7 +680,15 @@ function checkFile(source,tree,library,runnable = false,graph) {
     infer(value,{ locals:new Map(), effects:actual },t)
     if (actual.needs.size || actual.fails.size) error(value,'state initializer must be pure')
   }
-  const checked = []
+  function missingEffect(sig,key,n) {
+    const m = graph?.context.get(sig)
+    const short = graph?.origins.get(n)?.split('.').at(-1)
+    const local = short && m && lookupBinding(m.scope,key === 'fails' ? 'type' : 'service',short)?.key === n
+    error(sig,`${sig.id} omits ${key} ${n}`,{code:'MISSING_EFFECT',effect:key,
+      actual:local ? short : (graph?.display(n) || n)})
+  }
+  const checked = [], required = new Map(), omitted = []
+  let missing
   for (const [sig,eqs] of definitions) {
     owner = sig.provider || sig.implementation ? null : sig.id
     if (owner) dependencies.set(owner,new Set())
@@ -666,19 +711,20 @@ function checkFile(source,tree,library,runnable = false,graph) {
       infer(eq.body,ctx,constant ? t : t.args.at(-1))
     }
     matrix.finish()
-    for (const key of ['needs','fails']) for (const n of actual[key])
-      if (!sig[key].includes(n)) {
-        const m = graph?.context.get(sig)
-        const short = graph?.origins.get(n)?.split('.').at(-1)
-        const local = short && m && lookupBinding(m.scope,key === 'fails' ? 'type' : 'service',short)?.key === n
-        error(sig,`${sig.id} omits ${key} ${n}`,{code:'MISSING_EFFECT',effect:key,
-          actual:local ? short : (graph?.display(n) || n)})
-      }
+    if (callers && owner) required.set(owner,new Set([...sig.needs,...actual.needs]))
+    for (const key of ['needs','fails']) for (const n of actual[key]) {
+      if (sig[key].includes(n)) continue
+      if (!callers || !owner) missingEffect(sig,key,n)
+      missing ??= [sig,key,n]
+      if (key === 'needs') omitted.push([owner,n])
+    }
     const name = sig.provider ? sig.provider.id + '.' + sig.id : sig.id
     const blocks = (t.params || []).flatMap((p,i) => p.block ? [i+1] : [])
     checked.push({ name, type:show(t), blocks, needs:[...actual.needs], fails:[...actual.fails] })
   }
   owner = null
+  if (callers) checkBounds()
+  if (missing) missingEffect(...missing)
   for (const [sig,eqs] of definitions) {
     if (!eqs.length || eqs[0].params !== null) continue
     const visited = new Set()

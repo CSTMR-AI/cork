@@ -143,3 +143,55 @@ prefix(value) = Text.span(value, Text.is_letter)
   assert.deepEqual(mod.prefix(wide+'🍏'),[wide,'🍏'])
   for (const value of ['', '  \u00a0', '\ufeff\t café\u3000\u00a0', '\nA\nB  ']) assert.equal(mod.trim(value),value.trim())
 })
+
+test('Money converts arbitrary integers with symmetric ties to even and validates both rate terms',async t=>{
+  const {exchange} = await load(t,`exchange)
+import Money
+type Token do Token end
+exchange : (Int, Int, Int) -> Int fails Money.InvalidRate
+exchange(n, num, den) = Money.amount(Money.convert(Money.of(Token, n), Money.rate(Token, Money.NZD, num, den)))
+`)
+  for (const [n,result] of [[1,0],[3,2],[5,2],[7,4],[9,4],[11,6]]) {
+    for (const sign of [-1,1]) assert.deepEqual(exchange(n*sign,1,2),{tag:'Ok',args:[BigInt(result*sign)]})
+  }
+  const big = 10n**60n
+  assert.deepEqual(exchange(big+2n,2,3),{tag:'Ok',args:[(big+2n)*2n/3n]})
+  assert.deepEqual(exchange(500,108,100),{tag:'Ok',args:[540n]})
+  for (const [n,d] of [[0,1],[1,0],[-1,1],[1,-1]]) assert.equal(exchange(20,n,d).tag,'Err')
+})
+
+test('Money operations preserve currency identity and keep both representations hidden',async t=>{
+  const aud = 'Money.of(Money.AUD, 500)', nzd = 'Money.of(Money.NZD, 800)'
+  for (const expr of [
+    ...['==','!=','<','<=','>','>='].map(op=>aud+' '+op+' '+nzd),
+    ...['add','sub'].map(op=>'Money.'+op+'('+aud+', '+nzd+') == '+aud),
+    'Money.sum(Money.AUD, ['+nzd+']) == '+aud,
+    'Money.convert('+nzd+', Money.rate(Money.AUD, Money.NZD, 1, 1)) == '+nzd,
+  ]) await assert.rejects(load(t,`bad)
+import Money
+bad : () -> Bool fails Money.InvalidRate
+bad() = ${expr}
+`),e=>e.details?.code === 'TYPE_MISMATCH' && /AUD/.test(e.message) && /NZD/.test(e.message))
+  for (const [type,value] of [['Money(Money.AUD)','500'],['Money(Money.AUD)','{ minor: 5 }'],
+    ['Rate(Money.AUD, Money.NZD)','{ num: 1, den: 0 }']])
+    await assert.rejects(load(t,`bad)
+import Money
+bad : Money.${type}
+bad = ${value}
+`),/expected|hidden|opaque/)
+})
+
+test('a local Money declaration or file still takes precedence',async t=>{
+  const local = await load(t,`Money(..), read)
+type Money do Money(Int) end
+read : () -> Int
+read() = match Money(7) do Money(n) -> n end
+`)
+  assert.equal(local.read(),7n)
+  const shadow = await load(t,`read)
+import Money
+read : () -> Int
+read() = Money.amount()
+`,{Money:'module Money export (amount)\namount : () -> Int\namount() = 41'})
+  assert.equal(shadow.read(),41n)
+})

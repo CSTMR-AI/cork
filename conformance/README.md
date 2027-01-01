@@ -57,5 +57,14 @@ The clean case requires zero diagnostics. Each other case applies one
 | `m3-todo-internals` | `SOURCE_ERROR` identifies the private module and its parent |
 
 The [app tests](../examples/m3-todo/README.md) also undo each edit and check
-the repaired project. Only `m4-narrow-capabilities` and `m5-module-cards`
-remain pending. Strict mode also tracks the plain-Money gap.
+the repaired project.
+
+## M4 capabilities and money
+
+Five active cases check the two export boundaries. A refund writer can use its
+granted service. Adding Database or calling Clock under an empty grant must
+produce the pinned `CAPABILITY_EXCEEDED` message. Adding AUD and NZD directly
+must produce `TYPE_MISMATCH`. Converting AUD to NZD with a directional rate
+must pass.
+
+Only `m5-module-cards` remains pending. There are no known gaps.

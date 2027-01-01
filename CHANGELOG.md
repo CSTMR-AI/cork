@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- [Export bounds](docs/services.md#limit-the-services-an-export-can-use) check the services a function may require. Architecture diffs report changes to those bounds.
+- [Money](docs/services.md#convert-currencies-explicitly) adds currency-indexed minor units, same-currency arithmetic and explicit conversion with ties to even.
+
 - Generated applications now reject with `CrkDefect` when a database adapter or console callback throws a falsy value. A rolled-back commit could previously return `Ok`.
 - Private module diagnostics name the module and its owner for import lists, dotted imports and `uses`.
 - `cork arch diff` distinguishes built-in types from same-named user types and ignores equivalent spellings of the same resolved type.

@@ -116,3 +116,51 @@ escaping the block rolls back all its writes. A plain write outside the block
 takes effect immediately. See the [table rules](../lang/SPEC.md#64-owned-tables)
 for migrations and the [database adapter](../lang/compiler/README.md#database-adapter)
 for sharing a store across JavaScript calls.
+
+## Limit the services an export can use
+
+Suppose a refund has already been approved. The payment step should send the
+approved amount without looking it up again. Put a limit on the export so a
+later edit that adds `Database` to the signature still fails the check.
+
+~~~text
+module Payments export (pay needs PaymentGateway, PaymentGateway)
+import Approval
+service PaymentGateway do
+  send : Int -> Unit
+end
+pay : Approval.ApprovedRefund(c) -> Unit needs PaymentGateway
+pay(refund) = PaymentGateway.send(Approval.amount(refund))
+~~~
+
+Keep the constructor of `ApprovedRefund(c)` private in `Approval`. A caller
+then has to supply the result of approval. Reading a table inside `pay` or
+calling a helper that requires `Database` reports `CAPABILITY_EXCEEDED`.
+The test can supply just the gateway with `with PaymentGateway = fake_gateway`.
+
+Use `needs ()` to forbid service requirements or `needs (PaymentGateway, Clock)`
+to permit two. A grant is an upper bound. The signature still tells callers
+which services to supply. Review changes with `cork arch diff`. In the JSON
+from `cork explore` and `cork interop`, compare `capabilities` with `needs`.
+
+## Convert currencies explicitly
+
+`Money.of` takes a currency marker and an integer number of minor units.
+Adding AUD directly to NZD fails the type check. To convert, give the source
+and target currencies and a ratio of target to source minor units.
+
+~~~crk
+import Money
+
+test "convert five Australian dollars at 108 NZ cents per dollar" do
+  fx = Money.rate(Money.AUD, Money.NZD, 108, 100)
+  converted = Money.convert(Money.of(Money.AUD, 500), fx)
+  expect converted == Money.of(Money.NZD, 540)
+end
+~~~
+
+Both terms must be positive or the call fails with `Money.InvalidRate`.
+Conversion rounds once to the nearest minor unit. Halfway values go to the
+even neighbour, so both 2.5 and 1.5 become 2, and −2.5 becomes −2.
+See [the runnable examples](../lang/examples/reference/MoneyExamples.crk)
+for arithmetic and invalid rates.

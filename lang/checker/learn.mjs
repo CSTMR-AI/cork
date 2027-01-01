@@ -112,7 +112,8 @@ export function projectText(result) {
     if (m.imports.length) lines.push('  imports '+m.imports.join(', '))
     if (m.services.length) lines.push('  services '+m.services.join(', '))
     if (m.adapters.length) lines.push('  foreign '+[...new Set(m.adapters.map(a=>a.specifier))].join(', '))
-    if (m.exports.length) lines.push('  exports '+m.exports.map(f=>f.name.slice(m.name.length+1)).join(', '))
+    if (m.exports.length) lines.push('  exports '+m.exports.map(f=>f.name.slice(m.name.length+1)+
+      (f.capabilities ? ' needs ('+f.capabilities.join(', ')+')' : '')).join(', '))
     lines.push('  checks '+m.checks.length)
   }
   lines.push('', 'Use cork show Module.name or cork explore --json for details. Counts describe source, not executed coverage.')

@@ -49,12 +49,16 @@ export function catalog(graphs) {
       nodes.set(name,node)
       return node
     }
-    function register(d,parent,source) {
+    function register(d,parent,source,forwarded) {
       if (standard && d.id === 'quotient_bits') return
-      const name = parent?.kind === 'service' ? key(parent.id)+'.'+d.id : key(d.id)
-      const node = symbol(name,d,'function',source)
-      node.signature = signature(name,d,m,display,parent)
+      const name = forwarded ? m.name+'.'+forwarded.id :
+        parent?.kind === 'service' ? key(parent.id)+'.'+d.id : key(d.id)
+      const node = symbol(name,forwarded ? m.header : d,'function',source)
+      if (forwarded) node.refs.add(key(d.id))
+      node.signature = signature(name,d,forwarded?.owner || m,display,parent)
       const exported = standard || (!m.header && d.id === 'main') || published.has(d) || published.has(parent)
+      const bound = graph.bounds?.get(d)?.find(b=>b.module === m)
+      if (bound) node.signature.capabilities = bound.granted.map(display).sort()
       node.signature.exported = exported
       if (exported) exports.push(node.signature)
       rows.push({signature:node.signature,d,m,parent})
@@ -91,6 +95,10 @@ export function catalog(graphs) {
         const title = d.title ? textValue(d.title) : 'contract '+display(d.id)+' at '+d.line
         pending.push({name:m.name+'.'+title,title,d,source})
       }
+    }
+    for (const item of m.reexports || []) {
+      const header = bytes.subarray(m.header.start,m.items[0]?.start).toString().trim()
+      register(item.d,null,header,item)
     }
     // Test titles are arbitrary text. A test called "price" must not replace
     // the function price in the catalog, regardless of declaration order.

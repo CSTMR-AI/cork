@@ -1,0 +1,209 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { check } from '../checker/check.mjs'
+import { checkedFormat } from '../checker/format.mjs'
+import { printChecked } from '../checker/print.mjs'
+import { verify } from '../verify/runner.mjs'
+import { build } from './build.mjs'
+import { cli } from './cli.mjs'
+
+function fixture(t,files) {
+  const dir = mkdtempSync(join(tmpdir(),'cork-capabilities-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  for (const [name,source] of Object.entries(files)) writeFileSync(join(dir,name+'.crk'),source)
+  return join(dir,'Payments.crk')
+}
+
+function exceeded(source,message,filename) {
+  assert.throws(()=>check(source,{filename}),e=>{
+    assert.equal(e.details?.code,'CAPABILITY_EXCEEDED',e.message)
+    assert.match(e.message,message)
+    return true
+  })
+}
+
+const approval = `module Approval export (ApprovedRefund, approve, amount)
+import Money
+opaque type ApprovedRefund(c) = { id: Int, value: Money.Money(c) }
+approve : (Int, Money.Money(c)) -> ApprovedRefund(c)
+approve(id, value) = { id: id, value: value }
+amount : ApprovedRefund(c) -> Int
+amount(refund) = Money.amount(refund.value)
+`
+const payments = `module Payments export (pay needs PaymentGateway, PaymentGateway, fake_gateway, run needs PaymentGateway)
+import Approval
+import Money
+service PaymentGateway do send : Int -> Int end
+provider fake_gateway : PaymentGateway do send(n) = n end
+pay : Approval.ApprovedRefund(c) -> Int needs PaymentGateway
+pay(refund) = PaymentGateway.send(Approval.amount(refund))
+run : () -> Int needs PaymentGateway fails Money.InvalidRate
+run() = do
+  fx = Money.rate(Money.AUD, Money.NZD, 108, 100)
+  approved = Approval.approve(1, Money.convert(Money.of(Money.AUD, 500), fx))
+  pay(approved)
+end
+
+test "pay approved NZD only" with PaymentGateway = fake_gateway do
+  expect run() == 540
+end
+`
+
+test('approved refunds cross a narrow gateway with a Cork fake and a JS application supply',async t=>{
+  const filename = fixture(t,{Approval:approval,Payments:payments})
+  const result = await verify(filename,{cases:10})
+  assert.ok(result.ok)
+  assert.ok(result.checks.some(c=>c.status === 'Passed' && c.name === 'pay approved NZD only'))
+  const {start,fake_gateway} = await import(pathToFileURL(build(filename).path))
+  const app = await start({PaymentGateway:fake_gateway})
+  t.after(()=>app.stop())
+  assert.deepEqual(await app.run(),{tag:'Ok',args:[540n]})
+  assert.throws(()=>check(payments.replace('pay(approved)','pay(500)'),{filename}),/ApprovedRefund.*Int/)
+})
+
+test('export bounds reject declared, inferred, transitive, transaction and view Database access',t=>{
+  const filename = fixture(t,{Store:`module Store export (history)
+owns table refunds
+publishes view history from refunds`})
+  const header = `module Payments export (pay needs PaymentGateway, PaymentGateway)
+import Store
+service PaymentGateway do send : Int -> Unit end
+owns table refunds
+transaction record(refunds)
+`
+  for (const [needs,body] of [
+    ['needs Database','()'],
+    ['','refunds.write(1, 2)'],
+    ['needs Database','transaction record do () end'],
+    ['','do _ = Store.history.read(1)\n  () end'],
+    ['needs Database','helper()'],
+    ['','helper()'],
+  ]) exceeded(header+`helper : () -> Unit needs Database
+helper() = refunds.write(1, 2)
+pay : () -> Unit ${needs}
+pay() = ${body}`,/Export pay requires Database, .*\(PaymentGateway\)/,filename)
+})
+
+test('empty and multiple bounds check each service and preserve ordinary signature checking',()=>{
+  const source = `module Payments export (pay needs (A, B, A), other needs (), A, B, C)
+service A do send : () -> Unit end
+service B do send : () -> Unit end
+service C do send : () -> Unit end
+pay : () -> Unit needs A, B
+pay() = do
+  A.send()
+  B.send()
+end
+other : () -> Unit
+other() = ()
+`
+  check(source)
+  exceeded(source.replace('B.send()', 'C.send()'),/pay requires C, .*\(A, B\)/)
+  exceeded(source.replace('other() = ()','other() = A.send()'),/other requires A, .*\(none\)/)
+  assert.throws(()=>check(source.replace('Unit needs A, B','Unit needs A')),/omits needs .*B/)
+  check(source.replace('(A, B, A)','(Database, Clock, Random, B, A)'))
+  for (const name of ['Int','Unknown','Card'])
+    assert.throws(()=>check(source.replace('(A, B, A)',name)+'type Card do Card end'),/service/)
+  assert.throws(()=>check(source.replace('A, B, C)','A needs B, B, C)')),/needs.*value/)
+})
+
+test('qualified grants resolve in the exporting scope and survive both printers and tools',async t=>{
+  const source = `module Payments export (pay needs Billing.Writer, other needs ())
+import Billing (Writer)
+pay : Int -> Int needs Writer
+pay(n) = Billing.Writer.send(n)
+other : Int
+other = 1
+`
+  const filename = fixture(t,{Payments:source,Billing:'module Billing export (Writer)\nservice Writer do send : Int -> Int end'})
+  const result = check(source,{filename,tree:true})
+  for (const printed of [checkedFormat(source),printChecked(result.tree)]) {
+    assert.match(printed,/pay needs Billing\.Writer, other needs \(\)/)
+    check(printed,{filename})
+  }
+  for (const command of ['explore','interop']) {
+    let report
+    assert.equal(await cli([command,filename,'--json'],{log:s=>report=JSON.parse(s),error:assert.fail}),0)
+    const mod = report.modules.find(m=>m.name === 'Payments')
+    const sig = command === 'explore' ? mod.exports.find(e=>e.name === 'Payments.pay') :
+      mod.functions.find(f=>f.name === 'pay').signature
+    assert.deepEqual(sig.capabilities,['Billing.Writer'])
+    assert.deepEqual(sig.needs,['Billing.Writer'])
+  }
+})
+
+test('a narrower re-export of a nested function checks its resolved signature',t=>{
+  const filename = fixture(t,{Billing:`module Billing export (Inner)
+  module Inner export (pay)
+    pay : () -> Unit needs Clock
+    pay() = Clock.wait(seconds(1))
+  end
+end`})
+  const source = `module Payments export (pay needs ())
+import Billing.Inner (pay)
+`
+  exceeded(source,/pay requires Clock, .*\(none\)/,filename)
+  check(source.replace('needs ()','needs Clock'),{filename})
+})
+
+test('a parent re-exports a bounded child function through its own JS wrapper',async t=>{
+  const source = `module Payments export (pay needs ())
+  import Payments.Inner (pay)
+  module Inner export (pay)
+    pay : Int -> Int
+    pay(n) = n + 1
+  end
+end`
+  const filename = fixture(t,{Payments:source})
+  const mod = await import(pathToFileURL(build(filename).path))
+  assert.equal(mod.pay(4),5n)
+  exceeded(source.replace('Int -> Int','Int -> Int needs Clock'),/pay requires Clock/,filename)
+})
+
+test('an omitted effect in a private helper still identifies the bounded export',()=>{
+  const source = `module Payments export (pay needs ())
+owns table refunds
+lookup : Int -> Maybe(Int)
+lookup(id) = refunds.read(id)
+forward : Int -> Maybe(Int)
+forward(id) = lookup(id)
+pay : Int -> Maybe(Int)
+pay(id) = forward(id)`
+  exceeded(source,/pay requires Database, .*\(none\)/)
+  assert.throws(()=>check(source.replace('needs ()','needs Database')),/lookup omits needs Database/)
+})
+
+test('local supplies discharge service needs and retain provider dependencies',()=>{
+  const source = `module Payments export (pay needs ())
+service Writer do write : () -> Unit end
+provider fake : Writer do write() = () end
+send : () -> Unit needs Writer
+send() = Writer.write()
+pay : () -> Unit
+pay() = with Writer = fake do send() end`
+  check(source)
+  exceeded(source.replace('fake : Writer','fake : Writer needs Clock'),/pay requires Clock/)
+})
+
+test('a service named Database cannot grant access to built-in table storage',()=>{
+  const source = `module Payments export (pay needs Database)
+service Database do write : () -> Unit end
+owns table refunds
+pay : () -> Unit needs Database
+pay() = refunds.write(1, 2)`
+  exceeded(source,/pay requires Prelude.Database, .*\(Database\)/)
+})
+
+test('a bound cannot publish a private nested service through a signature',()=>{
+  assert.throws(()=>check(`module Payments export (pay needs Internal.Gateway)
+  module Internal export (Gateway)
+    service Gateway do write : () -> Unit end
+  end
+  pay : () -> Unit needs Internal.Gateway
+  pay() = Internal.Gateway.write()
+end`),/public signature mentions private service Internal.Gateway/)
+})

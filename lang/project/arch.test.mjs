@@ -808,3 +808,35 @@ end
   assert.deepEqual(compare(before.replace(view,view+' from refunds')
     .replace('table refunds','table refunds : Int').replace('table audit','table audit : Bool')).modules.changed,[])
 })
+
+test('arch diff distinguishes adding, widening, narrowing and removing export bounds',async t=>{
+  const source = bound => payments('fee : Int -> Int\n    fee(n) = n','fee'+bound)
+  const stages = ['', ' needs ()', ' needs Clock', ' needs (Clock, Random)', ' needs Random', '']
+  for (let i=1;i<stages.length;i++) {
+    const report = await checkedArchDiff(t,source(stages[i-1]),source(stages[i]))
+    assert.deepEqual(report.exports.changed,['Billing.Payments.fee'])
+  }
+})
+
+test('export bounds compare resolved service sets independently of aliases and order',()=>{
+  const snapshot = bound => extract({
+    'Ledger.crk':'module Ledger export (Writer)\nservice Writer do write : () -> Unit end',
+    'Billing.crk':`module Billing export (fee needs (${bound}))
+import Ledger (Writer)
+fee : Int
+fee = 0
+`,
+  }).modules
+  const base = snapshot('Writer, Clock')
+  assert.deepEqual(diff(base,snapshot('Prelude.Clock, Ledger.Writer, Writer')).modules.changed,[])
+  assert.deepEqual(diff(base,snapshot('Random, Clock')).exports.changed,['Billing.fee'])
+})
+
+test('bounded re-exports compare the equation kind of the target',()=>{
+  const snapshot = equation => extract({
+    'Billing.crk': 'module Billing export (fee needs ())\nimport Rates (fee)',
+    'Rates.crk': 'module Rates export (fee)\nfee : Int -> Int\n'+equation,
+  }).modules
+  const report = diff(snapshot('fee(n) = n'),snapshot('fee = n -> n'))
+  assert.deepEqual(report.exports.changed,['Billing.fee','Rates.fee'])
+})
