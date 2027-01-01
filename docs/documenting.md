@@ -4,21 +4,24 @@ Put a short `#` comment directly above the module header. Describe the job the m
 
 ## Explain a boundary case
 
-Save this as `Labels.crk`. The signature tells you the input and result are text. The comment tells you what appears on a blank label, and the example makes that promise executable.
+Save this as `Labels.crk`. The signature tells you the input and result are text. The comment tells you what appears on a blank label. The test checks that promise with ordinary spaces and a nonbreaking space (`\u{a0}`).
 
 ~~~crk
 # Prepare short labels for the packing desk.
 module Labels export (caption)
+import Text
 
-# Trim outer whitespace and use "Guest" for a blank name.
+# Trim whitespace at both ends, including nonbreaking spaces.
+# Use "Guest" if nothing remains.
 caption : Text -> Text
 caption(name) = do
-  clean = trim(name)
+  clean = Text.trim(name)
   if clean == "" then "Guest" else clean
 end
 
 test "a blank label still has a caption" do
   expect caption("   ") == "Guest"
+  expect caption("\u{a0}") == "Guest"
   expect caption(" Ada ") == "Ada"
 end
 ~~~
