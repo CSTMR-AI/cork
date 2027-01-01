@@ -52,16 +52,18 @@ Expect `v24.x`, a compiler version, a project with `hello/src/Main.crk` and a re
 
 ## Install in an application
 
+If you already use Cork, [review the three breaking changes](migration.md#upgrade-to-020-preview3) before replacing your pin.
+
 The npm package named `cork` belongs to an unrelated project. This preview ships as a versioned `@cstmr-ai/cork` archive. Use a trusted copy of the archive or create it from the root of this checkout.
 
 ~~~sh
 npm pack --ignore-scripts
 ~~~
 
-If you have the complete kit, you can use the ready-made archive in `cork-docs/dist/downloads`. Copy `cstmr-ai-cork-0.1.0-preview.3.tgz` into a `vendor` directory inside your application. From the application directory containing `package.json`, run the following commands.
+If you have the complete kit, you can use the ready-made archive in `cork-docs/dist/downloads`. Copy `cstmr-ai-cork-0.2.0-preview.3.tgz` into a `vendor` directory inside your application. From the application directory containing `package.json`, run the following commands.
 
 ~~~sh
-npm install --save-dev ./vendor/cstmr-ai-cork-0.1.0-preview.3.tgz
+npm install --save-dev ./vendor/cstmr-ai-cork-0.2.0-preview.3.tgz
 npx --no-install cork --version
 npx --no-install cork init rules --template library
 npx --no-install cork build rules

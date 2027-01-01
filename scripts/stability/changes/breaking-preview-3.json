@@ -1,0 +1,40 @@
+[
+  {
+    "class": "D",
+    "decision": "hidden-records",
+    "supersedes": ["m1-record-privacy-and-export-heads.json#1"],
+    "impact": "M1 (0851a49) rejects previously accepted flat access to Billing.Secret when Tag exports a constructor named Secret. See lang/DECISIONS.md §56.",
+    "evidence": "ef8bcaa and 223fb76 accepted a record literal and x.amount. Both now report hidden record Billing.Secret. The owner's make and read functions still work.",
+    "migration": "Move construction and field reads into Billing and call Billing.read(Billing.make(42)). Check and rebuild on both pins.",
+    "rollback": "Restore source, previous compiler pin, lockfile and generated tree together.",
+    "regression": "scripts/stability/probes.mjs, lang/compiler/modules.test.mjs"
+  },
+  {
+    "class": "D",
+    "decision": "service-keys",
+    "supersedes": ["m1-visibility-and-dependencies.json#1", "m1-supply-keys.json#1"],
+    "impact": "M1 (9d5263d) rejects mixed full and ambiguous short keys at JavaScript startup. This corrects the class for the service supply change in both assessments. Other visibility and dependency findings stand. See lang/DECISIONS.md §60.",
+    "evidence": "ef8bcaa and 223fb76 started with either key shortened. Both mixed forms now reject with TypeError. The generated declarations require both full keys.",
+    "migration": "Supply 'A.Charge' and 'B.Charge' together, regenerate declarations and test dispatch to each provider.",
+    "rollback": "Restore the previous host, lockfile, compiler and generated modules together.",
+    "regression": "scripts/stability/probes.mjs, lang/compiler/modules.test.mjs"
+  },
+  {
+    "class": "E",
+    "decision": "thrown-null",
+    "supersedes": ["m2-scheduler-defects.json#1"],
+    "impact": "M2 (a3fed07) changes the result of an accepted program when a host callback throws a falsy value. See lang/DECISIONS.md §61.",
+    "evidence": "After Console.print threw null, app.log() returned Ok(42) on ef8bcaa and 223fb76. It now rejects with CrkDefect and a null cause.",
+    "migration": "Handle rejected calls separately from Result. Check persisted state before retrying. Test isolated old and new builds.",
+    "rollback": "Restore the previous compiler, host and generated runtime together. Throw Error objects on the previous pin.",
+    "regression": "scripts/stability/probes.mjs, lang/compiler/compiler.test.mjs, lang/compiler/tables.test.mjs"
+  },
+  {
+    "class": "B",
+    "impact": "Validate scoped compatibility approvals and corrections in the offline gate and add five observations to the frozen corpus.",
+    "evidence": "Previously a lower label hid an incompatible declaration and every correctly labelled break failed even after approval.",
+    "migration": "Keep prior assessments. Add a correction and a separate approval for each breaking change as described in docs/stability.md.",
+    "rollback": "Use the previous checkout for historical comparisons. Keep the new decisions and fixtures in history.",
+    "regression": "scripts/stability/policy.test.mjs"
+  }
+]

@@ -59,7 +59,8 @@ async function generate(dest,sourceArchive) {
   // Only linked source and known example formats are included. Never serve the
   // checkout, caches, manifests containing credentials or arbitrary directories.
   for (const [source,path] of files) {
-    if (!/^(lang|assets)(?:\/|$)/.test(source) || source.includes('..') || lstatSync(source).isSymbolicLink())
+    const decision=/^scripts\/stability\/decisions\/[a-z0-9-]+\.json$/.test(source) && lstatSync(source).isFile()
+    if ((!decision && !/^(lang|assets)(?:\/|$)/.test(source)) || source.includes('..') || lstatSync(source).isSymbolicLink())
       throw new Error('Unsupported source link '+source)
     const label = basename(source)
     const ext = label.split('.').pop()

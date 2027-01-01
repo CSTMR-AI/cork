@@ -1,0 +1,12 @@
+{
+  "class": "D",
+  "assessment": "breaking-preview-3.json#1",
+  "section": 56,
+  "approved_by": "Daniel Groch (architecture owner)",
+  "approved_at": "2027-01-01T18:44+11:00",
+  "affected_consumers": "Callers on preview 2 or the 0.1.0-preview.3 pin that access a hidden record through an unrelated constructor export of the same name, including flat imports. The number of affected projects is unknown.",
+  "deprecation": "The breaking preview rejects these accesses immediately. Migrate on the old pin before opting in.",
+  "migration": "Before, a caller importing Billing could write forge : () -> Billing.Secret with forge() = { amount: 42 } and read(x) = x.amount. In Billing export make and read alongside Secret and Tag(..). Define make : Int -> Secret with make(n) = { amount: n } and read : Secret -> Int with read(x) = x.amount. After, use forge() = Billing.make(42) and read(x) = Billing.read(x). Move updates and pattern matching inside Billing too.",
+  "verification": "Run cork check --suggest --json on both pins. Confirm that only the direct accesses report hidden record Billing.Secret on the new pin. Run cork verify --all --fresh and cork build. Check Billing.read(Billing.make(42)) returns 42.",
+  "rollback": "Restore the prior source, dependency and lockfile, reinstall the pinned compiler and restore its complete generated tree. Repeat the original application checks."
+}

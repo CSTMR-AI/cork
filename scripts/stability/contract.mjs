@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { pathToFileURL } from 'node:url'
 import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
+import { previewProbes } from './probes.mjs'
 
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex')
 export async function capture(root) {
@@ -19,7 +20,8 @@ export async function capture(root) {
     const lines=[]
     const status=await cli([...args,'--json'],{log:s=>lines.push(s),error:assert.fail})
     const result=JSON.parse(lines[0])
-    assert.equal(status,expected,args[0]+' '+JSON.stringify(result.diagnostics))
+    assert.equal(result.status,status,args[0])
+    assert.ok([].concat(expected).includes(status),args[0]+' exit '+status+' '+JSON.stringify(result.diagnostics))
     return result
   }
   try {
@@ -67,6 +69,7 @@ export async function capture(root) {
       }
     } finally { await app.stop() }
     const behaviour={calls,values,checks:verified.checks.filter(c=>!c.builtin).map(c=>[c.name,c.status])}
+    await previewProbes(dir,run,diagnostics,behaviour)
     const boundary={exports:Object.keys(api).filter(k=>!k.startsWith('__')).sort(),
       declarations:hash(readFileSync(join(out,'Adapter.d.ts'),'utf8').replaceAll('\r\n','\n'))}
     return {schema:'cork.compatibility/1',version,compiler,contracts:{

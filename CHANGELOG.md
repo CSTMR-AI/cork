@@ -1,11 +1,19 @@
 # Changelog
 
-## Unreleased
+## 0.2.0-preview.3 (unreleased)
 
-- Generated applications now reject with `CrkDefect` when a database adapter or console callback throws a falsy value. A rolled-back commit could previously return `Ok`.
+### Breaking changes
+
+Preview 2 and `0.1.0-preview.3` accepted all three cases. Keep your pin until you have tested the migration.
+
+- [Move hidden record access into the defining module](docs/migration.md#move-hidden-record-access-into-the-defining-module). A constructor with the same name no longer exposes another type’s fields.
+- [Qualify colliding service keys](docs/migration.md#qualify-colliding-service-keys). JavaScript startup rejects a short key shared by two services even when the other key is fully qualified.
+- [Handle rejected application calls](docs/migration.md#handle-rejected-application-calls). A falsy value thrown by a console callback or database adapter now triggers `CrkDefect`. A rolled-back commit could previously return `Ok`.
+
+### Other changes
+
 - Private module diagnostics name the module and its owner for import lists, dotted imports and `uses`.
 - `cork arch diff` distinguishes built-in types from same-named user types and ignores equivalent spellings of the same resolved type.
-- An exported constructor no longer exposes the fields of a separate record with the same name. [Move direct field access into the defining module](docs/migration.md#move-hidden-record-access-into-the-defining-module) before upgrading.
 - `cork arch diff` reports changes to exported type parameters, opacity and interface requirements, even when the public members stay the same.
 - A type and a nested module in the same scope must have different names. Rename one and update its references before rebuilding M1 projects.
 - Cork reserves `Prelude` for the implicit module. [Rename any preview module called Prelude](docs/migration.md#rename-a-preview-module-called-prelude) before upgrading.

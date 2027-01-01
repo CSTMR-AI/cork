@@ -16,7 +16,7 @@ if (args[0]==='--capture' && args.length===3) {
   const records=policy(root,args[1])
   const folder=join(root,'scripts/stability/baselines')
   const names=readdirSync(folder).filter(f=>f.endsWith('.json')).sort()
-  for (const required of ['5750611.json','ce0e59f.json']) {
+  for (const required of ['5750611.json','ce0e59f.json','bcf8df0.json']) {
     if (!names.includes(required)) throw Error('Missing compatibility baseline '+required)
   }
   const candidate=await capture(root)
