@@ -65,6 +65,7 @@ export const descriptions = {
   Result:'Transform successes and failures, or combine several operations that may fail.',
   Maybe:'Work with values that can be missing and choose defaults explicitly.',
   Number:'Round amounts, work with exact values and convert between numeric types.',
+  Money:'Add and compare amounts in the same currency and convert between currencies using explicit rates.',
   Date:'Validate calendar dates, calculate intervals and format values.',
   Json:'Parse and decode external data while preserving exact numeric input and error paths.',
   Csv:'Read and write rows with quoted fields, commas and line breaks.',
