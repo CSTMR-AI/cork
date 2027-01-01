@@ -163,15 +163,19 @@ export async function runConformance({ cases = defaultCases, runCase = executeCa
 }
 
 export function evaluate(observations, { strict = false, baseline = pinnedBaseline } = {}) {
-  const cases = observations.map(item => ({
-    ...item,
-    ok: !item.runnerError && isDeepStrictEqual(item.actual, item.expected),
-  }))
-  const passed = cases.filter(item => item.ok).length
+  const cases = observations.map(item => {
+    const ok = !item.runnerError && isDeepStrictEqual(item.actual, item.expected)
+    const status = item.pending
+      ? (ok ? 'PENDING' : 'PENDING-CHANGED')
+      : (ok ? 'PASS' : 'FAIL')
+    return { ...item, ok, status }
+  })
+  const passed = cases.filter(item => item.status === 'PASS').length
+  const failed = cases.filter(item => !item.ok).length
   const pending = cases.filter(item => item.pending).length
   const knownGaps = cases.filter(item => item.gap).length
   const runnerErrors = cases.filter(item => item.runnerError).length
-  const expectationsMet = passed === cases.length
+  const expectationsMet = failed === 0
   const ok = expectationsMet && (!strict || (pending === 0 && knownGaps === 0))
   return {
     schema: REPORT_SCHEMA,
@@ -181,7 +185,7 @@ export function evaluate(observations, { strict = false, baseline = pinnedBaseli
     ok,
     expectationsMet,
     exitCode: ok ? 0 : 1,
-    summary: { total: cases.length, passed, failed: cases.length - passed, pending, knownGaps, runnerErrors },
+    summary: { total: cases.length, passed, failed, pending, knownGaps, runnerErrors },
     cases,
   }
 }
@@ -195,7 +199,8 @@ export function formatReport(report) {
     '',
   ]
   for (const item of report.cases) {
-    lines.push(`${item.ok ? 'PASS' : 'FAIL'} [${item.milestone}] ${item.id} - ${item.diagnostic}`)
+    const label = item.status === 'PENDING' ? 'PENDING (pin matched)' : item.status
+    lines.push(`${label} [${item.milestone}] ${item.id} - ${item.diagnostic}`)
     if (!item.ok) {
       lines.push('  expected: ' + JSON.stringify(item.expected))
       lines.push('  actual:   ' + JSON.stringify(item.actual))
@@ -212,7 +217,7 @@ export function formatReport(report) {
       lines.push(`- [${item.milestone}] ${item.id}: ${item.gap}`)
   }
   lines.push('',
-    `Summary: ${summary.total} cases - ${summary.passed} matched - ${summary.failed} failed - ` +
+    `Summary: ${summary.total} cases - ${summary.passed} passed - ${summary.failed} failed - ` +
     `${summary.pending} pending - ${summary.knownGaps} known gap(s)`)
   if (!report.expectationsMet) lines.push('Result: FAILED')
   else if (!report.ok) lines.push('Result: FAILED (--strict): pending cases or known gaps remain')
