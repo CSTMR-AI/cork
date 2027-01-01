@@ -1,12 +1,15 @@
-import test from 'node:test'
+import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { sameTree } from '../checker/resolved.mjs'
 import { check } from '../checker/check.mjs'
+import { goalKey, goalMemo } from '../checker/goals.mjs'
+import { type } from '../checker/types.mjs'
+import { random } from '../verify/inputs.mjs'
 
 // Same inputs as the generator in #48. Keep generated files out of the checkout.
 function records(last = 'Int',depth = 2200,shared = false) {
@@ -187,13 +190,109 @@ test('shared evidence fits the heap even below the compact string limit',()=>{
   }
 })
 
-// For the develop differential, set CORK_SCALE_BASE to the unpacked
-// 0a00a0d8 checkout. Only use commands known to finish there under 96 MB.
+// Conformance CI checks out full history. Extract only the pinned compiler
+// once, outside the worktree, so both CLIs see the same source and path.
+const develop = '885bcdf54be82bd8a4c965cd8bd8bbd7105960f7'
+let directory
+after(()=>{ if (directory) rmSync(directory,{recursive:true,force:true}) })
+function baseline() {
+  if (!directory) {
+    directory = mkdtempSync(join(tmpdir(),'cork-885bcdf-'))
+    const archive = execFileSync('git',['archive',develop,'lang','package.json'],{
+      cwd:fileURLToPath(new URL('../../',import.meta.url)),maxBuffer:8*1024*1024
+    })
+    execFileSync('tar',['-xf','-','-C',directory],{input:archive})
+  }
+  return join(directory,'lang/cork')
+}
+
 function compare(args,input) {
-  const base = process.env.CORK_SCALE_BASE
+  const before = run(args,input,smallHeap,baseline())
   const after = run(args,input,smallHeap)
-  if (base) assert.equal(after,run(args,input,smallHeap,join(base,'lang/cork')))
+  assert.equal(after,before)
   return after
+}
+
+// Vary the substitution, the path into the next record and the back edge
+// independently. For roundtrip, limit the number of forks because develop
+// materialises every occurrence of a recursive proof.
+function shape(mode,depth,pick) {
+  const roundtrip = mode === 'roundtrip', simple = mode === 'generate'
+  const compare = mode === 'compare', negative = mode === 'opaque'
+  const entry = simple ? 0 : pick(depth)
+  const wrappers = ['List','Maybe','Box']
+  const wrap = x => wrappers[pick(wrappers.length)]+'('+x+')'
+  let source = 'module Shape export (T0'+(roundtrip ? ', pay' : '')+')\n'
+  if (!simple) source += 'type Box(v) = { item: v }\n'
+  if (mode === 'records') source += 'type Wrap(v) = { value: v }\n'
+  if (negative) source += 'opaque type Secret(s) = { item: s }\n'
+  for (let i=0;i<depth;i++) {
+    const v = pick(2) ? 'a' : 'b'
+    const next = arg=>'T'+(i+1)+'('+arg+')'
+    let left = next('List('+v+')'), right = next('Maybe('+v+')')
+    if (mode === 'records') {
+      left = next('Box('+v+')')
+      right = next('Wrap('+v+')')
+    } else if (roundtrip) {
+      left = next(v)
+      right = wrap(left)
+    } else if (compare) {
+      left = next(pick(2) ? wrap(v) : v)
+      right = wrap(next(pick(2) ? 'Pair(Int, '+v+')' : wrap(v)))
+    } else if (negative) {
+      left = next(v)
+      right = next(i === 0 ? 'Secret('+wrap(v)+')' : wrap(v))
+    }
+    if (!negative && pick(2)) [left,right] = [right,left]
+    const second = roundtrip && i % Math.ceil(depth/8) ? '' : ', y: '+right
+    source += `type T${i}(${v}) = { x: ${left}${second} }\n`
+  }
+  const back = 'T'+entry+'(Int)'
+  source += `type T${depth}(a) = { value: a, children: ${simple ? 'List('+back+')' : wrap(back)} }\n`
+  return source + (roundtrip ? generate.replace('T0','T0(Int)') :
+    'law "ok" for x: T0(Int) do expect '+(compare ? 'x == x' : 'true')+' end\n')
+}
+
+function observe(compiler,mode,file,source,deadline) {
+  const args = mode === 'roundtrip' ? ['roundtrip',file] : ['check','--stdin',file,'--suggest','--json']
+  const timeout = Math.min(60000,Math.ceil(deadline-performance.now()))
+  assert.ok(timeout > 0,'three-minute shard budget exceeded')
+  const result = spawnSync(process.execPath,[...smallHeap,compiler,...args],{input:source,encoding:'utf8',timeout})
+  assert.ifError(result.error)
+  assert.equal(result.signal,null,compiler+' '+result.stderr)
+  assert.equal(result.stderr,'')
+  const {status,stdout} = result
+  if (mode === 'roundtrip') return {status,printed:stdout}
+  const {ok,diagnostics} = JSON.parse(stdout)
+  return {status,ok,diagnostics}
+}
+
+for (const shard of [['generate'],['records'],['compare','opaque'],['roundtrip']]) {
+  test('generated recursive '+shard.join(' and ')+' matches develop under 96 MB',t=>{
+    const dir = mkdtempSync(join(tmpdir(),'cork-shape-'))
+    t.after(()=>rmSync(dir,{recursive:true,force:true}))
+    const file = join(dir,'Shape.crk')
+    const seeds = [0x48C075]
+    if (process.env.CORK_SCALE_SEED) seeds.push(Number(process.env.CORK_SCALE_SEED))
+    const deadline = performance.now()+180000
+    for (const seed of seeds) for (const mode of shard) {
+      const pick = random(seed)
+      for (const depth of [4,8,12,16,18]) {
+        const source = shape(mode,depth,pick)
+        writeFileSync(file,source)
+        try {
+          const expected = observe(baseline(),mode,file,source,deadline)
+          assert.equal(expected.status,mode === 'opaque' ? 1 : 0,JSON.stringify(expected))
+          if (mode === 'opaque') assert.match(JSON.stringify(expected.diagnostics),/requires Generate for Secret/)
+          assert.deepEqual(observe(cli,mode,file,source,deadline),expected)
+          assert.ok(performance.now() < deadline)
+        } catch (error) {
+          t.diagnostic('seed 0x'+seed.toString(16)+', depth '+depth+'\n'+source)
+          throw error
+        }
+      }
+    }
+  })
 }
 
 function recursiveLists(depth,wrappedFirst = false) {
@@ -377,3 +476,83 @@ test('law memo keys preserve sharing inside substituted type arguments',()=>{
   stdin('Args.crk',types.join('')+'type T44(a) = { n: Int }\nlaw "ok" for x: T0(Int) do expect true end',
     ['--max-old-space-size=96'])
 })
+
+test('canonical goals rename only bound variables and preserve slot origins',()=>{
+  const key = (names,left,right,slots)=>goalKey('Eq',type('Pair',type(left),{...type(right),slots}),
+    new Map(names.map((name,i)=>[name,i])))
+  const pair = key(['a','b'],'a','b')
+  assert.equal(pair,key(['y','x'],'y','x'))
+  assert.notEqual(pair,key(['a','b'],'b','a'))
+  assert.notEqual(pair,key(['a','b'],'a','a'))
+  assert.notEqual(key([],'a','a'),key([],'b','b'))
+  assert.notEqual(pair,key(['a','b'],'a','b',new Set(['Eq/Tree/0'])))
+  assert.equal(key([],'a','b',new Set(['x','y'])),key([],'a','b',new Set(['y','x'])))
+})
+
+test('closed and recursive memo storage is bounded and released with its owner',()=>{
+  const walk = goalMemo()
+  function fill(owner) {
+    for (let i=0;i<1024;i++) {
+      assert.equal(walk.enter('Box','generate',type('Box',type('T'+owner+'_'+i))),undefined)
+      if (owner !== undefined) walk.dependsOn(owner)
+      walk.leave(true)
+    }
+  }
+  walk.enter('Root','generate',type('Root'))
+  fill(0)
+  walk.enter('Inner','generate',type('Inner'))
+  fill(1)
+  assert.equal(walk.retained.entries,2*8)
+  walk.leave(true)
+  assert.equal(walk.retained.entries,8+1)
+  walk.leave(true)
+  fill()
+  assert.equal(walk.retained.entries,8+2)
+  for (let i=0;i<512;i++) {
+    const head = 'Wide'+i
+    walk.enter(head,'generate',type(head,type('A'.repeat(8192))))
+    walk.leave(true)
+  }
+  assert.ok(walk.retained.entries < 512)
+  assert.ok(walk.retained.bytes <= 2*1024*1024)
+})
+
+test('eligibility keys retain concrete diagnostics, implementation boundaries and argument order',()=>{
+  assert.throws(()=>check(`opaque type Secret = { value: Int }
+type Box(a) = { value: a }
+type ApplyToInt(f) = { value: f(Int) }
+law "ctor" for x: Pair(ApplyToInt(Box(Secret)), ApplyToInt(List(Box(Secret)))) do expect true end`),
+    /ctor requires Generate for Secret/)
+  assert.throws(()=>check(`opaque type Secret(v) = { value: v }
+type Wrap(a,b) = { first: a, second: b }
+law "order" for x: Wrap(List(Int), Maybe(Secret(List(Int)))) do expect true end`),
+    /order requires Generate for Secret\(List\(Int\)\)/)
+  assert.throws(()=>check(`opaque type Secret do Secret(Int) end
+implement Generate(Secret) do generate(s,n) = Secret(s) end
+type Wrap(v) = { value: v }
+law "compare" for x: Wrap(List(Secret)) do expect x == x end`),
+    /compare requires Eq or Observe for Secret/)
+})
+
+// In the first family one site sees ten substitutions. In the second,
+// ten sites feed the same generic declaration in the same order at every
+// level. A fixed set of the first eight, or a single rotating bucket for
+// the whole declaration, would cause one of these proofs to explode.
+for (const fanout of [false,true]) {
+  test('branching proofs keep sharing across '+(fanout ? 'source fields' : 'late substitutions'),()=>{
+    const width = 10, depth = fanout ? 4 : 14
+    const cases = Array.from({length:width},(_,i)=>'V'+i)
+    const fields = i=>cases.map((v,j)=>'x'+j+': T'+i+'('+v+')').join(', ')
+    const source = 'type Root = { '+fields(0)+' }\n'+
+      cases.map(v=>'type '+v+' = { v: Int }\n').join('')+
+      Array.from({length:depth},(_,i)=>{
+        const body = fanout ? fields(i+1) : `x: T${i+1}(a), y: T${i+1}(a)`
+        return `type T${i}(a) = { ${body} }\n`
+      }).join('')+`type T${depth}(a) = { value: a }
+same : Root -> Bool
+same(x) = x == x`
+    const nodes = new Set(check(source).evidence)
+    for (const p of nodes) for (const child of p.dependencies) nodes.add(child)
+    assert.equal(nodes.size,2+width*(depth+2))
+  })
+}

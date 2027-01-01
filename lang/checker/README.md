@@ -29,6 +29,14 @@ The CLI estimates the size of the indented evidence before expanding it. It uses
 
 In these reports the first occurrence of a shared proof has a numeric `proofId`. Later occurrences give the same `key` and a `proofRef` equal to that ID. Resolve references in dependency order within the report. IDs start at zero. A `recursive: true` marker still denotes recursion in the derivation.
 
+### Recursive checking and scale tests
+
+Law checking visits fields in declaration order. It checks the same generation and comparison requirements as the verifier. For first-order data, a transparent `List(a)` or `Maybe(a)` contributes the requirement for `a`. The checker keeps the concrete type for diagnostics. Evidence derivation keeps the containers as separate proof nodes.
+
+Each validation or proof search caches at most eight substitutions per source obligation in a scope. Fields and interface requirements have separate allowances and share lookups. For implicit obligations the operation and resolved type head identify the site. With S sites and D live frames, the closed scope and the live frames hold at most `8 × S × (D + 1)` entries. An open result expires with its deepest required assumption. Each key uses a temporary table of argument shapes. The cache also charges keys, indexes and assumption references against a 2 MiB budget. It evicts older entries and skips oversized ones. These limits bound retained memo entries. Execution time and the size of distinct evidence still depend on the program.
+
+`npm test` runs [the scale tests](../compiler/checker-scale.test.mjs). They extract `lang` and `package.json` from develop commit `885bcdf54be82bd8a4c965cd8bd8bbd7105960f7` with `git archive` and `tar`. The conformance workflow fetches full history. For a focused run, use a checkout containing that commit and run `node --test lang/compiler/checker-scale.test.mjs`. Set `CORK_SCALE_SEED` to an additional integer seed for broader coverage. The fixed seed `0x48C075` always runs.
+
 ## Short reference
 
 * Put a signature before a definition. `twice : Int -> Int` followed by `twice(x) = x + x` defines a function. Use `() -> Int` for a function with no parameters.

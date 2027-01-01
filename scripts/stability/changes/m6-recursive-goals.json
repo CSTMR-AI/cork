@@ -1,0 +1,13 @@
+[
+  {
+    "class": "C",
+    "decision_sections": [19, 36],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "Bound substituted goal storage in each recursive scope. Law checks reuse ordered declaration obligations. Proofs preserve concrete arguments, slot origins, implementation boundaries and recursive closure.",
+    "evidence": "A depth-18 law branching through List(a) and Maybe(a) before returning to T0(Int) passed on 885bcdf and exhausted a 96 MB heap on 5ed4c68. It now passes. Generated checks compare completion, diagnostics and roundtrips with 885bcdf at depths 4, 8, 12, 16 and 18 under the same heap. Tests also check cache saturation and proof growth.",
+    "migration": "Keep existing source, generated files and compiler pins. No migration is required.",
+    "rollback": "Restore the previous supported compiler and matching generated files. Deep checks may reach the previous compiler's resource limits again.",
+    "regression": "lang/compiler/checker-scale.test.mjs"
+  }
+]

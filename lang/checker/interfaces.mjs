@@ -184,16 +184,33 @@ export function instances(items, arities, data, errors) {
   }
 
   const demanded = new WeakSet()
-  function scope(assumptions,rules = new Map()) {
-    return {assumptions,rules,walk:goalMemo()}
-  }
 
   function prove(id,t,assumptions,pos) {
     const print = typePrinter()
-    return evaluateGoals((id,t,context)=>derive(id,t,context,pos,print),id,t,scope(assumptions))
+    // A different path can close recursion at a different goal, or
+    // introduce a slot that triggers a growing rule. Check only the
+    // candidate subtree so independent descendants can still be reused.
+    function reusable(root,active,marks) {
+      if (!active.size && !marks?.size) return true
+      const work = new Set([root])
+      for (const proof of work) {
+        const resolution = resolutions.get(proof)
+        if (!resolution) continue // given, back edge or flat error payload
+        if (marks?.has(proof.key)) return false
+        const id = proof.key.slice(0,proof.key.indexOf('/'))
+        if (active.has(id+'('+print(resolution.t)+')')) return false
+        for (const child of proof.dependencies) work.add(child)
+      }
+      return true
+    }
+    function scope(assumptions,rules = new Map(),vars = []) {
+      const binders = new Map(vars.map((name,i)=>[name,i]))
+      return {assumptions,rules,walk:goalMemo({binders,reusable}),scope}
+    }
+    return evaluateGoals((id,t,context,site)=>derive(id,t,context,pos,print,site),id,t,scope(assumptions))
   }
 
-  function* derive(id,t,context,pos,print) {
+  function* derive(id,t,context,pos,print,site) {
     const {assumptions,walk} = context
     const {path,active} = walk
     t = solve(t,pos)
@@ -218,7 +235,7 @@ export function instances(items, arities, data, errors) {
       return path[index].marker ??= {key,recursive:true}
     }
     const structural = derived.has(id) && !explicit.has(key)
-    const cached = walk.enter(goal,id,t,{key,structural})
+    const cached = walk.enter(goal,id,t,{key,structural,site})
     if (cached) return cached
     const proof = yield* prerequisites(id,t,key,goal,context,pos,print)
     return walk.leave(proof)
@@ -231,7 +248,7 @@ export function instances(items, arities, data, errors) {
     const impl = explicit.get(key)
     if (impl) {
       const vars = new Map(impl.slots.map((s,i) => [s.name,t.args[i]]))
-      for (const r of impl.requirements) dependencies.push(yield [r.id,substitute(r.type,vars),context])
+      for (const r of impl.requirements) dependencies.push(yield [r.id,substitute(r.type,vars),context,r])
     } else if (!builtin(id,t)) error(pos,'no evidence for ' + goal)
     else if (t.name === 'Errors' && id === 'Json') {
       // Error unions have built-in Json. Their declarations have already
@@ -265,8 +282,8 @@ export function instances(items, arities, data, errors) {
             rule = {vars:d.vars,fields:[]}
             const general = new Map(rules).set(key,rule)
             const given = d.vars.map(n=>({id,type:type(n)}))
-            const local = scope(given,general)
-            for (const f of fields) rule.fields.push(yield [id,f,local])
+            const local = context.scope(given,general,d.vars)
+            for (const f of fields) rule.fields.push(yield [id,f,local,f])
             appendAll(dependencies,rule.fields)
           }
           // Growing rules depend on the path that introduced their slots.
@@ -281,11 +298,11 @@ export function instances(items, arities, data, errors) {
           const a = resolve(t.args[i])
           return [n,{...a,slots:new Set(a.slots).add(slot(i))}]
         }))
-        for (const f of fields) dependencies.push(yield [id,substitute(f,vars),context])
+        for (const f of fields) dependencies.push(yield [id,substitute(f,vars),context,f])
       } else for (const a of t.args) dependencies.push(yield [id,a,context])
     } else if (['Monoid','Semigroup'].includes(id) && t.name === 'Maybe' && id === 'Semigroup')
       dependencies.push(yield ['Semigroup',t.args[0],context])
-    for (const p of get(id,pos).parents) dependencies.push(yield [p.id,t,context])
+    for (const p of get(id,pos).parents) dependencies.push(yield [p.id,t,context,p])
     const proof = {key,arguments:t.args.map(print),dependencies}
     resolutions.set(proof,{t,impl})
     return proof
