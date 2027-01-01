@@ -12,6 +12,7 @@ Preview 2 and `0.1.0-preview.3` accepted all three cases. Read [Upgrade Cork](do
 
 ### Other changes
 
+- The [roadmap](docs/roadmap.md) distinguishes the M0–M3 development build from the released preview. The web build retains Mida analytics and A/B testing on the same pages as main. The portable documentation ZIP excludes Mida.
 - Browse the [A–Z index](docs/az.md), follow [Primeros pasos](docs/getting-started-es.md) in Spanish and explore the [design thesis](docs/design.md) and [case studies](docs/case-studies.md).
 - The website shows [implementation status](docs/implementation.md) from the architecture suite and runs [standalone samples](lang/SAMPLES.md) in the playground. Building the site now requires Git for the test fixtures. The package includes the conformance runner and its inputs.
 - See [governance](docs/governance.md) for questions and contributions and [licence and versions](docs/licence.md) for redistribution and exact source revisions.
@@ -22,7 +23,7 @@ Preview 2 and `0.1.0-preview.3` accepted all three cases. Read [Upgrade Cork](do
 - The [compatibility gate](docs/stability.md#review-a-breaking-change) checks impact flags, behavioural probes and decisions that name an assessment or declare one of its listed sections. Ledger links are optional. The gate rejects misplaced decision references, placeholder approvals, duplicate JSON keys and references to missing decisions or assessments.
 - Private module diagnostics name the module and its owner for import lists, dotted imports and `uses`.
 - `cork arch diff` distinguishes built-in types from same-named user types and recognises equivalent spellings in common cases. See [known exceptions](docs/modules.md#what-to-review-by-hand).
-- `cork arch diff` reports changes to exported type parameters, opacity and interface requirements, even when the public members stay the same.
+- `cork arch diff` reports changes to exported type parameters, opacity and parent interface constraints, even when the public members stay the same. Changes to [public implementations can go unreported](https://github.com/CSTMR-AI/cork/issues/10).
 - A type and a nested module in the same scope must have different names. Rename one and update its references before rebuilding M1 projects.
 - Cork reserves `Prelude` for the implicit module. [Rename any preview module called Prelude](docs/migration.md#rename-a-preview-module-called-prelude) before upgrading.
 - Provider bindings accept dotted module paths on both sides.
