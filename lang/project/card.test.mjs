@@ -5,6 +5,7 @@ import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSyn
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
+import { cli } from '../compiler/cli.mjs'
 
 const cork = fileURLToPath(new URL('../cork',import.meta.url))
 function fixture(t,files) {
@@ -334,4 +335,111 @@ test('card boundary repairs match the failing declaration',t=>{
     write('App.crk',source)
     assert.match(card().diagnostics[0].suggestion,repair)
   }
+})
+
+test('card distinguishes an imported name collision from a repeated export',t=>{
+  const header = 'module App export ()'
+  const {write,card,run} = fixture(t,{'App.crk':header})
+  for (const [source,name,repair,before,after] of [
+    [header+'\nimport Text (words)\nwords : Int\nwords = 1','words',
+      /import Text\b.*Text\.words/,'import Text (words)','import Text'],
+    ['module App export (x, x)\nx : Int\nx = 1','x',
+      /remove.*duplicate.*x.*export/i,'(x, x)','(x)'],
+    [header+'\nimport Text (words, words)\nx : List(Text)\nx = words("a")','words',
+      /remove.*duplicate.*words.*import/i,'(words, words)','(words)']
+  ]) {
+    write('App.crk',source)
+    const result = card()
+    assert.equal(result.status,1)
+    assert.equal(result.cards,undefined)
+    const [issue] = result.diagnostics
+    assert.equal(issue.message,'name collision '+name)
+    assert.match(issue.suggestion,repair)
+    assert.ok(run('card').stderr.includes(issue.suggestion))
+    const [checked] = run('check','--suggest','--json').diagnostics
+    assert.equal(checked.suggestion,undefined)
+    const {suggestion,...original} = issue
+    assert.deepEqual(original,checked)
+    write('App.crk',source.replace(before,after))
+    assert.equal(run('check','--json').ok,true)
+  }
+})
+
+test('card keeps checker suggestions and byte edits when available',t=>{
+  const {write,card,run} = fixture(t,{'App.crk':'module App export ()'})
+  for (const body of ['x : Int\nx = lenght([1])','now : () -> Int\nnow() = Clock.now()',
+    'x : Int\nx = clamp(1, 0, high: 2)']) {
+    const source = 'module App export ()\n# café\n'+body
+    write('App.crk',source)
+    const [issue] = card().diagnostics
+    assert.deepEqual(issue,run('check','--suggest','--json').diagnostics[0])
+    assert.ok(issue.suggestion)
+    const {start,end,text} = issue.edit, bytes = Buffer.from(source)
+    write('App.crk',bytes.subarray(0,start).toString()+text+bytes.subarray(end).toString())
+    assert.equal(run('check','--json').ok,true)
+  }
+})
+
+test('card names the invalid manifest setting and its supported value',t=>{
+  const {root,card,run} = fixture(t,{'App.crk':'module App export ()'})
+  const manifest = join(root,'crk.json')
+  writeFileSync(manifest,'{"version":2,"source":"src"}')
+  const [issue] = card().diagnostics
+  assert.equal(issue.code,'COMMAND_ERROR')
+  assert.match(issue.suggestion,/version.*1/)
+  writeFileSync(manifest,'{"version":1,"source":"src"}')
+  assert.equal(run('check','--json').ok,true)
+})
+
+test('card repairs for project errors lead to checked sources',async t=>{
+  const {root,write} = fixture(t,{'App.crk':'module App export ()'})
+  async function report(command) {
+    let result
+    await cli([command,root,'--json'],{log:s=>result=JSON.parse(s),error:assert.fail})
+    return result
+  }
+  const service = 'service Counter do get : () -> Int end\nprovider counter : Counter do get() = 1 end\n'
+  for (const [body,message,repair,before,after] of [
+    ['import Text\nimport Text','duplicate import',/remove.*import.*Text/i,'\nimport Text',''],
+    ['import Text ()','empty import list',/import Text\b/,'Text ()','Text'],
+    ['x : Int\nx = 1\nimport Text','expected module header',/move.*import.*before/i,
+      'x : Int\nx = 1\nimport Text','import Text\nx : Int\nx = 1'],
+    ['x : Int\nx = 1\nx : Int\nx = 2','duplicate declaration',/rename.*x/i,'x : Int\nx = 2','y : Int\ny = 2'],
+    ['x : Int','missing equation',/equation.*x/i,'x : Int','x : Int\nx = 1'],
+    ['f : () -> Unit\nf() = ensure do ()','expected',/cleanup.*end/i,'ensure do ()','ensure do () cleanup result do () end'],
+    ['f : () -> Int\nf() = do 1','expected',/close.*end/i,'do 1','do 1 end'],
+    ['module Child export ()','missing end',/nested module.*end/i,'Child export ()','Child export ()\nend'],
+    ['x : Int\nx = length([1]','expected )',/insert.*\)/i,'[1]','[1])'],
+    ['x : Int\nx =','expected a name',/expression.*=/,'x =','x = 1'],
+    ['x : Int\nx = veryDistantName','unknown name',/declare.*veryDistantName/i,'x : Int','veryDistantName : Int\nveryDistantName = 1\nx : Int'],
+    ['type R = { x: Int }\nf : R -> Int\nf(r) = r.distant','unknown field',/field.*\bx\b/i,'distant','x'],
+    ['type R = { x: Int, y: Int }\nr : R\nr = { x: 1 }','missing record fields',/add.*y\b/i,'x: 1','x: 1, y: 2'],
+    ['x : Int\nx = 1.bad','expected record',/record.*field/i,'1.bad','1'],
+    ['x : List\nx = [1]','wrong arity',/1 type argument.*List/i,'List','List(Int)'],
+    ['x : Int\nx = length()','expected callable',/1 argument/i,'length()','length([1])'],
+    ['f : Bool -> Int\nf(_) = 0\nf(true) = 1','unreachable pattern',/remove.*pattern/i,'\nf(true) = 1',''],
+    ['f : a -> Bool\nf(x) = x == x','no evidence',/given.*Eq/i,'Bool','Bool given Eq(a)'],
+    ['owns table rows\nmigration rows 3 do () end','expected consecutive',/version 1.*rows/i,'rows 3','rows 1'],
+    ['owns table rows\nf : () -> Unit needs Database\nf() = transaction save do rows.write(0, 1) end',
+      'undeclared transaction',/declare.*transaction save/i,'f :','transaction save(rows)\nf :'],
+    ['owns table rows\ntransaction save(rows)\nf : () -> Int needs Database, Clock\nf() = transaction save do Clock.now() end',
+      'transaction requires direct',/outside.*transaction/i,'transaction save do Clock.now() end','Clock.now()'],
+    [service+'test "get" do expect Counter.get() == 1 end','missing test supply',/with.*Counter/i,
+      '"get" do','"get" with Counter = counter do'],
+    ['test "one" do true end','expected a top-level expect',/add.*expect/i,'true','expect true'],
+    ['foreign "host:api" do get : () -> Int end','foreign function requires',/needs Js fails JsError, BadData/,
+      'Int end','Int needs Js fails JsError, BadData end']
+  ]) await t.test(message,async()=>{
+    const source = 'module App export ()\n'+body
+    write('App.crk',source)
+    const result = await report('card')
+    assert.equal(result.status,1,body)
+    assert.equal(result.cards,undefined)
+    const [issue] = result.diagnostics
+    assert.ok(issue.message.startsWith(message),issue.message)
+    assert.match(issue.suggestion,repair)
+    write('App.crk',source.replace(before,after))
+    const checked = await report('check')
+    assert.equal(checked.ok,true,JSON.stringify(checked.diagnostics))
+  })
 })

@@ -80,7 +80,8 @@ function checkGeneratedNames(graph) {
     const specifier = textValue(d.path)
     if (!specifier.startsWith('host:')) continue
     if (!/^host:[a-zA-Z][a-zA-Z0-9_]*$/.test(specifier))
-      error(d,'expected host: followed by a group name such as host:printer')
+      error(d,'expected host: followed by a group name such as host:printer',
+        {repair:'Use a host group such as "host:printer" with a name starting with a letter.'})
     for (const f of d.methods) {
       const key = specifier+'.'+graph.origins.get(f.id).split('.').at(-1)
       if (hosts.has(key)) error(f,'duplicate host binding '+key+' declared in '+hosts.get(key))
@@ -125,7 +126,8 @@ function checkFile(source,tree,library,runnable = false,graph) {
   const arities = new Map(baseArities)
   for (const d of items.filter(d => d.kind === 'data')) {
     if (arities.has(d.id) || ['Errors','Fn'].includes(d.id)) error(d,'duplicate type ' + d.id)
-    if ((!d.constructors.length && !d.fields) || new Set(d.vars).size !== d.vars.length) error(d,'invalid data declaration')
+    if ((!d.constructors.length && !d.fields) || new Set(d.vars).size !== d.vars.length) error(d,'invalid data declaration',
+      {repair:'Use distinct type parameters and declare record fields or at least one constructor.'})
     arities.set(d.id,d.vars.length)
     data.set(d.id,d)
   }
@@ -197,28 +199,36 @@ function checkFile(source,tree,library,runnable = false,graph) {
   }
   function validate(t, variables = true) {
     if (t.name === 'Errors') {
-      if (!t.args.length) error(t,'empty error union')
+      if (!t.args.length) error(t,'empty error union',
+        {repair:'List one or more declared error types inside Errors(...).'})
       for (const arg of t.args)
-        if (!errors.has(arg.name) || arg.args.length) error(arg,'expected a concrete error')
+        if (!errors.has(arg.name) || arg.args.length) error(arg,'expected a concrete error',
+          {repair:'Use a declared error name without payload arguments inside Errors(...).'})
       t.args = union(members(t)).args
       return
     }
     if (t.name === 'Fn') {
       if (!t.params) error(t,'use arrow syntax for functions')
-      if (!variables) error(t,'function in error payload')
+      if (!variables) error(t,'function in error payload',
+        {repair:'Replace the function payload with transparent data describing the failure.'})
     } else if (arities.has(t.name)) {
-      if (arities.get(t.name) !== t.args.length) error(t,'wrong arity for ' + t.name)
+      const count = arities.get(t.name)
+      if (count !== t.args.length) error(t,'wrong arity for ' + t.name,{
+        repair:count ? 'Supply '+count+' type argument'+(count === 1 ? '' : 's')+' to '+(graph?.display(t.name) || t.name)+'.' :
+          'Remove the type arguments from this non-parameterized type.'})
     } else if (!variables || !/^[a-z]/.test(t.name) || t.args.length > 1) error(t,'unknown type ' + t.name)
     t.args.forEach(x => validate(x,variables))
   }
   function signature(d, service) {
-    if (d.kind !== 'sig') error(d,'expected method signature')
+    if (d.kind !== 'sig') error(d,'expected method signature',
+      {repair:'Declare the method’s name and function type in the service or interface.'})
     validate(d.type)
     algebra.validate(d)
     for (const id of d.needs) if (!services.has(id)) error(d,'unknown service ' + id)
     for (const id of d.fails) if (!errors.has(id)) error(d,'unknown error ' + id)
     if (service && (d.type.name !== 'Fn' || d.type.params.some(p => p.block) || d.needs.length))
-      error(d,'service methods require ordinary parameters and implicit needs')
+      error(d,'service methods require ordinary parameters and implicit needs',
+        {repair:'Use a function signature with ordinary parameters and remove explicit needs from the service method.'})
     define(service ? service + '.' + d.id : d.id,d.type,service ? { ...d, service, needs:[service] } : d)
   }
   // Preserve the distinct structural rules for error fields and foreign
@@ -264,7 +274,8 @@ function checkFile(source,tree,library,runnable = false,graph) {
       }
       for (const c of d.constructors) {
         const field = t => {
-          if (/^[a-z]/.test(t.name) && !d.vars.includes(t.name)) error(t,'unbound type variable')
+          if (/^[a-z]/.test(t.name) && !d.vars.includes(t.name)) error(t,'unbound type variable',
+            {repair:'List the type variable as a parameter of the enclosing type or replace it with a concrete type.'})
           t.args.forEach(field)
         }
         c.args.forEach(t => { validate(t); field(t) })
@@ -273,14 +284,17 @@ function checkFile(source,tree,library,runnable = false,graph) {
     }
     if (d.kind === 'error') d.args.forEach(x => {
       validate(x,false)
-      if (!transferable(x)) error(x,'error payload requires transparent data with Eq')
+      if (!transferable(x)) error(x,'error payload requires transparent data with Eq',
+        {repair:'Use transparent payload types whose fields support Eq.'})
     })
     if (d.kind === 'service') d.methods.filter(m => m.kind === 'sig').forEach(m => signature(m,d.id))
     if (d.kind === 'foreign') for (const m of d.methods) {
       if (m.needs.join() !== 'Js' || m.fails.join() !== 'JsError,BadData' || m.type.params?.some(p => p.block))
-        error(m,'foreign function requires needs Js fails JsError, BadData')
+        error(m,'foreign function requires needs Js fails JsError, BadData',
+          {repair:'Use ordinary parameters and declare needs Js fails JsError, BadData on the foreign signature.'})
       if (m.type.name !== 'Fn' || m.requirements.length || !m.type.args.every(a=>transferable(a,true)))
-        error(m,'foreign signature requires concrete transparent data')
+        error(m,'foreign signature requires concrete transparent data',
+          {repair:'Use a function signature with concrete, transparent inputs and result and no given requirements.'})
       signature(m)
     }
     if (d.kind === 'sig') {
@@ -297,7 +311,8 @@ function checkFile(source,tree,library,runnable = false,graph) {
     providers.set(d.id,d)
     for (const method of d.methods) {
       if (method.kind !== 'eq' || !service.methods.some(m => m.id === method.id))
-        error(method,'unexpected provider method')
+        error(method,'unexpected provider method',
+          {repair:'Match the method name to a signature declared by the supplied service.'})
     }
     for (const m of service.methods.filter(m => m.kind === 'sig')) {
       definitions.set({ ...m, needs:d.needs, provider:d },d.methods.filter(eq => eq.id === m.id))
@@ -379,7 +394,8 @@ function checkFile(source,tree,library,runnable = false,graph) {
     if (ctx.atomic && (g.needs.length || g.type.params?.some(p => p.block)))
       error(node,ctx.atomic.kind+' requires direct table access or pure helpers')
     if (ctx.providerService && g.service === ctx.providerService)
-      error(node,'provider method cannot call its own service')
+      error(node,'provider method cannot call its own service',
+        {repair:'Move the shared work into a helper that does not call the supplied service.'})
     if (!direct && (g.needs.length || g.fails.length)) error(node,'effectful function requires a block position')
     const vars = new Map()
     const instantiated = instantiate(g.type,vars)
@@ -413,7 +429,8 @@ function checkFile(source,tree,library,runnable = false,graph) {
       const args = op === 'migrate' ? [] : op === 'read' ? [int] : [int,type(row)]
       if (args.length !== x.args.length) error(x,op+' expects '+args.length+' arguments')
       x.args.forEach((arg,i) => {
-        if (arg.label) error(arg,'table operations take positional arguments')
+        if (arg.label) error(arg,'table operations take positional arguments',
+          {repair:'Remove argument labels from the table call.'})
         infer(arg,ctx,args[i])
       })
       ctx.effects.needs.add('Database')
@@ -424,15 +441,18 @@ function checkFile(source,tree,library,runnable = false,graph) {
       const id = x.args[0].id
       if (id === 'Console') return type('List',type('Text'))
       const state = ctx.supplies?.get(id)?.state
-      if (!state) error(x,'snapshot requires a supplied stateful provider')
+      if (!state) error(x,'snapshot requires a supplied stateful provider',
+        {repair:'Bind the service to a provider with a state declaration in the test’s with clause.'})
       return state.type
     }
     if (x.callee.kind === 'ref' && x.callee.id === 'pending_children' && ctx.test && !x.args.length) return int
     if (x.callee.kind === 'ref' && ['state.get','state.put'].includes(x.callee.id)) {
-      if (!ctx.state) error(x,'state outside provider or captured by ordinary lambda')
+      if (!ctx.state) error(x,'state outside provider or captured by ordinary lambda',
+        {repair:'Access state directly in a stateful provider method and pass the resulting value into callbacks.'})
       const put = x.callee.id === 'state.put'
       x.callee.stateMethod = put ? 'put' : 'get'
-      if (x.args.length !== Number(put)) error(x,'wrong state arity')
+      if (x.args.length !== Number(put)) error(x,'wrong state arity',
+        {repair:'Call state.get() with no arguments or state.put(value) with one.'})
       if (put) infer(x.args[0],ctx,ctx.state.type)
       return put ? unit : ctx.state.type
     }
@@ -440,7 +460,12 @@ function checkFile(source,tree,library,runnable = false,graph) {
     if (target.needs) include(ctx.effects,target)
     x.callee.inferred = target.type
     const t = resolve(target.type)
-    if (t.name !== 'Fn' || t.args.length !== x.args.length + 1) error(x,'expected callable with ' + x.args.length + ' arguments')
+    if (t.name !== 'Fn' || t.args.length !== x.args.length + 1) {
+      const count = t.args.length - 1
+      error(x,'expected callable with ' + x.args.length + ' arguments',{
+        repair:t.name === 'Fn' ? 'Pass '+count+' argument'+(count === 1 ? '' : 's')+' in total. A pipeline supplies the first.' :
+          'Use the value without calling it or replace the callee with a function.'})
+    }
     const result = t.args.at(-1)
     accept(result,expected,x)
     // Infer invariant inputs before contextual literals, without changing execution order.
@@ -473,7 +498,8 @@ function checkFile(source,tree,library,runnable = false,graph) {
         arg.inferred = work.type
         if (work.needs) include(ctx.effects,work)
         accept(work.type,t.args[i],arg,true)
-      } else error(arg,'expected a block argument')
+      } else error(arg,'expected a block argument',
+        {repair:'Pass a lambda, a function reference or a forwarded do parameter in the block position.'})
     }
     // A direct result can share the enclosing call's still-growing bounds.
     if (!expected || resolve(result).name !== '?') solve(t,x,false)
@@ -515,12 +541,14 @@ function checkFile(source,tree,library,runnable = false,graph) {
         graph.holes.push({node:x,locals:new Map(ctx.locals)})
         return expected || fresh()
       case 'literal':
-        if (x.type === 'Decimal' && /\.\d{7}/.test(x.text)) error(x,'Decimal exceeds six fractional digits')
+        if (x.type === 'Decimal' && /\.\d{7}/.test(x.text)) error(x,'Decimal exceeds six fractional digits',
+          {repair:'Write a Decimal literal with at most six digits after the decimal point.'})
         return type(x.type)
       case 'unary': {
         const t = x.op === 'not' ? bool : checkAt(x.value)
         if (x.op === 'not') checkAt(x.value,t)
-        else if (!['Int','Decimal','Float'].includes(t.name)) error(x,'expected number')
+        else if (!['Int','Decimal','Float'].includes(t.name)) error(x,'expected number',
+          {repair:'Use numeric operands of the same type, converting explicitly if needed.'})
         return t
       }
       case 'select': {
@@ -540,7 +568,14 @@ function checkFile(source,tree,library,runnable = false,graph) {
           t = appliedType(choices[0].id,choices[0].vars.map(fresh))
         }
         const fs = recordFields(t,x)
-        if (!x.base && fs.size !== names.size) error(x,'missing record fields')
+        if (!x.base && fs.size !== names.size) {
+          const missing = [...fs.keys()].filter(id=>!names.has(id))
+          const extra = [...names].filter(id=>!fs.has(id))
+          error(x,'missing record fields',{repair:[
+            missing.length && 'Add the missing record fields '+missing.join(', ')+'.',
+            extra.length && 'Remove the unknown fields '+extra.join(', ')+'.'
+          ].filter(Boolean).join(' ')})
+        }
         for (const f of x.fields) {
           if (!fs.has(f.id)) error(f,'unknown field ' + f.id,{code:'UNKNOWN_FIELD',actual:f.id,names:[...fs.keys()]})
           checkAt(f.value,fs.get(f.id))
@@ -589,10 +624,12 @@ function checkFile(source,tree,library,runnable = false,graph) {
           if (t.name !== 'Int' || divisor.kind !== 'literal' || divisor.type !== 'Int' || BigInt(divisor.text) === 0n)
             error(x,'expected nonzero Int literal divisor')
         }
-        if (x.op === '/' && t.name !== 'Float') error(x,'division requires Float')
+        if (x.op === '/' && t.name !== 'Float') error(x,'division requires Float',
+          {repair:'Use Float operands with /, or use div for integers or decimal_div for decimals and handle the optional result.'})
         if (x.op === '<>') operator(x,ctx,'Semigroup',t,'concat')
         else if (['<','>','<=','>='].includes(x.op)) operator(x,ctx,'Ord',t,'lte')
-        else if (!['and','or'].includes(x.op) && !['Int','Decimal','Float'].includes(t.name)) error(x,'expected number')
+        else if (!['and','or'].includes(x.op) && !['Int','Decimal','Float'].includes(t.name)) error(x,'expected number',
+          {repair:'Use numeric operands of the same type, converting explicitly if needed.'})
         return ['<','>','<=','>='].includes(x.op) ? bool : t
       }
       case 'body': {
@@ -614,7 +651,8 @@ function checkFile(source,tree,library,runnable = false,graph) {
       }
       case 'fail': {
         const t = solve(checkAt(x.value),x)
-        if (t.name !== 'Errors') error(x,'fail expects an error union')
+        if (t.name !== 'Errors') error(x,'fail expects an error union',
+          {repair:'Pass an instance of a declared error to fail.'})
         members(t).forEach(n => ctx.effects.fails.add(n))
         return expected || fresh()
       }
@@ -630,7 +668,8 @@ function checkFile(source,tree,library,runnable = false,graph) {
         const t = type('Result',out,fresh())
         accept(t,expected,x)
         infer(x.body,{ ...ctx,effects:local },out)
-        if (!local.fails.size) error(x,'attempt has no locally catchable failures')
+        if (!local.fails.size) error(x,'attempt has no locally catchable failures',
+          {repair:'Remove the redundant attempt and consume the direct result, or move attempt to the caller that can catch the failure.'})
         local.needs.forEach(n => ctx.effects.needs.add(n))
         accept(union(local.fails),t.args[1],x,true)
         return t
@@ -642,7 +681,8 @@ function checkFile(source,tree,library,runnable = false,graph) {
         const cleanup = { ...child(acquired), forbid:true, effects:effects() }
         bind(cleanup,x.status,type('Exit'),x)
         infer(x.cleanup,cleanup,unit)
-        if (cleanup.effects.fails.size) error(x,'unhandled cleanup failure')
+        if (cleanup.effects.fails.size) error(x,'unhandled cleanup failure',
+          {repair:'Handle the cleanup failure locally with attempt and match, returning Unit on every branch.'})
         include(ctx.effects,cleanup.effects)
         return t
       }
@@ -668,7 +708,8 @@ function checkFile(source,tree,library,runnable = false,graph) {
         return expected && resolve(t).name === '?' ? t : solve(t,x,false)
       }
       case 'expect': {
-        if (!ctx.test) error(x,'expect outside test')
+        if (!ctx.test) error(x,'expect outside test',
+          {repair:'Move the assertion into a test or law body.'})
         const local = effects()
         infer(x.value,{ ...ctx,effects:local },x.failure || x.succeeds ? undefined : bool)
         if (x.failure) patterns([union(local.fails)],x).add([x.failure],() => {})
@@ -683,7 +724,8 @@ function checkFile(source,tree,library,runnable = false,graph) {
   for (const d of items.filter(d => d.kind === 'migration')) {
     const actual = effects()
     infer(d.body,{ locals:new Map(),effects:actual,atomic:d },unit)
-    if (actual.fails.size) error(d,'migration must handle all failures')
+    if (actual.fails.size) error(d,'migration must handle all failures',
+      {repair:'Catch each failure inside the migration with attempt and handle both outcomes.'})
   }
   for (const provider of providers.values()) {
     if (!provider.state) continue
@@ -693,7 +735,8 @@ function checkFile(source,tree,library,runnable = false,graph) {
     setOwner(bodies && provider.id)
     infer(value,{ locals:new Map(), effects:actual },t)
     setOwner(null)
-    if (actual.needs.size || actual.fails.size) error(value,'state initializer must be pure')
+    if (actual.needs.size || actual.fails.size) error(value,'state initializer must be pure',
+      {repair:'Initialize state with a pure value and move effectful work into a provider method.'})
   }
   function missingEffect(sig,key,n) {
     const m = graph?.context.get(sig)
@@ -715,16 +758,19 @@ function checkFile(source,tree,library,runnable = false,graph) {
     if (!eqs.length) error(sig,'missing equation ' + sig.id)
     const constant = eqs[0].params === null
     const t = sig.type
-    if (!constant && t.name !== 'Fn') error(sig,'expected function signature')
+    if (!constant && t.name !== 'Fn') error(sig,'expected function signature',
+      {repair:'Write the parameter types followed by -> and the result type. Use () for no parameters.'})
     if (constant && (sig.implementation || sig.provider || sig.fails.length || sig.needs.length || t.params?.some(p => p.block)))
-      error(sig,'constant must be pure')
+      error(sig,'constant must be pure',
+        {repair:'Remove effects from the initializer or make this a function with explicit parameters and the required effects.'})
     const params = constant ? [] : t.args.slice(0,-1)
     const matrix = patterns(params,sig)
     const actual = effects()
     for (const eq of eqs) {
       nextSlot = 0
       const ctx = { locals:new Map(), effects:actual, state:sig.provider?.state, providerService:sig.provider?.service, given:sig.requirements }
-      if (constant !== (eq.params === null)) error(eq,'inconsistent equations')
+      if (constant !== (eq.params === null)) error(eq,'inconsistent equations',
+        {repair:'Use the same parameter list shape for every equation of the function.'})
       const row = eq.params || []
       matrix.add(row,(p,t) => bind(ctx,p.name,t,p,!!sig.type.params?.[row.indexOf(p)]?.block))
       infer(eq.body,ctx,constant ? t : t.args.at(-1))
@@ -765,7 +811,8 @@ function checkFile(source,tree,library,runnable = false,graph) {
     walk(sig.id)
   }
   function requireClaim(d) {
-    if (!d.body.steps.some(step => step.kind === 'expect')) error(d,'expected a top-level expect')
+    if (!d.body.steps.some(step => step.kind === 'expect')) error(d,'expected a top-level expect',
+      {repair:'Add an expect assertion directly in the test or law body.'})
   }
   function law(d,service,iface) {
     requireClaim(d)
@@ -779,12 +826,15 @@ function checkFile(source,tree,library,runnable = false,graph) {
     if (d.filter) {
       const filter = effects()
       infer(d.filter,{...ctx,effects:filter,test:false},bool)
-      if (filter.needs.size || filter.fails.size) error(d.filter,'expected pure filter')
+      if (filter.needs.size || filter.fails.size) error(d.filter,'expected pure filter',
+        {repair:'Use a Boolean when condition with no service calls or escaping failures.'})
     }
     infer(d.body,ctx,unit)
     if (service) {
-      for (const n of ctx.effects.needs) if (n !== service) error(d,'law uses unrelated service')
-    } else if (ctx.effects.needs.size || ctx.effects.fails.size) error(d,'law must be pure')
+      for (const n of ctx.effects.needs) if (n !== service) error(d,'law uses unrelated service',
+        {repair:'Replace unrelated service calls with pure inputs to the service law.'})
+    } else if (ctx.effects.needs.size || ctx.effects.fails.size) error(d,'law must be pure',
+      {repair:'Remove service dependencies and handle failures locally, or move the effectful example into a test.'})
   }
   for (const d of items) {
     if (d.kind === 'law') law(d)

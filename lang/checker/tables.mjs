@@ -42,7 +42,9 @@ export function linkTables(m,findValue) {
     }
     if (d.kind === 'migration') {
       const key = owned(d.table,d)
-      if (d.version !== (versions.get(key) || 0)+1) error(d,'expected consecutive migration version for '+d.table)
+      const next = (versions.get(key) || 0)+1
+      if (d.version !== next) error(d,'expected consecutive migration version for '+d.table,
+        {repair:'Restore or declare migration version '+next+' for '+d.table+' here. Keep applied versions in order.'})
       versions.set(key,d.version)
       d.keys = [key]
     }

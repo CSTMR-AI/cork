@@ -28,11 +28,13 @@ const closes = new Set([')',']','}'])
 
 function validateText(t) {
   if (!/^"(?:[^"\\\x00-\x1f\x7f]|\\(?:[nrt"\\#]|u\{[a-fA-F0-9]+\}))*"$/u.test(t.text))
-    error(t,'invalid escape, control character or unterminated Text')
+    error(t,'invalid escape, control character or unterminated Text',
+      {repair:'Close the text on the same line with a double quote and escape embedded quotes, backslashes and control characters.'})
   for (const [s,hex] of t.text.matchAll(/\\u\{([a-fA-F0-9]+)\}|\\.|#\{/gu)) {
     if (s === '#{') error(t,'use "n = " <> show(n) for interpolation')
     const n = parseInt(hex,16)
-    if (hex?.length > 6 || n > 0x10ffff || (n >= 0xd800 && n <= 0xdfff)) error(t,'invalid Unicode scalar')
+    if (hex?.length > 6 || n > 0x10ffff || (n >= 0xd800 && n <= 0xdfff)) error(t,'invalid Unicode scalar',
+      {repair:'Use one to six hex digits for a Unicode scalar up to 10FFFF, excluding D800 through DFFF.'})
   }
 }
 
@@ -61,7 +63,8 @@ export function layout(all) {
     if (t.kind !== 'token' && t.kind !== 'eof') continue
     const s = t.text
     if (s.startsWith('"')) validateText(t)
-    if (s === '\r') error(t,'expected LF or CRLF')
+    if (s === '\r') error(t,'expected LF or CRLF',
+      {repair:'Replace standalone carriage returns with LF or CRLF line endings.'})
     const top = stack.at(-1)
     const block = top === 'do' || top === 'module'
     const field = prev?.text === '.' || (top === '{' && all.slice(t.index+1,t.index+3).find(x => x.kind === 'token')?.text === ':')

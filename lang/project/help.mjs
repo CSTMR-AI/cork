@@ -63,6 +63,7 @@ define('explore','Map imports, exports, services and declared checks','[FILE | D
 define('card','Describe public module boundaries and declared checks','[DIR | MODULE]',
   ['card --json','card Billing.Refunds','card app'],paths,
   ['Checks the whole project without loading adapters or running contracts.',
+   'On failure, read the diagnostic suggestion for a repair or next step.',
    'Use a dotted public module name in the nearest project or add --project DIR.'])
 define('context','Get focused source, types, callers, checks and edit paths','[NAME] [FILE | DIR]',
   ['context Main.twice --max-bytes 4096','context Text.words --library'],{

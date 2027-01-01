@@ -27,18 +27,28 @@ function read(tokens, raw, parts) {
   const at = () => tokens[i]
   const peek = (n = 0) => tokens[i+n]?.text
   const eat = text => peek() === text && !!tokens[i++]
-  function take(text) {
-    if (!eat(text)) error(at(), `expected ${text}, found ${peek()}`)
+  function closing(end) {
+    return end === 'cleanup' ? 'Complete ensure with cleanup status do … end, returning Unit.' :
+      'Close the open block with end.'
   }
-  function name(re = /^[a-zA-Z]/) {
+  function take(text,end) {
+    if (eat(text)) return
+    const repair = end && (peek() === '<eof>' || peek() === 'end') ? closing(end) :
+      text === '\n' ? 'Start the next declaration or block step on a new line.' :
+      'Insert the expected '+text+' here or correct the preceding expression.'
+    error(at(), `expected ${text}, found ${peek()}`,{repair})
+  }
+  function name(re = /^[a-zA-Z]/,repair) {
     if (reserved.has(peek()) && !at().field && !['true','false','state'].includes(peek())) error(at(),'reserved name ' + peek())
-    if (!re.test(peek())) error(at(), 'expected a name')
+    if (!re.test(peek())) error(at(), 'expected a name',{repair:repair ?? (tokens[i-1]?.text === '=' ?
+      'Supply an expression after = that matches the declared type.' : 'Supply a name in scope here.')})
     return tokens[i++].text
   }
-  const upper = () => name(/^[A-Z]/)
+  const upper = () => name(/^[A-Z]/,'Use a name starting with an uppercase letter here.')
+  const quoted = () => name(/^"/,'Supply a double-quoted string here.')
   function lower() {
     if (reserved.has(peek()) && !at().field) error(at(),'reserved name ' + peek())
-    return name(/^[a-z]/)
+    return name(/^[a-z]/,'Use a name starting with a lowercase letter here.')
   }
   function qualified(member = upper) {
     let prefix = ''
@@ -96,7 +106,8 @@ function read(tokens, raw, parts) {
   }
   function members(allowed,empty = false) {
     const items = lines(declaration)
-    if (!empty && !items.length) error(tokens[i-1],'expected a member')
+    if (!empty && !items.length) error(tokens[i-1],'expected a member',
+      {repair:'Add a member matching the enclosing declaration, such as a method signature in a service.'})
     for (const item of items) if (!allowed.includes(item.kind)) error(item,'unexpected ' + item.kind)
     return items
   }
@@ -104,9 +115,9 @@ function read(tokens, raw, parts) {
     const xs = []
     eat('\n')
     while (!eat(end)) {
-      if (peek() === '<eof>') error(at(), `missing ${end}`)
+      if (peek() === '<eof>') error(at(), `missing ${end}`,{repair:closing(end)})
       xs.push(read())
-      if (peek() !== end) take('\n')
+      if (peek() !== end) take('\n',end)
     }
     return xs
   }
@@ -125,7 +136,8 @@ function read(tokens, raw, parts) {
       const needs = eat('(') ? group(()=>qualified()) : [qualified()]
       return { ...bound, id, expose, needs }
     }) : null
-    if (!entries) error(pos,'expected exports')
+    if (!entries) error(pos,'expected exports',
+      {repair:'Put the exported names in parentheses after export. Use () for an empty list.'})
     return { ...pos, kind:'module', id, entries }
   }
   function moduleBody(top) {
@@ -134,7 +146,7 @@ function read(tokens, raw, parts) {
     while (!eat('end')) {
       if (peek() === '<eof>') {
         if (top) break
-        error(at(),'missing end')
+        error(at(),'missing end',{repair:'Close the nested module with end.'})
       }
       xs.push(declaration())
       if (peek() !== 'end' && peek() !== '<eof>') take('\n')
@@ -145,7 +157,8 @@ function read(tokens, raw, parts) {
     if (peek() === 'module') {
       const header = moduleHeader()
       const items = moduleBody(true)
-      if (peek() !== '<eof>') error(at(),'expected end of file')
+      if (peek() !== '<eof>') error(at(),'expected end of file',
+        {repair:'Move declarations inside the module, before its closing end.'})
       return [header,...items]
     }
     return lines(declaration,'<eof>')
@@ -176,7 +189,8 @@ function read(tokens, raw, parts) {
       params = [{ type:{ ...pos, name:id, args } }]
     }
     if (eat('->')) return { ...pos, name:'Fn', params, args:[...params.map(p => p.type), type()] }
-    if (params.some(p => p.block || p.label)) error(pos, 'expected signature arrow')
+    if (params.some(p => p.block || p.label)) error(pos, 'expected signature arrow',
+      {repair:'Follow the parameter list with -> and the result type.'})
     if (params.length === 1) return params[0].type
     if (params.length !== 2) error(pos, 'expected arrow or pair')
     return { ...pos, name:'Pair', args:params.map(p => p.type) }
@@ -193,16 +207,17 @@ function read(tokens, raw, parts) {
     }
     if (eat('-')) {
       pos.prefix = true
-      return { ...pos, name:'-' + name(/^\d/), args:[] }
+      return { ...pos, name:'-' + name(/^\d/,'Put a numeric literal after the minus sign.'), args:[] }
     }
     if (eat('(')) {
       const args = group(pattern)
       if (!args.length) return { ...pos,name:'()',args:[] }
-      if (args.length !== 2) error(pos, 'expected pair pattern')
+      if (args.length !== 2) error(pos, 'expected pair pattern',
+        {repair:'Match exactly two components in each pair pattern.'})
       return { ...pos, name:'Pair', args }
     }
     if (peek() === 'state' && !at().field) error(at(),'reserved name state')
-    const id = /^[A-Z]/.test(peek()) ? qualified() : name(/^[a-z_0-9"]/)
+    const id = /^[A-Z]/.test(peek()) ? qualified() : name(/^[a-z_0-9"]/,'Supply a pattern matching the input type.')
     return { ...pos, name:id, args:/^[A-Z]/.test(id) && eat('(') ? nonempty(pattern) : [] }
   }
   function step() {
@@ -220,7 +235,8 @@ function read(tokens, raw, parts) {
       i = start
     }
     if (peek(1) === '=' || peek(1) === ':') {
-      if (peek() === '_' && peek(1) === ':') error(at(),'expected named binding')
+      if (peek() === '_' && peek(1) === ':') error(at(),'expected named binding',
+        {repair:'Give the annotated binding a fresh lowercase name in place of _.'})
       const id = eat('_') ? '_' : lower()
       const annotation = eat(':') ? type() : null
       take('=')
@@ -234,12 +250,15 @@ function read(tokens, raw, parts) {
     const steps = lines(() => {
       const leading = tokens[i-1]?.text === '\n' && Object.hasOwn(precedence,peek())
       if (leading && peek() !== '-') error(at(),'move the operator to the end of the previous line')
-      if (peek() === 'expect' && !checks) error(at(),'expect outside test or law')
+      if (peek() === 'expect' && !checks) error(at(),'expect outside test or law',
+        {repair:'Move the assertion into a test or law body.'})
       const item = step()
-      if (leading && peek() === '\n') error(item,'leading operator after complete step. Move the operator to the end of the previous line')
+      if (leading && peek() === '\n') error(item,'leading operator after complete step. Move the operator to the end of the previous line',
+        {repair:'Move the operator to the end of the previous line.'})
       return item
     }, end)
-    if (!steps.length || (!checks && steps.at(-1).kind === 'bind')) error(pos, 'expected final expression')
+    if (!steps.length || (!checks && steps.at(-1).kind === 'bind')) error(pos, 'expected final expression',
+      {repair:'End the do block with an expression giving its result, after any bindings.'})
     return { ...pos, kind:'body', steps }
   }
   function arg() {
@@ -283,7 +302,8 @@ function read(tokens, raw, parts) {
     }
     if (eat('retry')) {
       take('('); take('attempts'); take('(')
-      if (!/^[1-9]\d*$/.test(peek())) error(at(), 'expected positive attempts')
+      if (!/^[1-9]\d*$/.test(peek())) error(at(), 'expected positive attempts',
+        {repair:'Use a positive integer literal as the attempt count.'})
       const count = tokens[i++].text
       take(')')
       let delay
@@ -294,7 +314,8 @@ function read(tokens, raw, parts) {
     if (eat('race') || eat('parallel')) {
       take('do')
       const branches = lines(() => expr())
-      if (branches.length < 2) error(pos, 'expected two or more branches')
+      if (branches.length < 2) error(pos, 'expected two or more branches',
+        {repair:'Add another branch or replace the parallel or race block with its only expression.'})
       return node(pos.text, { branches })
     }
     if (eat('if')) {
@@ -312,7 +333,8 @@ function read(tokens, raw, parts) {
         take('->')
         return { pat, value:expr() }
       })
-      if (!arms.length) error(pos,'empty match')
+      if (!arms.length) error(pos,'empty match',
+        {repair:'Add pattern -> expression arms covering the input type.'})
       return node('match', { value, arms })
     }
     if (eat('fail')) return node('fail', { value:expr() })
@@ -345,7 +367,8 @@ function read(tokens, raw, parts) {
       if (!items.length) return node('literal', { type:'Unit' })
       if (items.length === 1) return { ...items[0], grouped:true }
       if (items.length === 2) return node('pair', { items })
-      error(pos, 'expected pair')
+      error(pos, 'expected pair',
+        {repair:'Group exactly two values in parentheses. Nest pairs for more values.'})
     }
     if (/^("|\d|true$|false$)/.test(peek())) {
       i++
@@ -381,14 +404,16 @@ function read(tokens, raw, parts) {
       else if (!min && eat('|>')) {
         piped = true
         const callee = atom()
-        if (callee.grouped || callee.kind !== 'ref') error(callee,'expected pipeline name')
+        if (callee.grouped || callee.kind !== 'ref') error(callee,'expected pipeline name',
+          {repair:'Put a function name and its argument list after |>.'})
         take('(')
         x = { ...callee, kind:'call', callee, args:[x, ...group(arg)] }
       } else {
         const op = peek()
         const rank = Object.hasOwn(precedence, op) && precedence[op]
         if (!rank || rank < min) return x
-        if (rank === 3 && !x.grouped && x.kind === 'binary' && precedence[x.op] === 3) error(at(),'chained comparison')
+        if (rank === 3 && !x.grouped && x.kind === 'binary' && precedence[x.op] === 3) error(at(),'chained comparison',
+          {repair:'Split the chain into two comparisons and combine their Boolean results with and.'})
         const pos = tokens[i++]
         x = { ...pos, kind:'binary', op, left:x, right:expr(rank+1) }
       }
@@ -410,7 +435,7 @@ function read(tokens, raw, parts) {
         if (expose) { take('..'); take(')') }
         return { id, expose }
       }) : null
-      if (entries?.length === 0) error(pos,'empty import list')
+      if (entries?.length === 0) error(pos,'empty import list',{repair:'Remove the empty parentheses and use import '+id+'.'})
       return { ...pos,kind:'import',id,entries }
     }
     if (peek() === 'uses' && /^[A-Z]/.test(peek(1))) {
@@ -433,7 +458,8 @@ function read(tokens, raw, parts) {
       take('migration')
       const table = tableName()
       if (!/^[1-9]\d*$/.test(peek()) || !Number.isSafeInteger(Number(peek())))
-        error(at(),'expected positive migration version')
+        error(at(),'expected positive migration version',
+          {repair:'Use a positive integer version starting at 1 for the first migration.'})
       return { ...pos,kind:'migration',table,version:Number(tokens[i++].text),body:body() }
     }
     if (peek() === 'transaction' && /^[a-z]/.test(peek(1))) {
@@ -443,7 +469,7 @@ function read(tokens, raw, parts) {
       return { ...pos,kind:'transactionDecl',transaction,tables:nonempty(tableName) }
     }
     if (eat('foreign')) {
-      const path = name(/^"/)
+      const path = quoted()
       take('do')
       return { ...pos,kind:'foreign',path,methods:members(['sig']) }
     }
@@ -471,7 +497,8 @@ function read(tokens, raw, parts) {
         const id = upper()
         return { ...where, id, args:eat('(') ? nonempty(() => type()) : [] }
       })
-      if (!constructors.length) error(pos,'expected constructor')
+      if (!constructors.length) error(pos,'expected constructor',
+        {repair:'Declare at least one uppercase constructor inside the type block.'})
       return { ...pos, kind:'data', opaque, id, vars, constructors }
     }
     if (eat('implement')) {
@@ -484,7 +511,7 @@ function read(tokens, raw, parts) {
       return { ...pos, kind:'impl', id, target, head, requirements, methods:members(['eq'],true) }
     }
     if (eat('law')) {
-      const title = name(/^"/)
+      const title = quoted()
       take('for')
       const params = commas(() => {
         const id = lower()
@@ -502,7 +529,7 @@ function read(tokens, raw, parts) {
     }
     if (integration || peek() === 'test') {
       take('test')
-      const title = name(/^"/)
+      const title = quoted()
       const bindings = eat('with') ? supply() : []
       return { ...pos, kind:'test', integration, title, bindings, body:body('end',true) }
     }
@@ -568,6 +595,7 @@ function read(tokens, raw, parts) {
     body = trace('body',body)
   }
   const items = topLevel()
-  if (!items.length) error(tokens[0],'expected a declaration')
+  if (!items.length) error(tokens[0],'expected a declaration',
+    {repair:'Add a declaration or a module header with an export list.'})
   return items
 }

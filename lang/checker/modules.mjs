@@ -174,7 +174,8 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
     for (const d of record.items.slice(index))
       if (['module','import','uses'].includes(d.kind)) {
         if (d.kind === 'module') continue
-        error(d,'expected module header then imports before declarations')
+        error(d,'expected module header then imports before declarations',
+          {repair:'Move imports and uses after the module header and before the first declaration.'})
       }
   }
 
@@ -291,7 +292,20 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
         if (space === 'type' && previous.space === 'module' && previous.qualifiedOnly)
           item.qualifier = previous
         else if (local && previous.space === space) error(pos,'duplicate declaration '+id)
-        else error(pos,'name collision '+id)
+        else {
+          // A listed interface or exposed type also binds its members. The
+          // conflicting spelling need not be the entry the author can remove.
+          const listed = item.parent?.id || id
+          let repair
+          if (table === m.exports)
+            repair = 'Remove the duplicate '+listed+' from the export list. Keep one entry with the intended visibility and bound.'
+          else if (pos.kind === 'import' && pos.entries) {
+            repair = pos.entries.filter(e=>e.id === listed).length > 1 ?
+              'Remove the duplicate '+listed+' from the import list for '+pos.id+'.' :
+              'Use import '+pos.id+' without a list. Qualify imported references such as '+pos.id+'.'+id+'.'
+          } else repair = 'Rename the conflicting '+id+' type or module and update its references.'
+          error(pos,'name collision '+id,{repair})
+        }
       }
       table.set(key,item)
     }
@@ -521,7 +535,8 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
       if (d.kind === 'impl') {
         const iface = find('interface',id,d).entry
         const target = find('type',d.target,d).entry
-        if (iface?.owner !== m && target?.owner !== m && linked) error(d,'implementation must own interface or outer constructor')
+        if (iface?.owner !== m && target?.owner !== m && linked) error(d,'implementation must own interface or outer constructor',
+          {repair:'Move the implementation to the module declaring the interface or the outer data type.'})
         d.id = use('interface',id,d)
         if (iface) for (const method of d.methods) method.id = iface.owner.key(method.id)
       } else if (d.kind === 'contract') d.id = use('service',id,d)

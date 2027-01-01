@@ -83,7 +83,8 @@ function occurs(v, t) {
 // Bounds belong to an inference variable, never to a rigid signature variable.
 // Keep them pending until invariant arguments have constrained the same slot.
 function link(v, t, pos) {
-  if (occurs(v, t)) error(pos, 'infinite type')
+  if (occurs(v, t)) error(pos, 'infinite type',
+    {repair:'Trace where a type variable is used inside its own type. Separate the conflicting uses or introduce a named recursive data type.'})
   if (t.name === '?') {
     for (const n of v.lower) t.lower.add(n)
     if (v.upper) limit(t, v.upper)

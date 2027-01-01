@@ -31,7 +31,8 @@ function fields(p, t, env) {
     if (!env.visible(p,t.name)) error(p,'hidden record '+t.name)
     const fs = env.data.get(t.name).fields
     p.args = fs.map(f => p.fields.find(g => g.id === f.id)?.value)
-    if (p.fields.length !== fs.length || p.args.includes(undefined)) error(p,'incorrect record pattern fields')
+    if (p.fields.length !== fs.length || p.args.includes(undefined)) error(p,'incorrect record pattern fields',
+      {repair:'Match each declared record field exactly once. Use _ for ignored values.'})
   }
   const args = constructors(t, env)?.get(p.name)
   if (args && args.length === p.args.length) return args
@@ -74,8 +75,10 @@ export function coverage(types, env, pos) {
   const rows = []
   return {
     add(row, bind) {
-      if (row.length !== types.length) error(pos, 'wrong number of parameters')
-      if (!useful(rows,row,types,env)) error(row[0] || pos, 'unreachable pattern')
+      if (row.length !== types.length) error(pos, 'wrong number of parameters',
+        {repair:'Use '+types.length+' parameter pattern'+(types.length === 1 ? '' : 's')+' in each equation to match the signature.'})
+      if (!useful(rows,row,types,env)) error(row[0] || pos, 'unreachable pattern',
+        {repair:'Remove the redundant pattern or put the more specific case before the overlapping case.'})
       function visit(p,t) {
         t = resolve(t)
         if (!binds(p)) {

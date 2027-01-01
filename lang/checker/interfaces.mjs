@@ -70,12 +70,14 @@ export function instances(items, arities, data, errors) {
     return interfaces.get(id)
   }
   function* kind(d,path) {
-    if (path.has(d.id)) error(d,'cyclic interface inheritance')
+    if (path.has(d.id)) error(d,'cyclic interface inheritance',
+      {repair:'Remove a parent requirement that leads back to the same interface.'})
     if (d.arity !== undefined) return d.arity
     const kinds = new Set()
     path.add(d.id)
     for (const p of d.parents) {
-      if (p.type.name !== d.variable || p.type.args.length) error(p,'parent must use the interface parameter')
+      if (p.type.name !== d.variable || p.type.args.length) error(p,'parent must use the interface parameter',
+        {repair:'Pass the interface’s own type variable to its parent constraint.'})
       kinds.add(yield [get(p.id,p),path])
     }
     path.delete(d.id)
@@ -88,7 +90,8 @@ export function instances(items, arities, data, errors) {
     evaluateGoals(kind,d,new Set())
     for (const m of signatures(d)) {
       if (m.type.name !== 'Fn' || m.type.params.some(p => p.block) || m.needs.length || m.fails.length)
-        error(m,'interface operations require pure ordinary functions')
+        error(m,'interface operations require pure ordinary functions',
+          {repair:'Use an arrow signature without do parameters, needs or fails for the interface operation.'})
       operations.push({ ...m, requirements:[{ id:d.id,type:type(d.variable) },...m.requirements] })
     }
   }
@@ -133,11 +136,13 @@ export function instances(items, arities, data, errors) {
         slots.some(t => !value(t) || t.args.length) || new Set(slots.map(t => t.name)).size !== slots.length)
       error(d,'invalid implementation head ' + show(head))
     if (!data.has(head.name) && !items.some(x => x.kind === 'interface' && x.id === d.id && x === iface && !x.builtin) && !builtin(d.id,head))
-      error(d,'implementation must own interface or outer constructor')
+      error(d,'implementation must own interface or outer constructor',
+        {repair:'Move the implementation to the module declaring the interface or the outer data type.'})
     if (explicit.has(key) || builtin(d.id,head)) error(d,'duplicate implementation ' + key)
     for (const r of d.requirements) {
       get(r.id,r)
-      if (!slots.some(s => s.name === r.type.name) || r.type.args.length) error(r,'expected smaller implementation parameter')
+      if (!slots.some(s => s.name === r.type.name) || r.type.args.length) error(r,'expected smaller implementation parameter',
+        {repair:'Constrain a type variable from the implementation head in the given clause.'})
     }
     explicit.set(key,{...d,slots})
   }
@@ -148,7 +153,8 @@ export function instances(items, arities, data, errors) {
     }
     d.signatures = new Map()
     const ops = signatures(iface)
-    for (const eq of d.methods) if (!ops.some(m => m.id === eq.id)) error(eq,'unexpected operation')
+    for (const eq of d.methods) if (!ops.some(m => m.id === eq.id)) error(eq,'unexpected operation',
+      {repair:'Keep only equations for operations declared by the implemented interface.'})
     for (const op of ops) {
       const sig = { ...op, type:specialize(op.type,iface.variable,d.head),
         requirements:[...d.requirements,...op.requirements], implementation:true, line:d.line }

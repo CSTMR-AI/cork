@@ -1,0 +1,13 @@
+[
+  {
+    "class": "A",
+    "decision_sections": [],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "Give cork card a diagnostic-specific repair or next step when a project fails to check. Preserve diagnostic identifiers, existing checker edits and other commands’ output.",
+    "evidence": "With import Text (words) and a local words constant, the card previously referred readers to check --suggest, which offered no fix. Using import Text and qualifying library calls as Text.words resolves the collision. For export (x, x) the card instead suggests keeping one x. Both repaired projects check.",
+    "migration": "No source or tooling migration is required. Read the existing suggestion field.",
+    "rollback": "Restore the prior compiler pin and inspect import and export lists directly.",
+    "regression": "lang/project/card.test.mjs"
+  }
+]
