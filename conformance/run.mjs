@@ -5,7 +5,7 @@ import { dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { baseline as pinnedBaseline, cases as defaultCases } from './cases.mjs'
 
-export const REPORT_SCHEMA = 'cork.conformance/1'
+export const REPORT_SCHEMA = 'cork.conformance/2'
 const corkPath = fileURLToPath(new URL('../lang/cork', import.meta.url))
 const helpText = `Usage: node conformance/run.mjs [--json] [--strict]
 
@@ -117,6 +117,7 @@ export async function runConformance({ cases = defaultCases, runCase = executeCa
         milestone: definition.milestone,
         expected: definition.expected,
         description: definition.description,
+        gap: definition.gap ?? null,
         pass: observation.pass,
         diagnostic: observation.diagnostic ?? 'no diagnostic',
       })
@@ -126,6 +127,7 @@ export async function runConformance({ cases = defaultCases, runCase = executeCa
         milestone: definition.milestone,
         expected: definition.expected,
         description: definition.description,
+        gap: definition.gap ?? null,
         pass: false,
         diagnostic: 'runner error: ' + (error?.message ?? String(error)),
         runnerError: true,
@@ -137,7 +139,7 @@ export async function runConformance({ cases = defaultCases, runCase = executeCa
 
 export function evaluate(observations, { strict = false, baseline = pinnedBaseline } = {}) {
   const cases = observations.map(item => {
-    if (!['pass', 'fail'].includes(item.expected)) throw new Error('invalid expected status for ' + item.id)
+    if (!['pass', 'fail', 'gap'].includes(item.expected)) throw new Error('invalid expected status for ' + item.id)
     const actual = item.pass ? 'pass' : 'fail'
     let kind, expectationMet
     if (item.runnerError) {
@@ -146,9 +148,12 @@ export function evaluate(observations, { strict = false, baseline = pinnedBaseli
     } else if (item.expected === 'pass') {
       expectationMet = actual === 'pass'
       kind = expectationMet ? 'guarantee' : 'regression'
-    } else {
+    } else if (item.expected === 'fail') {
       expectationMet = actual === 'fail'
       kind = expectationMet ? 'missing-guarantee' : 'unexpected-pass'
+    } else {
+      expectationMet = actual === 'pass'
+      kind = expectationMet ? 'known-gap' : 'regression'
     }
     return {
       id: item.id,
@@ -161,11 +166,13 @@ export function evaluate(observations, { strict = false, baseline = pinnedBaseli
       expectationMet,
       ok: expectationMet,
       kind,
+      gap: item.gap ?? null,
       diagnostic: item.diagnostic ?? 'no diagnostic',
     }
   })
   const regressions = cases.filter(item => item.kind === 'regression').length
   const missingGuarantees = cases.filter(item => item.kind === 'missing-guarantee').length
+  const knownGaps = cases.filter(item => item.kind === 'known-gap').length
   const unexpectedPasses = cases.filter(item => item.kind === 'unexpected-pass').length
   const runnerErrors = cases.filter(item => item.kind === 'runner-error').length
   const passed = cases.filter(item => item.actual === 'pass').length
@@ -173,7 +180,7 @@ export function evaluate(observations, { strict = false, baseline = pinnedBaseli
   const expectationsMet = regressions === 0 && unexpectedPasses === 0 && runnerErrors === 0
   const notices = cases.filter(item => item.kind === 'unexpected-pass').map(item =>
     `Expected FAIL case ${item.id} (${item.milestone}) now passes; promote its conformance expectation explicitly.`)
-  const ok = expectationsMet && (!strict || failed === 0)
+  const ok = expectationsMet && (!strict || (failed === 0 && knownGaps === 0))
   return {
     schema: REPORT_SCHEMA,
     baseline,
@@ -188,8 +195,10 @@ export function evaluate(observations, { strict = false, baseline = pinnedBaseli
       failed,
       expectedPass: cases.filter(item => item.expected === 'pass').length,
       expectedFail: cases.filter(item => item.expected === 'fail').length,
+      expectedGap: cases.filter(item => item.expected === 'gap').length,
       regressions,
       missingGuarantees,
+      knownGaps,
       unexpectedPasses,
       runnerErrors,
     },
@@ -215,6 +224,12 @@ export function formatReport(report) {
     for (const item of missing)
       lines.push(`- [${item.milestone}] ${item.id}: failing case - ${item.description} (${item.diagnostic})`)
   }
+  const gaps = report.cases.filter(item => item.kind === 'known-gap')
+  if (gaps.length) {
+    lines.push('', 'Known gaps (accepted today, scheduled for a future milestone):')
+    for (const item of gaps)
+      lines.push(`- [${item.milestone}] ${item.id}: known gap scheduled for ${item.milestone} - ${item.gap ?? item.description} (${item.diagnostic})`)
+  }
   const regressions = report.cases.filter(item => item.kind === 'regression')
   if (regressions.length) {
     lines.push('', 'Regressions (expected PASS, currently failing):')
@@ -234,7 +249,7 @@ export function formatReport(report) {
     '',
     `Summary: ${summary.total} cases - ${summary.passed} PASS - ${summary.failed} FAIL - ` +
     `${summary.regressions} regression(s) - ${summary.missingGuarantees} missing guarantee(s) - ` +
-    `${summary.unexpectedPasses} unexpected pass(es)`,
+    `${summary.knownGaps} known gap(s) - ${summary.unexpectedPasses} unexpected pass(es)`,
   )
   let result
   if (!report.expectationsMet) {
@@ -242,8 +257,13 @@ export function formatReport(report) {
     else if (summary.unexpectedPasses) result = 'FAILED: promote unexpected passing case expectation'
     else if (summary.runnerErrors) result = 'FAILED: runner error'
     else result = 'FAILED'
-  } else if (!report.ok && report.strict) result = 'FAILED (--strict): expected missing guarantees are still failing'
-  else result = 'OK: baseline guarantees pass; expected missing guarantees remain explicitly failing'
+  } else if (!report.ok && report.strict) {
+    result = summary.knownGaps
+      ? 'FAILED (--strict): known gaps are still open'
+      : 'FAILED (--strict): expected missing guarantees are still failing'
+  } else if (summary.missingGuarantees || summary.knownGaps) {
+    result = 'OK: baseline guarantees pass; missing guarantees and known gaps remain explicitly listed'
+  } else result = 'OK: baseline guarantees pass'
   lines.push('Result: ' + result)
   return lines.join('\n')
 }

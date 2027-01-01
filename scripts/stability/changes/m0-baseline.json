@@ -1,6 +1,6 @@
 [
   {
-    "class": "A",
+    "class": "B",
     "impact": "Pin 0.1.0-preview.3 as the architecture baseline, record preview.4 as parked, and add conformance and pull request guardrails without changing compiler semantics.",
     "evidence": "The preview.3 compiler already rejects flat import cycles, opaque construction and private imports, while the M1-M5 architecture guarantees remain missing and are listed as expected failures.",
     "migration": "No application source or manifest changes are required. Existing applications remain on the 0.1.0-preview.3 archive.",
