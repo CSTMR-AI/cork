@@ -40,6 +40,7 @@ export function headings() { return inventory }
 
 // The same relative links work in a checkout, behind a subdirectory and in
 // an extracted offline site. Linked source files get a read-only viewer.
+const localPlayground = 'http://127.0.0.1:4173/playground.html#'
 function destination(page,href,files) {
   if (/^(?:[a-z]+:|#)/i.test(href)) return href
   const [target,hash] = href.split('#')
@@ -59,13 +60,29 @@ function destination(page,href,files) {
   return linkFrom(page.path,route)+(hash?'#'+hash:'')
 }
 
+function lessonName({page,heading,sampleLinks,lessons}) {
+  if (page.guide) return heading || page.label
+  if (page.key==='standard-library') return 'Count words with Dict'
+  if (page.key==='samples') {
+    const name = 'Sample '+heading.split('.')[0]
+    return sampleLinks.has(name) && name
+  }
+  if (page.key==='agent') {
+    // A guide topic can contain more than one runnable file.
+    const base = 'Agent guide · '+heading
+    let name = base, n = 1
+    while (lessons.some(row=>row.name===name)) name = base+' '+(++n)
+    return name
+  }
+}
+
 md.renderer.rules.fence = (tokens,i,opts,env)=>{
   const token = tokens[i]
   const lang = token.info.trim().split(/\s/)[0] || 'text'
   if (lang==='prompt') return promptBox(token.content,token.info.trim().split(/\s+/)[1],env.heading)
   const options = {lang}
-  if (env.page.guide && lang==='crk') {
-    const name = env.heading || env.page.label
+  const name = token.info.trim()==='crk' && lessonName(env)
+  if (name) {
     if (env.lessons.some(row=>row.name===name)) throw new Error('Duplicate playground lesson '+name)
     env.lessons.push({name,source:token.content,summary:env.page.label+' · Try a change, then choose Run.'})
     options.run = true
@@ -85,10 +102,23 @@ md.renderer.rules.heading_close = (tokens,i,opts,env,self)=>{
     self.renderToken(tokens,i,opts)
 }
 
-export function fromMarkdown(page,{search,files,lessons,download}) {
+function architectureTable({cases},page,search) {
+  const rows = cases.map(({milestone,id,description,pending,gap})=>{
+    const status = gap ? 'Known gap · '+gap : pending ? 'Pending' : 'Implemented'
+    const anchor = 'case-'+slug(id)
+    search.push([id,page.label,page.path+'#'+anchor,[milestone,description,status].join(' ')])
+    return '<tr id="'+anchor+'"><td>'+escape(milestone)+'</td><td><code>'+escape(id)+'</code></td><td>'+
+      escape(description)+'</td><td>'+escape(status)+'</td></tr>'
+  })
+  return md.renderer.rules.table_open()+
+    '<thead><tr><th>Milestone</th><th>Case</th><th>Behaviour under test</th><th>Status</th></tr></thead>'+
+    '<tbody>'+rows.join('')+'</tbody>'+md.renderer.rules.table_close()
+}
+
+export function fromMarkdown(page,{search,files,lessons,download,report}) {
   let raw = readFileSync(page.file,'utf8').replace(/^---\n[\s\S]*?\n---\n/,'')
   if (page.file==='LICENSE') raw = '# ISC license\n\n'+raw.replace(/^ISC License\n\n/,'')
-  const env = {page,lessons}, tokens = md.parse(raw,env), ids = new Set()
+  const env = {page,lessons,sampleLinks:new Set()}, tokens = md.parse(raw,env), ids = new Set()
   let title = page.label, description = '', first = true
   const toc = []
   for (const [i,t] of tokens.entries()) {
@@ -111,12 +141,21 @@ export function fromMarkdown(page,{search,files,lessons,download}) {
       t.attrSet('class','lead')
     }
     for (const child of t.children || []) {
-      if (child.type==='link_open') child.attrSet('href',destination(page,child.attrGet('href'),files))
+      if (child.type!=='link_open') continue
+      const href = child.attrGet('href')
+      if (page.key==='samples' && href.startsWith(localPlayground)) {
+        // The Markdown link opts the sample into Run and points to the same
+        // lesson in portable builds, with no dependency on a local server.
+        const hash = href.slice(localPlayground.length)
+        env.sampleLinks.add(decodeURIComponent(hash))
+        child.attrSet('href',linkFrom(page.path,playground)+'#'+hash)
+      } else child.attrSet('href',destination(page,href,files))
     }
   }
   inventory.set(page.file,ids)
   search.push([title,page.group,page.path,description])
   let html = md.renderer.render(tokens,md.options,env)
+  if (page.key==='implementation') html += architectureTable(report,page,search)
   const base = rootFor(page.path)
   if (page.key==='prompts' && download.source) {
     html = html.replace(/(<h2 id="build-your-first-cork-program">.*?<\/h2>)/,match=>match+

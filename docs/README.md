@@ -50,10 +50,10 @@ Compare [measured build times, runtime and bundle sizes](benchmarks.md) for a sm
 - [Development evidence](feedback.md) covers opt-in research, privacy, proposals and trials.
 - [Debug a Cork program](debugging.md) covers inspecting values, recording calls, replaying failures and reading stacks.
 - [Troubleshooting](troubleshooting.md) covers setup, type errors, generated files and runtime surprises.
-- [Contributing](../CONTRIBUTING.md) explains the repository and its tests.
+- [Contributing](../CONTRIBUTING.md) explains the repository and its tests. See [governance](governance.md) to ask a question or propose a change.
 - [Upgrade Cork](upgrading.md) covers preview pins, breaking changes and rollback.
 - [Move from Crk (historical)](migration.md) explains the original name and tooling changes.
-- [Release notes](../CHANGELOG.md) describe the preview and compatibility.
+- [Release notes](../CHANGELOG.md) describe the preview and compatibility. [Licence and versions](licence.md) covers redistribution and obtaining a specific revision.
 
 ## Reference
 
@@ -63,6 +63,7 @@ Compare [measured build times, runtime and bundle sizes](benchmarks.md) for a sm
 | Terms and functional interfaces | [Glossary](glossary.md) | |
 | Everyday programming patterns | [Cork idioms](idioms.md) | `cork find "filter"` |
 | Language rules | [Specification](../lang/SPEC.md) | `cork learn` |
+| Implementation status | [Architecture checks](implementation.md) | `node conformance/run.mjs --json` |
 | Worked programs | [Samples](../lang/SAMPLES.md) | `cork examples checkout` |
 | Diagnostic codes | [Diagnostic index](diagnostics.md) | `cork check FILE --suggest --json` |
 | Commands and manifests | [Compiler reference](../lang/README.md) | `cork help build` |
