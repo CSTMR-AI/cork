@@ -1,0 +1,10 @@
+[
+  {
+    "class": "C",
+    "impact": "Architecture diffs use linked exports and module dependencies. Both snapshots must resolve their imports and names. Source checking and generated output are unchanged.",
+    "evidence": "Git-based CLI tests reproduce a missing sibling re-export edge and a spurious edge from a local service call to an unrelated module.",
+    "migration": "No edits are required for valid projects. Resolve linking errors in either snapshot before comparing them.",
+    "rollback": "Use the prior compiler for architecture reports.",
+    "regression": "lang/project/arch.test.mjs"
+  }
+]

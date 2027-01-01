@@ -30,8 +30,8 @@ async function run(args) {
   return {status,rows,errors}
 }
 
-test('extract parses nested modules, privacy, imports and uses without checking',()=>{
-  const snapshot = extract({
+test('extract links nested modules and respects privacy for uses',()=>{
+  const files = {
     'src/Billing.crk': `module Billing export (total)
   module Internal export (rate)
     rate : Int
@@ -42,19 +42,23 @@ test('extract parses nested modules, privacy, imports and uses without checking'
 end
 `,
     'src/Orders.crk': `module Orders export (ready)
-  uses Billing.Internal
+  uses Billing
   ready : () -> Bool
-  ready() = Billing.Internal.rate > 0
+  ready() = Billing.total() > 0
 end
 `,
-  })
+  }
+  const snapshot = extract(files)
   const modules = new Map(snapshot.modules.map(m=>[m.name,m]))
   assert.deepEqual([...modules.keys()].sort(),['Billing','Billing.Internal','Orders'])
   assert.deepEqual(modules.get('Billing').exports,['total'])
   assert.equal(modules.get('Billing').visible,true)
   assert.equal(modules.get('Billing.Internal').visible,false)
   assert.equal(modules.get('Billing.Internal').parent,'Billing')
-  assert.deepEqual(modules.get('Orders').dependencies,['Billing.Internal'])
+  assert.deepEqual(modules.get('Orders').dependencies,['Billing'])
+  assert.deepEqual(modules.get('Billing').dependencies,['Billing.Internal'])
+  files['src/Orders.crk'] = 'module Orders export ()\nuses Billing.Internal\n'
+  assert.throws(()=>extract(files),/cannot import private module Billing\.Internal/)
 })
 
 test('fanIn counts distinct importers and warns on catch-all names at the lower threshold',()=>{
@@ -400,4 +404,72 @@ end
   const result = await run(['arch','diff','--base','HEAD',root])
   assert.equal(result.status,0)
   assert.match(result.rows.join('\n'),/\+ dependency Consumer\.A -> Billing\.C/)
+})
+
+async function checkedArchDiff(t,before,after,extra = {}) {
+  const {root,write} = fixture(t)
+  write('crk.json','{"version":1,"source":"src","out":"generated"}\n')
+  for (const [name,text] of Object.entries(extra)) write('src/'+name,text)
+  write('src/Billing.crk',before)
+  git(root,['init','-q'])
+  git(root,['add','-A'])
+  git(root,['-c','user.name=Cork Tests','-c','user.email=tests@example.invalid','commit','-qm','base'])
+  write('src/Billing.crk',after)
+  const checked = await run(['check',root,'--suggest','--json'])
+  assert.equal(checked.status,0,checked.rows.concat(checked.errors).join('\n'))
+  const result = await run(['arch','diff','--base','HEAD',root,'--json'])
+  assert.equal(result.status,0,result.errors.join('\n'))
+  return JSON.parse(result.rows[0])
+}
+
+test('arch diff records a sibling re-export even without a body reference',async t=>{
+  const billing = exports => `module Billing export (B, C)
+  module B export (${exports})
+  end
+  module C export ()
+  end
+end
+`
+  const report = await checkedArchDiff(t,billing(''),billing('C'))
+  assert.deepEqual(report.exports,{added:['Billing.B.C'],removed:[]})
+  assert.deepEqual(report.dependencies,{added:['Billing.B -> Billing.C'],removed:[]})
+})
+
+test('arch diff keeps a local service call independent of an unrelated module',async t=>{
+  const billing = body => `module Billing export (Payments)
+  module Payments export (Charge, pay)
+    service Charge do
+      charge : Int -> Int
+    end
+    pay : Int -> Int needs Charge
+    pay(x) = ${body}
+  end
+end
+`
+  const report = await checkedArchDiff(t,billing('x'),billing('Charge.charge(x)'),{
+    'Charge.crk':'module Charge export ()\n',
+  })
+  assert.deepEqual(report.dependencies,{added:[],removed:[]})
+  assert.deepEqual(report.modules.changed,[])
+})
+
+test('only module exports add edges to same-named children',()=>{
+  const snapshot = (entry,type = '') => extract({
+    'Billing.crk':`module Billing export (${entry})
+  ${type}
+  module Internal export ()
+  end
+end
+`,
+  }).modules
+  const published = diff(snapshot(''),snapshot('Internal'))
+  assert.deepEqual(published.exports.added,['Billing.Internal'])
+  assert.deepEqual(published.dependencies.added,['Billing -> Billing.Internal'])
+  assert.deepEqual(published.exposed.added,[])
+
+  const type = 'type Internal do Box(Int) end'
+  const exposed = diff(snapshot('',type),snapshot('Internal(..)',type))
+  assert.deepEqual(exposed.exports.added,['Billing.Internal'])
+  assert.deepEqual(exposed.exposed.added,['Billing.Internal(..)'])
+  assert.deepEqual(exposed.dependencies.added,[])
 })

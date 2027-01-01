@@ -63,7 +63,7 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
     const visible = parent ? parent.visible && exportsModule(parent.header?.entries,parent.items,header.id) : true
     const m = {name,shortName:parent ? header.id : name,parent,visible,file,text,header,items,
       decls:items.filter(checkable),imports:new Map(),uses:new Set(),scope:new Map(),exports:new Map(),
-      records:new Set(),children:[],qualifiers:new Set(),qualifierAt:new Map(),state:'new'}
+      records:new Set(),children:[],qualifiers:new Set(),qualifiedOwners:new Set(),qualifierAt:new Map(),state:'new'}
     names.set(name,m)
     entry.modules.set(name,m)
     entry.records.push(m)
@@ -345,7 +345,11 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
         module = child.owner
       }
       const name = ref.rest.at(-1), key = space+':'+name
-      return {entry:module.exports.get(key),module,key,name}
+      const entry = module.exports.get(key)
+      // A selective qualifier can lead through a re-export to a different
+      // owner. Keep that owner separate from the direct edges used by builds.
+      if (entry && entry.owner !== m) m.qualifiedOwners.add(entry.owner)
+      return {entry,module,key,name}
     }
     function missing(space,id,pos,dep,key,prefix,name) {
       const message = 'unknown or private '+space+' '+id
