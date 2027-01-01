@@ -587,12 +587,27 @@ the pinned preview. Derive visibility from the resolved parent export and
 compare export owners, kinds and public members in architecture diffs.
 
 Use the same qualified lookup for types, values, services and providers.
-An explicit nested `Prelude` supplies its exported members first. This also
-prevents an exported `Prelude.Int` from silently selecting the built-in type.
+For a collision, rename one declaration and update its exports, imports and
+references. Check, review the architecture diff between valid revisions and
+rebuild. Keep the prior M1 compiler and generated files together for rollback.
 
-These changes affect unreleased M1 sources. For a collision, rename one
-declaration and update its exports, imports and references. For a built-in
-type hidden by a nested `Prelude`, use the unqualified type where it is
-available or rename the nested module. Check, review the architecture diff
-between valid revisions and rebuild. Keep the prior M1 compiler and generated
-files together for rollback. The pinned preview has no nested modules.
+## 54. Reserve the module name Prelude at every level
+
+The earlier M1 rule tried a nested `Prelude` first and fell back to the
+implicit prelude for missing members. An empty nested module could still
+break `Prelude.Clock.now()`. Reject the declaration before binding any names.
+The shared resolver still handles qualified types, values, services and
+providers. Local declarations can still shadow individual prelude members.
+
+Preview 3 already rejected a top-level `Prelude` and had no nested modules.
+For M1 sources that used this name, [rename the module](../docs/migration.md#rename-a-preview-module-called-prelude)
+and its references before upgrading. Keep the old source and compiler pin
+together until the rebuilt project passes its tests.
+
+## 55. Compare exported signatures in architecture diffs
+
+A function and a constant both have a signature declaration. Determine the
+kind from the equation because a constant can hold a function. Compare the
+linked types using their resolved names so an unrelated change to internal
+linker keys leaves the diff unchanged. Report a changed kind or signature
+under `exports.changed` even when the owner and spelling stay the same.

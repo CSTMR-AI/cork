@@ -39,7 +39,7 @@ test('show, why and search follow references through the shopping pipeline',asyn
   const [match] = (await json('search','Item -> Int',shopping)).matches
   assert.equal(match.name,'Shopping.cost')
 })
-test('search resolves a listed Prelude type like the checker',async t=>{
+test('search rejects a listed nested Prelude at its declaration',async t=>{
   const file = fixture(t,`module Shopping export (price)
 import Billing (Prelude)
 price : Prelude.Int -> Prelude.Int
@@ -52,7 +52,8 @@ price(x) = x
 end
 `)
   const result = await json('search','Prelude.Int -> Prelude.Int',file)
-  assert.deepEqual(result.matches.map(match=>match.name),['Shopping.price'])
+  assert.equal(result.status,1)
+  assert.match(result.diagnostics[0].message,/reserved module name Prelude/)
 })
 
 test('structured command results include locations, expected types and effects',async t=>{

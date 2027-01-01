@@ -1,0 +1,18 @@
+[
+  {
+    "class": "C",
+    "impact": "Preview 3 already rejected a top-level Prelude and had no nested modules. Unreleased M1 now reserves that module name at every depth.",
+    "evidence": "A private Billing.Prelude caused an unknown service error at Prelude.Clock.now(). The checker now reports reserved module name Prelude at the declaration. Renaming it to Helpers allows the call.",
+    "migration": "No source change for the pinned preview. For affected M1 programs follow decision 54 and docs/migration.md to rename the module and its references, check, verify and rebuild.",
+    "rollback": "Restore the prior source, compiler pin and generated files together.",
+    "regression": "lang/compiler/modules.test.mjs, lang/checker/queries.test.mjs, lang/project/arch.test.mjs"
+  },
+  {
+    "class": "B",
+    "impact": "Architecture diffs include changes to export kinds and resolved signatures in the existing exports.changed list.",
+    "evidence": "Replacing Billing.Payments.fee() with a constant of the same name previously produced an empty diff. The diff now lists the export. A body-only edit still produces no export change.",
+    "migration": "No source edits required. Review exports.changed for changes to parameter and result types as well as declaration kinds.",
+    "rollback": "Use the prior compiler with its matching source revision to reproduce the earlier report.",
+    "regression": "lang/project/arch.test.mjs"
+  }
+]

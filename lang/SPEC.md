@@ -307,7 +307,7 @@ Types and modules share one name table per scope. Reject a type and an inner mod
 
 Two unqualified names with one spelling in one namespace collide when both come from import lists, or one comes from an import list and the other from the file's own declarations. Remove one entry from its list and qualify its uses.
 
-The prelude is a module named Prelude that every file imports implicitly with all its names unqualified. It supplies the built-in types, the interfaces of §4 and the operations of §5. Its names never collide. A declaration, listed import or local with the same spelling takes precedence throughout its scope, and `Prelude.count` reaches the prelude's version. If a nested module binds `Prelude`, resolve each qualified name against its exports first. The implicit prelude supplies remaining names.
+Every file implicitly imports `Prelude` with all its names unqualified. The module name `Prelude` is reserved. A top-level or nested module declaration with that name is a compile error. The prelude supplies the built-in types, the interfaces of §4 and the operations of §5. A declaration, listed import or local with the same spelling as a prelude member takes precedence throughout its scope, and `Prelude.count` reaches the prelude's version.
 
 **Opaque types**
 
@@ -1184,7 +1184,7 @@ One-shot commands offer `--json` with revision, locations, diagnostic codes, exp
 | `cork build --check` | compare managed project outputs without writing files |
 | `cork learn [TOPIC]`, `cork examples [TERM]` | read the guide and search numbered examples |
 | `cork explore [DIR]` | inspect modules, services, imports, exports and declared checks |
-| `cork arch diff --base REF [DIR]` | compare modules, visibility, exports and dependencies with a git ref |
+| `cork arch diff --base REF [DIR]` | compare modules, visibility, export names, kinds and signatures, and dependencies with a git ref |
 | `cork check --suggest` | check without loading foreign code and explain common repairs |
 | `cork format`, `cork build`, `cork run FILE` | format, compile, execute main() and print its result with `show` |
 | `cork verify` | check affected definitions, laws and ordinary tests |

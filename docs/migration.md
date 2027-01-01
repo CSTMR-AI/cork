@@ -12,6 +12,16 @@ Cork now has its own distribution. The compiler still reads the same source file
 | Generated code | Keep imports of `crk_runtime.js` and existing host conventions. Rebuild the entire output together. |
 | Tools | Existing `crk_` MCP tool names and the `CRK_TSC` validation override are retained. |
 
+## Rename a preview module called Prelude
+
+Some M1 development builds accepted a nested module named `Prelude`. Cork now reports `reserved module name Prelude` at any such declaration. The pinned preview 3 already rejected that name at the top level.
+
+1. Rename the module, for example from `Billing.Prelude` to `Billing.Helpers`. Keep nested modules in the parent file. For a top-level module, rename `Prelude.crk` to match the new name.
+2. Update the parent export list, imports, `uses` clauses and references to your declarations. Change a call to your own `Prelude.rate()` to `Helpers.rate()`. Keep built-in references such as `Prelude.Clock.now()` unchanged.
+3. Run `cork check`, `cork verify --all --fresh` and `cork build`. Check host imports for renamed modules. For `cork arch diff`, choose a base revision that already includes the rename so both snapshots can load.
+
+To roll back, restore the previous source, compiler pin and generated files together.
+
 ## Evaluate preview 3
 
 Keep existing source and manifests unchanged for the first comparison. Record the exact compiler digest with `cork version --json`, especially for preview 2 and research builds that share a version. Compare both toolchains on identical inputs in separate copies. Run fresh verification and independent application tests. Check generated host bindings, failure results and the order of external calls. The fix for a foreign method named `decode` keeps the JavaScript callback name intact.

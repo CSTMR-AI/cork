@@ -58,8 +58,6 @@ export function resolveName(scope,space,id) {
   }
   const entry = lookupBinding(dep.exports,space,name)
   if (entry) return {entry,qualifier}
-  // Only fall back to the implicit prelude after checking the explicit export.
-  if (prefix === 'Prelude' && parts.length === 2) return {prelude:name}
   return {missing:{space,id,dep,prefix,name}}
 }
 
@@ -90,19 +88,20 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
     }
     const items = parse(text)
     const header = items[0]?.kind === 'module' ? items.shift() : null
-    const name = header?.id || 'Main'
-    if (expected && header?.id !== expected) throw new SyntaxError('expected module '+expected+' in '+file)
-    if (header && file && basename(file) !== name+'.crk') error(header,'module name must match file stem '+basename(file,'.crk'))
     const entry = {root:null,modules:new Map(),records:[],body:items}
     files.set(path,entry)
-    entry.root = makeRecord(entry,header,null,file,text)
+    entry.root = makeRecord(entry,header,null,file,text,expected)
     return entry
   }
-  function makeRecord(entry,header,parent,file,text) {
-    const name = parent ? parent.name+'.'+header.id : header?.id || 'Main'
-    if (name === 'Prelude' || names.has(name)) error(header || entry.body[0],'duplicate module '+name)
+  function makeRecord(entry,header,parent,file,text,expected) {
+    const shortName = header?.id || 'Main'
+    if (shortName === 'Prelude') error(header,'reserved module name Prelude')
+    if (expected && header?.id !== expected) throw new SyntaxError('expected module '+expected+' in '+file)
+    if (!parent && header && file && basename(file) !== shortName+'.crk') error(header,'module name must match file stem '+basename(file,'.crk'))
+    const name = parent ? parent.name+'.'+shortName : shortName
+    if (names.has(name)) error(header || entry.body[0],'duplicate module '+name)
     const items = parent ? header.items : entry.body
-    const m = {name,shortName:parent ? header.id : name,parent,file,text,header,items,
+    const m = {name,shortName,parent,file,text,header,items,
       decls:items.filter(checkable),imports:new Map(),uses:new Set(),scope:new Map(),exports:new Map(),
       records:new Set(),children:[],qualifiers:new Set(),qualifiedOwners:new Set(),qualifierAt:new Map(),state:'new'}
     names.set(name,m)

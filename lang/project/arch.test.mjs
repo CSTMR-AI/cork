@@ -270,6 +270,7 @@ end
   const base = snapshot('Int -> Int')
   for (const [signature,owner] of [['Invoices.T -> Invoices.T','Invoices'],['Int -> Int needs Payments.S','Payments']]) {
     const result = diff(base,snapshot(signature))
+    assert.deepEqual(result.exports.changed,['Billing.Refunds.refund'])
     assert.deepEqual(result.dependencies,{added:['Billing.Refunds -> Billing.'+owner],removed:[]})
   }
 })
@@ -560,7 +561,7 @@ type Charge do ${body} end
   assert.deepEqual(compare('Charge').modules.changed,[])
 })
 
-test('a listed Prelude contributes a dependency for a type alone, even for Int',()=>{
+test('architecture snapshots reject a nested Prelude even when only a type refers to it',()=>{
   const snapshot = type => extract({
     'Billing.crk':`module Billing export (Prelude)
   module Prelude export (Amount, Int)
@@ -575,9 +576,78 @@ identity : ${type} -> ${type}
 identity(x) = x
 `,
   }).modules
-  const base = snapshot('Int')
-  for (const name of ['Prelude.Amount','Prelude.Int','Billing.Prelude.Amount']) {
-    assert.deepEqual(diff(base,snapshot(name)).dependencies.added,['Consumer -> Billing.Prelude'])
+  for (const name of ['Int','Prelude.Amount','Prelude.Int','Billing.Prelude.Amount','Prelude.Text']) {
+    assert.throws(()=>snapshot(name),/reserved module name Prelude/)
   }
-  assert.deepEqual(diff(base,snapshot('Prelude.Text')).dependencies.added,[])
+})
+
+test('arch diff reports a nested function replaced by a constant under the same name',async t=>{
+  const before = `module Billing export (Payments)
+  module Payments export (fee)
+    fee : () -> Int
+    fee() = 42
+  end
+end
+`
+  const after = before.replace('fee : () -> Int','fee : Int').replace('fee() =','fee =')
+  const report = await checkedArchDiff(t,before,after)
+  assert.deepEqual(report.modules.changed,['Billing.Payments'])
+  assert.deepEqual(report.exports,{added:[],removed:[],changed:['Billing.Payments.fee']})
+  assert.match(formatDiff(report),/~ export Billing\.Payments\.fee/)
+})
+
+test('arch diff compares equation kind, parameter types and results independently',()=>{
+  const snapshot = (type,equation) => extract({'Billing.crk':`module Billing export (fee)
+fee : ${type}
+${equation}
+`}).modules
+  const base = snapshot('Int -> Int','fee(x) = x')
+  for (const current of [
+    snapshot('Int -> Int','fee = x -> x'),
+    snapshot('Text -> Int','fee(x) = 42'),
+    snapshot('Int -> Bool','fee(x) = true'),
+  ]) assert.deepEqual(diff(base,current).exports.changed,['Billing.fee'])
+  assert.deepEqual(diff(base,snapshot('Prelude.Int -> Int','fee(n) = n + 1')).modules.changed,[])
+})
+
+test('arch diff compares resolved member signatures independently of linker keys',()=>{
+  const snapshot = (type,comment='') => extract({'Billing.crk':`module Billing export (Payments)
+  module Payments export (Fee, Charge, read)
+    type Fee do Token end
+    service Charge do
+      pay : ${type} -> Int
+    end
+    read : List(${type}) -> Int
+    read(xs) = 42 ${comment}
+  end
+end
+`}).modules
+  const base = snapshot('Fee')
+  assert.deepEqual(diff(base,snapshot('Fee','# __')).modules.changed,[])
+  assert.deepEqual(diff(base,snapshot('Int')).exports.changed,['Billing.Payments.Charge','Billing.Payments.read'])
+})
+
+test('arch diff compares public payload types and keeps hidden representations private',()=>{
+  const snapshot = (entry,body) => extract({'Billing.crk':`module Billing export (${entry})
+${body}
+`}).modules
+  for (const [entry,body] of [
+    ['Fee(..)','type Fee do Token(Int) end'],
+    ['Fee(..)','type Fee = { amount: Int }'],
+    ['Fee','error Fee(Int)'],
+  ]) {
+    const compare = name => diff(snapshot(name,body),snapshot(name,body.replace('Int','Text')))
+    assert.deepEqual(compare(entry).exports.changed,['Billing.Fee'])
+    if (entry === 'Fee(..)') assert.deepEqual(compare('Fee').modules.changed,[])
+  }
+})
+
+test('a private constant cannot change the kind of a same-named service method',()=>{
+  const snapshot = body => extract({'Billing.crk':`module Billing export (Charge)
+service Charge do
+  fee : () -> Int
+end
+${body}
+`}).modules
+  assert.deepEqual(diff(snapshot(''),snapshot('fee : Int\nfee = 42')).modules.changed,[])
 })

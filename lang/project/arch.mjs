@@ -22,26 +22,41 @@ function unique(values) {
   return [...new Set(values)].sort(compare)
 }
 
-function architecture(m) {
+function architecture(m,origins) {
   const exposed = [], bindings = new Map()
   const dependencies = [...m.imports.values()].map(({dep}) => dep.name)
   for (const dep of m.qualifiers) dependencies.push(dep.name)
   for (const dep of m.qualifiedOwners) dependencies.push(dep.name)
-  // Group exported members under their declaration. Use source names and
-  // resolved owners, since linker keys can differ between snapshots.
+  // Linker keys can differ between snapshots. Compare resolved names and
+  // signature structure without source positions or equation bodies.
+  const name = id => origins.get(id) || id
+  // A constant can itself have an arrow type. Its equation determines the kind.
+  const constants = new Set(m.decls.filter(d => d.kind === 'eq' && d.params === null).map(d => d.id))
+  function type(t) {
+    const id = /^[A-Z]/.test(t.name) ? name(t.name) : t.name
+    return [id,t.args.map(type),t.params?.map(p => [p.label,!!p.block])]
+  }
+  function signature(d) {
+    if (d.kind === 'sig') return [type(d.type),
+      d.requirements.map(r => [name(r.id),type(r.type)]),unique(d.needs.map(name)),unique(d.fails.map(name))]
+    if (d.kind === 'provider') return [name(d.service),unique(d.needs.map(name))]
+    if (d.args) return d.args.map(type)
+  }
+  // Group exported members under their declaration.
   const declarations = new Map([...m.exports.values()].map(item => [item.d,item.id]))
   for (const item of m.exports.values()) {
     const id = declarations.get(item.parent) ?? item.id
     if (!bindings.has(id)) bindings.set(id,[])
-    const entries = bindings.get(id)
-    entries.push([item.space,item.d.kind,item.owner.name,item.id].join(':'))
+    const add = (...parts) => bindings.get(id).push(JSON.stringify(parts))
+    const kind = item.d.kind === 'sig' ? (constants.has(item.d.id) ? 'const' : 'fn') : item.d.kind
+    add(item.space,kind,item.owner.name,item.id,signature(item.d))
     if (item.space === 'module') dependencies.push(item.owner.name)
     else if (!item.parent && item.exposed) {
       exposed.push(id)
-      for (const field of item.d.fields || []) entries.push('field:'+field.id)
+      for (const field of item.d.fields || []) add('field',field.id,type(field.value))
     }
     if (item.space === 'service')
-      for (const method of item.d.methods) if (method.kind === 'sig') entries.push('method:'+method.id)
+      for (const method of item.d.methods) if (method.kind === 'sig') add('method',method.id,signature(method))
   }
   const exports = unique(bindings.keys())
   const identities = Object.fromEntries(exports.map(id => [id,unique(bindings.get(id)).join('|')]))
@@ -69,10 +84,10 @@ export function extract(files = {}, paths = [], external = () => undefined) {
   const hasSource = file => readSource(file) != null
   for (const [filename,text] of sources) {
     if (reached.has(filename)) continue
-    const {order} = load(text,{filename,paths,hasSource,readSource})
+    const {order,origins} = load(text,{filename,paths,hasSource,readSource})
     for (const m of order) {
       if (!sources.has(m.file) || reached.has(m.file)) continue
-      modules.push(architecture(m))
+      modules.push(architecture(m,origins))
     }
     for (const m of order) reached.add(m.file)
   }

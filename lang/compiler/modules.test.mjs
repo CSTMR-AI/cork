@@ -305,7 +305,28 @@ test('listed types and modules collide in either order and with local declaratio
   ]) assert.throws(() => p.check(source+'\n'),/name collision Charge/)
 })
 
-test('a listed Prelude resolves its types and values together, including a nested Int',async t => {
+test('Prelude is reserved in a top-level header and an imported module file',t => {
+  const source = 'module Prelude export ()\n'
+  const p = project(t)
+  const filename = p.write('Prelude',source)
+  assert.throws(() => check(source),/reserved module name Prelude/)
+  assert.throws(() => check(source,{filename}),/reserved module name Prelude/)
+  assert.throws(() => p.check('import Prelude\n'),/reserved module name Prelude/)
+})
+
+test('a private nested Prelude is rejected before resolving Prelude.Clock',() => {
+  const source = `module Billing export (read)
+  module Prelude export ()
+  end
+  read : () -> Int needs Prelude.Clock
+  read() = Prelude.Clock.now()
+end
+`
+  assert.throws(() => check(source),/2:3: reserved module name Prelude/)
+  check(source.replace('module Prelude','module Helpers'))
+})
+
+test('a listed nested Prelude cannot supply types or values',t => {
   const p = project(t,{Billing:`module Billing export (Prelude)
   module Prelude export (Amount, amount, Int, token)
     type Amount do Price end
@@ -329,19 +350,18 @@ main() = do
   Prelude.abs(-1) == 1
 end
 `
-  assert.equal(await p.run(source),true)
-  assert.throws(() => p.check(source.replace('Prelude.token()', '1')),/Billing\.Prelude\.Int/)
+  assert.throws(() => p.check(source),/reserved module name Prelude/)
 })
 
-test('a nested Prelude value keeps its explicit module binding',async t => {
+test('Prelude is reserved inside a headerless file',t => {
   const p = project(t)
-  assert.equal(await p.run(`main : () -> Int
+  assert.throws(() => p.check(`main : () -> Int
 main() = Prelude.abs(Prelude.rate())
 module Prelude export (rate)
   rate : () -> Int
   rate() = -7
 end
-`),7n)
+`),/reserved module name Prelude/)
 })
 
 test('each Charge.rate call emits exactly the symbol resolved in its own scope',async t => {
