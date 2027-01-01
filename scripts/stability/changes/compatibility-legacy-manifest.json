@@ -1,0 +1,13 @@
+[
+  {
+    "class": "B",
+    "decision_sections": [],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "The compatibility gate recognises 39 historical assessments by file hash when the target predates the gate. Compiler behaviour and application pins are unchanged.",
+    "evidence": "Against main at ef8bcaa the gate reported missing decision_sections. A fixture with an empty base now accepts the original 30 files and rejects changed bytes, missing files, an expanded manifest and a new unstructured row.",
+    "migration": "No application changes are required. Keep the manifest and historical assessments intact and supply all three structured fields on new rows.",
+    "rollback": "Restore the previous gate for comparison against a target containing the original assessments. Retain all records and pins for review.",
+    "regression": "scripts/stability/policy.test.mjs"
+  }
+]

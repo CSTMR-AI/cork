@@ -30,7 +30,9 @@ jobs:
 
       - name: Check stability against pull request base
         if: github.event_name == 'pull_request'
-        run: node scripts/stability/check.mjs --base "${{ github.event.pull_request.base.sha }}"
+        run: |
+          node --test --test-isolation=none scripts/stability/policy.test.mjs
+          node scripts/stability/check.mjs --base "${{ github.event.pull_request.base.sha }}"
 
       - name: Check stability compatibility on dispatch
         if: github.event_name == 'workflow_dispatch'
