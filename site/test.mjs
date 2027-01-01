@@ -101,9 +101,33 @@ test('home experiment targets and anti-flicker policy',()=>{
   } else assert.equal(github,undefined)
   const script = content(all.find(n=>n.tagName==='script'))
   assert.match(script,/var timeout = 1000;/)
-  const policy = attr(all.find(n=>attr(n,'http-equiv')==='Content-Security-Policy'),'content')
-  for (const text of [script,script.match(/innerHTML='([^']+)'/)[1]])
-    assert(policy.includes("'sha256-"+createHash('sha256').update(text).digest('base64')+"'"))
+  assert.match(script,/innerHTML='body.*body::after.*z-index:2147483647}'/)
+})
+
+test('only the published home page gains inline permissions for Mida',()=>{
+  const remote = ' https://cdn.mida.so/js/ https://openfpcdn.io/botd/v1'
+  const standard = "default-src 'self'; script-src 'self' blob:"
+  const restrictions = "; worker-src blob:; img-src 'self' data:; base-uri 'none'; object-src 'none'; form-action 'none'"
+  // Both standalone playgrounds already embed their own scripts and styles.
+  const playground = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' blob:"
+  const sandbox = "; worker-src blob:; img-src data:; base-uri 'none'; form-action 'none'"
+  function check(all,expected,path) {
+    const policies = all.filter(n=>attr(n,'http-equiv')==='Content-Security-Policy')
+    assert.deepEqual(policies.map(n=>attr(n,'content')),[expected],path)
+  }
+  for (const [path,{all}] of pages) {
+    if (path==='downloads/cork-playground.html') {
+      check(all,playground+sandbox,path)
+      continue
+    }
+    const editor = path==='playground.html'
+    const home = path==='index.html'
+    const portable = parse(portablePages.get(path).toString())
+    check([...nodes(portable)],editor?playground+sandbox:standard+restrictions,'portable '+path)
+    if (editor) check(all,playground+remote+sandbox+'; connect-src '+api,path)
+    else check(all,standard+remote+(home?" 'unsafe-inline'":'')+restrictions+
+      "; connect-src 'self' "+api+(home?"; style-src 'self' 'unsafe-inline'":''),path)
+  }
 })
 
 test('Markdown links and docs coverage work independently of the web renderer',()=>{
