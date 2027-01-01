@@ -40,7 +40,7 @@ Try changing just the value of `name` and compare the status and response body. 
 
 ## Keep React in sync with a provider
 
-For a pure function you can call during render, see [the React and Vite deployment example](https://github.com/CSTMR-AI/cork/blob/00239a5b5bf1036f52b177dbbe7dbc51f7e5f189/docs/deployment.md#render-the-same-page-with-react). Here the value comes from an asynchronous application call.
+For a pure function you can call during render, see [the React and Vite deployment example](deployment.md#render-the-same-page-with-react). Here the value comes from an asynchronous application call.
 
 ~~~sh
 node examples/recipes/browser.mjs

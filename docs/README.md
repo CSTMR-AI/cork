@@ -10,6 +10,7 @@ These guides describe the **0.1.0-preview.3** package on `develop`, including un
 
 [Get started](getting-started.md) runs a first program and breaks it twice. Then [read a program](language.md), [model its data](types.md) and [declare effects and failures](effects.md). Follow the [card order lessons](#learn-by-changing-a-card-order) or pick a project in the [examples gallery](examples.md).
 
+- [Ship a card receipt](tutorial.md) takes you from an empty directory to a tested two-module program with a TypeScript host.
 - [Syntax reference](syntax.md) shows how to write each form, from literals to service contracts.
 - [How do I write this in Cork?](idioms.md) covers everyday idioms with starting points for TypeScript and Python developers.
 
@@ -34,10 +35,15 @@ These guides describe the **0.1.0-preview.3** package on `develop`, including un
 ## Work on a real project
 
 - [Nested modules and architecture diffs](modules.md) covers exports, dependencies and comparing a Git revision.
+- [Security and capabilities](security.md) explains where Cork checks end and host responsibilities begin.
+- [Document your modules](documenting.md) pairs comments on exports with executable examples.
+- [Share code](sharing.md) explains vendoring and import search order.
+- [Deploy a Cork build](deployment.md) covers Vite, React, Node, CommonJS and npm libraries.
 - [Owned tables](tables.md) covers read-only views, transactions, migrations and a JavaScript adapter.
 - [npm recipes](recipes.md) connects Cork to Node, React, fetch, PostgreSQL, environment variables, jose, pino and Vitest.
 - [Editors and coding agents](tooling.md) covers completions, structured diagnostics and draft checks.
 - [Development evidence](feedback.md) covers opt-in research, privacy, proposals and trials.
+- [Debug a Cork program](debugging.md) covers inspecting values, recording calls, replaying failures and reading stacks.
 - [Troubleshooting](troubleshooting.md) covers setup, type errors, generated files and runtime surprises.
 - [Contributing](../CONTRIBUTING.md) explains the repository and its tests.
 - [Upgrade Cork](upgrading.md) covers preview pins, breaking changes and rollback.

@@ -233,6 +233,7 @@ test('each article and source viewer links to its editable source and identifies
 test('the npm recipes link offline source views and show the tested Vitest example',()=>{
   const path = 'docs/recipes.html'
   const links = pages.get(path).all.filter(n=>n.tagName==='a').map(n=>attr(n,'href'))
+  assert.ok(links.includes('deployment.html#render-the-same-page-with-react'))
   for (const name of globSync('examples/recipes/{*.mjs,*.html,crk.json,src/*.crk}')) {
     const file = name.replaceAll('\\','/')
     assert.ok(links.includes('../source/'+file+'.html'),file)
