@@ -1,0 +1,27 @@
+name: Documentation problem
+description: Report a missing explanation, broken link or example that does not work.
+title: "[Docs] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Remove private paths, data and credentials. For sensitive reports, follow SECURITY.md instead.
+  - type: input
+    id: page
+    attributes:
+      label: Which page or section?
+      description: Include the URL or repository path and the heading.
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What was missing or confusing?
+      description: What did you expect? For a broken example, include the steps and what happened.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Which version were you reading?
+      description: Look for the Cork version and commit at the top of the page.

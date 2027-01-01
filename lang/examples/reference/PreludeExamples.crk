@@ -431,7 +431,7 @@ test "Prelude.split" do
   expect split("a,,b", on: ",") == ["a", "", "b"]
 end
 
-# Remove leading and trailing ASCII spaces, tabs, CR and LF. Use Text.trim for Unicode whitespace.
+# Remove leading and trailing ASCII spaces, tabs, CR and LF. Use Text.trim for ECMAScript whitespace and line terminators.
 test "Prelude.trim" do
   expect trim(" \tx \n") == "x"
 end

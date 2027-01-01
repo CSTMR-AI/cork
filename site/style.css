@@ -206,6 +206,8 @@ summary::-webkit-details-marker{display:none}
 .prose{padding:40px 0 100px;color:var(--body);font-size:17px;line-height:1.73;overflow-wrap:anywhere;min-width:0}
 .prose h1,.prose h2,.prose h3,.prose h4,.prose strong,.prose b{color:var(--ink)}
 .crumb{font-weight:550;font-size:14px;gap:8px;color:var(--sub);margin-bottom:19px}
+.languages{font-size:15px;margin-bottom:19px}
+.prose .languages a[aria-current]{color:var(--ink);font-weight:750;text-decoration:none}
 .crumb .icon{width:14px;height:14px}
 .crumb a:hover{color:var(--accent)}
 .prose h1{font-size:clamp(43px,4vw,63px);line-height:1.055;letter-spacing:-.036em;margin-bottom:19px}

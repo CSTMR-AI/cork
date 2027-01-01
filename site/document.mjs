@@ -5,7 +5,7 @@ import { posix } from 'node:path'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { catalog, commandInfo } from '../lang/project/help.mjs'
 import { escape, icon, slug, linkFrom, rootFor, codeBox, highlight, promptBox } from './markup.mjs'
-import { guides, playground, libraryStart } from './pages.mjs'
+import { guides, playground, libraryStart, startGuides } from './pages.mjs'
 
 // An extracted archive may itself be inside an unrelated Git checkout.
 const root = new URL('../',import.meta.url)
@@ -40,7 +40,9 @@ export function headings() { return inventory }
 
 // The same relative links work in a checkout, behind a subdirectory and in
 // an extracted offline site. Linked source files get a read-only viewer.
-function destination(page,href,files) {
+const localPlayground = 'http://127.0.0.1:4173/playground.html#'
+function destination(page,href,files,routes) {
+  if (page.key==='az' && routes.has(href)) return linkFrom(page.path,routes.get(href))
   if (/^(?:[a-z]+:|#)/i.test(href)) return href
   const [target,hash] = href.split('#')
   const source = posix.normalize(posix.join(posix.dirname(page.file),decodeURI(target))).replace(/\/$/,'')
@@ -48,7 +50,7 @@ function destination(page,href,files) {
   if (source==='assets/social-preview.png') return linkFrom(page.path,source)
   let route = docs.get(source)
   if (source==='lang/playground/README.md' && page.guide) {
-    const exercise = {effects:'Print preview','getting-started':'Try a program'}[page.key]
+    const exercise = startGuides[page.key]?.lesson || (page.key==='effects' && 'Print preview')
     return linkFrom(page.path,playground)+(exercise?'#'+encodeURIComponent(exercise):'')
   }
   if (source==='README.md' && hash==='read-the-docs-offline') return linkFrom(page.path,'docs/contributing.html')+'#work-on-documentation'
@@ -59,13 +61,29 @@ function destination(page,href,files) {
   return linkFrom(page.path,route)+(hash?'#'+hash:'')
 }
 
+function lessonName({page,heading,sampleLinks,lessons}) {
+  if (page.guide) return heading || page.label
+  if (page.key==='standard-library') return 'Count words with Dict'
+  if (page.key==='samples') {
+    const name = 'Sample '+heading.split('.')[0]
+    return sampleLinks.has(name) && name
+  }
+  if (page.key==='agent') {
+    // A guide topic can contain more than one runnable file.
+    const base = 'Agent guide · '+heading
+    let name = base, n = 1
+    while (lessons.some(row=>row.name===name)) name = base+' '+(++n)
+    return name
+  }
+}
+
 md.renderer.rules.fence = (tokens,i,opts,env)=>{
   const token = tokens[i]
   const lang = token.info.trim().split(/\s/)[0] || 'text'
   if (lang==='prompt') return promptBox(token.content,token.info.trim().split(/\s+/)[1],env.heading)
   const options = {lang}
-  if (env.page.guide && lang==='crk') {
-    const name = env.heading || env.page.label
+  const name = token.info.trim()==='crk' && lessonName(env)
+  if (name) {
     if (env.lessons.some(row=>row.name===name)) throw new Error('Duplicate playground lesson '+name)
     env.lessons.push({name,source:token.content,summary:env.page.label+' · Try a change, then choose Run.'})
     options.run = true
@@ -85,10 +103,23 @@ md.renderer.rules.heading_close = (tokens,i,opts,env,self)=>{
     self.renderToken(tokens,i,opts)
 }
 
-export function fromMarkdown(page,{search,files,lessons,download}) {
+function architectureTable({cases},page,search) {
+  const rows = cases.map(({milestone,id,description,pending,gap})=>{
+    const status = gap ? 'Known gap · '+gap : pending ? 'Pending' : 'Implemented'
+    const anchor = 'case-'+slug(id)
+    search.push([id,page.label,page.path+'#'+anchor,[milestone,description,status].join(' ')])
+    return '<tr id="'+anchor+'"><td>'+escape(milestone)+'</td><td><code>'+escape(id)+'</code></td><td>'+
+      escape(description)+'</td><td>'+escape(status)+'</td></tr>'
+  })
+  return md.renderer.rules.table_open()+
+    '<thead><tr><th>Milestone</th><th>Case</th><th>Behaviour under test</th><th>Status</th></tr></thead>'+
+    '<tbody>'+rows.join('')+'</tbody>'+md.renderer.rules.table_close()
+}
+
+export function fromMarkdown(page,{search,files,lessons,download,routes,report}) {
   let raw = readFileSync(page.file,'utf8').replace(/^---\n[\s\S]*?\n---\n/,'')
   if (page.file==='LICENSE') raw = '# ISC license\n\n'+raw.replace(/^ISC License\n\n/,'')
-  const env = {page,lessons}, tokens = md.parse(raw,env), ids = new Set()
+  const env = {page,lessons,sampleLinks:new Set()}, tokens = md.parse(raw,env), ids = new Set()
   let title = page.label, description = '', first = true
   const toc = []
   for (const [i,t] of tokens.entries()) {
@@ -111,24 +142,51 @@ export function fromMarkdown(page,{search,files,lessons,download}) {
       t.attrSet('class','lead')
     }
     for (const child of t.children || []) {
-      if (child.type==='link_open') child.attrSet('href',destination(page,child.attrGet('href'),files))
+      if (child.type!=='link_open') continue
+      const href = child.attrGet('href')
+      if (page.key==='samples' && href.startsWith(localPlayground)) {
+        // The Markdown link opts the sample into Run and points to the same
+        // lesson in portable builds, with no dependency on a local server.
+        const hash = href.slice(localPlayground.length)
+        env.sampleLinks.add(decodeURIComponent(hash))
+        child.attrSet('href',linkFrom(page.path,playground)+'#'+hash)
+      } else child.attrSet('href',destination(page,href,files,routes))
     }
   }
   inventory.set(page.file,ids)
   search.push([title,page.group,page.path,description])
   let html = md.renderer.render(tokens,md.options,env)
+  if (page.key==='implementation') html += architectureTable(report,page,search)
   const base = rootFor(page.path)
   if (page.key==='prompts' && download.source) {
     html = html.replace(/(<h2 id="build-your-first-cork-program">.*?<\/h2>)/,match=>match+
       '<div class="prompt-download"><a download href="'+base+'downloads/'+download.source+'">'+icon('download')+'Download the Cork source ZIP</a></div>')
   }
-  if (page.key==='getting-started') {
-    if (download.source) html = html.replace(/(<h2 id="from-a-checkout">.*?<\/h2>)/,match=>match+
-      '<div class="download"><a class="button plain" download href="'+base+'downloads/'+download.source+'">'+icon('download')+'Download source ZIP</a>'+
-      '<a href="'+base+'downloads.html">Other downloads</a></div><p>Unzip the archive and open the <code>cork</code> folder.</p>')
-    html = html.replace(/(<h2 id="install-in-an-application">.*?<\/h2>)/,match=>match+
-      '<div class="download"><a class="button primary" download href="'+base+'downloads/'+download.filename+'">'+icon('download')+'Download Cork '+escape(download.version)+'</a>'+
+  const start = startGuides[page.key]
+  if (start) {
+    const es = start.lang==='es'
+    const afterHeading = (id,extra)=>{
+      const heading = '<h2 id="'+id+'">'
+      if (!html.includes(heading)) throw new Error('Missing heading '+id+' in '+page.file)
+      const end = html.indexOf('</h2>',html.indexOf(heading))+5
+      html = html.slice(0,end)+extra+html.slice(end)
+    }
+    if (download.source) afterHeading(start.checkout,
+      '<div class="download"><a class="button plain" download href="'+base+'downloads/'+download.source+'">'+icon('download')+
+      (es?'Descargar ZIP del código fuente':'Download source ZIP')+'</a>'+
+      '<a href="'+base+'downloads.html">'+(es?'Otras descargas':'Other downloads')+'</a></div><p>'+
+      (es?'Descomprime el archivo y abre la carpeta <code>cork</code>.':'Unzip the archive and open the <code>cork</code> folder.')+'</p>')
+    afterHeading(start.install,
+      '<div class="download"><a class="button primary" download href="'+base+'downloads/'+download.filename+'">'+icon('download')+
+      (es?'Descargar':'Download')+' Cork '+escape(download.version)+'</a>'+
       '<a href="'+base+'downloads/SHA256SUMS.txt">SHA-256</a></div>')
+    const languages = guides.filter(g=>startGuides[g.key]).map(g=>{
+      const {lang,name} = startGuides[g.key]
+      return '<a lang="'+lang+'" hreflang="'+lang+'" href="'+linkFrom(page.path,g.path)+'"'+
+        (g.key===page.key?' aria-current="page"':'')+'>'+name+'</a>'
+    })
+    html = '<nav class="languages" aria-label="Language">'+languages.join(' · ')+'</nav>'+
+      '<div lang="'+start.lang+'">'+html+'</div>'
   }
   if (download.extension && ['vscode','tooling'].includes(page.key)) {
     html = html.replace('</h1>','</h1><div class="download"><a class="button primary" download href="'+base+'downloads/'+download.extension+'">'+icon('download')+'Download Cork for VS Code</a>'+
@@ -191,6 +249,8 @@ export function libraryPage(page,pages,search) {
 
 export function article(page,pages,{html,toc=[],label=page.label},library=false) {
   const base = rootFor(page.path)
+  // The translation occupies the same chapter as the original.
+  pages = pages.filter(p=>!startGuides[p.key] || p.key===(startGuides[page.key] ? page.key : 'getting-started'))
   const groupings = Object.groupBy(pages,p=>p.group)
   const sidebar = Object.entries(groupings).map(([group,rows])=>'<div class="nav-group"><b>'+escape(group)+'</b>'+
     rows.map(row=>'<a href="'+base+row.path+'"'+(row.path===page.path?' aria-current="page"':'')+'>'+escape(row.label)+'</a>').join('')+'</div>').join('')

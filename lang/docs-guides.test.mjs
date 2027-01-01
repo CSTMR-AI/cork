@@ -32,7 +32,7 @@ function guide(t,page) {
     return blocks.shift().content
   }
 
-  const dir = mkdtempSync(join(tmpdir(),'cork-'+page+'-'))
+  const dir = mkdtempSync(join(tmpdir(),'cork-'+page.split('/').at(-1)+'-'))
   t.after(()=>{
     rmSync(dir,{recursive:true,force:true})
     if (t.passed) assert.equal(blocks.length,0,where()+' unchecked example')
@@ -324,4 +324,133 @@ test('deployment previews Vite and React, serves Node and ships a typed npm libr
   const consumer = commands(3)
   assert.match(consumer[0],/^tsc --strict /)
   assert.equal((await run(consumer.join('\n'))).out,receipt)
+})
+
+test('the A–Z index has no unchecked examples',t=>{ guide(t,'az') })
+
+test('both starting guides use the same examples and run the local steps offline',async t=>{
+  const examples = page=>{
+    const source = read(join(root,'docs',page+'.md'))
+    assert.match(source,/(?:Not checked|Sin comprobar)[^\n]*\n\n~~~sh\ngit clone /)
+    const blocks = md.parse(source,{}).filter(b=>['fence','code_block'].includes(b.type))
+      .map(({type,info,content})=>({type,info,content}))
+    const versions = source.match(/\d+\.\d+\.\d+-preview\.\d+/g)
+    const upgrades = source.match(/migration\.md#upgrade-to-[\w-]+/g)
+    return {versions,upgrades,blocks}
+  }
+  assert.deepEqual(examples('getting-started-es'),examples('getting-started'))
+  const {path,env,take,sh,write,run} = guide(t,'getting-started')
+  const program = take('crk')
+  assert.equal(take('sh'),'git clone --branch main https://github.com/CSTMR-AI/cork.git\ncd cork\ngit rev-parse HEAD\n')
+  symlinkSync(join(root,'lang'),path('lang'))
+  env.PATH = process.env.PATH
+  const starter = await sh()
+  assert.match(starter.out,/^v24\./)
+  assert.match(starter.out,/^42$/m)
+  assert.match(starter.out,/Passed +twice doubles an input/)
+  const file = 'hello/src/Main.crk'
+  const main = read(path(file))
+  assert.equal(main,'module Main export (main)\n\n'+program)
+  write(file,main.replace('n * 2','n * 3'))
+  await run('node lang/cork check hello')
+  assert.match((await run('node lang/cork verify hello --all --fresh',1)).out,/Failed +twice doubles an input/)
+  write(file,main.replace('n * 2','"forty-two"'))
+  assert.match((await run('node lang/cork check hello --suggest --json',1)).out,/TYPE_MISMATCH/)
+  write(file,main)
+  await run('node lang/cork build hello')
+  const generated = readdirSync(path('hello/generated'))
+  for (const file of ['Main.js','Main.d.ts','crk_runtime.js','crk_runtime.d.ts'])
+    assert.ok(generated.includes(file),file)
+
+  mkdirSync(path('vendor'))
+  const pack = take('sh')
+  assert.equal(pack,'npm pack --ignore-scripts\n')
+  const archive = await exec('sh',['-ec',pack],{cwd:root,env:{...env,npm_config_pack_destination:path('vendor')}})
+  write('package.json','{"private":true}')
+  const install = take('sh')
+  assert.equal(install.split('\n')[0],'npm install --save-dev ./vendor/'+archive.stdout.trim())
+  assert.match((await run(install)).out,/pie 1\ntea 2$/)
+})
+
+test('design guide checks the approved amount and rejects a raw replacement',async t=>{
+  const {save,write,run} = guide(t,'design')
+  const source = save('Refund.crk','crk')
+  const verified = await run('cork verify Refund.crk --all --fresh')
+  assert.match(verified.out,/Passed +keep the approved amount/)
+  write('Refund.crk',source.replace('record(approval)','record(8000)'))
+  const check = await run('cork check Refund.crk --suggest --json',1)
+  assert.equal(JSON.parse(check.out).diagnostics[0].code,'TYPE_MISMATCH')
+  write('Refund.crk',source.replace('<=','<'))
+  await run('cork check Refund.crk')
+  assert.match((await run('cork verify Refund.crk --all --fresh',1)).out,/Failed +keep the approved amount/)
+})
+
+test('the design case studies have no unchecked examples',t=>{ guide(t,'case-studies') })
+
+test('project guides and historical notes contain no unaccounted examples',()=>{
+  for (const page of ['governance','licence','implementation','README','../CHANGELOG','../NOTICE','../lang/DECISIONS'])
+    assert.deepEqual(md.parse(read(join(root,'docs',page+'.md')),{}).filter(b=>['code_block','fence'].includes(b.type)),[],page)
+  const spec = read(join(root,'lang/SPEC.md'))
+  const lines = spec.split('\n')
+  for (const block of md.parse(spec,{})) {
+    assert.notEqual(block.type,'code_block')
+    if (block.type==='fence') {
+      const label = lines[block.map[0]-2]
+      assert.match(label,/^\*\*Fragment · not checked/, 'SPEC.md:'+(block.map[0]+1))
+    }
+  }
+})
+
+test('contributor commands run apart from the explicitly unchecked suite bootstrap',async t=>{
+  const {sh,take,path} = guide(t,'../CONTRIBUTING')
+  symlinkSync(join(root,'lang'),path('lang'))
+  assert.match((await sh()).out,/Passed/)
+  const bootstrap = take('sh')
+  assert.ok(read(join(root,'CONTRIBUTING.md')).includes('**Not checked by the docs tests.**\n\n~~~sh\n'+bootstrap))
+})
+
+test('reference commands run in a disposable workspace',async t=>{
+  for (const [page,count] of [['SKILL',6],['stdlib/README',1]]) {
+    const {path,sh,take} = guide(t,'../lang/'+page)
+    mkdirSync(path('lang/examples'),{recursive:true})
+    symlinkSync(join(root,'lang/cork'),path('lang/cork'))
+    for (const name of ['first.crk','shop','wire'])
+      cpSync(join(root,'lang/examples',name),path('lang/examples/'+name),{recursive:true})
+    if (page==='SKILL') {
+      assert.match((await sh()).out,/^42$/m)
+      assert.match((await sh()).out,/Shopping.cost/)
+    }
+    // The site worker runs every one of these exact sources.
+    for (let i=0;i<count;i++) take('crk')
+    if (page==='stdlib/README') {
+      assert.match((await sh()).out,/Passed/)
+      assert.match((await sh()).out,/9007199254740993 12.340000/)
+    }
+  }
+})
+
+test('the ten numbered Cork fixtures and the Sample 8 page script are accounted for',async t=>{
+  const {take,write,run,path} = guide(t,'../lang/SAMPLES')
+  // lang/validate.mjs executes all ten ~~~crk fences, including both CLI projects.
+  const text = read(join(root,'lang/SAMPLES.md'))
+  const samples = [...text.matchAll(/^~~~crk\n([\s\S]*?)^~~~$/gm)]
+  assert.equal(samples.length,10)
+  for (const [i,[,source]] of samples.entries()) {
+    assert.equal(take('crk'),source)
+    if (i!==8) continue
+    write('Todos.crk',source)
+    write('page.mjs',take('js'))
+    await run('cork build Todos.crk')
+    const licence = read(join(root,'docs/licence.md'))
+    for (const file of ['crk_runtime.js','crk_runtime.d.ts']) {
+      assert(licence.includes('`'+file+'`'))
+      assert(read(path('out/'+file)).length > 0)
+    }
+    assert.equal(read(path('out/crk_runtime.d.ts')),read(join(root,'lang/compiler/runtime.d.ts')))
+    write('check.mjs',`const status = {}
+globalThis.document = { querySelector: id => id === '#status' ? status : null }
+await import('./page.mjs')
+console.log(status.textContent)`)
+    assert.equal((await run('node check.mjs')).out,'1 of 2 done')
+  }
 })
