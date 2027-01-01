@@ -81,6 +81,22 @@ test('MCP inspects a proposed API, typed holes, callers and JavaScript exports t
   assert.equal(tool('check',{drafts,file:changes[0].file,source:api}).ok,false)
 })
 
+test('project CLI and MCP keep the original parser diagnostic for imported drafts',async t=>{
+  const {file,tool,check} = fixture(t)
+  for (const [source,column,start,end,message] of [
+    ['f = do\n  let "missing end\nend\n',7,13,25,'invalid escape, control character or unterminated Text'],
+    ['f = do\n  const "unknown type Foo\nend',9,15,32,'invalid escape, control character or unterminated Text'],
+    ['f = do\n  let count = 1\n  count\nend',7,13,18,'expected a new line, found count. Cork has no let. Write x = value inside do … end.'],
+    ['f = do\n  x => x\nend',6,12,13,'expected a name. Write x -> value, not =>.']
+  ]) {
+    const drafts = [{file:'src/Price.crk',source}]
+    for (const report of [await check(drafts,'--suggest'),tool('check',{drafts})]) {
+      assert.deepEqual(report.diagnostics,[{code:'SOURCE_ERROR',message,file:file(drafts[0].file),
+        line:2,column,span:{start,end},revision:revisionOf(source),excerpt:source.split('\n')[1]}])
+    }
+  }
+})
+
 test('nested parse, import, export and link diagnostics retain the exact draft location',async t=>{
   const {file,tool,check} = fixture(t)
   for (const [source,pattern] of [

@@ -36,7 +36,15 @@ export function isolated(file,config) {
       if (m.name !== undefined) { active = m.name; counts = {}; arm() }
       if (m.counts) counts = m.counts
       if (m.result) checks.push(m.result)
-      if (m.error) stop(null,new Error(m.error))
+      if (m.error) {
+        const error = new Error(m.error)
+        // Workers transfer text alone. Preserve message-based classification
+        // without exposing either internal field when the error is printed.
+        if (m.diagnosticMessage !== undefined) Object.defineProperties(error,{
+          diagnosticMessage:{value:m.diagnosticMessage},messageOnly:{value:true}
+        })
+        stop(null,error)
+      }
       if (m.report) stop(m.report)
     })
     worker.on('error',e => aborted('Crashed',e.message))

@@ -80,7 +80,9 @@ function cardRepair({code,message,view,owner},node) {
 
 export function explain(message,file,command,status,error,read,revision) {
   const location = message.match(/^(?:(.*?):)?(\d+):(\d+): (.*)$/s)
-  const text = location?.[4] || message
+  const display = location?.[4] || message
+  // Classify the original problem, even when the displayed hint mentions another one.
+  const text = error?.diagnosticMessage ?? display
   const issue = {message:text,code:command === 'run' && status === 1 ? 'TYPED_FAILURE' : 'COMMAND_ERROR',file}
   if (location) Object.assign(issue,{code:'SOURCE_ERROR',file:location[1]?.trim() || file,line:+location[2],column:+location[3]})
   if (error?.file) issue.file = error.file
@@ -89,7 +91,7 @@ export function explain(message,file,command,status,error,read,revision) {
   Object.assign(issue,details)
   const mismatch = text.match(/^expected (.+), found (.+)$/)
   const missing = text.match(/^(\S+) omits (needs|fails) (\S+)/)
-  if (mismatch && (details.code === 'TYPE_MISMATCH' || !error && command !== 'parse')) {
+  if (mismatch && (details.code === 'TYPE_MISMATCH' || (!error || error.messageOnly) && command !== 'parse')) {
     Object.assign(issue,{code:'TYPE_MISMATCH',expected:mismatch[1],actual:mismatch[2],
       suggestion:'Supply '+mismatch[1]+' at this expression or change the enclosing signature if its contract is incorrect.'})
   }
@@ -113,6 +115,7 @@ export function explain(message,file,command,status,error,read,revision) {
       'Pass argument '+issue.position+' of '+issue.callee+' without a label'
   }
   if (command === 'card') issue.suggestion ??= cardRepair(issue,error?.node)
+  if (error?.diagnosticMessage !== undefined) issue.message = display
   if (!issue.file || !issue.line) return issue
   let source = error?.source
   if (source === undefined) {

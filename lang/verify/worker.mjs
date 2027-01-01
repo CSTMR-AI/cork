@@ -5,5 +5,5 @@ try {
   const report = await verify(workerData.file,workerData.config,msg => parentPort.postMessage(msg),workerData.out)
   parentPort.postMessage({report})
 } catch (e) {
-  parentPort.postMessage({error:e.message})
+  parentPort.postMessage({error:e.message,diagnosticMessage:e.diagnosticMessage})
 }

@@ -58,8 +58,7 @@ export function applyEdits(source,edits) {
   chunks.push(bytes.subarray(cursor))
   const changed = Buffer.concat(chunks).toString()
   if (tree) {
-    const after = sourceTree(changed)
-    if (after.diagnostic) throw Object.assign(new SyntaxError(after.diagnostic),{source:changed})
+    const after = sourceTree(changed,{recover:false})
     let shift = 0
     for (const {path,start,end,text} of ranges) {
       const length = Buffer.byteLength(text)
