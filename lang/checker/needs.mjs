@@ -39,13 +39,14 @@ function dependencies(bodies,algebra,prelude) {
     methods.get(sig.provider).set(sig.provider.service+'.'+sig.id,sig)
   }
 
-  return function collect(root,onCycle,probe) {
+  return (root,onCycle)=>evaluateGoals(collect,root,onCycle)
+
+  function* collect(root,onCycle,probe) {
     const needs = new Set(), visited = new Map(), work = []
-    const entries = new Map(), recursive = new Map()
-    // Probes receive dictionaries from their caller. Share type and entry
-    // identities, but keep recursive edges and their subscribers local.
-    const pool = probe?.pool || {next:0,types:new Map(),embeddings:new Map()}
-    const {types,embeddings} = pool
+    // A probe shares immutable dictionaries with the traversal it samples,
+    // but has its own worklist and visited calls.
+    const pool = probe?.pool || {next:0,types:new Map(),embeddings:new Map(),entries:new Map(),probing:new Set()}
+    const {types,embeddings,entries} = pool
     const ids = list => list.map(e=>e?.id)
 
     // Name resolved types without expanding a shared argument tree.
@@ -66,29 +67,6 @@ function dependencies(bodies,algebra,prelude) {
         }
         return types.get(key)
       },memo)
-    }
-
-    // Before folding a growing argument, compare what each operation can
-    // select. Walk the same resolved calls as the main analysis, including
-    // helpers that reorder constraints or build new dictionaries. A probe
-    // has its own worklist and recursive edges, and never probes in turn.
-    // The set of method identities is finite even when argument types grow.
-    const profiles = new Map(), methodIds = new Map()
-    function profile(receiver) {
-      if (probe || !receiver.impl) return
-      if (!profiles.has(receiver)) {
-        const targets = []
-        for (const operation of receiver.impl.signatures.keys()) {
-          const reached = new Set()
-          collect(root,undefined,{pool,receiver,operation,select(sig) {
-            if (!methodIds.has(sig)) methodIds.set(sig,methodIds.size)
-            reached.add(methodIds.get(sig))
-          }})
-          targets.push([...reached].sort((a,b)=>a-b))
-        }
-        profiles.set(receiver,JSON.stringify(targets))
-      }
-      return profiles.get(receiver)
     }
 
     // Each root has its own table. A proof site can be instantiated
@@ -127,30 +105,50 @@ function dependencies(bodies,algebra,prelude) {
     function extendsEntry(entry,prior) {
       return entry === prior || (entry?.type && prior?.type && entry.site === prior.site &&
         entry.type !== prior.type && entry.type.height >= prior.type.height &&
-        evaluateGoals(embeds,entry.type,prior.type) && profile(entry) === profile(prior))
+        evaluateGoals(embeds,entry.type,prior.type))
     }
 
-    // Only close a polymorphically recursive call when the entire argument
-    // vector repeats or grows along that path. A shrinking receiver and a
-    // growing method argument describe finite dispatch. Never add back edges
-    // to an interned dictionary shared with another invocation.
-    function recur(given,previous) {
-      return given.map((entry,i)=>{
-        const prior = previous[i]
-        if (prior === entry) return entry
-        const loop = recursive.get(prior)
-        if (!loop) {
-          const copy = {...entry,id:pool.next++}
-          recursive.set(copy,{edges:new Map(),uses:[]})
-          return copy
+    function extendsCall(given,prior) {
+      return given.length === prior.length && given.every((entry,i)=>extendsEntry(entry,prior[i]))
+    }
+
+    // Observe one unfolding of this body with its actual arguments. Binding
+    // the proofs projects inherited operations onto the selected parent.
+    // Nested recursive helpers must reach their own fixed points, so only
+    // cut growth of bodies already being profiled on this path.
+    function* profile(frame) {
+      if (!frame.targets) {
+        const targets = new Map()
+        pool.probing.add(frame.body)
+        yield [root,onCycle,{pool,frame,select(site,sig,given) {
+          if (!targets.has(site)) targets.set(site,new Map())
+          const methods = targets.get(site)
+          if (!methods.has(sig)) methods.set(sig,[])
+          methods.get(sig).push(given)
+        }}]
+        pool.probing.delete(frame.body)
+        frame.targets = targets
+      }
+      return frame.targets
+    }
+
+    // Compare complete dispatches at each call site. Each receiver and all
+    // its method arguments must grow together from a single earlier call.
+    // Independent back edges could peel a different number of wrappers off
+    // two uses of the very same dictionary.
+    function* repeats(frame,prior) {
+      const current = yield* profile(frame)
+      const previous = yield* profile(prior)
+      if (current.size !== previous.size) return false
+      for (const [site,methods] of current) {
+        const old = previous.get(site)
+        if (methods.size !== old?.size) return false
+        for (const [sig,calls] of methods) {
+          const earlier = old.get(sig)
+          if (!earlier || !calls.every(call=>earlier.some(other=>extendsCall(call,other)))) return false
         }
-        const key = JSON.stringify(ids(entry.dependencies))
-        if (!loop.edges.has(key)) {
-          loop.edges.set(key,entry.dependencies)
-          for (const use of loop.uses) work.push(()=>use(entry.dependencies))
-        }
-        return prior
-      })
+      }
+      return true
     }
 
     function seen(target,given,scope,operation) {
@@ -165,6 +163,9 @@ function dependencies(bodies,algebra,prelude) {
     // an ancestor installation at this site with the same evidence. Replay
     // unresolved service calls for every new captured environment.
     function capture(parent,site,given) {
+      // Probes can read existing installations but must not attach parents
+      // or subscribe to later updates in the enclosing traversal.
+      if (probe) return {id:pool.next++,site,parents:[parent]}
       for (let scope = parent; scope.site; scope = scope.parent) {
         if (scope.site !== site || scope.given.length !== given.length ||
             !given.every((entry,i)=>entry === scope.given[i])) continue
@@ -206,42 +207,50 @@ function dependencies(bodies,algebra,prelude) {
         searched.add(current)
         const provider = current.site.local.get(service)
         if (provider) return select(provider,current)
-        current.uses.push(use)
+        if (!probe) current.uses.push(use)
         for (const parent of current.parents) work.push(()=>use(parent))
       }
       use(scope)
     }
 
     function visit(body,given,vars,supplies,path) {
-      if (!body) return
-      if (onCycle && path && body === bodies.get(root.id)) onCycle(path)
+      if (!body || (probe && !given.length)) return
+      if (!probe && onCycle && path && body === bodies.get(root.id)) onCycle(path)
       // Match polymorphic recursion by site, but visit every installation
       // separately, including when the same helper installs the same provider.
       const scope = onCycle ? supplies.site : supplies.id
-      for (let p = path; p && given.length; p = p.path) {
-        if (p.body === body && p.scope === scope && p.given.length === given.length &&
-            given.every((entry,i)=>extendsEntry(entry,p.given[i]))) {
-          given = recur(given,p.given)
+      work.push(function* () {
+        let frame = {body,given,vars,supplies,scope,path}
+        for (let p = path; p && given.length; p = p.path) {
+          if (p.body !== body || p.scope !== scope || !extendsCall(given,p.given)) continue
+          if (pool.probing.has(body)) return
+          const same = given.every((entry,i)=>entry === p.given[i])
+          if (!same && !(yield* repeats(frame,p))) continue
+          // Reuse a whole instantiation. A new provider installation still
+          // needs its own walk with the bindings captured at that installation.
+          if (probe || p.supplies === supplies) return
+          if (same) break
+          given = p.given
+          vars = p.vars
+          frame = {body,given,vars,supplies,scope,path}
           break
         }
-      }
-      if (seen(body,given,supplies.id)) return
-      const frame = {body,given,scope,path}
-      work.push(()=>{
+        if (seen(body,given,supplies.id)) return
         if (body.fields) {
           const slots = new Map(body.vars.map((name,i)=>[name,given[i]?.type]))
-          for (const proof of body.fields) invoke('generate',bind(proof,given,slots),[],new Map(),supplies,frame)
+          for (const proof of body.fields) invoke('generate',bind(proof,given,slots),[],new Map(),supplies,frame,proof)
           return
         }
         if (!probe && !onCycle) for (const service of body.needs) if (!supplies.active.has(service)) needs.add(service)
         for (const {callee,node,service,supplies:local,vars:solved} of body.calls) {
-          // Calls without evidence cannot forward a prerequisite.
-          if (probe && !node?.proofs?.length) continue
           // A capability bound covers every method of a supplied provider.
           // Initialization enters its state immediately but only follows the
           // methods selected by service references in the active supply.
           if (onCycle && callee.provider) continue
           const localScope = install(supplies,local,frame)
+          // Calls without evidence cannot forward a prerequisite, but
+          // their installations may be needed by a later nested call.
+          if (probe && !node?.proofs?.length) continue
           const proofs = (node?.proofs || []).map(p=>bind(p,given,vars))
           const actual = new Map()
           for (const [name,t] of solved || []) actual.set(name,typeKey(t,vars))
@@ -249,7 +258,7 @@ function dependencies(bodies,algebra,prelude) {
           // application declaration shadows a prelude function or operation.
           const scopeBodies = body.library && prelude ? prelude : bodies
           if (ops.has(callee) && (node?.kind === 'binary' || !scopeBodies.has(callee))) {
-            invoke(callee,proofs[0],proofs.slice(1),actual,localScope,frame)
+            invoke(callee,proofs[0],proofs.slice(1),actual,localScope,frame,node)
           } else if (service && onCycle) {
             lookup(localScope,service,(provider,context)=>{
               const target = methods.get(provider)?.get(callee)
@@ -263,37 +272,38 @@ function dependencies(bodies,algebra,prelude) {
       })
     }
 
-    function invoke(operation,receiver,args,vars,supplies,path) {
+    function invoke(operation,receiver,args,vars,supplies,path,site) {
       if (!receiver) return
       const {impl} = receiver
       const sig = impl?.signatures.get(operation)
       if (!sig && operation !== 'generate') return
+      if (probe && sig) probe.select(site,sig,[receiver,...args])
       if (seen(receiver,args,supplies.id,operation)) return
-      if (probe && sig) probe.select(sig)
       if (sig) impl.slots.forEach((s,i)=>vars.set(s.name,receiver.type.args[i]))
-      function use(dependencies) {
+      work.push(()=>{
+        const {dependencies} = receiver
         // Method constraints follow the implementation prerequisites.
         if (sig) {
           const given = [...dependencies.slice(0,impl.requirements.length),...args]
           visit(bodies.get(sig),given,vars,supplies,path)
         } else if (receiver.rule) visit(receiver.rule,dependencies,vars,supplies,path)
-        else for (const child of dependencies) invoke(operation,child,[],new Map(),supplies,path)
-      }
-      work.push(()=>use(receiver.dependencies))
-      const loop = recursive.get(receiver)
-      if (loop) {
-        loop.uses.push(use)
-        for (const edge of loop.edges.values()) work.push(()=>use(edge))
-      }
+        else for (const child of dependencies) invoke(operation,child,[],new Map(),supplies,path,site)
+      })
     }
 
-    const empty = {active:new Map(),id:'[]'}
-    if (probe) invoke(probe.operation,probe.receiver,[],new Map(),empty)
-    else {
+    if (probe) {
+      const {body,given,vars,supplies} = probe.frame
+      visit(body,given,vars,supplies)
+    } else {
       const given = algebra.exportProofs(root).map(p=>p && bind(p,[],new Map()))
-      visit(bodies.get(root.id),given,new Map(),empty)
+      visit(bodies.get(root.id),given,new Map(),{active:new Map(),id:'[]'})
     }
-    for (const run of work) run()
+    // Only body visits can request another traversal. Drive nested probes
+    // on the goal stack, even for a long chain of recursive helpers.
+    for (const run of work) {
+      const goals = run()
+      if (goals) yield* goals
+    }
     return needs
   }
 }

@@ -133,6 +133,98 @@ implement Via(Bool) do through(_,_) = result end`)
     /constant initialization cycle through result -> loop -> .*flop -> route -> through -> result/)
 })
 
+test('alternating dispatch through a helper keeps both arguments at the same initial depth',t=>{
+  const source = `type Box(a) do Box(a) end
+interface Step(a) do
+  step : (a, b) -> Int given Step(b)
+  done : a -> Int
+end
+implement Step(Int) do
+  step(_,x) = done(x)
+  done(_) = 42
+end
+implement Step(Box(a)) given Step(a) do
+  step(Box(k),x) = forward(x,k)
+  done(_) = result
+end
+forward : (a,b) -> Int given Step(a), Step(b)
+forward(x,y) = step(x,y)
+loop : (b, Int) -> Int given Step(b)
+loop(x,n) = if n == 0 then step(x,x) else loop(Box(x),n - 1)
+result : Int
+result = loop(0,0)
+main : () -> Int
+main() = result`
+  // Swapping the arguments on each call removes a wrapper from both
+  // in two steps. Keeping their order only unwraps the receiver.
+  assert.equal(checkBuildRun(t,source),'42')
+  assert.throws(()=>check(source.replace('forward(x,k)','forward(k,x)')),
+    /constant initialization cycle through result -> loop -> .*step -> forward -> step -> done -> result/)
+})
+
+const inherited = `type Box(a) do Box(a) end
+interface Step(a) do
+  one : a -> Int
+  two : a -> Int
+  three : a -> Int
+end
+interface Child(a) given Step(a) do extra : a -> Int end
+implement Step(Int) do
+  one(_) = 42
+  two(_) = 42
+  three(_) = 42
+end
+implement Step(Box(a)) given Step(a) do
+  one(Box(x)) = two(x)
+  two(Box(x)) = three(x)
+  three(_) = result
+end
+implement Child(Int) do extra(_) = 42 end
+implement Child(Box(a)) given Child(a) do extra(_) = 42 end
+loop : (a, Int) -> Int given Child(a)
+loop(x,n) = if n == 0 then one(x) else loop(Box(x),n - 1)
+result : Int
+result = loop(0,3)
+main : () -> Int
+main() = result`
+
+test('recursive child evidence selects parent operations at each depth',t=>{
+  assert.throws(()=>check(inherited),
+    /constant initialization cycle through result -> loop -> .*one -> two -> three -> result/)
+  assert.equal(checkBuildRun(t,inherited.replace('three(_) = result','three(_) = 42')),'42')
+})
+
+test('a generic service forwards child evidence through nested installations',()=>{
+  const supplied = inherited.replace('loop :',`service A do read : a -> Int given Child(a) end
+service B do fetch : a -> Int given Child(a) end
+provider pa : A do read(x) = one(x) end
+provider pb : B needs A do fetch(x) = A.read(x) end
+loop :`).replace('then one(x)','then with A = pa do with B = pb do B.fetch(x) end end')
+  assert.throws(()=>check(supplied),/pb.fetch -> pa.read -> one -> two -> three -> result/)
+})
+
+test('nested recursive helpers follow the outer argument’s inherited operations',()=>{
+  // The inner recursion only passes the outer evidence to one after
+  // peeling two layers. Both recursive calls must reach their own depth.
+  const nested = inherited.replace('then one(x)','then descend(Start(x),2)').replace('loop :',`type Start(a) do Start(a) end
+type Layer(a) do Layer(a) end
+implement Step(Start(a)) given Step(a) do
+  one(_) = 42
+  two(_) = 42
+  three(Start(x)) = one(x)
+end
+implement Step(Layer(a)) given Step(a) do
+  one(Layer(x)) = two(x)
+  two(Layer(x)) = three(x)
+  three(_) = 42
+end
+descend : (b, Int) -> Int given Step(b)
+descend(x,n) = if n == 0 then one(x) else descend(Layer(x),n - 1)
+loop :`)
+  assert.throws(()=>check(nested),/three -> one -> two -> three -> result/)
+  check(nested.replace('three(_) = result','three(_) = 42'))
+})
+
 const cycle = /constant initialization cycle through .*x/
 
 test('supplying a provider evaluates its state even without a method call',()=>{
