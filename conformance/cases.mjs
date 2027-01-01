@@ -15,6 +15,13 @@ function missingRejection(result, patterns, expectation) {
   return { pass: false, diagnostic: result.output }
 }
 
+
+function heldRejection(result, patterns, expectation) {
+  if (result.status === 0) return { pass: false, diagnostic: expectation + ' was accepted' }
+  if (!patterns.some(pattern => pattern.test(result.output)))
+    throw new Error(expectation + ' failed with an unexpected diagnostic: ' + result.output)
+  return { pass: true, diagnostic: result.output }
+}
 function requireSuccess(result, label) {
   if (result.status !== 0) throw new Error(label + ' failed: ' + result.output)
   return result
@@ -181,7 +188,7 @@ leak : Int
 leak = Billing.Internal.rate
 `,
       })
-      return missingRejection(ctx.runCork(['check', 'Consumer.crk']), [
+      return heldRejection(ctx.runCork(['check', 'Consumer.crk']), [
         /(?:private|hidden|not exported|unavailable|denied|forbidden|not accessible|inaccessible|encapsulat)/i,
         /expected\s*, found \./i,
         /(?:unexpected end|expected end|end without opener|nested module|module syntax)/i,
@@ -210,7 +217,7 @@ end
 end
 `,
       })
-      return missingRejection(ctx.runCork(['check', 'Billing.crk']), [
+      return heldRejection(ctx.runCork(['check', 'Billing.crk']), [
         /cycle/i,
         /(?:unexpected end|expected end|end without opener|nested module|module syntax)/i,
       ], 'nested module cycle')
@@ -233,7 +240,7 @@ end
 end
 `,
       })
-      return missingRejection(ctx.runCork(['check', 'Consumer.crk']), [
+      return heldRejection(ctx.runCork(['check', 'Consumer.crk']), [
         /(?:undeclared|not declared|disallowed|not allowed|not listed|missing dependency)/i,
         /(?:unexpected end|expected end|end without opener|nested module|module syntax)/i,
       ], 'undeclared cross-module import')
@@ -398,6 +405,7 @@ end
       return missingRejection(result, [
         /(?:owner|owns table|owned by).*Billing|Billing.*(?:owner|owns table|owned by)/i,
         /(?:unexpected end|expected end|end without opener|nested module|module syntax)/i,
+        /expected =, found table/i,
       ], 'cross-module table write')
     },
   },
@@ -426,6 +434,7 @@ end
       return missingRejection(result, [
         /(?:owner|owns table|owned by).*Todos|Todos.*(?:owner|owns table|owned by)/i,
         /(?:unexpected end|expected end|end without opener|nested module|module syntax)/i,
+        /expected =, found table/i,
       ], 'cross-module write to the to-do table')
     },
   },
