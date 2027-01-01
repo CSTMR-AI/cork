@@ -1,0 +1,24 @@
+[
+  {
+    "class": "A",
+    "impact": "Add a table to the idioms guide of habits from other languages and the Cork spelling for each. No compiler change.",
+    "evidence": "let x = n reports a missing newline; the Cork form is x = n. \"hi ${name}\" compiles and keeps ${name} as literal text.",
+    "migration": "No action. Existing programs and pins are unchanged.",
+    "rollback": "Use the previous documentation bundle.",
+    "regression": "lang/docs-examples.test.mjs",
+    "decision_sections": [],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false
+  },
+  {
+    "class": "B",
+    "decision_sections": [],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "Add the cork learn habits topic, also available through crk_learn, and point to it from the short guide.",
+    "evidence": "cork learn did not serve the idioms guide, so agents learning through the CLI or MCP never saw it.",
+    "migration": "No action. Existing topics and programs are unchanged. The learn revision fingerprint changes.",
+    "rollback": "Restore the previous compiler pin.",
+    "regression": "lang/project/help.test.mjs"
+  }
+]

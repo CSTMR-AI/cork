@@ -25,6 +25,14 @@ function agentPrompts() {
   })
 }
 
+// Served from the idioms guide so there is one copy of the table.
+function habitsGuide() {
+  const section = doc('../docs/idioms.md').replaceAll('\r\n','\n').split(/^(?=## )/m)
+    .find(part=>part.startsWith('## Habits to drop\n'))
+  if (!section) throw new Error('update Cork habits section')
+  return section.trimEnd()
+}
+
 function samples() {
   return [...doc('SAMPLES.md').matchAll(/^## (\d+)\. (.+?)\n[\s\S]*?^~~~crk\n([\s\S]*?)^~~~$/gm)]
     .map(([,id,title,source])=>({id:Number(id),title,source}))
@@ -37,7 +45,8 @@ export function learn([command,...args],output) {
   const version = Number(guide.match(/agent guide · version (\d+)/)[1])
   const examples = samples()
   const prompts = agentPrompts()
-  const result = {version,revision:fingerprint(guide,examples,prompts,catalog.map(c=>commandInfo(c.name)))}
+  const habits = habitsGuide()
+  const result = {version,revision:fingerprint(guide,examples,prompts,habits,catalog.map(c=>commandInfo(c.name)))}
   let content
   if (command === 'examples' || /^\d+$/.test(target)) {
     const one = /^\d+$/.test(target)
@@ -47,7 +56,7 @@ export function learn([command,...args],output) {
     result.examples = selected.map(({id,title,source})=>one ? {id,title,source} : {id,title})
     content = result.examples.map(e=>e.id+'. '+e.title+(e.source ? '\n\n'+e.source.trimEnd() : '')).join('\n')
   } else {
-    result.topics = [...topics,'prompts']
+    result.topics = [...topics,'habits','prompts']
     const parts = guide.split(/^## /m).slice(1)
     if (parts.length !== topics.length) throw new Error('update Cork guide topic index')
     if (!target) {
@@ -76,10 +85,13 @@ export function learn([command,...args],output) {
         'Ordinary callbacks are pure. Declare services with needs and errors with fails.',
         'Use trusted adapters for build and verify. Run --integration only with intended accounts.',
         'cork learn TOPIC · '+result.topics.join(', '),
+        'cork learn habits · read before writing. Spellings from other languages that Cork rejects or reads differently.',
         'cork learn prompts · choose a task. cork learn prompt first · print your first agent prompt.',
         'cork examples WORD · search samples. cork learn 3 · print the checkout sample.',
         'cork learn commands · list commands. cork learn help COMMAND · show options and examples.'
       ].join('\n')
+    } else if (target==='habits' || target==='idioms') {
+      content = habits
     } else if (target==='prompts' || target==='prompt') {
       result.prompts = prompts.map(({id,title})=>({id,title}))
       content = result.prompts.map(({id,title})=>('cork learn prompt '+id).padEnd(28)+title).join('\n')

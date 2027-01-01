@@ -88,3 +88,12 @@ test('agent prompts are discoverable, addressable and identical to the local gui
   assert.equal(missing.status,2)
   assert.match(missing.diagnostics[0].message,/cork learn prompts/)
 })
+
+test('learn serves the habits table from the idioms guide',async () => {
+  assert.ok((await json('learn')).topics.includes('habits'))
+  const {content} = await json('learn','habits')
+  assert.match(content,/^## Habits to drop/)
+  assert.match(content,/`x = n` inside `do … end`/)
+  assert.doesNotMatch(content,/How do I declare/)
+  assert.match((await json('learn')).content,/cork learn habits/)
+})
