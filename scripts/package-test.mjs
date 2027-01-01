@@ -24,9 +24,10 @@ try {
     'examples/m3-todo/README.md','examples/m3-todo/COMPARISON.md','examples/m3-todo/demo.mjs',
     'examples/m3-todo/cork/crk.json','examples/m3-todo/cork/src/Todos.crk',
     'examples/m3-todo/cork/src/TodoApp.crk','examples/m3-todo/ts-baseline/app.ts',
+    'conformance/run.mjs','conformance/cases.mjs','conformance/baseline.json','conformance/pending.json',
     'docs/getting-started.md','assets/mark.svg','assets/cork.svg']) assert(files.includes(path),path)
   for (const file of files) {
-    assert.match(file,/^(?:lang\/|examples\/|docs\/|assets\/|scripts\/|site\/|package\.json$|LICENSE$|[A-Z_]+\.md$)/)
+    assert.match(file,/^(?:lang\/|conformance\/|examples\/|docs\/|assets\/|scripts\/|site\/|package\.json$|LICENSE$|[A-Z_]+\.md$)/)
     assert(!/(?:^|\/)(?:node_modules|coverage|dist|build|\.git|\.crk-cache|\.env[^/]*)(?:\/|$)|\.(?:log|tgz|vsix|pem|tmp)$/.test(file),file)
   }
   const env = {npm_config_cache:join(tmp,'new-cache')}

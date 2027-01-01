@@ -1,5 +1,7 @@
 # Cork language specification · draft 3
 
+Compiler **0.2.0-preview.3** on `develop` is an unreleased breaking preview. See [Upgrade Cork](../docs/upgrading.md#the-unreleased-breaking-preview-on-develop) for changes to hidden records, service keys and host exceptions. [Implementation status](../docs/implementation.md) lists the behaviours checked by the architecture suite. Section 12 preserves the historical plan.
+
 This is the design for a public, general-purpose, statically typed language that compiles to JavaScript. The [front end](checker/README.md) parses and formats source and checks source modules. The [compiler](compiler/README.md) emits ES modules and runs Sample 0. The [verification runner](verify/README.md) runs tests and laws across imports, including Samples 3 and 7. The compiler command is `cork`. Source files use `.crk` and the manifest is `crk.json`. Start with the [programs](SAMPLES.md) or see the [review decisions](DECISIONS.md). Draft 3 answers the review of draft 2 in [PR 2](https://github.com/dgroch/crocks/pull/2). Section 6 of the decisions covers that review. Section 9 records the subsequent review of blocks and error unions.
 
 For a first program, follow the [versioned guide](SKILL.md). From the repository root, run `node lang/validate.mjs` with Node.js 24 to check the implementation, numbered samples and guide examples. See [decision 20](DECISIONS.md#20-release-check-and-first-use-guide) for coverage.
@@ -13,7 +15,7 @@ Folktale showed how to compose a JavaScript application using Fantasy Land inter
 3. **Testable.** Isolate pure rules, make interactions visible and check examples alongside general properties.
 4. **Learnable by LLMs.** A model with no prior training on the language should discover, write, understand, modify and verify correct programs using only the supplied documentation and tools.
 
-The main empirical question is whether agents introduce fewer defects. Faster verification is a useful consequence. Section 12 describes how to measure both during the build.
+The main empirical question is whether agents introduce fewer defects. Faster verification is a useful consequence. Section 12 records the original proposal for measuring both.
 
 ## 2. Reading and writing programs
 
@@ -48,6 +50,8 @@ Braces always denote data. A match arm returning a record can say `Ok(id) -> ({ 
 Source uses UTF-8 with LF or CRLF line endings. The scanner matches the longest token. It skips spaces, tabs and comments. Outside strings, a comment runs from `#` to the end of the line.
 
 Names start with a lowercase (`n`) or uppercase (`U`) ASCII letter. Subsequent characters can be ASCII letters, digits or underscores. The following words are reserved.
+
+**Fragment · not checked as a standalone program.** Reserved words.
 
 ~~~
 and attempt attempts cleanup contract do else end ensure error expect
@@ -98,6 +102,8 @@ Apart from the breaks above, an item stays on one line when that line has at mos
 
 A line with nothing left to break, such as a long Text literal or a long chain of operators, stays long. The layout of a file therefore depends only on its tokens and comments.
 
+**Fragment · not checked as a standalone program.** Layout with application types.
+
 ~~~crk
 charge_all : (List(Cart), do Cart -> Receipt) -> List(Text)
 charge_all(carts, charge) = each(carts, cart -> do
@@ -117,6 +123,8 @@ The first definition shows a block opened inside an argument list, and the secon
 ### 2.3 Grammar
 
 In this EBNF, quoted tokens are literal, brackets mean optional, braces repeat, `sep` is the newline boundary above, and `list(X)` means one or more comma-separated X. `lines(X)` means one or more X separated by sep. Allow blank lines at file boundaries. `str` is Text syntax.
+
+**Fragment · not checked as a standalone program.** Grammar notation.
 
 ~~~text
 file      = lines(item)
@@ -358,6 +366,8 @@ Matching `f(a)` against a type `C(t1, t2, …, tn)` therefore has one answer. `f
 
 An interface has one parameter. The checker infers kinds from applications and requires consistent arity. Ordinary functions can quantify over constructors too. Here is the prelude definition of Functor.
 
+**Fragment · not checked as a standalone program.** Prelude interface without an implementation.
+
 ~~~crk
 interface Functor(f) do
   map : (f(a), a -> b) -> f(b)
@@ -467,6 +477,8 @@ Four more prelude interfaces serve printing, interchange and law checking. Each 
 
 A parser is the usual example of a type that holds a function.
 
+**Fragment · not checked as a standalone program.** Parser without its generator.
+
 ~~~crk
 opaque type Parser(a) do
   Parser(Text -> Maybe((a, Text)))
@@ -490,6 +502,8 @@ Once Parser also has a hand-written Generate, `implement Functor(Parser)` is acc
 The prelude supplies these names alongside the interfaces of §4. Signatures show argument order. The prefix in `Clock.wait` identifies the service at the call site. Inside the service the signature starts with `wait`.
 
 Labels follow §2.3. A parameter marked `do` accepts a block, which may need services and may fail (§6.1). Every other callback is pure.
+
+**Fragment · not checked as a standalone program.** Prelude signatures.
 
 ~~~text
 length : f(a) -> Int given Foldable(f)
@@ -660,6 +674,8 @@ For `choose : (Bool, a, a) -> a`, `choose(flag, A, B)` infers `Errors(A, B)` in 
 
 `attempt do … end` catches the typed failures that escape its body and preserves service requirements. It returns `Result(a, Errors(S))`, where S is the `fails` set of the body. The checker rejects an `attempt` whose body cannot fail, so an empty union is never written.
 
+**Fragment · not checked as a standalone program.** Receipt handling with application types.
+
 ~~~crk
 receipt_or_none : Cart -> Receipt needs Payments fails CardDeclined, PaymentsUnavailable
 receipt_or_none(cart) = do
@@ -683,6 +699,8 @@ With Sample 3's `checkout`, `result` has type `Result(Receipt, Errors(CardDeclin
 Only a direct call to a resolved declaration uses its `do` markers, including after pipeline expansion. When a function with empty declared sets is used as an ordinary value, drop the markers and labels. Its callbacks must then be pure. For example, `f = each` permits `f(xs, x -> x)` but rejects `f(xs, Payments.charge)`. When a named function itself fills a block position, charge its declared sets to that call and likewise require pure callbacks for its own function arguments.
 
 A function that needs services or can fail can be passed in one way: as a **block**, to a parameter that the callee marks with `do`.
+
+**Fragment · not checked as a standalone program.** Transaction helper without a provider or caller.
 
 ~~~crk
 service Db do
@@ -759,6 +777,8 @@ In a test, `snapshot(S)` takes a literal service name and reads the state value 
 
 An ordinary law uses typed binders. A service law is an effectful contract test using its qualified methods. For example, put this law inside a Store service with methods `put : (Text, Int) -> Unit` and `get : Text -> Maybe(Int)`.
 
+**Fragment · not checked as a standalone program.** Law inside a service.
+
 ~~~crk
 law "writes preserve other keys" for k: Text, j: Text, a: Int, b: Int when k != j and a != b do
   Store.put(k, a)
@@ -771,6 +791,8 @@ end
 **Running a contract**
 
 A `contract` item runs the laws of one service against one supply. Its header is that of a test.
+
+**Fragment · not checked as a standalone program.** Contract with an external supply.
 
 ~~~crk
 contract Store with Store = in_memory
@@ -844,6 +866,8 @@ The runtime masks cancellation during cleanup, joins any children created there 
 **Acquiring a resource**
 
 `ensure name = acquire do … cleanup status do … end` evaluates the acquiring expression first and binds its result for both the body and the cleanup. The example assumes a Files service with `open`, `count_lines` and `close`.
+
+**Fragment · not checked as a standalone program.** Cleanup using a Files service.
 
 ~~~crk
 count_lines : Text -> Int needs Files fails FileMissing
@@ -1059,6 +1083,8 @@ A `foreign` block names a JavaScript module or a host callback group and declare
 
 For example, suppose an installed package provides a named function that parses text into milliseconds as a JavaScript number.
 
+**Fragment · not checked as a standalone program.** Foreign declaration requiring an installed adapter.
+
 ~~~crk
 foreign "@shop/dates/parse" do
   parseDate : Text -> Float needs Js fails JsError, BadData
@@ -1103,6 +1129,8 @@ Invalid arguments throw TypeError from a synchronous wrapper and reject the Prom
 **Application scope**
 
 A function that needs services is called through an application scope. The scope supplies the services once and keeps provider state between calls, which a `with` inside each exported function could not do. A module with at least one wrapper that needs a service also exports `start`.
+
+**Fragment · not checked as a standalone program.** JavaScript client requiring the compiled Todos module.
 
 ~~~js
 import { start, in_memory } from "./Todos.js";
@@ -1257,6 +1285,8 @@ For `map(cart.items, ?calculate)` expected to produce List(Int), suggest the pur
 On edits run affected ordinary checks. Before merge add mutations and affected integration checks. Run external contracts on an independent schedule even without edits. Background sampling uses new seeds. A widely used definition can invalidate everything. Existing JS tests and live interactions receive no automatic speedup.
 
 ## 12. Delivery and evaluation
+
+**Historical plan.** Sections 12.1–12.3 record the proposed build order and evaluations. Section 12.3 cites results from the completed draft 2 to-do list trial and proposes repeating it for draft 3. This plan does not define current release requirements. See the [roadmap](../docs/roadmap.md), [development evidence](../docs/feedback.md) and [contributor checks](../CONTRIBUTING.md).
 
 ### 12.1 Build order
 

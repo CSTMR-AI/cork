@@ -32,7 +32,7 @@ function guide(t,page) {
     return blocks.shift().content
   }
 
-  const dir = mkdtempSync(join(tmpdir(),'cork-'+page+'-'))
+  const dir = mkdtempSync(join(tmpdir(),'cork-'+page.split('/').at(-1)+'-'))
   t.after(()=>{
     rmSync(dir,{recursive:true,force:true})
     if (t.passed) assert.equal(blocks.length,0,where()+' unchecked example')
@@ -386,3 +386,71 @@ test('design guide checks the approved amount and rejects a raw replacement',asy
 })
 
 test('the design case studies have no unchecked examples',t=>{ guide(t,'case-studies') })
+
+test('project guides and historical notes contain no unaccounted examples',()=>{
+  for (const page of ['governance','licence','implementation','README','../CHANGELOG','../NOTICE','../lang/DECISIONS'])
+    assert.deepEqual(md.parse(read(join(root,'docs',page+'.md')),{}).filter(b=>['code_block','fence'].includes(b.type)),[],page)
+  const spec = read(join(root,'lang/SPEC.md'))
+  const lines = spec.split('\n')
+  for (const block of md.parse(spec,{})) {
+    assert.notEqual(block.type,'code_block')
+    if (block.type==='fence') {
+      const label = lines[block.map[0]-2]
+      assert.match(label,/^\*\*Fragment · not checked/, 'SPEC.md:'+(block.map[0]+1))
+    }
+  }
+})
+
+test('contributor commands run apart from the explicitly unchecked suite bootstrap',async t=>{
+  const {sh,take,path} = guide(t,'../CONTRIBUTING')
+  symlinkSync(join(root,'lang'),path('lang'))
+  assert.match((await sh()).out,/Passed/)
+  const bootstrap = take('sh')
+  assert.ok(read(join(root,'CONTRIBUTING.md')).includes('**Not checked by the docs tests.**\n\n~~~sh\n'+bootstrap))
+})
+
+test('reference commands run in a disposable workspace',async t=>{
+  for (const [page,count] of [['SKILL',6],['stdlib/README',1]]) {
+    const {path,sh,take} = guide(t,'../lang/'+page)
+    mkdirSync(path('lang/examples'),{recursive:true})
+    symlinkSync(join(root,'lang/cork'),path('lang/cork'))
+    for (const name of ['first.crk','shop','wire'])
+      cpSync(join(root,'lang/examples',name),path('lang/examples/'+name),{recursive:true})
+    if (page==='SKILL') {
+      assert.match((await sh()).out,/^42$/m)
+      assert.match((await sh()).out,/Shopping.cost/)
+    }
+    // The site worker runs every one of these exact sources.
+    for (let i=0;i<count;i++) take('crk')
+    if (page==='stdlib/README') {
+      assert.match((await sh()).out,/Passed/)
+      assert.match((await sh()).out,/9007199254740993 12.340000/)
+    }
+  }
+})
+
+test('the ten numbered Cork fixtures and the Sample 8 page script are accounted for',async t=>{
+  const {take,write,run,path} = guide(t,'../lang/SAMPLES')
+  // lang/validate.mjs executes all ten ~~~crk fences, including both CLI projects.
+  const text = read(join(root,'lang/SAMPLES.md'))
+  const samples = [...text.matchAll(/^~~~crk\n([\s\S]*?)^~~~$/gm)]
+  assert.equal(samples.length,10)
+  for (const [i,[,source]] of samples.entries()) {
+    assert.equal(take('crk'),source)
+    if (i!==8) continue
+    write('Todos.crk',source)
+    write('page.mjs',take('js'))
+    await run('cork build Todos.crk')
+    const licence = read(join(root,'docs/licence.md'))
+    for (const file of ['crk_runtime.js','crk_runtime.d.ts']) {
+      assert(licence.includes('`'+file+'`'))
+      assert(read(path('out/'+file)).length > 0)
+    }
+    assert.equal(read(path('out/crk_runtime.d.ts')),read(join(root,'lang/compiler/runtime.d.ts')))
+    write('check.mjs',`const status = {}
+globalThis.document = { querySelector: id => id === '#status' ? status : null }
+await import('./page.mjs')
+console.log(status.textContent)`)
+    assert.equal((await run('node check.mjs')).out,'1 of 2 done')
+  }
+})

@@ -1,3 +1,4 @@
+import '../lang/docs-applications.test.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { existsSync, globSync, readFileSync } from 'node:fs'
@@ -6,6 +7,7 @@ import { createHash } from 'node:crypto'
 import { parse } from 'parse5'
 import MarkdownIt from 'markdown-it'
 import { buildSite, out } from './build.mjs'
+import { baseline, cases } from '../conformance/cases.mjs'
 import { guides } from './pages.mjs'
 import { reserved } from '../lang/checker/source.mjs'
 import { catalog } from '../lang/project/help.mjs'
@@ -84,7 +86,7 @@ test('Markdown links and docs coverage work independently of the web renderer',(
       }
     }
   }
-  for (const file of ['docs/getting-started.md','docs/getting-started-es.md','lang/README.md','RELEASING.md']) {
+  for (const file of ['docs/getting-started.md','docs/getting-started-es.md','docs/licence.md','lang/README.md','RELEASING.md']) {
     const archives=read(file).match(/cstmr-ai-cork-\d[\w.-]+\.tgz/g)
     assert.deepEqual([...new Set(archives)],[state.download.filename],file)
   }
@@ -150,8 +152,65 @@ test('the README, editable agent prompts and first working answer agree',async (
   assert.deepEqual(answer.checks.map(c=>c.status),['Passed','Passed','Passed'])
 })
 
+test('the reference distinguishes the development compiler from the historical architecture pin',()=>{
+  assert(read('lang/SPEC.md').includes('Compiler **'+pkg.version+'**'))
+  assert(read('lang/DECISIONS.md').includes('**'+pkg.version+'**'))
+  const licence = read('docs/licence.md')
+  assert(licence.includes('**'+pkg.version+'**'))
+  assert(licence.includes('['+baseline.baseline.version+' baseline source ZIP](https://github.com/CSTMR-AI/cork/archive/'+baseline.baseline.commit+'.zip)'))
+})
+
+test('the spec and historical review link to current architecture results',()=>{
+  for (const [page,id] of [['spec','12-delivery-and-evaluation'],['decisions','1-blockers-and-replies']]) {
+    const {all} = pages.get('docs/'+page+'.html')
+    assert(fragments.get('docs/'+page+'.html').has(id))
+    assert(all.some(n=>attr(n,'href')==='implementation.html'))
+    assert.match(html('docs/'+page+'.html'),/Historical/)
+  }
+  const rows = pages.get('docs/implementation.html').all.filter(n=>n.tagName==='tr').slice(1)
+  assert.equal(rows.length,cases.length)
+  for (const [i,{id,milestone,description,pending,gap}] of cases.entries()) {
+    const cells = rows[i].childNodes.filter(n=>n.tagName==='td').map(content)
+    assert.deepEqual(cells,[milestone,id,description,gap?'Known gap · '+gap:pending?'Pending':'Implemented'])
+    assert(state.search.some(([name,,path])=>name===id && path==='docs/implementation.html#'+attr(rows[i],'id')))
+  }
+})
+
+test('reference Run and Edit controls select only complete browser examples',()=>{
+  for (const [key,count] of [['samples',8],['agent',6],['standard-library',1],['spec',0]]) {
+    const page = guides.find(g=>g.key===key)
+    const {all} = pages.get(page.path)
+    const snippets = all.filter(n=>attr(n,'class')==='snippet')
+    const blocks = fences(page.file)
+    assert.equal(snippets.length,blocks.length)
+    assert.equal(all.filter(n=>attr(n,'class')==='run').length,count)
+    let sample = -1
+    for (const [i,{info,content:source}] of blocks.entries()) {
+      const items = [...nodes(snippets[i])]
+      const edit = items.find(n=>attr(n,'class')==='edit')
+      const run = items.some(n=>attr(n,'class')==='run')
+      if (info==='crk') sample++
+      const runnable = info==='crk' && key!=='spec' && !(key==='samples' && [3,6].includes(sample))
+      assert.equal(run,runnable,key+' fence '+i)
+      assert.equal(!!edit,runnable)
+      if (!edit) continue
+      const href = attr(edit,'href')
+      const name = decodeURIComponent(href.split('#')[1])
+      assert.equal(data.lessons.find(row=>row.name===name)?.source,source)
+      assert.equal(content(items.find(n=>n.tagName==='code')),source.trimEnd())
+      if (key==='samples') {
+        assert.equal(name,'Sample '+sample)
+        assert(read(page.file).includes('http://127.0.0.1:4173/playground.html#'+encodeURIComponent(name)))
+        assert.equal(all.filter(n=>attr(n,'href')===href).length,2)
+      }
+    }
+  }
+})
+
 test('each runnable guide fence opens the exact source in a fresh compiler and yields evidence',async ()=>{
-  const programs = guides.filter(p=>p.guide).flatMap(p=>fences(p.file).filter(t=>t.info==='crk').map(t=>t.content))
+  const programs = guides.filter(p=>p.guide || ['samples','agent','standard-library'].includes(p.key))
+    .flatMap(p=>fences(p.file).filter(t=>t.info==='crk')
+      .filter((_,i)=>p.key!=='samples' || ![3,6].includes(i)).map(t=>t.content))
   assert.deepEqual(data.lessons.map(r=>r.source),programs)
   assert.deepEqual(data.lessons,state.lessons)
   const checks = []
