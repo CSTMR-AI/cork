@@ -413,7 +413,7 @@ test('home and roadmap distinguish this build from proposals and explain website
   const {all} = pages.get('index.html')
   const cards = all.filter(n=>attr(n,'class')==='status-card')
   const roadmap = content(pages.get('docs/roadmap.html').all.find(n=>n.tagName==='main'))
-  const status = ['Available today','Available today','Available today','Available today','Available today','Planned']
+  const status = ['Available today','Available today','Available today','Available today','Available today','Available today']
   assert.deepEqual(cards.map(card=>content([...nodes(card)].find(n=>n.tagName==='span'))),status)
   for (const [i,feature] of ['conformance','nested modules','owned tables','to-do','currency-typed money','module cards'].entries()) {
     assert.match(content(cards[i]),new RegExp('M'+i+'.*'+feature,'is'))

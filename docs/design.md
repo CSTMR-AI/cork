@@ -65,12 +65,15 @@ Keeping a small, explicit service interface makes it possible to [supply a test 
 
 In this development build, the [Money library](services.md#convert-currencies-explicitly) requires explicit conversion before adding amounts in different currencies. [Service bounds](services.md#limit-the-services-an-export-can-use) let a module limit the services an export can use.
 
+## Module cards
+
+A [module card](modules.md#read-a-module-card) separates compiler facts, declared checks and authored explanations and lists omitted details. The [to-do edit](modules.md#change-one-module-using-a-dependency-card) demonstrates one change made from a caller and a dependency card. Measuring the effect on other changes remains open.
+
 ## Proposals to evaluate
 
 These ideas are proposals. The current compiler provides no general rule that a decision must come from one policy or be consumed exactly once.
 
 - A decision could bind an amount, currency and destination to one operation. A design for single use would have to explain what happens after a timeout and restart.
-- The [proposed module card](roadmap.md#later) could separate compiler facts, executable contracts and authored explanations, with a list of omitted details. Measure whether it reduces the context needed to make a correct change.
 - A proposed `cork impact` query could list callers, policies and checks affected by an edit. A searchable inventory of policies could help authors find existing decisions. Neither facility is a command in this build.
 
 The [design case studies](case-studies.md) describe how to compare these ideas with a TypeScript implementation and how to recognise when the simpler change is sufficient.

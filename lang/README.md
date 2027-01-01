@@ -4,7 +4,7 @@ Start with the [human guides](../docs/README.md) or the [project overview](../RE
 
 Cork compiles typed modules to JavaScript and TypeScript declarations. The CLI needs Node.js 24 and runs directly from this repository. Start with the [agent guide](SKILL.md), [examples](SAMPLES.md), [library signatures](checker/prelude.crk) or [language specification](SPEC.md).
 
-For a short in-terminal introduction run `./lang/cork learn`. Use `cork examples checkout` to find a sample, `cork explore` to see a project's public API, and `cork check --suggest --json` for [machine-readable repairs](checker/README.md#explore-a-checked-project).
+For a short in-terminal introduction run `./lang/cork learn`. Use `cork examples checkout` to find a sample, `cork explore` to see a project's public API, `cork card Module --json` to [inspect a dependency](../docs/modules.md#read-a-module-card), and `cork check --suggest --json` for [machine-readable repairs](checker/README.md#explore-a-checked-project).
 
 Try the [offline playground](playground/README.md) to edit, type-check and run the greeting card example, or browse all 267 operations in the browser. Its downloadable HTML contains the compiler and examples.
 

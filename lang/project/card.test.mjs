@@ -1,0 +1,185 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { fileURLToPath } from 'node:url'
+
+const cork = fileURLToPath(new URL('../cork',import.meta.url))
+function fixture(t,files) {
+  const root = mkdtempSync(join(tmpdir(),'cork-card-'))
+  t.after(()=>rmSync(root,{recursive:true,force:true}))
+  mkdirSync(join(root,'src'))
+  writeFileSync(join(root,'crk.json'),'{"version":1,"source":"src"}')
+  const write = (name,text)=>writeFileSync(join(root,'src',name),text)
+  for (const [name,text] of Object.entries(files)) write(name,text)
+  function run(...args) {
+    const {stdout,stderr,status} = spawnSync(process.execPath,[cork,...args],{cwd:root,encoding:'utf8'})
+    if (!args.includes('--json')) return {stdout,stderr,status}
+    assert.equal(stderr,'')
+    const report = JSON.parse(stdout)
+    assert.equal(report.status,status)
+    return report
+  }
+  const card = (...args)=>run('card',...args,'--json')
+  const checked = run('check','--json')
+  assert.equal(checked.ok,true,JSON.stringify(checked.diagnostics))
+  return {root,write,run,card,revision:checked.revision}
+}
+
+const billing = `# Charges in whole cents.
+module Billing export (Money, Line(..), Receipt(..), Bad, Pay, Gateway, price needs (Gateway, Clock), Store)
+  opaque type Money = { hiddenCents: Int }
+  type Line = { amount: Money }
+  type Receipt do Accepted(Line) end
+  error Bad(Int)
+  interface Pay(a) do amount : a -> Int end
+  service Gateway do
+    charge : Int -> Int fails Bad
+    law "zero" for x: Int when x == 0 do
+      expect Gateway.charge(x) == 0
+    end
+  end
+  provider secretSupply : Gateway do charge(n) = n end
+  contract Gateway with Gateway = secretSupply
+  # Internal notes
+  helper : Int
+  helper = 41
+  # Charge once.
+  # Keep the label.
+  price : (a, fee: Int) -> Int given Pay(a) needs Gateway fails Bad
+  price(x,f) = Gateway.charge(amount(x) + f)
+  module Store export (orders_view)
+    owns table orders
+    publishes view orders_view
+  end
+  module Secret export (hidden)
+    hidden : Int
+    hidden = 42
+  end
+  law "identity" for x: Int do expect x == x end
+  test "example" do expect helper == 41 end
+end`
+
+test('checked cards use resolved public declarations and separate claims and comments',t=>{
+  const {root,run,card,revision} = fixture(t,{
+    'Billing.crk':billing,
+    'App.crk':`module App export (cost needs Billing.Gateway)
+uses Billing, Billing.Store
+import Billing
+cost : (a, fee: Int) -> Int given Billing.Pay(a) needs Billing.Gateway fails Billing.Bad
+cost(x,f) = Billing.price(x, fee: f)
+foreign "./adapter.mjs" do send : Int -> Int needs Js fails JsError, BadData end`,
+    'adapter.mjs':'throw Error("adapter loaded")'
+  })
+  const listing = card()
+  assert.equal(listing.ok,true,JSON.stringify(listing.diagnostics))
+  assert.deepEqual(listing,card(root))
+  assert.equal(listing.revision,revision)
+  assert.deepEqual(listing.cards.map(c=>c.module),['App','Billing','Billing.Store'])
+  const [app,b,store] = listing.cards
+  assert.deepEqual(card('Billing.Store').cards,[store])
+  assert.deepEqual(app.facts.dependencies,{imports:['Billing'],uses:['Billing','Billing.Store'],nested:[]})
+  assert.deepEqual(app.facts.interface,[{name:'cost',kind:'function',type:'(a, fee: Int) -> Int',
+    given:['Billing.Pay(a)'],needs:['Billing.Gateway'],fails:['Billing.Bad'],bound:['Billing.Gateway']}])
+  assert.deepEqual(b.facts.capabilities,{required:['Billing.Gateway'],granted:['Billing.Gateway','Clock']})
+  assert.deepEqual(b.facts.dependencies.nested,['Billing.Store'])
+  assert.deepEqual(b.facts.data.types.find(d=>d.name==='Money'),{name:'Money',visibility:'opaque'})
+  assert.deepEqual(b.facts.data.types.find(d=>d.name==='Line').fields,[{name:'amount',type:'Billing.Money'}])
+  assert.deepEqual(b.facts.data.types.find(d=>d.name==='Receipt').constructors,[{name:'Accepted',args:['Billing.Line']}])
+  assert.deepEqual(b.facts.interface.find(d=>d.name==='Gateway').methods[0].fails,['Billing.Bad'])
+  assert.deepEqual(store.facts.data.tables,[{name:'orders',row:'Int'}])
+  assert.deepEqual(store.facts.data.views,[{name:'orders_view',table:'orders',row:'Int'}])
+  assert.deepEqual(store.facts.capabilities.required,['Database'])
+  assert.deepEqual(b.contracts.map(c=>[c.kind,c.name,c.status]),[
+    ['law','zero','not run'],['contract','Billing.Gateway','not run'],['law','identity','not run'],['test','example','not run']])
+  assert.deepEqual(b.commentary,[{name:'Billing',text:'Charges in whole cents.'},{name:'price',text:'Charge once.\nKeep the label.'}])
+  assert.doesNotMatch(JSON.stringify(b.facts),/Charge once|identity|zero/)
+  assert.ok(b.omitted.length)
+  const human = run('card','Billing')
+  assert.equal(human.status,0)
+  for (const phrase of ['Checked facts','Billing.Gateway','given Billing.Pay(a)','fails Billing.Bad',
+    'Contracts','not run','Commentary','Charge once','Omitted']) assert.ok(human.stdout.includes(phrase),human.stdout)
+  assert.doesNotMatch(human.stdout+JSON.stringify(listing),/Secret|hidden|secretSupply|helper|Internal notes|adapter.mjs|__/)
+  assert.deepEqual(readdirSync(root).sort(),['crk.json','src'])
+  assert.deepEqual(readdirSync(join(root,'src')).sort(),['App.crk','Billing.crk','adapter.mjs'])
+  assert.equal(readFileSync(join(root,'src/Billing.crk'),'utf8'),billing)
+})
+
+test('a bad project, missing module or private child yields only diagnostics and a repair',t=>{
+  const {write,run,card} = fixture(t,{'Billing.crk':billing})
+  for (const name of ['Missing','Billing.Secret']) {
+    const error = card(name)
+    assert.equal(error.ok,false)
+    assert.equal(error.cards,undefined)
+    assert.match(error.diagnostics[0].suggestion,/export|public|module/i)
+  }
+  for (const [text,repair] of [
+    ['import Billing.Secret',/export/i],
+    ['uses Billing\nimport Billing.Store',/uses/],
+    ['import Billing.Store\nx : () -> Maybe(Int) needs Database\nx() = Billing.Store.orders.read(1)',/orders_view/],
+    ['import Billing.Store\nx : () -> Unit needs Database\nx() = Billing.Store.orders_view.write(1,2)',/owner/i],
+    ['x : Int\nx = true',/Int/]
+  ]) {
+    write('Other.crk','module Other export ()\n'+text)
+    const report = card('Billing')
+    assert.equal(report.ok,false)
+    assert.equal(report.cards,undefined)
+    assert.match(report.diagnostics[0].suggestion,repair)
+    const human = run('card')
+    assert.notEqual(human.status,0)
+    assert.match(human.stderr,repair)
+    assert.equal(human.stdout,'')
+  }
+})
+
+test('fan-in is a warning and an unused grant differs from an empty bound',t=>{
+  const files = {'Core.crk':'module Core export (x needs (), y needs Clock)\nx : Int\nx = 1\ny : Int\ny = 2'}
+  for (let i=0;i<5;i++) files['App'+i+'.crk']='module App'+i+' export ()\nimport Core'
+  const {card,run} = fixture(t,files)
+  const result = card('Core')
+  assert.equal(result.status,0)
+  assert.deepEqual(result.warnings.map(w=>w.code),['CATCHALL_WARNING'])
+  const {facts} = result.cards[0]
+  assert.deepEqual(facts.interface.map(e=>e.bound),[[],['Clock']])
+  assert.deepEqual(facts.capabilities,{required:[],granted:['Clock']})
+  assert.match(run('card').stderr,/high fan-in module Core/)
+})
+
+test('private sibling contracts stay private and view reads have a resolved signature',t=>{
+  const {card} = fixture(t,{'Example.crk':`module Example export (Public)
+  module Internal export (Secret, supply)
+    service Secret do read : Int -> Int end
+    provider supply : Secret do read(x) = x end
+  end
+  module Public export (items_view)
+    owns table items : Text
+    publishes view items_view
+    contract Internal.Secret with Internal.Secret = Internal.supply
+  end
+end`})
+  const report = card()
+  assert.doesNotMatch(JSON.stringify(report),/Internal|Secret|supply/)
+  const view = report.cards[1].facts.interface[0]
+  assert.deepEqual(view.methods,[{name:'read',type:'Int -> Maybe(Text)',needs:['Database'],given:[],fails:[]}])
+})
+
+test('a bounded re-export reports the original resolved types and its own grant',t=>{
+  const {card,root,write} = fixture(t,{
+    'Api.crk':'module Api export (send needs Clock)\nimport Service (send)',
+    'Service.crk':`module Service export (Value, send needs (Clock, Console))
+type Value = { hidden: Int }
+send : (Value, do () -> Int) -> Int needs Clock
+send(v, work) = work()`
+  })
+  const result = card('Api','--project',root)
+  assert.deepEqual(result.cards[0].facts.interface,[{
+    name:'send',kind:'function',type:'(Service.Value, do () -> Int) -> Int',
+    needs:['Clock'],given:[],fails:[],bound:['Clock']
+  }])
+  write('Api.crk','module Api export (send needs ())\nimport Service (send)')
+  const issue = card('Service').diagnostics[0]
+  assert.equal(issue.code,'CAPABILITY_EXCEEDED')
+  assert.match(issue.suggestion,/bound/)
+})

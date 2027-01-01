@@ -60,6 +60,10 @@ define('arch','Compare architecture snapshots','diff --base REF [DIR]',
    'Check interface implementations and manifest source changes separately. Equivalent built-in spellings and error unions can appear changed.'])
 define('explore','Map imports, exports, services and declared checks','[FILE | DIR]',['explore --json'],paths,
   ['Private nested modules remain visible for inspection. Only public signatures count as exports.'])
+define('card','Describe public module boundaries and declared checks','[DIR | MODULE]',
+  ['card --json','card Billing.Refunds','card app'],paths,
+  ['Checks the whole project without loading adapters or running contracts.',
+   'Use a dotted public module name in the nearest project or add --project DIR.'])
 define('context','Get focused source, types, callers, checks and edit paths','[NAME] [FILE | DIR]',
   ['context Main.twice --max-bytes 4096','context Text.words --library'],{
     ...paths,...lib,'--max-bytes N':'Limit the UTF-8 content excerpt, minimum 256 and default 8192. JSON metadata is extra.'

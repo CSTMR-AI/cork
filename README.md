@@ -16,7 +16,7 @@
 <p align="center">
   <strong>Developer preview</strong> · <a href="docs/roadmap.md">Roadmap and status</a><br>
   This development build includes the conformance suite, nested modules, owned tables, the to-do proof app,<br>
-  currency-typed money and narrow capabilities. Module cards are planned.
+  currency-typed money, narrow capabilities and <a href="docs/modules.md#read-a-module-card">module cards</a>.
 </p>
 
 <p align="center">

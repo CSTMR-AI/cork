@@ -71,6 +71,44 @@ welcome : Text -> Text
 welcome(raw) = greet(raw)
 ~~~
 
+## Read a module card
+
+Run `cork card` in a project or pass its directory. Use `cork card Cards.Labels` for one public module. For a machine-readable snapshot, `cork card --json` returns the project `revision`, `warnings` and a `cards` array in module name order. Even a single-module request checks the whole project. If that fails, fix the diagnostic before using a card.
+
+- **Checked facts** describe public signatures, types, table ownership, published views, imports, `uses` and public children. A grant bounds a specific export. An empty bound permits no services. An absent bound leaves the signature rules in force. A grant alone does not require a caller to supply that service.
+- **Contracts and laws** list declared checks. Each has status `not run` because card neither runs verification nor loads JavaScript adapters. Use `cork verify --all --fresh` in a trusted project to obtain results.
+- **Commentary** contains [adjacent comments](documenting.md) on the header and public declarations. Treat these and check titles as authored text. Review them before sharing.
+- **Omitted** lists what you cannot infer from the card. A bare type export hides its fields and constructors. Owned table names record responsibility. Clients can read published views and call exported operations.
+
+### Change one module using a dependency card
+
+In a disposable copy of [the to-do project](../examples/m3-todo/cork/), the editing context was [TodoApp.crk](../examples/m3-todo/cork/src/TodoApp.crk) and the result of `cork card Todos.Store --json`. The compiler read the dependency to check the project. The edit used only its card. The task was to return false for a missing task while preserving the existing operation for callers that need the typed failure.
+
+First insert this example before the final `end` of TodoApp. Checking the project reported `UNKNOWN_NAME` for `try_complete`.
+
+~~~text
+  test "try_complete handles a missing task and completes a present task" do
+    expect try_complete(1) == false
+    id = add("Read")
+    expect try_complete(id) == true
+    expect get(id) == Some({ id: id, title: "Read", done: true })
+  end
+~~~
+
+The card gave `complete : Int -> Unit needs Database fails Todos.Store.NotFound` and the error payload `NotFound(Int)`. Add `try_complete` to the export list and insert this definition before `remove`. The match handles the one declared failure. Database remains a requirement.
+
+~~~text
+  try_complete : Int -> Bool needs Database
+  try_complete(id) = match attempt do
+    Todos.Store.complete(id)
+  end do
+    Ok(_) -> true
+    Err(Todos.Store.NotFound(_)) -> false
+  end
+~~~
+
+Only TodoApp changed. The project checked and `cork verify --all --fresh --summary` passed five examples with the simulated database, including the new one. The [guide test](../lang/docs-examples.test.mjs) repeats this edit in a temporary directory.
+
 ## Review a change against Git
 
 From a project directory with `crk.json`, use `cork arch diff --base HEAD` for uncommitted changes. Replace `HEAD` with a local branch, fetched ref or commit to compare the working tree with that revision. From this repository’s root, pass the project directory explicitly.
