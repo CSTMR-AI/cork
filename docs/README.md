@@ -1,6 +1,6 @@
 # Cork documentation
 
-Cork is a typed language for JavaScript applications. You can read a function’s signature to find its inputs, output, service dependencies and possible failures. The compiler checks that the implementation keeps those promises.
+Cork is a typed language for JavaScript applications. Its goal is to make architecture part of what a program means and have the compiler check it. Today you can read a function’s signature to find its inputs, output, service dependencies and possible failures; the [roadmap](roadmap.md) separates what ships now from what is planned.
 
 ## Start here
 
@@ -8,6 +8,7 @@ Cork is a typed language for JavaScript applications. You can read a function’
 - [Rewrite my application in Cork](prompts.md#rewrite-my-application-in-cork) asks an agent to migrate every user journey and account for the remaining host code.
 - [Get started](getting-started.md) runs a first program and breaks it twice.
 - [Why Cork?](why-cork.md) weighs the benefits against the cost of a second language.
+- [Roadmap](roadmap.md) lists what is available today, in progress and planned.
 - [Adopt one rule](adoption.md) adds a module to an existing JavaScript or TypeScript app.
 - [Move from Crk](migration.md) keeps existing files and builds working.
 
