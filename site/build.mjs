@@ -6,6 +6,7 @@ import { writeDownloads } from './downloads.mjs'
 import { pack, root } from '../scripts/pack.mjs'
 import { buildWorker, inline, page as playgroundPage } from '../lang/playground/build.mjs'
 import { reference } from '../lang/checker/find.mjs'
+import { withMida } from './mida.mjs'
 import { home } from './home.mjs'
 import { guides, libraryPages, playground } from './pages.mjs'
 import { layout, codeBox, escape, linkFrom } from './markup.mjs'
@@ -23,7 +24,7 @@ function publicURL(value) {
 const repo = publicURL(process.env.CORK_REPOSITORY_URL)
 const origin = publicURL(process.env.CORK_SITE_URL)
 
-async function generate(dest,sourceArchive) {
+async function generate(dest,sourceArchive,portablePages) {
   const asset = path=>{const target=join(dest,path); mkdirSync(dirname(target),{recursive:true}); return target}
   const put = (path,value)=>writeFileSync(asset(path),value)
   const copy = (source,path)=>copyFileSync(join(root,source),asset(path))
@@ -44,7 +45,11 @@ async function generate(dest,sourceArchive) {
   }
   search.push(['Downloads','Project','downloads.html','Install source ZIP offline compiler archive VSIX'])
   const context = {files,search,lessons,download}
-  const write = options=>put(options.path,layout({...options,repo,origin}))
+  const publish = (path,html)=>{
+    portablePages?.set(path,Buffer.from(html))
+    put(path,withMida(html,path))
+  }
+  const write = options=>publish(options.path,layout({...options,repo,origin}))
   write({path:'index.html',active:'home',title:'Cork · Architecture, checked by the compiler.',
     description:'Cork is being built so that module boundaries, data ownership and protected decisions are part of what a program means, checked by the compiler — so AI coding agents and humans cannot quietly turn an application into a kluge.',
     body:home(download.version,entries.length),compiler:true})
@@ -90,9 +95,9 @@ async function generate(dest,sourceArchive) {
   put('assets/client.js',client.outputFiles[0].contents)
   put('assets/compiler.js','globalThis.CORK_WORKER='+inline(worker)+';')
   put('assets/search.js','globalThis.CORK_INDEX='+inline({rows:search,library:entries.map(({name,summary,signature})=>({name,summary,signature}))})+';')
-  put(playground,editor)
+  publish(playground,editor)
   put('downloads/cork-playground.html',offline)
-  writeDownloads(dest,download,{repo,origin})
+  publish('downloads.html',writeDownloads(dest,download,{repo,origin}))
   put('llms.txt',['# Cork','',
     '> Cork is a typed language that compiles to JavaScript. It is being built so that module boundaries, data ownership and protected decisions are part of what a program means, checked by the compiler. Use Node.js 24 and the cork command. Keep .crk and crk.json.','',
     'Use the installed @cstmr-ai/cork archive or node lang/cork from a source checkout. The unscoped npm package cork is unrelated.','',
@@ -108,10 +113,11 @@ export function addBundles(download,target) {
   const label = 'cork-'+download.version
   for (const name of [label+'.zip',label+'-docs.zip'])
     copyFileSync(join(target,name),join(out,'downloads',name))
-  writeDownloads(out,download,{repo,origin,bundles:true})
+  const page = writeDownloads(out,download,{repo,origin,bundles:true})
+  writeFileSync(join(out,'downloads.html'),withMida(page,'downloads.html'))
 }
 
-export async function buildSite({sourceArchive}={}) {
+export async function buildSite({sourceArchive,portablePages}={}) {
   if (resolve(process.cwd())!==resolve(root)) throw new Error('Run the documentation build from the repository root.')
   // Pack before creating any generated artifacts. Only replace a directory
   // created by this builder, after all pages and bundles have succeeded.
@@ -119,7 +125,7 @@ export async function buildSite({sourceArchive}={}) {
     throw new Error('dist is not a Cork docs build. Move it aside before building.')
   const temp = mkdtempSync(join(root,'.cork-docs-'))
   try {
-    const state = await generate(temp,sourceArchive)
+    const state = await generate(temp,sourceArchive,portablePages)
     writeFileSync(join(temp,'.cork-docs'),'Cork documentation build\n')
     if (existsSync(out)) rmSync(out,{recursive:true,force:true})
     renameSync(temp,out)

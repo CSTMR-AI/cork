@@ -8,6 +8,7 @@ import { chromium } from 'playwright-core'
 import axe from 'axe-core'
 import { buildSite, out } from './build.mjs'
 import { server } from './server.mjs'
+import { optimize } from './mida.mjs'
 import { guides } from './pages.mjs'
 
 const {download} = await buildSite()
@@ -49,6 +50,7 @@ try {
     await context.route('**/*',async route=>{
       const url = route.request().url()
       if (url.startsWith(address) || url.startsWith('blob:') || url.startsWith('data:')) return route.continue()
+      if (url===optimize && route.request().resourceType()==='script') return route.fulfill({contentType:'text/javascript',body:''})
       errors.push('Unexpected resource '+url)
       await route.abort()
     })
