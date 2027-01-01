@@ -2,12 +2,13 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { copyFileSync,cpSync,linkSync,mkdirSync,mkdtempSync,readFileSync,renameSync,rmSync,symlinkSync,writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import history from './history.json' with {type:'json'}
 import { compare,probeMinimums as minimums } from './contract.mjs'
 import { baseline,parseJSON,recordFiles,readRecord } from './records.mjs'
-import { policy,reviewDiff,reviewRecords } from './policy.mjs'
+import { manifestPins,policy,reviewDiff,reviewRecords,reviewTree } from './policy.mjs'
 const probeMinimums=(base,current)=>minimums(base,current,history)
 const base=JSON.parse(readFileSync(new URL('baselines/ce0e59f.json',import.meta.url)))
 test('removing a contract, changing a wire value or renumbering diagnostics blocks compatibility',()=>{
@@ -56,7 +57,8 @@ function fixture(t) {
   ledger('## 55. Earlier\nNo change.\n## 56. Privacy\n## 57. Later')
   const rows=(name,...rows)=>writeFileSync(join(folder,'changes',name+'.json'),JSON.stringify(rows))
   const approve=data=>writeFileSync(join(folder,'decisions/change.json'),JSON.stringify(data))
-  return {root,folder,ledger,rows,approve,check:()=>policy(root)}
+  // Synthetic trees exercise the same checks with no pinned rows.
+  return {root,folder,ledger,rows,approve,check:()=>reviewTree(root,{})}
 }
 
 const approved={
@@ -213,7 +215,7 @@ test('old probe observations set D for rejected checks and starts, E for runtime
 
 test('unrelated approvals cannot cover a probe and flags cannot lower its minimum',t=>{
   const {root,rows,approve}=fixture(t)
-  const check=(probe,minimum)=>policy(root,undefined,[{probe,minimum}])
+  const check=(probe,minimum)=>reviewTree(root,{},undefined,[{probe,minimum}])
   rows('m1-record-privacy-and-export-heads',example)
   rows('new',breaking)
   approve(approved)
@@ -234,7 +236,7 @@ test('both prior service records need coverage even if one has a correction',t=>
   rows('m1-supply-keys',example)
   rows('new',{...breaking,supersedes})
   approve({...approved,supersedes})
-  const check=()=>policy(root,undefined,[{probe:'behaviour.shortA',minimum:'D'}])
+  const check=()=>reviewTree(root,{},undefined,[{probe:'behaviour.shortA',minimum:'D'}])
   assert.throws(check,/m1-supply-keys.json#1.*shortA.*class D/)
   supersedes.push('m1-supply-keys.json#1')
   rows('new',{...breaking,supersedes})
@@ -306,7 +308,7 @@ for (const bad of [...['','\u200b','\u2800','NOT APPROVED','not approved',' Not 
 }
 
 test('decisions and probe inputs are also append-only',()=>{
-  for (const path of ['decisions/change.json','probes.mjs','history.json','approvers.json'])
+  for (const path of ['decisions/change.json','probes.mjs','history.json','approvers.json','legacy-manifest.json'])
     assert.throws(()=>reviewDiff([],['scripts/stability/'+path]),/Protected history changed/)
 })
 
@@ -347,12 +349,13 @@ function gitHistory(root) {
   git('init','-q')
   const target=sha=>git('update-ref','refs/remotes/origin/'+(process.env.GITHUB_BASE_REF||'develop'),sha)
   function commit(message,...parents) {
-    git('add','scripts/stability/changes')
+    git('add','scripts/stability')
     const sha=git('commit-tree',git('write-tree'),'-m',message,...parents.flatMap(p=>['-p',p]))
     git('update-ref','HEAD',sha)
     return sha
   }
-  return {commit,target}
+  const emptyBase=()=>git('commit-tree',git('write-tree'),'-m','before stability')
+  return {commit,target,emptyBase}
 }
 
 test('only unchanged unstructured rows from the Git base get defaults',t=>{
@@ -360,7 +363,7 @@ test('only unchanged unstructured rows from the Git base get defaults',t=>{
   const {commit}=gitHistory(root)
   rows('prior',legacy,example)
   const sha=commit('prior assessments')
-  const check=()=>policy(root,sha)
+  const check=()=>reviewTree(root,{},sha)
   check()
   rows('prior',legacy,legacy)
   assert.throws(check,/decision_sections|Protected history/)
@@ -387,7 +390,7 @@ for (const mode of ['stale --base','no base']) {
     target(tip)
     rows('compatibility-markdown',example)
     commit('refs/pull/29/merge',tip,pr)
-    const check=()=>policy(root,mode==='stale --base'?stale:undefined)
+    const check=()=>reviewTree(root,{},mode==='stale --base'?stale:undefined)
     check()
     rows('docs-syntax-idioms',{...docs,impact:'edited'})
     assert.throws(check,/decision_sections/)
@@ -415,7 +418,7 @@ for (const mode of ['stale --base','no base']) {
     rows('new',legacy)
     const pr=commit('PR adds an unstructured assessment',stale)
     rows('next',legacy)
-    const check=()=>policy(root,mode==='stale --base'?stale:undefined)
+    const check=()=>reviewTree(root,{},mode==='stale --base'?stale:undefined)
     for (const parents of [[pr,next],[next,pr]]) {
       commit('merge',...parents)
       assert.throws(check,/decision_sections/)
@@ -437,7 +440,7 @@ test('a stale base still protects files added by develop before the merge',t=>{
   target(tip)
   rows('docs',example)
   commit('replace an inherited row with a structured one',tip)
-  assert.throws(()=>policy(root,stale),/Protected history changed/)
+  assert.throws(()=>reviewTree(root,{},stale),/Protected history changed/)
 })
 
 test('the GitHub merge checkout identifies the target parent even without a tracking ref',t=>{
@@ -450,16 +453,16 @@ test('the GitHub merge checkout identifies the target parent even without a trac
   rows('new',example)
   const merge=commit('GitHub merge',tip,stale)
   const run=()=>execFileSync(process.execPath,['--input-type=module','-e',
-    `import {policy} from '${new URL('./policy.mjs',import.meta.url)}'
-      policy(process.cwd(),'${stale}')
-      policy(process.cwd())`],{cwd:root,stdio:'pipe',env:{...process.env,
+    `import {reviewTree} from '${new URL('./policy.mjs',import.meta.url)}'
+      reviewTree(process.cwd(),{},'${stale}')
+      reviewTree(process.cwd(),{})`],{cwd:root,stdio:'pipe',env:{...process.env,
       GITHUB_EVENT_NAME:'pull_request',GITHUB_REF:'refs/pull/29/merge',GITHUB_SHA:merge}})
   run()
   rows('new',legacy)
   assert.throws(run,/decision_sections/)
 })
 
-test('an archive without target history cannot attest unstructured rows',t=>{
+test('an archive without target history cannot attest unpinned rows',t=>{
   const {rows,check}=fixture(t)
   rows('prior',example)
   check()
@@ -467,10 +470,117 @@ test('an archive without target history cannot attest unstructured rows',t=>{
   assert.throws(check,/decision_sections/)
 })
 
-function preview(t) {
-  const {root,folder}=fixture(t)
+function releaseTree(t) {
+  const {root,folder,rows}=fixture(t)
   for (const dir of ['changes','decisions']) cpSync(new URL(dir,import.meta.url),join(folder,dir),{recursive:true})
   copyFileSync(new URL('../../lang/DECISIONS.md',import.meta.url),join(root,'lang/DECISIONS.md'))
+  copyFileSync(new URL('legacy-manifest.json',import.meta.url),join(folder,'legacy-manifest.json'))
+  return {root,folder,rows}
+}
+
+test('the legacy manifest requires unique canonical paths and exact SHA-256 digests',()=>{
+  const path='scripts/stability/changes/example.json',sha256='a'.repeat(64)
+  const entry={path,sha256}
+  const pins=manifestPins({records:[entry]})
+  assert.deepEqual(Object.entries(pins),[['example.json',sha256]])
+  for (const manifest of [null,[],{},{'example.json':sha256},{records:null},{records:{}},{records:[]},
+    {records:[entry],extra:true}])
+    assert.throws(()=>manifestPins(manifest),/legacy-manifest/)
+  for (const bad of [null,[],{path},{sha256},{...entry,extra:true}])
+    assert.throws(()=>manifestPins({records:[bad]}),/legacy-manifest/)
+  for (const bad of ['example.json','/'+path,'./'+path,'scripts/stability/decisions/example.json',
+    'scripts/stability/changes/../changes/example.json',path.replaceAll('/','\\'),path.toUpperCase(),
+    path.replace('example','Example'),path+'.bak',path+'\n',[path]])
+    assert.throws(()=>manifestPins({records:[{path:bad,sha256}]}),/legacy-manifest/)
+  for (const bad of [sha256.slice(1),sha256+'0',sha256.toUpperCase(),'g'.repeat(64),sha256+'\n',[sha256]])
+    assert.throws(()=>manifestPins({records:[{path,sha256:bad}]}),/legacy-manifest/)
+  for (const digest of [sha256,'b'.repeat(64)])
+    assert.throws(()=>manifestPins({records:[entry,{path,sha256:digest}]}),/Duplicate/)
+  assert.throws(()=>parseJSON('{"records":[{"path":"a","pa\\u0074h":"b"}]}'),/Duplicate/)
+})
+
+test('all 39 pinned rows pass without target history and against a base predating stability',t=>{
+  const {root,folder,rows}=releaseTree(t)
+  policy(root)
+  const {emptyBase,commit}=gitHistory(root)
+  const before=emptyBase()
+  commit('introduce stability',before)
+  const check=()=>policy(root,before)
+  const files=check()
+  const manifest=JSON.parse(readFileSync(join(folder,'legacy-manifest.json')))
+  const old=files.filter(file=>JSON.parse(readFileSync(join(folder,'changes',file)))
+    .some(row=>!Object.hasOwn(row,'decision_sections')))
+  assert.equal(old.length,30)
+  let count=0
+  const expected=old.map(file=>{
+    const bytes=readFileSync(join(folder,'changes',file))
+    count+=JSON.parse(bytes).length
+    return {path:'scripts/stability/changes/'+file,sha256:createHash('sha256').update(bytes).digest('hex')}
+  })
+  assert.deepEqual(manifest,{records:expected})
+  assert.equal(count,39)
+  rows('new',legacy)
+  commit('copy a legacy row to a new file',before)
+  assert.throws(check,/decision_sections/)
+})
+
+test('pinned rows still require all four historical ledger sections',t=>{
+  const {root,folder,ledger}=fixture(t)
+  copyFileSync(new URL('legacy-manifest.json',import.meta.url),join(folder,'legacy-manifest.json'))
+  const manifest=JSON.parse(readFileSync(join(folder,'legacy-manifest.json')))
+  for (const {path} of manifest.records)
+    copyFileSync(new URL('../../'+path,import.meta.url),join(root,path))
+  const sections=[52,53,54,56]
+  const headings=sections.map(number=>'## '+number+'. Historical')
+  ledger(headings.join('\n'))
+  policy(root)
+  for (const [index,section] of sections.entries()) {
+    ledger(headings.toSpliced(index,1).join('\n'))
+    assert.throws(()=>policy(root),new RegExp('Missing lang/DECISIONS.md §'+section))
+  }
+})
+
+test('a pin requires the complete original file even when Git could supply defaults',t=>{
+  const {root,folder,rows}=releaseTree(t)
+  const {commit,emptyBase,target}=gitHistory(root)
+  const before=emptyBase()
+  const file=join(folder,'changes/cycle-01.json')
+  const source=readFileSync(file,'utf8')
+  writeFileSync(file,source+' ')
+  const changed=commit('change only whitespace',before)
+  assert.throws(()=>policy(root,before),/cycle-01.json/)
+  target(changed)
+  assert.throws(()=>policy(root),/cycle-01.json/)
+  rows('cycle-01',example)
+  assert.throws(()=>policy(root),/cycle-01.json/)
+  renameSync(file,join(folder,'changes/moved.json'))
+  assert.throws(()=>policy(root),/cycle-01.json/)
+  rmSync(join(folder,'changes/moved.json'))
+  assert.throws(()=>policy(root),/cycle-01.json/)
+})
+
+test('the manifest cannot expand on introduction or after it is committed',t=>{
+  const {root,folder,rows}=releaseTree(t)
+  const {commit,emptyBase}=gitHistory(root)
+  const before=emptyBase()
+  const original=commit('introduce stability',before)
+  const path=join(folder,'legacy-manifest.json')
+  const manifest=JSON.parse(readFileSync(path))
+  rows('new',legacy)
+  manifest.records.push({path:'scripts/stability/changes/new.json',
+    sha256:createHash('sha256').update(readFileSync(join(folder,'changes/new.json'))).digest('hex')})
+  writeFileSync(path,JSON.stringify(manifest,null,2)+'\n')
+  commit('expand manifest',original)
+  for (const ref of [before,original,undefined])
+    assert.throws(()=>policy(root,ref),/legacy-manifest.json/)
+  renameSync(path,join(folder,'moved.json'))
+  assert.throws(()=>policy(root,before),/legacy-manifest.json/)
+  rmSync(join(folder,'moved.json'))
+  assert.throws(()=>policy(root,before),/legacy-manifest.json/)
+})
+
+function preview(t) {
+  const {root,folder}=releaseTree(t)
   const snapshot=JSON.parse(readFileSync(new URL('baselines/bcf8df0.json',import.meta.url)))
   const {commit,target}=gitHistory(root)
   target(commit('preview assessments'))
@@ -804,8 +914,8 @@ test('probe selectors, class minima and base commits cannot be coerced',t=>{
   rows('m2-scheduler-defects',example)
   for (const [probe,minimum] of [['behaviour.throwNull','A'],['behaviour.throwNull',['A']],['toString','D'],
     ['behaviour.throwNull ','E'],['Behaviour.throwNull','E'],[['behaviour.throwNull'],'A']])
-    assert.throws(()=>policy(root,undefined,[{probe,minimum}]))
-  assert.throws(()=>policy(root,['0'.repeat(40)]),/full base commit/)
+    assert.throws(()=>reviewTree(root,{},undefined,[{probe,minimum}]))
+  assert.throws(()=>reviewTree(root,{},['0'.repeat(40)]),/full base commit/)
 })
 
 test('the frozen contract and probe maps use exact own keys and compiler IDs',()=>{
@@ -867,6 +977,7 @@ test('record name and diff checks do not coerce input or accept shadow paths',t=
     assert.throws(()=>reviewRecords([example],root,bad))
   }
   for (const path of ['scripts/stability/Decisions','scripts/stability/сhanges','scripts/stability/history.JSON',
+    'scripts/stability/Legacy-Manifest.json',
     'scripts/stability/approvers.json.','scripts/stability/baselines ','scripts/Stability/changes/row.json']) {
     assert.throws(()=>reviewDiff([path],[]),undefined,path)
   }
@@ -889,8 +1000,8 @@ test('ambiguous target revisions and aliases in the guarded tree cannot supply h
   const first=commit('prior')
   target(commit('next',first))
   assert.throws(()=>execFileSync(process.execPath,['--input-type=module','-e',
-    `import {policy} from '${new URL('./policy.mjs',import.meta.url)}'
-      policy(process.cwd())`],{cwd:root,stdio:'pipe',env:{...process.env,GITHUB_BASE_REF:'develop~1'}}))
+    `import {reviewTree} from '${new URL('./policy.mjs',import.meta.url)}'
+      reviewTree(process.cwd(),{})`],{cwd:root,stdio:'pipe',env:{...process.env,GITHUB_BASE_REF:'develop~1'}}))
   for (const path of ['scripts/stability/changes/Row.json','scripts/stability/decisions/row.JSON',
     'scripts/stability/baselines/ABC1234.json','scripts/stability/changes/sub/row.json']) {
     assert.throws(()=>reviewDiff([path],[]),undefined,path)
