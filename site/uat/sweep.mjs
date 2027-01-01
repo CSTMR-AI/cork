@@ -2,12 +2,12 @@ import assert from 'node:assert/strict'
 import { glob } from 'node:fs/promises'
 import { chapterPaths, spanishInEnglish, overflow } from './rules.mjs'
 
-const desktop = 1440
-const mobile = 360
+export const contentWidths = [1440,1280,1024,768,360]
+
 async function navigation(page,base,menus) {
-  const compact = page.viewportSize().width===mobile
   const $ = selector=>page.locator(selector)
-  if (compact) await $('.toggle').click()
+  const toggle = await $('.toggle').isVisible()
+  if (toggle) await $('.toggle').click()
   const top = $('#navigation')
   await top.waitFor()
   for (const [name,path] of Object.entries({
@@ -18,11 +18,14 @@ async function navigation(page,base,menus) {
     assert.ok(await link.isVisible(),name+' link hidden or missing')
     assert.equal(await link.evaluate(a=>a.href),new URL(path,base).href)
   }
-  if (compact) {
+  if (toggle) {
     await page.keyboard.press('Escape')
     await top.waitFor({state:'hidden'})
-    await $('.mobile-nav summary').click()
   }
+  // The chapter menu collapses at a wider breakpoint than the top bar.
+  const summary = $('.mobile-nav summary')
+  const compact = await summary.isVisible()
+  if (compact) await summary.click()
   const side = $(compact?'.mobile-nav nav':'.side nav')
   await side.waitFor()
   const chapters = await side.locator('a').evaluateAll(links=>links.map(a=>({
@@ -69,7 +72,7 @@ async function layout(page,width) {
   if (issue) return [issue]
 }
 
-export async function sweep(page,{base,local,check,shot,report}) {
+export async function sweep(pages,{base,local,check,report}) {
   const linkId = 'UAT-LINKS-01'
   const recipes = new URL('examples/recipes/',base).href
   const pending = new Map()
@@ -85,8 +88,10 @@ export async function sweep(page,{base,local,check,shot,report}) {
 
   // Probe separately so a known 404 cannot hide another broken link or
   // produce an unrelated browser console failure.
-  const probe = await page.context().newPage()
+  const desktop = pages.find(page=>page.viewportSize().width===1440)
+  const probe = await desktop.context().newPage()
   try {
+    await probe.setViewportSize(desktop.viewportSize())
     await check('UAT-LINKS-02',probe,async ()=>{
       const response = await probe.goto(recipes,{waitUntil:'domcontentloaded'})
       if (response.request().redirectedFrom()) throw new Error('examples/recipes/ redirected')
@@ -96,49 +101,51 @@ export async function sweep(page,{base,local,check,shot,report}) {
   } finally { await probe.close() }
 
   report.pages = 0
-  const widths = [desktop,1280,1024,768,mobile]
-  report.widths = widths
+  report.widths = pages.map(page=>page.viewportSize().width)
   for (const [href,from] of pending) {
     const url = new URL(href)
     if (href===recipes && from!=='direct probe') continue
+    const source = from+' → '+url.pathname
     const html = /(?:\/|\.html?|\/[^/.]+)$/i.test(url.pathname)
-    let loaded = false
-    await check(linkId,page,async ()=>{
-      const source = from+' → '+url.pathname
-      if (!html) {
-        const response = await page.request.get(href,{maxRedirects:0,timeout:20000})
+    if (!html) {
+      await check(linkId,desktop,async ()=>{
+        const response = await desktop.request.get(href,{maxRedirects:0,timeout:20000})
         await response.dispose()
         if (response.status()!==200) return [source+' HTTP '+response.status()]
-        return
-      }
-      await page.setViewportSize({width:desktop,height:900})
-      const response = await page.goto(href,{waitUntil:'domcontentloaded'})
-      if (response.request().redirectedFrom()) return [source+' redirected']
-      if (response.status()!==200) return [source+' HTTP '+response.status()]
-      await page.locator('#abhide').waitFor({state:'detached'})
-      await page.evaluate(()=>document.fonts.ready)
-      loaded = true
-      report.pages++
-      const links = await page.locator('a[href],link[rel=alternate][href]').evaluateAll(list=>list.map(el=>el.href))
-      for (const link of links) add(link,url.pathname)
-    },false)
-    if (!loaded) continue
+      },false)
+      continue
+    }
+
+    // Navigate at each width so startup scripts, console listeners and
+    // late discoveries all get the same coverage as CSS media queries.
     const home = href===base.href
     const docs = /^(docs|library)\//.test(url.pathname.slice(base.pathname.length))
     const sample = url.pathname.endsWith('/docs/getting-started.html')
-    if (!url.pathname.endsWith('/docs/getting-started-es.html'))
-      await check('UAT-LANG-01',page,()=>english(page),home)
-    if (home) await shot(linkId,page)
-    for (const width of widths) {
-      if (width!==desktop) await page.setViewportSize({width,height:width===mobile?800:900})
-      await page.evaluate(async ()=>{
-        document.documentElement.getBoundingClientRect()
-        await document.fonts.ready
-      })
+    const inspected = await Promise.all(pages.map(async page=>{
+      const {width} = page.viewportSize()
+      let loaded = false
+      await check(linkId,page,async ()=>{
+        const response = await page.goto(href,{waitUntil:'domcontentloaded'})
+        if (response.request().redirectedFrom()) return [source+' redirected']
+        if (response.status()!==200) return [source+' HTTP '+response.status()]
+        await page.locator('#abhide').waitFor({state:'detached'})
+        loaded = true
+        const links = await page.evaluate(async ()=>{
+          await document.fonts.ready
+          await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+          return [...document.querySelectorAll('a[href],link[rel=alternate][href]')].map(el=>el.href)
+        })
+        for (const link of links) add(link,url.pathname)
+      },home)
+      if (!loaded) return false
       await check('UAT-LAYOUT-01',page,()=>layout(page,width),home)
-      if (docs && (width===desktop || width===mobile))
-        await check('UAT-NAV-01',page,()=>navigation(page,base,menus),sample)
-    }
+      if (docs) await check('UAT-NAV-01',page,()=>navigation(page,base,menus),sample)
+      if (!url.pathname.endsWith('/docs/getting-started-es.html'))
+        await check('UAT-LANG-01',page,()=>english(page),home)
+      return true
+    }))
+    if (!inspected.some(Boolean)) continue
+    report.pages++
     if (report.pages%40===0) console.log('Inspected',report.pages,'pages')
   }
   report.links = pending.size+(pending.has(recipes)?0:1)

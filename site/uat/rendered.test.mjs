@@ -3,7 +3,7 @@ import test, { after, before } from 'node:test'
 import { chromium } from 'playwright-core'
 import { headlineIssue } from './rules.mjs'
 import { headlineBox } from './heroes.mjs'
-import { english } from './sweep.mjs'
+import { contentWidths, english, sweep } from './sweep.mjs'
 
 let browser, page
 before(async ()=>{
@@ -13,13 +13,13 @@ before(async ()=>{
 after(()=>browser?.close())
 
 const sentence = 'A strict language for cheeky agents who need to check every change before sharing their work with the team.'
-async function hero(css,text=sentence) {
+async function hero(css,text=sentence,overlay='') {
   await page.setContent(`<style>
     body { margin:20px }
     section { width:400px }
     h1 { margin:0; font:40px/1.25 Arial; overflow-wrap:anywhere }
     ${css}
-  </style><section><div><h1>${text}</h1></div></section>`)
+  </style><section><div><h1>${text}</h1></div></section>${overlay}`)
   const box = await page.locator('h1').evaluate(headlineBox)
   return headlineIssue(box,page.viewportSize(),text)
 }
@@ -36,19 +36,54 @@ test('ordinary page scrolling reveals the full wrapped headline',async ()=>{
 for (const overflow of ['hidden','clip','auto','scroll']) {
   test(overflow+' ancestor clips wrapped text even when the h1 fits',async ()=>{
     const issue = await hero(`section { height:100px; overflow:${overflow} } div,h1 { height:100% }`)
-    assert.match(issue.message,/clipped by section/)
+    assert.match(issue.message,/hit test missed/)
   })
 }
 
+test('paint containment clips lines even with visible overflow',async ()=>{
+  const issue = await hero('section { height:100px; contain:paint } div,h1 { height:100% }')
+  assert.match(issue.message,/hit test missed/)
+})
+
+test('a fixed-height h1 cannot clip its own lines',async ()=>{
+  assert.match((await hero('h1 { height:100px; overflow:hidden }')).message,/hit test missed/)
+})
+
+test('a foreground box blocks even a small part of one line',async ()=>{
+  for (const events of ['auto','none']) {
+    const issue = await hero(`section::after { content:""; position:absolute; z-index:1;
+      left:50px; top:30px; width:40px; height:22px; background:white; pointer-events:${events} }`)
+    assert.match(issue.message,/hit test missed/)
+  }
+})
+
+test('a covering element wins the hit test even if the headline is underneath',async ()=>{
+  const issue = await hero('aside { position:fixed; inset:0; background:white; z-index:2 }',
+    'Covered','<aside style="pointer-events:none !important"></aside>')
+  assert.match(issue.message,/hit test missed.*aside/)
+  assert.equal(await page.locator('aside').getAttribute('style'),'pointer-events:none !important')
+})
+
+test('non-interactive headline text remains visible and measurement restores the page',async ()=>{
+  assert.equal(await hero('h1 { pointer-events:none !important }'),undefined)
+  assert.deepEqual(await page.locator('h1').evaluate(el=>[scrollY,getComputedStyle(el).pointerEvents]),[0,'none'])
+})
+
+test('opacity and visibility apply along the whole headline path',async ()=>{
+  for (const css of ['h1 { opacity:0 }','section { opacity:0 }',
+    'section { visibility:hidden } h1 { visibility:visible }','div { display:none }'])
+    assert.match((await hero(css)).message,/hidden/)
+})
+
 test('horizontal clipping includes transformed ancestors',async ()=>{
   const issue = await hero('section { width:180px; overflow-x:clip; transform:scale(.9) } div { width:400px }')
-  assert.match(issue.message,/clipped by section/)
+  assert.match(issue.message,/hit test missed/)
 })
 
 test('clip and clip-path cut text without changing element bounds',async ()=>{
   for (const style of ['clip-path:inset(0 0 50%)','clip-path:circle(20%)',
     'position:absolute;clip:rect(0px,400px,100px,0px)'])
-    assert.match((await hero('section { '+style+' }')).message,/clipped by section/)
+    assert.match((await hero('section { '+style+' }')).message,/hit test missed/)
   assert.equal(await hero('section { clip-path:inset(0) }'),undefined)
 })
 
@@ -85,4 +120,58 @@ test('English scan skips hidden text, code, scripts and translation links',async
     <p>Run the program to see the answer.</p></body></html>`)
   await english(page)
   assert.match(await page.locator('body').innerText(),/Español/)
+})
+
+test('the sweep catches rendered mobile Spanish and discovers width-specific links',async ()=>{
+  const base = new URL('https://fixture.test/')
+  const context = await browser.newContext()
+  const failures = [], visits = [], errors = []
+  try {
+    await context.route('**/*',route=>{
+      const path = new URL(route.request().url()).pathname
+      const chapters = ['/docs/getting-started.html','/docs/language.html','/docs/prompts.html','/library/index.html']
+        .map(url=>`<a href="${url}" ${path===url?'aria-current="page"':''}>Chapter</a>`).join('')
+      const label = path==='/docs/language.html'?'Primeros pasos':'Documentation menu'
+      return route.fulfill({contentType:'text/html',body:`<!doctype html><html lang="en">
+        <style>.mobile-nav { display:none }
+          @media(max-width:500px) { .side { display:none } .mobile-nav { display:block } }
+        </style><nav id="navigation">
+          <a href="/docs/getting-started.html">Docs</a><a href="/docs/prompts.html">Prompts</a>
+          <a href="/library/index.html">Library</a><a href="/playground.html">Playground</a>
+          <a href="/downloads.html">Downloads</a>
+        </nav>
+        <div class="side"><nav>${chapters}</nav></div>
+        <details class="mobile-nav"><summary>${label}</summary><nav>${chapters}</nav></details>
+        <main><p id="intro">Try</p><p id="results">Run</p><div id="next"><button>Next</button></div></main>
+        <script>
+          if (location.pathname==='/' && innerWidth===768) {
+            console.error('tablet')
+            requestAnimationFrame(()=>requestAnimationFrame(()=>
+              document.body.insertAdjacentHTML('beforeend','<a href="/tablet.html">More</a>')))
+          }
+        </script></html>`})
+    })
+    const pages = await Promise.all(contentWidths.map(async width=>{
+      const tab = await context.newPage()
+      tab.setDefaultTimeout(1500)
+      tab.on('console',msg=>errors.push([tab.viewportSize().width,msg.text()]))
+      await tab.setViewportSize({width,height:800})
+      return tab
+    }))
+    const check = async (id,tab,task)=>{
+      const width = tab.viewportSize().width
+      try {
+        assert.deepEqual(await task(),undefined)
+      } catch (e) { failures.push([id,width,e.message]) }
+      visits.push([id,width,new URL(tab.url()).pathname])
+    }
+    await sweep(pages,{base,check,report:{}})
+    assert.deepEqual(failures,[['UAT-LANG-01',360,'Spanish on an English page near “primeros pasos”']])
+    assert.deepEqual(errors,[[768,'tablet']])
+    for (const [id,path] of [['UAT-LANG-01','/docs/language.html'],['UAT-NAV-01','/docs/language.html'],
+      ['UAT-LINKS-01','/tablet.html'],['UAT-LAYOUT-01','/tablet.html']]) {
+      const observed = visits.filter(([key,,url])=>key===id && url===path).map(([,width])=>width)
+      assert.deepEqual(observed.sort((a,b)=>b-a),[1440,1280,1024,768,360])
+    }
+  } finally { await context.close() }
 })

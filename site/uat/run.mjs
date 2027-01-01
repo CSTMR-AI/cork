@@ -9,7 +9,7 @@ import { optimize } from '../mida.mjs'
 import { assess, midaUnavailable } from './rules.mjs'
 import { journeys } from './journeys.mjs'
 import { heroes } from './heroes.mjs'
-import { sweep } from './sweep.mjs'
+import { contentWidths, sweep } from './sweep.mjs'
 
 const local = !process.env.BASE_URL
 const output = 'uat-report'
@@ -143,19 +143,22 @@ try {
   console.log('Testing',base.href,'in Chromium',report.chromium)
   const suite = {base,local,check,shot,report,note,monitoredPage}
   await heroes(browser,suite)
-  for (const mobile of [false,true]) {
-    const viewport = mobile?{width:360,height:800}:{width:1440,height:900}
+  const pages = []
+  for (const width of contentWidths) {
+    const mobile = width===360
+    const viewport = {width,height:mobile?800:900}
     const context = await browser.newContext({viewport,isMobile:mobile,hasTouch:mobile,colorScheme:'light'})
-    try {
-      await context.grantPermissions(['clipboard-read','clipboard-write'],{origin:base.origin})
-      if (local) await context.route(optimize,r=>r.fulfill({contentType:'text/javascript',body:''}))
-      const page = await monitoredPage(context)
-      await journeys(page,suite)
-      await shot(consoleId,page)
-      console.log('Completed interactions at '+viewport.width+'px')
-      if (!mobile) await sweep(page,suite)
-    } finally { await context.close() }
+    await context.grantPermissions(['clipboard-read','clipboard-write'],{origin:base.origin})
+    if (local) await context.route(optimize,r=>r.fulfill({contentType:'text/javascript',body:''}))
+    const page = await monitoredPage(context)
+    pages.push(page)
+    // Clipboard interactions share the system clipboard. Run them serially.
+    await journeys(page,suite)
+    await shot(consoleId,page)
+    console.log('Completed interactions at '+width+'px')
   }
+  await sweep(pages,suite)
+  for (const page of pages) await page.context().close()
 } catch (error) {
   report.error = stripVTControlCharacters(error.message).split('\n')[0]
   throw error

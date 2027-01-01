@@ -151,20 +151,15 @@ export function headlineIssue(box,{width},text) {
   if (box.top+(box.scrollY ?? 0)<0) issues.push('above document top')
   for (const edge of ['left','top']) if (box[edge]<box.parent[edge]) issues.push('outside container '+edge)
   for (const edge of ['right','bottom']) if (box[edge]>box.parent[edge]) issues.push('outside container '+edge)
-  // Allow 5% for font leading and fractional edge rounding. Compare with
-  // both areas so scaling up cannot disguise a missing line.
-  if (box.area===0) issues.push('no rendered text')
-  else if (box.visible<box.area*.95) {
-    const by = box.clips.join(', ') || 'container or viewport'
-    issues.push(`clipped by ${by} (${Math.round(100*box.visible/box.area)}% of text visible)`)
-  } else if (box.visible<box.intrinsicArea*.95)
-    issues.push(`${Math.round(100*box.visible/box.intrinsicArea)}% of intrinsic text area visible`)
-  const clips = overflowY=>['hidden','clip','auto','scroll'].includes(overflowY)
-  if (clips(box.overflowY) && box.scrollHeight>box.clientHeight) issues.push('clipped by h1')
-  for (const {name,overflowY,top,bottom} of box.ancestors ?? []) {
-    if (clips(overflowY) && (box.top<top || box.bottom>bottom))
-      issues.push(`clipped by ${name} (overflow-y: ${overflowY}, ${top}–${bottom}px)`)
+  if (box.hidden) issues.push('hidden by '+box.hidden)
+  if (box.miss) {
+    const {line,x,y,hit} = box.miss
+    issues.push(`hit test missed line ${line} at (${Math.round(x)}, ${Math.round(y)}), found ${hit}`)
   }
+  // A squashed transform can still hit every point in its tiny rectangle.
+  if (box.area===0) issues.push('no rendered text')
+  else if (box.area<box.intrinsicArea*.95)
+    issues.push(`${Math.round(100*box.area/box.intrinsicArea)}% of intrinsic text area visible`)
   if (issues.length) return {
     signature:{headline:text,overflow:issues},
     message:`“${text}” ${issues.join(', ')} · document scrollWidth ${box.documentWidth}px · h1 scrollWidth ${box.scrollWidth}px, clientWidth ${box.clientWidth}px · top ${box.top}px, bottom ${box.bottom}px`

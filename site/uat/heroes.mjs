@@ -13,63 +13,20 @@ const variants = {
 export async function headlineBox(el) {
   el.getBoundingClientRect()
   await document.fonts.ready
+  if (document.getElementById('abhide')) throw new Error('Hero mask still present')
   const edges = node=>{
     const {left,right,top,bottom} = node.getBoundingClientRect()
     return {left,right,top,bottom}
   }
   const root = document.documentElement
   const parent = edges(el.parentElement)
-  const ancestors = []
-  const clips = new Set()
-  const bounds = {left:Math.max(0,parent.left),right:Math.min(innerWidth,parent.right),
-    top:-scrollY,bottom:Infinity}
-  let shaped = false
+  let hidden
   for (let node=el;node;node=node.parentElement) {
-    const {overflowX,overflowY,clip,clipPath,position} = getComputedStyle(node)
-    const name = node.localName
-    if (clipPath!=='none' || (clip!=='auto' && ['absolute','fixed'].includes(position))) {
-      shaped = true
-      clips.add(name+' ('+(clipPath!=='none'?'clip-path':'clip')+')')
+    const {opacity,visibility,display} = getComputedStyle(node)
+    if (Number(opacity)===0 || visibility!=='visible' || display==='none') {
+      hidden = node.localName
+      break
     }
-    // Root and propagated body overflow govern page scrolling. Only a
-    // locked viewport cuts off text that continues below the fold.
-    const viewport = node===root || (node===document.body && getComputedStyle(root).overflow==='visible')
-    if (viewport && !['hidden','clip'].includes(overflowY)) continue
-    if (overflowX==='visible' && overflowY==='visible') continue
-    const rect = node.getBoundingClientRect()
-    const sx = rect.width/node.offsetWidth || 1, sy = rect.height/node.offsetHeight || 1
-    const left = viewport?0:rect.left+node.clientLeft*sx
-    const top = viewport?0:rect.top+node.clientTop*sy
-    const right = viewport?innerWidth:left+node.clientWidth*sx
-    const bottom = viewport?innerHeight:top+node.clientHeight*sy
-    if (node!==el) ancestors.push({name,overflowY,top,bottom})
-    if (overflowX!=='visible') {
-      bounds.left = Math.max(bounds.left,left)
-      bounds.right = Math.min(bounds.right,right)
-    }
-    if (overflowY!=='visible') {
-      bounds.top = Math.max(bounds.top,top)
-      bounds.bottom = Math.min(bounds.bottom,bottom)
-    }
-    clips.add(name+' (overflow: '+overflowX+' '+overflowY+')')
-  }
-
-  // Let Chromium apply the combined CSS shapes (including non-rectangular
-  // paths). Sample only when needed and bring below-fold rows into view.
-  const start = scrollY
-  function coverage(left,top,width,height) {
-    if (!shaped) return 1
-    const steps = 20
-    let hits = 0
-    for (let row=0;row<steps;row++) {
-      const y = top+height*(row+.5)/steps+start
-      if (y<scrollY || y>=scrollY+innerHeight) scrollTo({top:y-innerHeight/2,behavior:'instant'})
-      for (let col=0;col<steps;col++) {
-        const x = left+width*(col+.5)/steps
-        if (document.elementsFromPoint(x,y-scrollY).some(hit=>el.contains(hit))) hits++
-      }
-    }
-    return hits/(steps*steps)
   }
 
   // A range per text node avoids counting nested markup (and the decorative
@@ -85,15 +42,46 @@ export async function headlineBox(el) {
   const lines = ()=>ranges.flatMap(range=>[...range.getClientRects()])
   const area = rects=>rects.reduce((sum,r)=>sum+r.width*r.height,0)
   const rendered = lines()
-  let visible = 0
-  try {
-    for (const rect of rendered) {
-      const left = Math.max(rect.left,bounds.left), top = Math.max(rect.top,bounds.top)
-      const width = Math.min(rect.right,bounds.right)-left
-      const height = Math.min(rect.bottom,bounds.bottom)-top
-      if (width>0 && height>0) visible += width*height*coverage(left,top,width,height)
+  const start = scrollY
+  function hitTest() {
+    for (const [index,rect] of rendered.entries()) {
+      if (!rect.width || !rect.height) continue
+      const left = Math.max(0,rect.left), right = Math.min(innerWidth,rect.right)
+      if (left>=right) return {line:index+1,x:rect.left,y:rect.top+start,hit:'outside viewport'}
+      // Range boxes include font leading beyond the first and last line.
+      // Sample the inner 80% vertically, across the entire visible width.
+      for (let row=1;row<=9;row++) {
+        const y = rect.top+start+rect.height*row/10
+        if (y<scrollY || y>=scrollY+innerHeight)
+          scrollTo({top:y-innerHeight/2,behavior:'instant'})
+        for (let col=0;col<20;col++) {
+          const x = left+(right-left)*(col+.5)/20
+          const hit = document.elementFromPoint(x,y-scrollY)
+          if (!el.contains(hit)) return {line:index+1,x,y,hit:hit?.localName ?? 'outside viewport'}
+        }
+      }
     }
+  }
+
+  // Include non-interactive text and decorative covers in the same
+  // topmost-element test. Never leave the override or scroll in screenshots.
+  const pointers = new CSSStyleSheet()
+  pointers.replaceSync('::before, ::after { pointer-events:auto !important }')
+  // An author !important declaration can beat a universal stylesheet rule.
+  const disabled = [...document.querySelectorAll('*')]
+    .filter(node=>getComputedStyle(node).pointerEvents==='none')
+    .map(node=>[node,node.getAttribute('style')])
+  let miss
+  document.adoptedStyleSheets.push(pointers)
+  try {
+    for (const [node] of disabled) node.style.setProperty('pointer-events','auto','important')
+    miss = hitTest()
   } finally {
+    for (const [node,style] of disabled) {
+      if (style===null) node.removeAttribute('style')
+      else node.setAttribute('style',style)
+    }
+    document.adoptedStyleSheets.pop()
     if (scrollY!==start) scrollTo({top:start,behavior:'instant'})
   }
 
@@ -108,10 +96,9 @@ export async function headlineBox(el) {
   } finally {
     document.adoptedStyleSheets.pop()
   }
-  return {...edges(el),parent,text:el.innerText,ancestors,scrollY,
-    area:area(rendered),visible,clips:[...clips],intrinsicArea,intrinsicWidth:el.offsetWidth,
-    documentWidth:root.scrollWidth,scrollWidth:el.scrollWidth,clientWidth:el.clientWidth,
-    overflowY:getComputedStyle(el).overflowY,scrollHeight:el.scrollHeight,clientHeight:el.clientHeight}
+  return {...edges(el),parent,text:el.innerText,hidden,miss,scrollY,
+    area:area(rendered),intrinsicArea,intrinsicWidth:el.offsetWidth,
+    documentWidth:root.scrollWidth,scrollWidth:el.scrollWidth,clientWidth:el.clientWidth}
 }
 
 async function measure(page,headline,label,record) {

@@ -139,31 +139,16 @@ test('a wrapped headline may continue below the fold at either desktop width',()
   assert.equal(classify('UAT-HERO-03',[]),'pass')
 })
 
-test('vertical clipping by an overflow ancestor blocks the headline',()=>{
-  const outer = {name:'section',top:0,bottom:1200}
-  for (const overflowY of ['hidden','clip','scroll','auto']) {
-    const inner = {...outer,overflowY}
-    assert.equal(heroIssue({ancestors:[inner]}),undefined)
-    for (const change of [{top:167},{bottom:962}]) {
-      const issue = heroIssue({ancestors:[inner,{...outer,overflowY,...change}]})
-      assert.match(issue.message,/clipped by section/)
-      assert.equal(classify('UAT-HERO-03',[{page:'/',width:1280,...issue}]),'blocking')
-    }
-  }
-  assert.equal(heroIssue({ancestors:[{...outer,overflowY:'visible',bottom:900}]}),undefined)
+test('a single missed headline sample blocks even a long sentence',()=>{
+  const issue = heroIssue({miss:{line:8,x:217,y:935,hit:'section'}})
+  assert.match(issue.message,/hit test missed line 8.*section/)
+  assert.equal(classify('UAT-HERO-03',[{page:'/',width:1280,...issue}]),'blocking')
 })
 
 test('measure the top against the document even after scrolling',()=>{
   const above = {top:-10,parent:{...wrapped.parent,top:-10}}
   assert.match(heroIssue(above).message,/above document top/)
   assert.equal(heroIssue({...above,scrollY:10}),undefined)
-})
-
-test('a fixed-height headline must not hide its own wrapped lines',()=>{
-  const lines = {scrollHeight:1000,clientHeight:797}
-  assert.equal(heroIssue({...lines,overflowY:'visible'}),undefined)
-  for (const overflowY of ['hidden','clip','scroll','auto'])
-    assert.match(heroIssue({...lines,overflowY}).message,/clipped by h1/)
 })
 
 test('collapsed and horizontally overflowing substitutions block even below the fold',()=>{

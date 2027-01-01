@@ -26,12 +26,19 @@ request. Code review alone is not enough.
 
 ## Journeys
 
-Exercise the interactive journeys at 1440 × 900 and 360 × 800 with touch
-on mobile. Use the mobile drawer when the catalog is collapsed. For the
-site sweep, start at home and follow internal links recursively, including
-docs, library, source viewers and the standalone playground. Include every
-HTML file in a local build, even an unlinked one. Resize each page after
-fonts load. Keep collecting failures after an individual check fails.
+Use 360 × 800 with touch and 768, 1024, 1280 and 1440 CSS pixels
+wide with a 900px height. Run the interactions and the content sweep at
+all five sizes. The drawer dismissal journey applies only to the touch
+viewport. Open the playground catalog, top navigation and chapter menu
+independently as their controls appear.
+
+Start at home and follow internal links recursively, including docs,
+library, source viewers and the standalone playground. Include every
+HTML file in a local build, even an unlinked one. Load each HTML destination
+in five monitored pages in parallel so startup scripts see the correct
+viewport. Collect links from every width into one queue. Probe non-HTML
+destinations and the direct recipes status once at 1440px. Keep collecting
+failures after an individual check fails.
 
 | ID | User journey and steps | Expected result |
 | --- | --- | --- |
@@ -69,13 +76,21 @@ to the original, published and substituted headlines.
   edges must stay inside its parent.
 - The h1 must start at or below the top of the document. Wrapped lines may
   extend below the fold when readers can scroll to them normally.
-- Measure each rendered text fragment, including lines outside the h1 box.
-  Intersect it with the horizontal viewport and container and each clipping
-  edge from hidden, clip, scroll or auto overflow. For CSS clip and clip-path,
-  sample a 20 × 20 grid per fragment using Chromium hit testing. Scroll to
-  below-fold samples and restore the page position before the screenshot.
-  Require at least 95% of both the rendered and untransformed text area
-  to remain visible, allowing for font leading and rounding.
+- Use a text range for each text node. Check every line fragment with
+  a 20-column grid across its in-viewport width and nine rows from 10%
+  to 90% of its height. This leaves room for font metrics that extend
+  beyond the first and last line. Scroll below-fold samples into view.
+  The topmost hit at every point must be the h1 or one of its descendants.
+  The h1 and its ancestors must be displayed, visible and above zero opacity.
+- Temporarily enable pointer events on the page, including decorative
+  overlays. This lets a non-interactive headline pass and flags a cover
+  even when clicks normally pass through it. Treat a foreground box as
+  a potential obstruction even if transparent. Review the screenshot
+  to judge its appearance. Restore pointer handling and scroll position
+  before capturing the screenshot.
+- Compare the rendered text area with the same ranges measured without
+  transforms. Require at least 95% of the untransformed area so squashed
+  text cannot pass just because its smaller rectangle is hit-testable.
 
 Save one screenshot per width for the baseline, the published experiment
 and each individual substitution.
@@ -138,7 +153,9 @@ Check the target revision before removing a pin. A deployment can differ
 from develop. A fully fixed journey is marked “unexpected pass”.
 
 The English scan reads body innerText after load, playground rendering
-and two animation frames. Repeat it after each lesson selection in
+and two animation frames. On compact docs pages, scan with the chapter
+menu expanded so the summary and links are rendered. Repeat the scan
+after each lesson selection in
 UAT-PLAY-01 and UAT-PLAY-03. Match consecutive three-word phrases and
 short labels from the maintained Spanish guide, the generated downloads
 and the playground's Spanish copy, plus common Spanish words. Review new prose

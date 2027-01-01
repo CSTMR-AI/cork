@@ -12,7 +12,7 @@ export async function journeys(page,{base,check,shot,report}) {
     await $('#abhide').waitFor({state:'detached'})
   }
   const catalog = async ()=>{
-    if (mobile) await $('#browse').click()
+    if (await $('#browse').isVisible()) await $('#browse').click()
     await $('#catalog').waitFor()
   }
   const test = (id,fn)=>check(id,page,fn)
