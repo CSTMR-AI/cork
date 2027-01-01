@@ -1,6 +1,6 @@
 # Cork syntax reference
 
-Look up a form here or start with [How do I write this in Cork?](idioms.md) for worked choices. Each example is a separate `.crk` file. A `# =>` comment gives the result of `cork run`. Use `cork verify` for tests and laws.
+Look up a form here or start with [How do I write this in Cork?](idioms.md) for worked choices. Each example is a separate `.crk` file. A `# =>` comment gives the expected result of `main` or the illustrated host call. Use `cork verify` for tests and laws.
 
 - [Source, names and layout](#source-and-layout) · [Reserved words](#reserved-words)
 - [Literals and operators](#literals-and-operators) · [Precedence](#operator-precedence)
@@ -31,7 +31,7 @@ main : () -> Int
 main() = batch_2 # => 42
 ~~~
 
-Spaces, tabs, indentation and blank lines do not separate steps. A newline after a complete item does. There are no semicolons. Use two spaces per level with `cork format FILE`.
+A newline after a complete step separates it from the next one. Extra blank lines add no steps. Indentation does not affect grouping. There are no semicolons. Use two spaces per level with `cork format FILE`.
 
 - Continue inside `()`, `[]` and `{}`. An inner `do` block gets its own line boundaries.
 - Break after `=`, `->`, a comma or an infix operator. A leading minus can start a new expression.
@@ -110,14 +110,16 @@ Tightest first. Operators on one row share precedence. [Expression grammar](../l
 | Operators | Association | Meaning |
 | --- | --- | --- |
 | `.` `()` | Left | Field selection and calls |
-| `-` | Prefix, right | Numeric negation |
+| `-` | Prefix | Numeric negation |
 | `*` `//` `/` `%` | Left | Multiply, floor divide, float divide, remainder |
 | `+` `-` `<>` | Left | Add, subtract, combine via Semigroup |
-| `==` `!=` `<` `<=` `>` `>=` | No chaining | Equality via Eq, ordering via Ord |
+| `==` `!=` `<` `<=` `>` `>=` | No chaining | Equality and inequality (see below), ordering via Ord |
 | `not` | Prefix, group repetitions | Boolean negation |
 | `and` | Left | Skip the right operand if the left is false |
 | `or` | Left | Skip the right operand if the left is true |
 | `\|>` | Left | Pass the result as argument one |
+
+In ordinary expressions and tests, `==` and `!=` require `Eq`. In a [law](../lang/SPEC.md#82-checking-laws), the verifier tries an explicit `Eq` implementation first, then `Observe`. An opaque type without `Eq` can therefore supply `same` through `Observe` for law comparisons. For transparent data with neither implementation, the verifier compares corresponding parts recursively.
 
 ~~~crk
 test "read comparisons before not" do
@@ -134,9 +136,11 @@ Parenthesize a lambda, `if` or `fail` used as an operand, receiver, callee or pi
 
 ### Constants and equations
 
-`name : T` then `name = e` · `name : (T, U) -> V` then `name(p, q) = e` · [Checking definitions](../lang/SPEC.md#31-checking-a-definition)
+`name : T` then `name = e` · `name : (T, U) -> V` then `name(p, q) = e`
 
-Put one signature immediately before all equations for a name. Constants have pure initializers and no parameter parentheses. Functions can be mutually recursive. Constant initialization cycles are rejected.
+Put one signature immediately before all equations for a name. Constants have pure initializers and no parameter parentheses. Functions can be mutually recursive.
+
+The checker rejects direct constant initialization cycles and follows references through ordinary functions. Its check is narrower than [the rule in §3.1](../lang/SPEC.md#31-checking-a-definition). It skips interface implementation and provider equations, so a cycle through either can pass checking and fail when the constant is evaluated.
 
 ~~~crk
 minimum_fee : Int
@@ -346,7 +350,7 @@ end
 
 `if condition then e else e` · [Expressions](../lang/SPEC.md#23-grammar)
 
-The condition must be `Bool`. Exactly one branch runs. Both branches must agree on their result type. There is no closing `end` for `if`. Use another `if` after `else` or a `do` block for multiple steps.
+The condition must be `Bool`. Once it produces a value, only the selected branch runs. Both branches must agree on their result type. There is no closing `end` for `if`. Use another `if` after `else` or a `do` block for multiple steps.
 
 ~~~crk
 sign : Int -> Int
@@ -543,7 +547,9 @@ main() = List.indexed(Text.words("hot tea")) # => [(0, "hot"), (1, "tea")]
 
 `service S do … end` · `provider p : S needs D do … end` · `with S = p, D = q do … end` · [Providers](../lang/SPEC.md#62-providers)
 
-A service declares method signatures with implicit need for that service and optional `fails`. A provider implements every method, can need other services and cannot call its own service. Supply uses `with`. Resolve bindings together, rejecting cycles, duplicates and shadowing.
+A service declares method signatures with implicit need for that service and optional `fails`. A provider implements every method and can need other services. The checker rejects direct calls to the provider's own service inside its methods. A helper can still call that service under a different supply.
+
+A `with` expression resolves its bindings together. Dependency cycles, duplicate bindings and shadowing a supply from an enclosing block are errors.
 
 ~~~crk
 service Stamp do
@@ -631,7 +637,7 @@ The caller accounts for the block even if it never runs. The block keeps the cal
 
 `owns table name : T` · `publishes view public_name from name` · `transaction action(name, …)` · `transaction action do … end` · [Owned tables](../lang/SPEC.md#64-owned-tables)
 
-Keys are `Int`. Values are `Int` by default or explicitly `Int`, `Bool` or `Text`. Only the owner accesses the table. Export a read-only view. Without `from`, Cork tries the name without `_view`, then the sole local table.
+Keys are `Int`. Values are `Int` by default or explicitly `Int`, `Bool` or `Text`. Only the owner accesses the table directly. Export a read-only view. Without `from`, Cork tries the name without `_view`, then the sole local table.
 
 ~~~crk
 module Notes export (titles, save)
@@ -675,7 +681,7 @@ test "apply once" do
 end
 ~~~
 
-Within migrations and transactions, access the listed tables directly. Keep helpers free of services and block parameters. No nested transactions, migrations, supplies, provider state, parallel work or waits. Runs and tests start with a fresh simulated store. Persistence requires a [host adapter](../lang/compiler/README.md#database-adapter).
+Within migrations and transactions, access the listed tables directly. Keep helpers free of services and block parameters. The block cannot directly start another transaction, run migrations, supply services, access provider state, launch parallel work or wait. Runs and tests start with a fresh simulated store. Persistence requires a [host adapter](../lang/compiler/README.md#database-adapter).
 
 ## Time and concurrency
 
@@ -733,7 +739,7 @@ Timeout adds `needs Clock fails Timeout`. Cancellation is cooperative. `Clock.ho
 
 `ensure do … cleanup status do … end` · `ensure name = acquire do … cleanup status do … end` · [Ownership and cleanup](../lang/SPEC.md#71-ownership-and-cleanup)
 
-Cleanup runs once after children stop. Its `Exit` is `Completed`, `Failed`, `Cancelled` or `Crashed`. Return `Unit`, handle cleanup failures and avoid outer block parameters. Optional acquisition binds a value for both phases. If acquisition fails, neither phase runs.
+After children stop, Cork runs each registered cleanup once. Its `Exit` is `Completed`, `Failed`, `Cancelled` or `Crashed`. Return `Unit`, handle cleanup failures and avoid outer block parameters. Optional acquisition binds a value for both phases. If acquisition fails, neither phase runs.
 
 ~~~crk
 test "cleanup keeps the original result" do
@@ -751,7 +757,7 @@ end
 
 `test "title" with S = p do … end` · `law "title" for x: T, y: U when condition do … end` · [Claims](../lang/SPEC.md#81-claims-and-outcomes)
 
-Tests can omit the supply. Every test or law needs a top-level `expect`. Use `expect e` for a true Bool, `expect e succeeds` for normal return and `expect e fails p` for a matching typed failure. Claims run in order and stop on failure.
+Tests can omit the supply. Every test or law needs a top-level `expect`. Use `expect e` for a true Bool, `expect e succeeds` for normal return and `expect e fails p` for a matching typed failure. Within each case, claims run in order until one fails. Verification continues with other checks.
 
 ~~~crk
 test "a zero divisor" do
@@ -773,7 +779,7 @@ Use `integration test "title" do … end` or `integration contract S with S = p`
 
 Declare one or more concrete functions over transparent data. Each needs `Js` and can fail with `JsError(Text)` on throw or rejection, or `BadData(Text)` on malformed output. The host receives positional arguments followed by an `AbortSignal`.
 
-This example requires a local host. The documentation test builds `Prices.crk` and supplies a callback returning `3` for `"tea"`. Calling `total("tea", 2)` then returns `6` inside `Ok`.
+This example requires a local host. The documentation test builds `Prices.crk` and supplies a callback returning `3` for `"tea"`. Calling `total("tea", 2)` then returns `6` inside `Ok`. The comment shows the unwrapped result.
 
 ~~~cork host
 module Prices export (total)
@@ -784,6 +790,7 @@ end
 
 total : (Text, Int) -> Int needs Js fails JsError, BadData
 total(sku, quantity) = price(sku) * quantity
+# => 6
 ~~~
 
 `host:catalog` selects callbacks supplied at application startup or per call. Relative files and installed packages can supply callable named exports. Building loads those adapters. See the [TypeScript client guide](javascript.md).

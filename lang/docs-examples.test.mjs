@@ -5,12 +5,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import MarkdownIt from 'markdown-it'
-import { reserved } from './checker/source.mjs'
+import { check } from './checker/check.mjs'
+import { reserved, tokenize } from './checker/source.mjs'
 import { parse } from './checker/parser.mjs'
 import { cli } from './compiler/cli.mjs'
 
 const read = file => readFileSync(new URL(file,import.meta.url),'utf8')
 const md = new MarkdownIt()
+const section = title => read('../docs/syntax.md').split('### '+title+'\n')[1].split('\n#')[0]
 
 test('a broken lesson, stale result or wrong diagnostic fails the documentation check',async () => {
   const lesson = '~~~crk\nmain : () -> Int\nmain() = 42 # => 42\n~~~'
@@ -21,9 +23,94 @@ test('a broken lesson, stale result or wrong diagnostic fails the documentation 
   await assert.rejects(verifyGuide('~~~crk\ntest "wrong" do\n  expect false\nend\n~~~'),/Failed/)
 })
 
+test('a planned fence cannot bypass checking',async () => {
+  await assert.rejects(verifyGuide('~~~cork planned\nmain : () -> Int\nmain() = true\n~~~'),/Unexpected fence/)
+})
+
+test('main needs exactly one output comment',async () => {
+  const lesson = '~~~crk\nmain : () -> Int\nmain() = 42'
+  await assert.rejects(verifyGuide(lesson+' # => 42\n# => 999\n~~~'),/exactly one # =>/)
+  await assert.rejects(verifyGuide(lesson+'\n~~~'),/exactly one # =>/)
+  await verifyGuide('~~~crk\nmain : () -> Text\nmain() = "# => 42" # => "# => 42"\n~~~')
+})
+
+test('a passing main cannot hide failing nested claims or implementation laws',async () => {
+  for (const claim of [
+    'test "broken" do expect false end',
+    'law "broken" for b: Bool do expect false end',
+    `service Flag do
+      get : () -> Bool
+      law "broken" for b: Bool do expect Flag.get() end
+    end
+    provider off : Flag do get() = false end
+    contract Flag with Flag = off`,
+    `interface Flip(a) do
+      flip : a -> a
+      law "broken" for x: a do expect flip(flip(x)) == x end
+    end
+    implement Flip(Bool) do flip(_) = false end`
+  ]) {
+    await assert.rejects(verifyGuide(`~~~crk
+module Kitchen export (main)
+  module Menu export ()
+    module Specials export ()
+      ${claim}
+    end
+  end
+  main : () -> Int
+  main() = 42 # => 42
+end
+~~~`),/broken.*Failed/s)
+  }
+})
+
+test('constants and equations describe the limits of cycle detection',() => {
+  const cycle = /constant initialization cycle/
+  assert.throws(()=>check('x : Int\nx = x'),cycle)
+  assert.throws(()=>check('x : Int\nx = read()\nread : () -> Int\nread() = x'),cycle)
+  check(`interface Read(a) do read : a -> Int end
+implement Read(Bool) do read(_) = x end
+x : Int
+x = read(true)`)
+  check(`service Read do read : () -> Int end
+provider local : Read do read() = x end
+x : Int
+x = with Read = local do Read.read() end`)
+  assert.match(section('Constants and equations'),/skips interface implementation and provider equations/i)
+})
+
+test('a provider cannot call its own service directly but a helper can use a separate supply',async () => {
+  const source = `service Read do read : () -> Int end
+provider local : Read do read() = 42 end
+read_value : () -> Int needs Read
+read_value() = Read.read()
+provider indirect : Read do
+  read() = with Read = local do read_value() end
+end
+test "read through another supply" with Read = indirect do
+  expect Read.read() == 42
+end`
+  await verifyGuide('~~~crk\n'+source+'\n~~~')
+  assert.throws(()=>check(source.replace('do read_value()','do Read.read()')),/cannot call its own service/)
+  assert.match(section('Services, providers and supply'),/rejects direct calls/)
+})
+
+test('equality in a law can use Observe where a test needs Eq',async () => {
+  const source = `opaque type Token do Token(Int) end
+implement Generate(Token) do generate(s, n) = Token(s) end
+implement Observe(Token) do
+  same(Token(x), Token(y), s, n) = x % 2 == y % 2
+end
+law "same parity" for b: Bool do
+  expect Token(1) == Token(3)
+end`
+  await verifyGuide('~~~crk\n'+source+'\n~~~')
+  await assert.rejects(verifyGuide('~~~crk\n'+source.replace('Token(3)','Token(2)')+'\n~~~'),/same parity.*Failed/s)
+  assert.throws(()=>check(source.replace('law "same parity" for b: Bool','test "same parity"')),/no evidence for Eq\(Token\)/)
+  assert.match(section('Operator precedence'),/tests.*require .*Eq.*law.*Observe/i)
+})
+
 test('the syntax reference tracks reserved words and operator groups',() => {
-  const doc = read('../docs/syntax.md')
-  const section = title => doc.split('### '+title+'\n')[1].split('\n#')[0]
   const words = section('Reserved words').matchAll(/`(\w+)`/g)
   assert.deepEqual(Array.from(words,m=>m[1]).sort(),[...reserved].sort())
 
@@ -72,17 +159,21 @@ test('syntax and idioms examples compile and run',async () => {
   console.log('Doc examples',JSON.stringify(totals))
 })
 
+// The outer module header is a sibling of its declarations. Nested modules own theirs.
+function declarations(items) {
+  return items.flatMap(d=>d.kind === 'module' ? declarations(d.items || []) : [d])
+}
+
 // Use the site's Markdown parser. Only bare crk is a playground lesson.
 // Each example is a complete, isolated file. No implicit fragment wrapper.
 async function verifyGuide(markdown,page = 'fixture') {
-  const counts = {total:0,compiled:0,run:0,outputAsserted:0,expectedFailure:0,fragments:0,planned:0}
+  const counts = {total:0,compiled:0,run:0,outputAsserted:0,expectedFailure:0,fragments:0}
   for (const token of md.parse(markdown,{})) {
     assert.notEqual(token.type,'code_block','Use an explicit fence for every example')
     if (token.type !== 'fence') continue
     const info = token.info.trim()
     if (['ts','python'].includes(info)) continue
     counts.total++
-    if (info === 'cork planned') { counts.planned++; continue }
     const failure = /^cork fails ([A-Z_]+)$/.exec(info)
     const where = page+'.md:'+(token.map[0]+1)
     assert.ok(failure || info === 'crk' || info === 'cork host',where+' Unexpected fence '+info)
@@ -107,9 +198,20 @@ async function verifyGuide(markdown,page = 'fixture') {
       counts.compiled++
       const items = parse(source)
       const main = items.some(d=>d.kind === 'sig' && d.id === 'main')
-      const claims = items.some(d=>['test','law','contract'].includes(d.kind))
-      const expected = source.match(/# => (.+)$/m)?.[1]
-      if (info === 'cork host') {
+      const all = declarations(items)
+      const claims = all.some(d=>['test','law','contract'].includes(d.kind))
+      // The verifier instantiates interface laws at each implementation.
+      const implementations = all.some(d=>d.kind === 'impl')
+      assert.ok(!all.some(d=>d.integration),'Integration checks would be skipped by ordinary verification')
+      const hostExample = info === 'cork host'
+      const outputs = tokenize(source).filter(t=>t.kind === 'comment' && t.text.startsWith('# =>'))
+        .map(t=>{
+          assert.match(t.text,/^# => .+/,'Give a result after # =>')
+          return t.text.slice('# => '.length)
+        })
+      assert.equal(outputs.length,Number(main)+Number(hostExample),'Give exactly one # => comment per entry point')
+      if (main) assert.equal((await invoke('run')).result,outputs[0])
+      if (hostExample) {
         // Exercise the generated application with a local callback, never a live adapter.
         const {output} = await invoke('build')
         const url = pathToFileURL(output)
@@ -117,20 +219,15 @@ async function verifyGuide(markdown,page = 'fixture') {
         const {withApp,real_js,unwrap} = await import(new URL('crk_runtime.js',url))
         const host = {catalog:{price:async sku=>sku === 'tea' ? 3n : 0n}}
         const value = await withApp(start({Js:real_js},{host}),app=>app.total('tea',2))
-        assert.equal(unwrap(value),6n)
-        counts.outputAsserted++
-      } else {
-        assert.ok(main || claims,'Add main, a test, a law or a contract')
-        if (main) {
-          assert.ok(expected,'Give the main result in a # => comment')
-          assert.equal((await invoke('run')).result,expected)
-          counts.outputAsserted++
-        } else assert.equal(expected,undefined,'An output comment requires main')
+        const total = unwrap(value)
+        assert.equal(total,6n)
+        assert.equal(String(total),outputs.at(-1))
       }
-      if (claims) {
+      counts.outputAsserted += outputs.length
+      if (claims || implementations) {
         const {checks} = await invoke('verify','--fresh','--cases','20')
-        assert.ok(checks.some(c=>!c.builtin),'No example checks ran')
-      }
+        if (claims || !outputs.length) assert.ok(checks.some(c=>!c.builtin),'No example checks ran')
+      } else assert.ok(outputs.length,'Add main, a test, a law or a contract')
       counts.run++
     } catch (e) {
       throw new Error(where+' '+e.message,{cause:e})

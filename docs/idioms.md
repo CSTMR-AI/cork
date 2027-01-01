@@ -392,7 +392,7 @@ test "a fresh supply" with Tickets = counter do
 end
 ~~~
 
-Only provider methods can touch the cell. Keep a read and its dependent write together without a wait. Otherwise two children can read the same old value. See [provider state](syntax.md#provider-state-and-contracts).
+Only provider methods can call `state.get()` and `state.put(…)`. A test can inspect the current value with `snapshot(Tickets)`. Keep a read and its dependent write together without a wait. Otherwise two children can read the same old value. See [provider state](syntax.md#provider-state-and-contracts).
 
 ## How do I roll back several writes?
 
@@ -535,7 +535,7 @@ See [pattern coverage](syntax.md#matching-and-coverage).
 | If you reach for | Try this in Cork |
 | --- | --- |
 | `const`, `let` and reassignment | [Bind each intermediate value once](#how-do-i-declare-or-change-a-variable) |
-| `number`, `bigint` | [Choose Float, Decimal or Int](syntax.md#numbers-and-division). Int crosses the JS boundary as bigint. |
+| `number`, `bigint` | [Choose Float, Decimal or Int](syntax.md#numbers-and-division). Cork returns Int as `bigint` and also accepts safe integer `number` inputs. |
 | `x?.name ?? "guest"` | [Map a Maybe and choose a fallback](#how-do-i-handle-null-or-missing-values) |
 | Object spread, `Readonly<T>` | [Record update](#how-do-i-update-a-record) |
 | Discriminated union and `switch` | [Variants and exhaustive equations](#how-do-i-model-an-enum-with-data) |
