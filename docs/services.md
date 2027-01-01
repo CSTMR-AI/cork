@@ -109,7 +109,7 @@ with `needs Database`.
 
 `cork arch diff --base REF` lists `Billing.Refunds.refunds_view` in
 `exports.changed` if the view reads a different table or its row type changes.
-Writing `from refunds` explicitly keeps the same view.
+Writing `from refunds` explicitly keeps the same view. See the [known diff limits](roadmap.md#known-limits).
 
 List every table touched by a transaction in its declaration. A failure
 escaping the block rolls back all its writes. A plain write outside the block

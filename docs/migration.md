@@ -30,7 +30,15 @@ Keep the constructor for its own type. Move record literals, updates, field read
 
 You can make these edits on the previous compiler. Run `cork check`, `cork verify --all --fresh` and `cork build` on both versions. Retain the prior pin until migration is complete. To roll back, restore the prior source, compiler and generated files together.
 
+## Check host behaviour
+
+When two required services share a short name, use both fully qualified keys in JavaScript. For example, replace `{ "A.Charge": a, Charge: b }` with `{ "A.Charge": a, "B.Charge": b }`. Older runtimes accepted the mixed form. This build rejects it at startup. Check transitive provider dependencies too. Regenerate declarations and test application startup and calls on both pins.
+
+Test console callback failures explicitly. An older runtime could continue after a callback threw `null` and return a successful value. This build rejects the call with `CrkDefect`. Throw an `Error` in host code, handle rejected calls and verify cleanup and side effects before retrying.
+
 ## Evaluate preview 3
+
+**Compatibility review is pending.** This integration build shares its version with the preview 3 pin. Review [hidden record access](#move-hidden-record-access-into-the-defining-module) and [host behaviour](#check-host-behaviour) before upgrading. Keep the existing pin until migration and support are agreed.
 
 Keep existing source and manifests unchanged for the first comparison. Record the exact compiler digest with `cork version --json`, especially for preview 2 and research builds that share a version. Compare both toolchains on identical inputs in separate copies. Run fresh verification and independent application tests. Check generated host bindings, failure results and the order of external calls. The fix for a foreign method named `decode` keeps the JavaScript callback name intact.
 

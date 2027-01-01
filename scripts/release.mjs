@@ -28,14 +28,16 @@ function save(name,bytes) {
 // Each output has one enclosing directory. Preserve executable modes on
 // Unix, and keep the portable site server independent of npm dependencies.
 const archive = git('archive','--format=zip','--prefix=cork/',head)
-const {download} = await buildSite({sourceArchive:archive})
+const portablePages = new Map()
+const {download} = await buildSite({sourceArchive:archive,portablePages})
 save(label+'-source.zip',archive)
 const source = unzipSync(archive)
 const stamp = new Date(Number(git('show','-s','--format=%ct',head))*1000)
 const zip = files=>zipSync(files,{level:8,mtime:stamp})
 const site = {'serve.mjs':read(root,'site/server.mjs')}
 for (const file of globSync('**/*',{cwd:out})) {
-  if (statSync(join(out,file)).isFile()) site['dist/'+file.replaceAll('\\','/')] = read(out,file)
+  const path = file.replaceAll('\\','/')
+  if (statSync(join(out,file)).isFile()) site['dist/'+path] = portablePages.get(path) ?? read(out,file)
 }
 const siteGuide = [
   'Cork documentation '+pkg.version,'','Open dist/index.html in a modern browser.',

@@ -564,3 +564,17 @@ main() = do
 end`)
   assert.equal(main(),true)
 })
+
+test('a console defect stops a flat application before it returns a successful value',async t => {
+  const {file,out} = fixture(t,`module App export (log)
+log : () -> Int needs Console
+log() = do
+  Console.print("hello")
+  42
+end`,'App')
+  const {start} = await import(pathToFileURL(build(file).path))
+  const {real_console} = await import(pathToFileURL(join(out,'crk_runtime.js')))
+  const app = await start({Console:real_console},{print() { throw null }})
+  t.after(() => app.stop())
+  await assert.rejects(app.log(),{name:'CrkDefect',cause:null})
+})

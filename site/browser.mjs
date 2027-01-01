@@ -8,6 +8,7 @@ import { chromium } from 'playwright-core'
 import axe from 'axe-core'
 import { buildSite, out } from './build.mjs'
 import { server } from './server.mjs'
+import { optimize } from './mida.mjs'
 import { guides } from './pages.mjs'
 
 const {download} = await buildSite()
@@ -16,6 +17,28 @@ const host = server(out).listen(0,'127.0.0.1')
 await once(host,'listening')
 const address = 'http://127.0.0.1:'+host.address().port+'/'
 const errors = [], findings = new Set()
+
+async function checkInlinePolicy(context) {
+  const probe = await context.newPage()
+  await probe.route(optimize,route=>route.fulfill({contentType:'text/javascript',body:`
+    const script = document.createElement('script')
+    script.textContent = 'window.inlineRan = true'
+    const style = document.createElement('style')
+    style.textContent = ':root { --inline-probe: applied }'
+    document.head.append(script,style)
+    window.probeInserted = script.isConnected && style.isConnected
+  `}))
+  for (const [path,allowed] of [['index.html',true],['docs/roadmap.html',false]]) {
+    await probe.goto(address+path)
+    const result = await probe.evaluate(()=>({
+      inserted:window.probeInserted,
+      script:window.inlineRan===true,
+      style:getComputedStyle(document.documentElement).getPropertyValue('--inline-probe').trim()==='applied'
+    }))
+    assert.deepEqual(result,{inserted:true,script:allowed,style:allowed},path)
+  }
+  await probe.close()
+}
 
 async function inspect(page,name) {
   const {violations} = await page.evaluate(async ()=>{
@@ -49,9 +72,11 @@ try {
     await context.route('**/*',async route=>{
       const url = route.request().url()
       if (url.startsWith(address) || url.startsWith('blob:') || url.startsWith('data:')) return route.continue()
+      if (url===optimize && route.request().resourceType()==='script') return route.fulfill({contentType:'text/javascript',body:''})
       errors.push('Unexpected resource '+url)
       await route.abort()
     })
+    if (width===1360) await checkInlinePolicy(context)
     const page = await context.newPage()
     page.setDefaultTimeout(8000)
     page.on('pageerror',e=>errors.push(e.message))

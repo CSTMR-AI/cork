@@ -541,9 +541,9 @@ Maintain the named prompts in [the human guide](../docs/prompts.md). Use those b
 
 Check that the first prompt in the README stays aligned with the guide. Exercise its reference answer with the browser compiler and an offline install, including the explicit checks for the three names. The whole-app rewrite prompt asks for evidence across all user journeys and a reason for each remaining host adapter. A smaller trial is a separate choice.
 
-## 49. Use CSTMR as Cork’s project home
+## 49. Use the CSTMR-AI/cork project home
 
-Use [CSTMR-AI/cork](https://github.com/CSTMR-AI/cork) for the source and the `@cstmr-ai/cork` package name for the preview archive. Keep the original ISC notice and history. Continue to support earlier compiler locations in the editor. The executable is `cork`. The unscoped npm package named `cork` is unrelated.
+Use the [CSTMR-AI/cork](https://github.com/CSTMR-AI/cork) repository for the source and the `@cstmr-ai/cork` package name for the preview archive. Keep the original ISC notice and history. Continue to support earlier compiler locations in the editor. The executable is `cork`. The unscoped npm package named `cork` is unrelated.
 
 Publishing rights for the npm scope and VS Code Marketplace publisher are independent of GitHub. Distribute local archives until a release is published and verified. Keep previews on the `next` npm tag.
 
@@ -605,6 +605,8 @@ and its references before upgrading. Keep the old source and compiler pin
 together until the rebuilt project passes its tests.
 
 ## 55. Compare exported signatures in architecture diffs
+
+See the [known comparison limits](../docs/roadmap.md#known-limits) in the preview.
 
 A function and a constant both have a signature declaration. Determine the
 kind from the equation because a constant can hold a function. Compare the

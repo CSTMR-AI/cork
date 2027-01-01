@@ -2,11 +2,14 @@
 
 ## Unreleased
 
+- The [preview roadmap](docs/roadmap.md) now marks the conformance suite, nested modules, architecture diffs and owned tables as available in this build. See the [known limits](docs/roadmap.md#known-limits) for opaque records and architecture diffs.
+- Before upgrading, [check service keys and console callbacks](docs/migration.md#check-host-behaviour) in existing JavaScript hosts.
+
 - Generated applications now reject with `CrkDefect` when a database adapter or console callback throws a falsy value. A rolled-back commit could previously return `Ok`.
 - Private module diagnostics name the module and its owner for import lists, dotted imports and `uses`.
-- `cork arch diff` distinguishes built-in types from same-named user types and ignores equivalent spellings of the same resolved type.
+- `cork arch diff` distinguishes built-in types from same-named user types and recognises equivalent spellings such as `Pair` and `Prelude.Pair`. See [exceptions](docs/roadmap.md#known-limits).
 - An exported constructor no longer exposes the fields of a separate record with the same name. [Move direct field access into the defining module](docs/migration.md#move-hidden-record-access-into-the-defining-module) before upgrading.
-- `cork arch diff` reports changes to exported type parameters, opacity and interface requirements, even when the public members stay the same.
+- `cork arch diff` reports changes to exported type parameters, opacity and interface parent constraints, even when the public members stay the same.
 - A type and a nested module in the same scope must have different names. Rename one and update its references before rebuilding M1 projects.
 - Cork reserves `Prelude` for the implicit module. [Rename any preview module called Prelude](docs/migration.md#rename-a-preview-module-called-prelude) before upgrading.
 - Provider bindings accept dotted module paths on both sides.

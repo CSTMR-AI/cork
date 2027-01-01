@@ -1,0 +1,34 @@
+[
+  {
+    "class": "A",
+    "impact": "Reconcile the live homepage and experiment with preview 3 guidance, downloads and compiler help. Keep the existing web analytics URL set and offline copies.",
+    "evidence": "The previous roadmap marked nested modules in progress and owned tables planned. The integration build supports M0 through M2. M3 through M5 remain planned.",
+    "migration": "No application edits for the site or help text. Check the compiler digest and the separate compatibility findings below before changing pins.",
+    "rollback": "Restore the prior site sources, assets and documentation together and rebuild.",
+    "regression": "site/test.mjs"
+  },
+  {
+    "class": "D",
+    "impact": "Supersedes the class C assessment in m1-record-privacy-and-export-heads.json for flat imports. Direct access to a hidden record sharing an exported constructor name now fails.",
+    "evidence": "Both ef8bcaa and 223fb76 accepted a Billing.Secret literal and a field read with Tag(..) exporting Secret. The integration checker reports hidden record Billing.Secret. Billing.make(42) checks on all three.",
+    "migration": "Follow lang/DECISIONS.md §56 and docs/migration.md. Move construction and field access into the owner. Check, verify and rebuild on both pins. Hold the compatible release for a migration and support decision.",
+    "rollback": "Restore the prior application source, compiler pin and generated tree together.",
+    "regression": "lang/compiler/modules.test.mjs"
+  },
+  {
+    "class": "D",
+    "impact": "Corrects the class C treatment of colliding service keys in m1-visibility-and-dependencies.json and m1-supply-keys.json for flat JavaScript hosts. A previously accepted supply is rejected at startup.",
+    "evidence": "Both ef8bcaa and 223fb76 started a flat application with A.Charge and Charge for B.Charge, or the reverse. The integration runtime rejects either mixed supply as ambiguous. Two full keys work on all three.",
+    "migration": "Use both qualified keys as described in docs/migration.md. Rebuild, type-check the host and test startup with transitive dependencies on each pin. Hold for a migration and support decision.",
+    "rollback": "Restore the previous host, declarations, compiler and generated runtime together.",
+    "regression": "lang/compiler/modules.test.mjs"
+  },
+  {
+    "class": "E",
+    "impact": "Corrects the class C assessment in m2-scheduler-defects.json for existing Console callbacks. A previously successful application call can reject with CrkDefect.",
+    "evidence": "With a print callback that throws null before a return of 42, both ef8bcaa and 223fb76 returned Ok(42). The integration runtime rejects with CrkDefect and preserves the null cause.",
+    "migration": "See docs/migration.md. Throw Error objects, handle rejection and compare cleanup and subsequent effects on both pins. Require a separate decision on support and isolation of the changed behaviour.",
+    "rollback": "Restore the prior host and generated tree with their compiler pin. Retain the Error conversion and verify side effects before retrying.",
+    "regression": "lang/compiler/compiler.test.mjs"
+  }
+]

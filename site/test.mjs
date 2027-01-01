@@ -17,8 +17,14 @@ const read = file=>readFileSync(file,'utf8')
 const md = new MarkdownIt()
 const fences = file=>md.parse(read(file),{}).filter(t=>t.type==='fence')
 const html = file=>read(join(out,file))
-const state = await buildSite()
+const portablePages = new Map()
+const state = await buildSite({portablePages})
+const optimize = 'https://cdn.mida.so/js/optimize.js?key=1rZ95mgaRyQ6eReyvJKlzx'
+const api = 'https://api-us.mida.so'
 const artifacts = new Set(globSync('**/*',{cwd:out}).map(s=>s.replaceAll('\\','/')))
+// These preview 3 additions are outside the live experiment's URL set.
+const newPages = new Set(['docs/feedback.html','docs/research.html','docs/stability.html',
+  'library/Trace.html','source/lang/stdlib/Trace.crk.html'])
 const pages = new Map()
 const fragments = new Map()
 function* nodes(el) {
@@ -55,11 +61,25 @@ test('portable HTML, unique anchors, fragment destinations, navigation and offli
     assert.equal(all.filter(n=>n.tagName==='h1').length,1,path)
     assert.equal(all.filter(n=>n.tagName==='title' && n.parentNode?.tagName==='head').length,1,path)
     assert.equal(all.filter(n=>attr(n,'id')).length,fragments.get(path).size,'Duplicate id in '+path)
+    const published = !path.startsWith('downloads/') && !newPages.has(path)
+    const scripts = all.filter(n=>n.tagName==='script' && attr(n,'src')===optimize)
+    const links = all.filter(n=>n.tagName==='link' && attr(n,'rel')==='preconnect' && attr(n,'href')===api)
+    assert.equal(scripts.length,Number(published),path)
+    assert.equal(links.length,Number(published),path)
+    if (published) {
+      assert(!portablePages.get(path).includes('mida.so'),path)
+      const csp = all.find(n=>attr(n,'http-equiv')==='Content-Security-Policy')
+      assert(csp && all.indexOf(csp)<all.findIndex(n=>n.tagName==='script'),path)
+      assert.equal(scripts[0].parentNode.tagName,'head',path)
+      assert.equal(attr(scripts[0],'async'),'',path)
+      assert.equal(attr(links[0],'crossorigin'),'',path)
+      assert.equal(html(path).includes('"abhide"'),path==='index.html',path)
+    }
     for (const n of all) {
       if (n.tagName==='img') assert.notEqual(attr(n,'alt'),undefined,path)
       for (const key of ['src','href']) {
         const href = attr(n,key)
-        if (!href) continue
+        if (!href || (n===scripts[0] && key==='src') || (n===links[0] && key==='href')) continue
         if (n.tagName!=='a' && attr(n,'rel')!=='canonical' && /^(https?:)?\/\//.test(href)) failures.push('Remote dependency '+href)
         validLink(path,href,n.tagName)
       }
@@ -68,6 +88,64 @@ test('portable HTML, unique anchors, fragment destinations, navigation and offli
   for (const [,src] of html('assets/style.css').matchAll(/url\(([^)]+)\)/g)) validLink('assets/style.css',src)
   for (const [,,route] of state.search) validLink('index.html',route)
   assert.deepEqual([...new Set(failures)],[])
+})
+
+test('home experiment targets and anti-flicker policy',()=>{
+  const {all} = pages.get('index.html')
+  const byId = id=>all.find(n=>attr(n,'id')===id)
+  assert.equal(byId('hero-headline').tagName,'h1')
+  const headline = byId('hero-headline').childNodes.map(n=>n.tagName==='br'?' ':content(n)).join('')
+  assert.equal(headline,'Architecture is part of the program.')
+  assert.equal(byId('hero-sub').tagName,'p')
+  assert.equal(attr(byId('cta-primary'),'href'),'docs/prompts.html')
+  assert.equal(attr(byId('cta-docs'),'href'),'docs/roadmap.html')
+  const github = byId('cta-github')
+  if (process.env.CORK_REPOSITORY_URL) {
+    assert.equal(attr(github,'href'),new URL(process.env.CORK_REPOSITORY_URL).href.replace(/\/$/,''))
+    assert.equal(github.parentNode.parentNode.parentNode.tagName,'header')
+  } else assert.equal(github,undefined)
+  assert.equal(content(byId('cta-primary')),'Start with an agent')
+  assert.equal(content(byId('cta-docs')),'See the full roadmap')
+  const credit = all.find(n=>n.tagName==='p' && content(n).includes('Created by'))
+  assert.match(content(credit),/Created by Daniel Groch · Backed by CSTMR/)
+  assert.deepEqual([...nodes(credit)].filter(n=>n.tagName==='a').map(n=>[content(n),attr(n,'href')]),[
+    ['Daniel Groch','https://github.com/dgroch'],['CSTMR','https://github.com/CSTMR-AI'],
+    ['Roadmap and status','docs/roadmap.html']
+  ])
+  const script = content(all.find(n=>n.tagName==='script'))
+  assert.match(script,/var timeout = 1000;/)
+  assert.match(script,/innerHTML='body.*body::after.*z-index:2147483647}'/)
+})
+
+test('only the published home page gains inline permissions for Mida',()=>{
+  const remote = ' https://cdn.mida.so/js/ https://openfpcdn.io/botd/v1'
+  const standard = "default-src 'self'; script-src 'self' blob:"
+  const restrictions = "; worker-src blob:; img-src 'self' data:; base-uri 'none'; object-src 'none'; form-action 'none'"
+  // Both standalone playgrounds already embed their own scripts and styles.
+  const playground = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' blob:"
+  const sandbox = "; worker-src blob:; img-src data:; base-uri 'none'; form-action 'none'"
+  function check(all,expected,path) {
+    const policies = all.filter(n=>attr(n,'http-equiv')==='Content-Security-Policy')
+    assert.deepEqual(policies.map(n=>attr(n,'content')),[expected],path)
+  }
+  for (const [path,{all}] of pages) {
+    if (path==='downloads/cork-playground.html') {
+      check(all,playground+sandbox,path)
+      continue
+    }
+    const editor = path==='playground.html'
+    const home = path==='index.html'
+    const portable = parse(portablePages.get(path).toString())
+    check([...nodes(portable)],editor?playground+sandbox:standard+restrictions,'portable '+path)
+    if (newPages.has(path)) {
+      check(all,standard+restrictions,path)
+      assert.equal(html(path),portablePages.get(path).toString(),path)
+      continue
+    }
+    if (editor) check(all,playground+remote+sandbox+'; connect-src '+api,path)
+    else check(all,standard+remote+(home?" 'unsafe-inline'":'')+restrictions+
+      "; connect-src 'self' "+api+(home?"; style-src 'self' 'unsafe-inline'":''),path)
+  }
 })
 
 test('Markdown links and docs coverage work independently of the web renderer',()=>{
@@ -185,4 +263,18 @@ test('the homepage connects upgrade control to the charter and a local feedback 
   assert.match(content(cycle),/opt-in and local/)
   assert.match(content(cycle),/decode/)
   assert.match(content(cycle),/regression test/)
+})
+
+test('preview 3 distinguishes available milestones from plans and local feedback from website testing',()=>{
+  for (const path of newPages) assert(pages.has(path),path)
+  const {all} = pages.get('index.html')
+  const cards = all.filter(n=>attr(n,'class')==='status-card')
+  const roadmap = content(pages.get('docs/roadmap.html').all.find(n=>n.tagName==='main'))
+  assert.deepEqual(cards.map(card=>content([...nodes(card)].find(n=>n.tagName==='span'))),
+    ['Available today','Available today','Available today','Planned','Planned','Planned'])
+  for (const [i,feature] of ['conformance','nested modules','owned tables','to-do','currency-typed money','module cards'].entries()) {
+    assert.match(content(cards[i]),new RegExp('M'+i+'.*'+feature,'is'))
+    assert.match(roadmap,new RegExp('M'+i+'[^\\n]*'+(i<3?'Available today':'Planned')))
+  }
+  assert.match(content(all.find(n=>attr(n,'class')==='answers')),/cork feedback.*off by default.*locally.*Mida/s)
 })

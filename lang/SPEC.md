@@ -316,7 +316,7 @@ Every file implicitly imports `Prelude` with all its names unqualified. The modu
 
 **Opaque types**
 
-Hidden constructors cannot be used for pattern coverage. An opaque declaration can export only the type name. Tools cannot derive anything from hidden data, so only the defining module can implement the following prelude interfaces for it (§4.3). The compiler derives all but Observe for transparent types.
+Hidden constructors cannot be used for pattern coverage. An opaque declaration can export only the type name. The preview has a [known gap in error payload decoding](https://github.com/CSTMR-AI/cork/issues/9) that permits outside construction of opaque records. Tools cannot derive anything from hidden data, so only the defining module can implement the following prelude interfaces for it (§4.3). The compiler derives all but Observe for transparent types.
 
 | Facility | Interface and operations |
 |---|---|
@@ -1230,7 +1230,7 @@ One-shot commands offer `--json` with revision, locations, diagnostic codes, exp
 | `cork build --check` | compare managed project outputs without writing files |
 | `cork learn [TOPIC]`, `cork examples [TERM]` | read the guide and search numbered examples |
 | `cork explore [DIR]` | inspect modules, services, imports, exports and declared checks |
-| `cork arch diff --base REF [DIR]` | compare modules, visibility, export names, kinds and signatures, and dependencies with a git ref |
+| `cork arch diff --base REF [DIR]` | compare modules, visibility, export names, kinds and signatures, and dependencies with a git ref ([known limits](../docs/roadmap.md#known-limits)) |
 | `cork check --suggest` | check without loading foreign code and explain common repairs |
 | `cork format`, `cork build`, `cork run FILE` | format, compile, execute main() and print its result with `show` |
 | `cork verify` | check affected definitions, laws and ordinary tests |

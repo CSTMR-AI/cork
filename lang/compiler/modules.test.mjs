@@ -1366,3 +1366,46 @@ start({"Payments.Charge": fixed})
     assert.ok(types.includes('[K in S as $Key<S, K, Keys>]'))
   }
 })
+
+test('flat callers use the owner for a hidden record even beside a public constructor',t => {
+  const p = project(t,{Billing:`module Billing export (Secret, Tag(..), make)
+opaque type Secret = { amount: Int }
+type Tag do Secret end
+make : Int -> Secret
+make(n) = { amount: n }
+`})
+  const header = 'import Billing\n'
+  p.check(header+'value : () -> Billing.Secret\nvalue() = Billing.make(42)')
+  for (const body of [
+    'value : () -> Billing.Secret\nvalue() = { amount: 42 }',
+    'read : Billing.Secret -> Int\nread(x) = x.amount',
+  ]) assert.throws(() => p.check(header+body),/hidden record Billing\.Secret/)
+})
+
+test('flat services sharing a short key require both qualified keys at startup',async t => {
+  const service = name => `module ${name} export (Charge, fixed)
+service Charge do
+  charge : Int -> Int
+end
+provider fixed : Charge do
+  charge(x) = x
+end
+`
+  const p = project(t,{A:service('A'),B:service('B')})
+  const {start} = await import(pathToFileURL(build(p.write('Both',`module Both export (a, b)
+import A
+import B
+a : Int -> Int needs A.Charge
+a(x) = A.Charge.charge(x)
+b : Int -> Int needs B.Charge
+b(x) = B.Charge.charge(x)
+`)).path))
+  const {fixed:a} = await import(pathToFileURL(join(p.dir,'out/A.js')))
+  const {fixed:b} = await import(pathToFileURL(join(p.dir,'out/B.js')))
+  await assert.rejects(start({'A.Charge':a,Charge:b}),/ambiguous service key Charge/)
+  await assert.rejects(start({Charge:a,'B.Charge':b}),/ambiguous service key Charge/)
+  const app = await start({'A.Charge':a,'B.Charge':b})
+  try {
+    assert.deepEqual(await app.b(42),{tag:'Ok',args:[42n]})
+  } finally { await app.stop() }
+})
