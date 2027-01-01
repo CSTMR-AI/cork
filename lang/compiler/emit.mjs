@@ -200,18 +200,20 @@ export function emitDefinitions(items, library = false, verify = false, scope = 
     else lines.push(name+'='+definition(eqs)+';')
   }
   if (verify) {
-    const add = (d,bindings = [],target = '') => {
+    const add = (d,bindings = [],target = '',key = '') => {
       const params = ['$env',...(d.params || []).map(p => local(p.id))].join(',')
       const before = bindings.map(b => 'yield* $providers['+q(b.provider)+']($env);').join('')
       const filter = d.filter ? 'if(!('+expr(d.filter)+'))return false;' : ''
       const body = before+filter+expr(d.body)+';return true;'
-      lines.push('checks.push({target:'+q(target)+',fn:'+gen(body,params)+'});')
+      lines.push('checks.push({key:'+q(key)+',target:'+q(target)+',fn:'+gen(body,params)+'});')
     }
     for (const d of items) {
-      if (d.kind === 'test' || d.kind === 'law') add(d,d.bindings)
+      if (d.kind === 'test' || d.kind === 'law') add(d,d.bindings,'',String(d.checkIndex))
       if (d.kind === 'contract' || d.kind === 'impl') {
         const owner = scope.find(i => i.kind === (d.kind === 'impl' ? 'interface' : 'service') && i.id === d.id)
-        for (const law of owner?.methods || []) if (law.kind === 'law') add(law,d.bindings,d.target || d.id)
+        const ownerIndex = owner?.checkIndex ?? scope.indexOf(owner)
+        for (const [lawIndex,law] of (owner?.methods || []).entries())
+          if (law.kind === 'law') add(law,d.bindings,d.target || d.id,ownerIndex+':'+lawIndex)
       }
     }
   }

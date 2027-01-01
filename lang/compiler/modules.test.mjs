@@ -169,12 +169,22 @@ end
 
   const allowed = `module Allowed export (answer)
   uses Listed
+  import Listed
+  answer : Int
+  answer = Listed.value
+end
+`
+  check(allowed,{filename:p.write('Allowed',allowed),paths:[p.dir]})
+
+  const listed = `module ListedImport export (answer)
+  uses Listed
   import Listed (value)
   answer : Int
   answer = value
 end
 `
-  check(allowed,{filename:p.write('Allowed',allowed),paths:[p.dir]})
+  assert.throws(() => check(listed,{filename:p.write('ListedImport',listed),paths:[p.dir]}),
+    /declared dependency Listed must be imported behind a qualifier/)
 
   const unqualified = `module Bare export (answer)
   uses Listed
@@ -267,6 +277,178 @@ main : () -> Bool
 main() = Billing.Refunds.check()
 `
   assert.equal(await p.run(source),true)
+})
+
+test('sibling modules are emitted and installed from a parent and through a dotted import',async t => {
+  const billing = `module Billing export (Invoices, Refunds, main)
+  module Invoices export (amount)
+    amount : Int
+    amount = 5
+  end
+  module Refunds export (total)
+    total : () -> Int
+    total() = Invoices.amount
+  end
+  main : () -> Int
+  main() = Refunds.total()
+end
+`
+  const p = project(t,{'Billing':billing})
+  const built = build(p.write('Billing',billing))
+  const api = await import(pathToFileURL(built.path).href)
+  assert.equal(await api.main(),5n)
+
+  const direct = `import Billing.Refunds
+main : () -> Int
+main() = Billing.Refunds.total()
+`
+  assert.equal(await p.run(direct),5n)
+})
+
+test('a public sibling cannot re-export a private nested module',t => {
+  const billing = `module Billing export (Refunds)
+  module Internal export (rate)
+    rate : Int
+    rate = 10
+  end
+  module Refunds export (Internal)
+    check : () -> Int
+    check() = Internal.rate
+  end
+end
+`
+  const p = project(t,{'Billing':billing})
+  assert.throws(() => check(billing,{filename:p.write('Billing',billing),paths:[p.dir]}),
+    /cannot re-export private module Billing\.Internal/)
+})
+
+test('uses remains available as a flat program identifier',async t => {
+  const p = project(t,{})
+  const source = `uses : Int
+uses = 42
+main : () -> Int
+main() = uses
+`
+  assert.equal(await p.run(source),42n)
+})
+
+test('a flat module can expose its own type constructors beside a same-named import',async t => {
+  const p = project(t,{'T':'module T export (x)\nx : Int\nx = 1\n'})
+  const source = `module X export (T(..), main)
+import T
+type T do A end
+main : () -> Int
+main() = T.x
+`
+  const file = p.write('X',source)
+  check(source,{filename:file,paths:[p.dir]})
+  const api = await import(pathToFileURL(build(file).path).href)
+  assert.equal(await api.main(),1n)
+})
+
+test('qualified names accept longer uppercase chains for modules, types and constructors',async t => {
+  const billing = `module Billing export (Refunds, main)
+  module Refunds export (Nested, main)
+    module Nested export (Deep, Thing(..), read)
+      module Deep export (value)
+        value : Int
+        value = 9
+      end
+      type Thing do C(Int) end
+      read : Thing -> Int
+      read(C(n)) = n
+    end
+    main : () -> Int
+    main() = Nested.read(Nested.C(Nested.Deep.value))
+  end
+  main : () -> Int
+  main() = Refunds.Nested.read(Refunds.Nested.C(Refunds.Nested.Deep.value))
+end
+`
+  const p = project(t,{'Billing':billing})
+  const api = await import(pathToFileURL(build(p.write('Billing',billing)).path).href)
+  assert.equal(await api.main(),9n)
+})
+
+test('parents and siblings can read nested record fields exposed with (..)',async t => {
+  const billing = `module Billing export (Refunds, main)
+  module Internal export (T(..), make)
+    type T = { n: Int }
+    make : Int -> T
+    make(n) = { n: n }
+  end
+  module Refunds export (read)
+    read : () -> Int
+    read() = Internal.make(1).n
+  end
+  main : () -> Int
+  main() = Refunds.read()
+end
+`
+  const p = project(t,{'Billing':billing})
+  const api = await import(pathToFileURL(build(p.write('Billing',billing)).path).href)
+  assert.equal(await api.main(),1n)
+})
+
+test('cycle detection is independent of entry point for check and build',t => {
+  const falseCycle = project(t,{
+    'A':'module A export (x)\nimport B.C\nx : Int\nx = B.C.y\n',
+    'B':`module B export (C)
+  import A
+  module C export (y)
+    y : Int
+    y = 1
+  end
+end
+`,
+  })
+  for (const entry of ['A','B']) {
+    const file = falseCycle.write(entry,readFileSync(join(falseCycle.dir,entry+'.crk'),'utf8'))
+    check(readFileSync(file,'utf8'),{filename:file,paths:[falseCycle.dir]})
+    build(file)
+  }
+
+  const cycle = project(t,{
+    'A2':'module A2 export (x)\nimport B2\nx : Int\nx = B2.C.y\n',
+    'B2':`module B2 export (C)
+  module C export (y)
+    import A2
+    y : Int
+    y = A2.x
+  end
+end
+`,
+  })
+  for (const entry of ['A2','B2']) {
+    const file = cycle.write(entry,readFileSync(join(cycle.dir,entry+'.crk'),'utf8'))
+    assert.throws(() => check(readFileSync(file,'utf8'),{filename:file,paths:[cycle.dir]}),
+      /import cycle A2 -> B2 -> B2\.C -> A2/)
+    assert.throws(() => build(file),/import cycle A2 -> B2 -> B2\.C -> A2/)
+  }
+})
+
+test('verify keys checks by declaration and ignores uninstalled parent tests',async t => {
+  const billingSource = `module Billing export (Refunds)
+  test "parent" do expect 1 == 2 end
+  module Refunds export (total)
+    test "child" do expect 2 == 2 end
+    total : () -> Int
+    total() = 2
+  end
+end
+`
+  const p = project(t,{'Billing':billingSource})
+  const billing = await verify(join(p.dir,'Billing.crk'),{cases:2})
+  const named = billing.checks.filter(c => ['parent','child'].includes(c.name))
+  assert.deepEqual(named.map(c => [c.name,c.status]),[['parent','Failed'],['child','Passed']])
+
+  p.write('Main',`import Billing.Refunds
+main : () -> Int
+main() = Billing.Refunds.total()
+`)
+  const direct = await verify(join(p.dir,'Main.crk'),{cases:2})
+  const directNamed = direct.checks.filter(c => ['parent','child'].includes(c.name))
+  assert.deepEqual(directNamed.map(c => [c.name,c.status]),[['child','Passed']])
 })
 
 test('nested module errors keep their tags and diagnostic details',async t => {

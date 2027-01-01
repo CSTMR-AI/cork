@@ -112,7 +112,7 @@ export function emitChecked({tree,graph},filename,options) {
     const items = slices.get(m)
     for (const d of items.filter(d=>d.kind === 'foreign'))
       d.adapter = adapter(d,m.file,out,graph.origins)
-    const direct = [...new Set([...m.imports.values()].map(i => i.dep).concat(m.children))]
+    const direct = [...new Set([...m.imports.values()].map(i => i.dep).concat(m.children,...(m.qualifiers || [])))]
     for (const dep of direct) emitRecord(dep)
     const imports = direct.map(dep => chunks.get(dep))
     const deps = new Set(imports.flatMap(c => [...c.deps,c]))

@@ -16,7 +16,7 @@ export function textValue(literal) {
 export const reserved = new Set(`and attempt attempts cleanup contract do else end ensure error expect
 export fail fails false for foreign given if implement import integration
 interface law match module needs not opaque or parallel provider race
-retry service state succeeds test then true type uses when with`.split(/\s+/))
+retry service state succeeds test then true type when with`.split(/\s+/))
 
 const lexeme = /[ \t]+|#[^\r\n]*|\r?\n|[A-Za-z]\w*|\d+(?:\.\d+)?d?|"(?:[^"\\\r\n]|\\[^\r\n])*"?|->|==|!=|<=|>=|<>|\|>|\/\/|\.\.|[^]/gu
 const continuation = new Set('= -> , . : + - * // / % <> == != < > <= >= and or not |> then else if fail when given needs fails with for expect'.split(' '))

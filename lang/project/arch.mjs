@@ -12,6 +12,12 @@ function git(root,args) {
   return spawnSync('git',['-C',root,...args],{encoding:'utf8'})
 }
 
+function gitTop(root) {
+  const result = git(root,['rev-parse','--show-toplevel'])
+  if (result.status !== 0) throw new Error((result.stderr || result.stdout).trim() || 'cannot find git top level from '+root)
+  return result.stdout.trim()
+}
+
 function unique(values) {
   return [...new Set(values)].sort(compare)
 }
@@ -27,6 +33,7 @@ export function extract(files = {}) {
       visible: parent ? parent.visible && !!header && parent.exports.includes(header.id) : true,
       parent: parent?.name || null,
       exports: header?.entries?.map(entry => entry.id) || [],
+      exposed: header?.entries?.filter(entry => entry.expose).map(entry => entry.id) || [],
       dependencies: [],
     }
     modules.push(record)
@@ -37,6 +44,7 @@ export function extract(files = {}) {
     }
     record.dependencies = unique(record.dependencies)
     record.exports = unique(record.exports)
+    record.exposed = unique(record.exposed)
     return record
   }
   for (const [file,text] of Object.entries(files)) {
@@ -67,11 +75,13 @@ export function diff(baseModules,currentModules) {
   for (const [name,module] of base) if (!current.has(name)) modules.push({...module,kind:'removed'})
   const exports = {added:[],removed:[]}
   const dependencies = {added:[],removed:[]}
+  const exposed = {added:[],removed:[]}
   for (const [name,module] of current) {
     const before = base.get(name)
     if (!before) continue
     const moduleExports = {added:[],removed:[]}
     const moduleDependencies = {added:[],removed:[]}
+    const moduleExposed = {added:[],removed:[]}
     const beforeExports = new Set(before.exports)
     const afterExports = new Set(module.exports)
     for (const id of module.exports) if (!beforeExports.has(id)) moduleExports.added.push(name+'.'+id)
@@ -80,12 +90,19 @@ export function diff(baseModules,currentModules) {
     const afterDependencies = new Set(module.dependencies)
     for (const dep of module.dependencies) if (!beforeDependencies.has(dep)) moduleDependencies.added.push(name+' -> '+dep)
     for (const dep of before.dependencies) if (!afterDependencies.has(dep)) moduleDependencies.removed.push(name+' -> '+dep)
+    const beforeExposed = new Set(before.exposed || [])
+    const afterExposed = new Set(module.exposed || [])
+    for (const id of module.exposed || []) if (!beforeExposed.has(id)) moduleExposed.added.push(name+'.'+id+'(..)')
+    for (const id of before.exposed || []) if (!afterExposed.has(id)) moduleExposed.removed.push(name+'.'+id+'(..)')
     exports.added.push(...moduleExports.added)
     exports.removed.push(...moduleExports.removed)
     dependencies.added.push(...moduleDependencies.added)
     dependencies.removed.push(...moduleDependencies.removed)
+    exposed.added.push(...moduleExposed.added)
+    exposed.removed.push(...moduleExposed.removed)
     if (moduleExports.added.length + moduleExports.removed.length +
-        moduleDependencies.added.length + moduleDependencies.removed.length > 0)
+        moduleDependencies.added.length + moduleDependencies.removed.length +
+        moduleExposed.added.length + moduleExposed.removed.length > 0)
       modules.push({...module,kind:'changed'})
   }
   const moduleSection = section(modules)
@@ -93,7 +110,9 @@ export function diff(baseModules,currentModules) {
   exports.removed = unique(exports.removed)
   dependencies.added = unique(dependencies.added)
   dependencies.removed = unique(dependencies.removed)
-  return {modules:moduleSection,exports,dependencies}
+  exposed.added = unique(exposed.added)
+  exposed.removed = unique(exposed.removed)
+  return {modules:moduleSection,exports,dependencies,exposed}
 }
 
 export function fanIn(modules) {
@@ -125,15 +144,15 @@ function currentSnapshot(config) {
 }
 
 function baseSnapshot(config,ref) {
-  const source = gitPath(relative(config.root,config.source))
-  const args = ['ls-tree','-r','--name-only',ref]
-  if (source && source !== '.') args.push('--',source)
-  const tree = git(config.root,args)
+  const top = gitTop(config.root)
+  const source = gitPath(relative(top,config.source))
+  const args = ['ls-tree','-r','--name-only',ref,'--',source]
+  const tree = git(top,args)
   if (tree.status !== 0) throw new Error((tree.stderr || tree.stdout).trim() || 'cannot read git ref '+ref)
   const files = {}
   for (const file of tree.stdout.trim().split('\n')) {
     if (!file.endsWith('.crk')) continue
-    const shown = git(config.root,['show',ref+':'+file])
+    const shown = git(top,['show',ref+':'+file])
     if (shown.status !== 0) throw new Error((shown.stderr || shown.stdout).trim() || 'cannot read '+file+' at '+ref)
     files[file] = shown.stdout
   }
@@ -144,6 +163,7 @@ export function formatDiff(result) {
   const lines = [`Architecture diff --base ${result.base}`]
   const changed = result.dependencies.added.length || result.dependencies.removed.length ||
     result.exports.added.length || result.exports.removed.length ||
+    result.exposed?.added.length || result.exposed?.removed.length ||
     result.modules.added.length || result.modules.removed.length || result.modules.changed.length
   if (!changed) {
     lines.push('No architecture changes.')
@@ -156,6 +176,9 @@ export function formatDiff(result) {
   lines.push('exports')
   for (const name of result.exports.added) lines.push('+ export '+name)
   for (const name of result.exports.removed) lines.push('- export '+name)
+  lines.push('representations')
+  for (const name of result.exposed?.added || []) lines.push('+ representation '+name)
+  for (const name of result.exposed?.removed || []) lines.push('- representation '+name)
   lines.push('dependencies')
   for (const name of result.dependencies.added) lines.push('+ dependency '+name)
   for (const name of result.dependencies.removed) lines.push('- dependency '+name)

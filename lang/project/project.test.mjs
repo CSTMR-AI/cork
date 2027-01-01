@@ -71,6 +71,55 @@ test('independent roots share one stable link for an explicitly imported leaf',a
   assert.throws(()=>build(file('lib/Weight.crk'),{out:first.out}),/managed project output/)
 })
 
+test('project builds, checks and rebuilds nested module output names',async t=>{
+  const {root,file,write} = fixture(t)
+  write('crk.json',JSON.stringify({version:1,source:'src',out:'generated'}))
+  write('src/Billing.crk',`module Billing export (Refunds, main)
+  module Refunds export (total)
+    total : () -> Int
+    total() = 42
+  end
+  main : () -> Int
+  main() = Refunds.total()
+end
+`)
+  const first = buildProject(root)
+  assert.ok(first.written.includes('Billing.Refunds.js'))
+  assert.ok(first.written.includes('Billing.Refunds.d.ts'))
+  const api = await import(pathToFileURL(join(first.out,'Billing.js')).href+'?v=1')
+  assert.equal(await api.main(),42n)
+  assert.deepEqual(buildProject(root).unchanged,first.written)
+  assert.equal(buildProject(root,{check:true}).current,true)
+
+  write('src/Billing.crk',`module Billing export (Refunds, main)
+  module Refunds export (total)
+    total : () -> Int
+    total() = 43
+  end
+  main : () -> Int
+  main() = Refunds.total()
+end
+`)
+  const stale = buildProject(root,{check:true})
+  assert.equal(stale.current,false)
+  assert.ok(stale.pending.write.includes('Billing.Refunds.js'))
+  const rebuilt = buildProject(root)
+  const refunds = await import(pathToFileURL(join(rebuilt.out,'Billing.Refunds.js')).href+'?v=2')
+  assert.equal(await refunds.total(),43n)
+})
+
+test('project discovery and revision include uses-only dependencies',async t=>{
+  const {root,write} = fixture(t)
+  write('crk.json',JSON.stringify({version:1,source:'src',out:'generated',paths:['deps']}))
+  write('deps/Listed.crk','module Listed export (value)\nvalue : Int\nvalue = 1\n')
+  write('src/Consumer.crk','module Consumer export (answer)\nuses Listed\nanswer : Int\nanswer = 1\n')
+  const first = buildProject(root)
+  assert.equal(first.modules.length,2)
+  write('deps/Listed.crk','module Listed export (value)\nvalue : Int\nvalue = 2\n')
+  const second = buildProject(root)
+  assert.ok(second.written.includes('Listed.js'))
+})
+
 test('failed checks and collisions leave artifacts intact and stale cleanup honours ownership',async t=>{
   const {root,file,write} = fixture(t)
   init(root)

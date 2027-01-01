@@ -72,8 +72,9 @@ test('diagnose extra end, stray operators and malformed text', () => {
   assert.throws(() => parse('f = _'),/name/)
 })
 
-test('uses is reserved and module blocks affect layout like do blocks', () => {
-  assert.equal(reserved.has('uses'),true)
+test('uses is contextual and module blocks affect layout like do blocks', () => {
+  assert.equal(reserved.has('uses'),false)
+  assert.deepEqual(parse('uses : Int\nuses = 42').map(d => d.kind),['sig','eq'])
   const tokens = layout(tokenize(`module Outer export (Inner)
 module Inner export (value)
 value : Int

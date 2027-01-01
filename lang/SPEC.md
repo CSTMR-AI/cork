@@ -58,6 +58,8 @@ retry service state succeeds test then true type when with
 
 A reserved word cannot be a name, with one exception. A record field may be spelled like a reserved word, so that data from JavaScript with a field such as `type` or `state` can be described. The scanner reads a reserved word as a field name directly after the selection dot, and directly before a colon inside braces. Labels, binders and all other names stay restricted.
 
+`uses` is contextual, not reserved. In declaration position it is read as a dependency declaration when the next token is an uppercase name; elsewhere `uses` is an ordinary lowercase name.
+
 Built-in names such as `Clock`, `each`, `snapshot` and `of` are ordinary names that the prelude defines (§3.2). Test-only names remain restricted to tests.
 
 A number starts with one or more decimal digits. It may have a decimal point followed by more digits. A final `d` makes either form a Decimal. Otherwise a point indicates Float and its absence indicates Int. The minus sign is a separate token.

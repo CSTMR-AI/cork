@@ -96,6 +96,19 @@ test('diff reports added and removed modules, exports and dependencies',()=>{
   assert.deepEqual(result.dependencies.removed,[])
 })
 
+test('diff reports representation exposure changes',()=>{
+  const base = extract({
+    'src/App.crk':'module App export (T)\ntype T do C(Int) end\n',
+  }).modules
+  const current = extract({
+    'src/App.crk':'module App export (T(..))\ntype T do C(Int) end\n',
+  }).modules
+  const result = diff(base,current)
+  assert.deepEqual(result.exports,{added:[],removed:[]})
+  assert.deepEqual(result.exposed,{added:['App.T(..)'],removed:[]})
+  assert.deepEqual(result.modules.changed,['App'])
+})
+
 test('archCli prints a human diff and one JSON object against a base git ref',async t=>{
   const {root,write} = fixture(t)
   write('crk.json','{"version":1,"source":"src","out":"generated"}\n')
@@ -120,6 +133,30 @@ test('archCli prints a human diff and one JSON object against a base git ref',as
   assert.equal(json.rows.length,1)
   const report = JSON.parse(json.rows[0])
   assert.equal(report.base,base)
+  assert.deepEqual(report.dependencies.added,['App -> Shared'])
+})
+
+test('archCli reads a base ref for a project in a git subdirectory',async t=>{
+  const {root,write} = fixture(t)
+  write('proj/crk.json','{"version":1,"source":"src","out":"generated"}\n')
+  write('proj/src/Shared.crk','module Shared export (answer)\nanswer : Int\nanswer = 40\n')
+  write('proj/src/App.crk','module App export (answer)\nanswer : Int\nanswer = 2\n')
+  git(root,['init','-q'])
+  git(root,['config','user.name','Cork Tests'])
+  git(root,['config','user.email','tests@example.invalid'])
+  git(root,['add','-A'])
+  git(root,['commit','-q','-m','base'])
+  const base = git(root,['rev-parse','HEAD'])
+  write('proj/src/App.crk','module App export (answer)\nimport Shared\nanswer : Int\nanswer = Shared.answer + 2\n')
+
+  const human = await run(['arch','diff','--base',base,join(root,'proj')])
+  assert.equal(human.status,0)
+  assert.equal(human.errors.length,0)
+  assert.match(human.rows.join('\n'),/\+ dependency App -> Shared/)
+
+  const json = await run(['arch','diff','--base',base,join(root,'proj'),'--json'])
+  assert.equal(json.status,0)
+  const report = JSON.parse(json.rows[0])
   assert.deepEqual(report.dependencies.added,['App -> Shared'])
 })
 

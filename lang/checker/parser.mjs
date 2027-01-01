@@ -42,7 +42,12 @@ function read(tokens, raw, parts) {
   }
   function qualified() {
     const first = upper()
-    return eat('.') ? first + '.' + upper() : first
+    let id = first
+    while (eat('.')) {
+      if (!/^[A-Z]/.test(peek())) error(at(),'expected a name')
+      id += '.' + upper()
+    }
+    return id
   }
   function constraint() {
     const pos = at(), id = qualified()
@@ -350,9 +355,14 @@ function read(tokens, raw, parts) {
       return node('lambda',{ params:[id],body:expr() })
     }
     let id = name(/^[a-zA-Z]/)
-    if ((/^[A-Z]/.test(id) || id === 'state') && eat('.')) {
-      id += '.' + name()
-      if (/^[A-Z]\w*\.[A-Z]/.test(id) && eat('.')) id += '.' + lower()
+    if (/^[A-Z]/.test(id) || id === 'state') {
+      while (eat('.')) {
+        if (/^[A-Z]/.test(peek())) id += '.' + upper()
+        else {
+          id += '.' + name()
+          break
+        }
+      }
     }
     if (id === 'Clock.timeout') {
       take('(')
@@ -408,7 +418,10 @@ function read(tokens, raw, parts) {
       if (entries?.length === 0) error(pos,'empty import list')
       return { ...pos,kind:'import',id,entries }
     }
-    if (eat('uses')) return { ...pos,kind:'uses',ids:commas(() => qualified()) }
+    if (peek() === 'uses' && /^[A-Z]/.test(peek(1))) {
+      take('uses')
+      return { ...pos,kind:'uses',ids:commas(() => qualified()) }
+    }
     if (eat('foreign')) {
       const path = name(/^"/)
       take('do')
