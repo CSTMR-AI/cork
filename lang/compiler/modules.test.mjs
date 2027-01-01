@@ -551,6 +551,42 @@ end
   assert.equal(await api.main(),9n)
 })
 
+test('an exposed constructor cannot grant access to a same-named nested record',t => {
+  const p = project(t,{Billing:`module Billing export (Payments)
+  module Payments export (Secret, Tag(..), make, read)
+    opaque type Secret = { amount: Int }
+    type Tag do Secret end
+    make : Int -> Secret
+    make(n) = { amount: n }
+    read : Secret -> Int
+    read(x) = x.amount
+  end
+end
+`})
+  const header = 'import Billing.Payments\n'
+  p.check(header+`tag : () -> Billing.Payments.Tag
+tag() = Billing.Payments.Secret
+amount : () -> Int
+amount() = Billing.Payments.read(Billing.Payments.make(42))
+`)
+  for (const body of [
+    'forge : () -> Billing.Payments.Secret\nforge() = { amount: 42 }',
+    'read : Billing.Payments.Secret -> Int\nread(x) = x.amount',
+    'read : Billing.Payments.Secret -> Int\nread({ amount: n }) = n',
+    'edit : Billing.Payments.Secret -> Billing.Payments.Secret\nedit(x) = { x | amount: 42 }',
+  ]) assert.throws(() => p.check(header+body),/hidden record Billing\.Payments\.Secret/,body)
+})
+
+test('listed constructors do not expose fields of a bare record export',t => {
+  const p = project(t,{Types:`module Types export (Box, Tag(..))
+type Box = { n: Int }
+type Tag do Box end
+`})
+  const header = 'import Types (Box, Tag(..))\n'
+  p.check(header+'tag : Tag\ntag = Box')
+  assert.throws(() => p.check(header+'x : Box\nx = { n: 1 }'),/hidden record Types\.Box/)
+})
+
 test('parents and siblings can read nested record fields exposed with (..)',async t => {
   const billing = `module Billing export (Refunds, main)
   module Internal export (T(..), make)

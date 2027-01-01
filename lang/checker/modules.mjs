@@ -366,20 +366,21 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
         const exported = (owner.header?.entries || []).map(e => e.id).join(', ')
         error(d,`cannot import private module ${dep.name} (owner ${owner.name} exports (${exported}))`)
       }
-      for (const item of dep.exports.values()) if (item.exposed) m.records.add(item.key)
     }
     for (const item of m.exports.values()) {
       if (item.space === 'module' && !item.owner.visible && item.owner.parent !== m)
         error(m.header,'cannot re-export private module '+item.owner.name)
     }
+    // Direct imports and re-exports use the same resolved module bindings.
+    // A constructor can share a link key with a different type.
     const exposed = new Set()
     function exposeRecords(module) {
       if (!module || exposed.has(module)) return
       exposed.add(module)
       for (const item of module.exports.values()) {
         if (!item.exposed) continue
-        if (item.d?.kind === 'data') m.records.add(item.key)
-        else if (item.d?.kind === 'module' && item.owner) exposeRecords(item.owner)
+        if (item.space === 'type' && item.d.kind === 'data') m.records.add(item.key)
+        else if (item.space === 'module') exposeRecords(item.owner)
       }
     }
     for (const item of m.scope.values()) {

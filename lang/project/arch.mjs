@@ -36,32 +36,43 @@ function architecture(m,origins) {
     const id = /^[A-Z]/.test(t.name) ? name(t.name) : t.name
     return [id,t.args.map(type),t.params?.map(p => [p.label,!!p.block])]
   }
+  const requirement = r => [name(r.id),type(r.type)]
   function signature(d) {
+    if (d.kind === 'data') return [d.vars,d.opaque]
+    if (d.kind === 'interface') return [d.variable,d.parents.map(requirement)]
     if (d.kind === 'sig') return [type(d.type),
-      d.requirements.map(r => [name(r.id),type(r.type)]),unique(d.needs.map(name)),unique(d.fails.map(name))]
+      d.requirements.map(requirement),unique(d.needs.map(name)),unique(d.fails.map(name))]
     if (d.kind === 'provider') return [name(d.service),unique(d.needs.map(name))]
     if (d.args) return d.args.map(type)
   }
-  // Group exported members under their declaration.
+  // Group members under the resolved declaration. Keep the type head
+  // comparable even when one revision hides its fields or constructors.
   const declarations = new Map([...m.exports.values()].map(item => [item.d,item.id]))
   for (const item of m.exports.values()) {
     const id = declarations.get(item.parent) ?? item.id
-    if (!bindings.has(id)) bindings.set(id,[])
-    const add = (...parts) => bindings.get(id).push(JSON.stringify(parts))
+    if (!bindings.has(id)) bindings.set(id,{signature:[],representation:[]})
+    const binding = bindings.get(id)
+    if (item.parent?.kind === 'data') {
+      binding.representation.push(JSON.stringify(['constructor',item.id,signature(item.d)]))
+      continue
+    }
     const kind = item.d.kind === 'sig' ? (constants.has(item.d.id) ? 'const' : 'fn') : item.d.kind
-    add(item.space,kind,item.owner.name,item.id,signature(item.d))
+    binding.signature.push(JSON.stringify([item.space,kind,item.owner.name,item.id,signature(item.d)]))
     if (item.space === 'module') dependencies.push(item.owner.name)
     else if (!item.parent && item.exposed) {
       exposed.push(id)
-      for (const field of item.d.fields || []) add('field',field.id,type(field.value))
+      for (const field of item.d.fields || [])
+        binding.representation.push(JSON.stringify(['field',field.id,type(field.value)]))
     }
     if (item.space === 'service')
-      for (const method of item.d.methods) if (method.kind === 'sig') add('method',method.id,signature(method))
+      for (const method of item.d.methods) if (method.kind === 'sig')
+        binding.signature.push(JSON.stringify(['method',method.id,signature(method)]))
   }
   const exports = unique(bindings.keys())
-  const identities = Object.fromEntries(exports.map(id => [id,unique(bindings.get(id)).join('|')]))
+  const identities = Object.fromEntries(exports.map(id => [id,unique(bindings.get(id).signature).join('|')]))
+  const representations = Object.fromEntries(exposed.map(id => [id,unique(bindings.get(id).representation).join('|')]))
   return {name:m.name,shortName:m.shortName,file:m.file,visible:m.visible,parent:m.parent?.name || null,
-    exports,identities,exposed:unique(exposed),dependencies:unique(dependencies)}
+    exports,identities,representations,exposed:unique(exposed),dependencies:unique(dependencies)}
 }
 
 function diskSource(file) {
@@ -144,8 +155,9 @@ export function diff(baseModules,currentModules) {
     const beforeExposed = new Set(before.exposed || [])
     const afterExposed = new Set(module.exposed || [])
     // A switch between T and T(..) already has its own representation delta.
-    const changed = module.exports.filter(id => beforeExports.has(id) &&
-      beforeExposed.has(id) === afterExposed.has(id) && before.identities?.[id] !== module.identities?.[id])
+    const changed = module.exports.filter(id => beforeExports.has(id) && (
+      before.identities?.[id] !== module.identities?.[id] ||
+      beforeExposed.has(id) && afterExposed.has(id) && before.representations?.[id] !== module.representations?.[id]))
     for (const id of changed) (exports.changed ??= []).push(name+'.'+id)
     for (const id of module.exposed || []) if (!beforeExposed.has(id)) moduleExposed.added.push(name+'.'+id+'(..)')
     for (const id of before.exposed || []) if (!afterExposed.has(id)) moduleExposed.removed.push(name+'.'+id+'(..)')

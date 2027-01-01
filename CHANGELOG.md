@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- An exported constructor no longer exposes the fields of a separate record with the same name. [Move direct field access into the defining module](docs/migration.md#move-hidden-record-access-into-the-defining-module) before upgrading.
+- `cork arch diff` reports changes to exported type parameters, opacity and interface requirements, even when the public members stay the same.
 - A type and a nested module in the same scope must have different names. Rename one and update its references before rebuilding M1 projects.
 - Cork reserves `Prelude` for the implicit module. [Rename any preview module called Prelude](docs/migration.md#rename-a-preview-module-called-prelude) before upgrading.
 - Provider bindings accept dotted module paths on both sides.

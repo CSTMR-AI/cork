@@ -90,8 +90,12 @@ A larger module can declare indented inner modules. `module Billing export (Refu
 
 Choose distinct names for a type and a nested module in the same scope. Declaring both as `Charge` gives `name collision Charge`, even when the header omits that name. Cork reserves the module name `Prelude` at every level so `Prelude.Clock.now()` always refers to the built-in clock.
 
+An exported constructor can share a name with a hidden record. If `Tag(..)` exports a constructor called `Secret`, you can use it to make a `Tag`. Only the module that defines an opaque record called `Secret` can construct that record or read its fields.
+
 `import Charge (rate)` makes both `rate()` and `Charge.rate()` available. If a nested module in scope is also named `Charge`, the checker reports `ambiguous qualifier Charge`. Rename the nested module and update its calls, or remove the import if you only need the nested module.
 
 A module can also declare `uses Billing.Refunds` to make that dependency available for qualified references. When `uses` is present, declare each import there. Both sides of a provider binding can use a dotted module name, as in `with Billing.Payments.Charge = Billing.Payments.fixed do`. `cork check` warns when a module has high fan-in, and `cork arch diff --base REF` compares modules, visibility, exports and dependencies against a git ref. Hiding a parent also marks its public descendants as private. Both snapshots must resolve imports and names. A local service call adds no dependency on a module with the same name.
 
 Changing an exported function's parameter or return type changes its signature. Replacing `fee() = 42` with the constant `fee = 42` also changes the export. For a function in `Billing.Payments`, the diff prints `~ export Billing.Payments.fee` and lists the name in `exports.changed` with `--json`.
+
+The diff also reports type parameters, opacity and interface requirements. Adding a parameter to a type changes its public signature even if the module hides all its fields. Editing just those hidden fields leaves the signature unchanged.

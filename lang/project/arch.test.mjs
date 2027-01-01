@@ -651,3 +651,59 @@ ${body}
 `}).modules
   assert.deepEqual(diff(snapshot(''),snapshot('fee : Int\nfee = 42')).modules.changed,[])
 })
+
+function payments(declaration,entry = 'Fee') {
+  return `module Billing export (Payments)
+  module Payments export (${entry})
+    ${declaration}
+  end
+end
+`
+}
+
+test('arch diff reports a type parameter even when no constructor uses it',async t=>{
+  const before = payments('type Fee do Charge(Int) end')
+  const after = payments('type Fee(a) do Charge(Int) end')
+  const report = await checkedArchDiff(t,before,after)
+  assert.deepEqual(report.exports,{added:[],removed:[],changed:['Billing.Payments.Fee']})
+  assert.deepEqual(report.modules.changed,['Billing.Payments'])
+  assert.match(formatDiff(report),/~ export Billing\.Payments\.Fee/)
+})
+
+test('arch diff reports a new interface requirement with unchanged operations',async t=>{
+  const before = payments('interface Fee(a) do fee : a -> Int end')
+  const after = payments('interface Fee(a) given Ord(a) do fee : a -> Int end')
+  const report = await checkedArchDiff(t,before,after)
+  assert.deepEqual(report.exports,{added:[],removed:[],changed:['Billing.Payments.Fee']})
+  assert.deepEqual(report.modules.changed,['Billing.Payments'])
+  assert.match(formatDiff(report),/~ export Billing\.Payments\.Fee/)
+})
+
+test('arch diff compares public type parameters independently of field exposure',()=>{
+  const snapshot = (entry,vars) => extract({'Billing.crk':payments(`type Fee${vars} = { n: Int }`,entry)}).modules
+  for (const entry of ['Fee','Fee(..)']) {
+    const base = snapshot(entry,'(a)')
+    assert.deepEqual(diff(base,snapshot(entry,'(a, b)')).exports.changed,['Billing.Payments.Fee'])
+  }
+  const both = diff(snapshot('Fee',''),snapshot('Fee(..)','(a)'))
+  assert.deepEqual(both.exposed.added,['Billing.Payments.Fee(..)'])
+  assert.deepEqual(both.exports.changed,['Billing.Payments.Fee'])
+})
+
+test('arch diff distinguishes opacity from edits to a hidden representation',()=>{
+  const snapshot = declaration => extract({'Billing.crk':payments(declaration)}).modules
+  const base = snapshot('opaque type Fee = { n: Int }')
+  assert.deepEqual(diff(base,snapshot('opaque type Fee = { n: Text }')).modules.changed,[])
+  assert.deepEqual(diff(base,snapshot('type Fee = { n: Int }')).exports.changed,['Billing.Payments.Fee'])
+})
+
+test('interface parents use resolved names across imports and linker keys',()=>{
+  const snapshot = (parent,comment = '') => extract({
+    'Rules.crk':'module Rules export (Rate)\ninterface Rate(a) do rate : a -> Int end\n',
+    'Billing.crk':payments(`import Rules (Rate)
+    interface Fee(a) given ${parent}(a) do fee : a -> Int end ${comment}`),
+  }).modules
+  const base = snapshot('Rate')
+  assert.deepEqual(diff(base,snapshot('Rules.Rate','# __')).modules.changed,[])
+  assert.deepEqual(diff(base,snapshot('Ord')).exports.changed,['Billing.Payments.Fee'])
+})

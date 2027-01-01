@@ -22,6 +22,14 @@ Some M1 development builds accepted a nested module named `Prelude`. Cork now re
 
 To roll back, restore the previous source, compiler pin and generated files together.
 
+## Move hidden record access into the defining module
+
+Preview 3 could accept direct access to a hidden record when another type exported a constructor with the same name. This affects flat imports as well as nested imports in M1. Check for `hidden record` diagnostics with `cork check --suggest --json`.
+
+Keep the constructor for its own type. Move record literals, updates, field reads and record patterns into the module that defines the record. Export functions that create valid values and return the information callers need. For example, replace a caller's `{ amount: 42 }` with `Billing.Payments.make(42)` after defining and exporting `make` there.
+
+You can make these edits on the previous compiler. Run `cork check`, `cork verify --all --fresh` and `cork build` on both versions. Retain the prior pin until migration is complete. To roll back, restore the prior source, compiler and generated files together.
+
 ## Evaluate preview 3
 
 Keep existing source and manifests unchanged for the first comparison. Record the exact compiler digest with `cork version --json`, especially for preview 2 and research builds that share a version. Compare both toolchains on identical inputs in separate copies. Run fresh verification and independent application tests. Check generated host bindings, failure results and the order of external calls. The fix for a foreign method named `decode` keeps the JavaScript callback name intact.
