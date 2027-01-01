@@ -17,6 +17,8 @@
   <a href="docs/getting-started.md">Get started</a> ·
   <a href="lang/playground/README.md">Playground</a> ·
   <a href="docs/README.md">Docs</a> ·
+  <a href="docs/syntax.md">Syntax reference</a> ·
+  <a href="docs/idioms.md">Cork idioms</a> ·
   <a href="docs/stability.md">Stability Charter</a> ·
   <a href="docs/adoption.md">Use with TypeScript</a> ·
   <a href="CONTRIBUTING.md">Contribute</a>

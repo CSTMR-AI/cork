@@ -2,6 +2,8 @@
 
 A customer has pasted a name with spaces around it. We want a tidy salutation and we need to keep the space inside “Sam Lee”.
 
+As you read, look up individual forms in the [syntax reference](syntax.md) or find a familiar task in [Cork idioms](idioms.md).
+
 ~~~crk
 import Text
 

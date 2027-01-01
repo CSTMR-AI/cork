@@ -10,6 +10,9 @@ These guides describe the **0.1.0-preview.3** package on `develop`, including un
 
 [Get started](getting-started.md) runs a first program and breaks it twice. Then [read a program](language.md), [model its data](types.md) and [declare effects and failures](effects.md). Follow the [card order lessons](#learn-by-changing-a-card-order) or pick a project in the [examples gallery](examples.md).
 
+- [Syntax reference](syntax.md) shows how to write each form, from literals to service contracts.
+- [How do I write this in Cork?](idioms.md) covers everyday idioms with starting points for TypeScript and Python developers.
+
 ### Use Cork with an agent
 
 [Start with an agent](prompts.md) gives you seven prompts, a first program and a way to check the answer. Set up [editors and coding agents](tooling.md) for a project. [Rewrite my application in Cork](prompts.md#rewrite-my-application-in-cork) asks an agent to migrate every user journey and account for the remaining host code.
@@ -44,7 +47,9 @@ These guides describe the **0.1.0-preview.3** package on `develop`, including un
 
 | Find | Read | Ask the compiler |
 | --- | --- | --- |
-| Syntax and rules | [Specification](../lang/SPEC.md) | `cork learn` |
+| Syntax and precedence | [Syntax reference](syntax.md) | `cork learn` |
+| Everyday programming patterns | [Cork idioms](idioms.md) | `cork find "filter"` |
+| Language rules | [Specification](../lang/SPEC.md) | `cork learn` |
 | Worked programs | [Samples](../lang/SAMPLES.md) | `cork examples checkout` |
 | Commands and manifests | [Compiler reference](../lang/README.md) | `cork help build` |
 | Data and operations | [Standard library](../lang/stdlib/README.md) | `cork find "round money"` |

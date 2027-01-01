@@ -12,6 +12,7 @@ const chapters = [
   ]],
   ['Learn Cork', [
     ['language','Read a program'],
+    ['idioms','Cork idioms'],
     ['types','Model the data'],
     ['effects','Effects and failures'],
     ['testing','Tests and laws'],
@@ -29,6 +30,7 @@ const chapters = [
     ['troubleshooting','Troubleshooting']
   ]],
   ['Reference', [
+    ['syntax','Syntax reference'],
     ['cli','CLI commands',null],
     ['compiler','Projects and builds','lang/README.md'],
     ['standard-library','Standard library','lang/stdlib/README.md'],
