@@ -67,9 +67,9 @@ Keeping a small, explicit service interface makes it possible to [supply a test 
 
 These ideas are proposals. The current compiler provides no general rule that a decision must come from one policy or be consumed exactly once.
 
-- The [currency and capability proposals](roadmap.md#in-review) would distinguish amounts by currency and allow an export to impose a service bound. In the current conformance example, a plain `Money` value wraps an `Int`. The checker accepts addition even if the caller intended different currencies. A function’s existing `needs` clause describes its services.
+- The [currency and capability proposals](roadmap.md#next) would distinguish amounts by currency and allow an export to impose a service bound. In the current conformance example, a plain `Money` value wraps an `Int`. The checker accepts addition even if the caller intended different currencies. A function’s existing `needs` clause describes its services.
 - A decision could bind an amount, currency and destination to one operation. A design for single use would have to explain what happens after a timeout and restart.
-- The [proposed module card](roadmap.md#planned) could separate compiler facts, executable contracts and authored explanations, with a list of omitted details. Measure whether it reduces the context needed to make a correct change.
+- The [proposed module card](roadmap.md#later) could separate compiler facts, executable contracts and authored explanations, with a list of omitted details. Measure whether it reduces the context needed to make a correct change.
 - A proposed `cork impact` query could list callers, policies and checks affected by an edit. A searchable inventory of policies could help authors find existing decisions. Neither facility is a command in this build.
 
 The [design case studies](case-studies.md) describe how to compare these ideas with a TypeScript implementation and how to recognise when the simpler change is sufficient.

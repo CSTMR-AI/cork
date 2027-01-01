@@ -83,7 +83,7 @@ function header(active,base,repo) {
   return '<a class="skip" href="#main">Skip to content</a><header class="mast"><div class="frame nav">'+
     '<a class="logo" href="'+base+'index.html" aria-label="Cork home"><img src="'+base+'assets/mark.svg" width="42" height="42" alt="">cork</a>'+
     '<nav class="navlinks" id="navigation" aria-label="Main">'+nav('docs','Docs',guideStart)+nav('prompts','Prompts','docs/prompts.html')+nav('library','Library',libraryStart)+nav('playground','Playground',playground)+nav('downloads','Downloads','downloads.html')+
-    (repo?'<a href="'+escape(repo)+'">GitHub</a>':'')+'</nav>'+
+    (repo?'<a'+(active==='home'?' id="cta-github"':'')+' href="'+escape(repo)+'">GitHub</a>':'')+'</nav>'+
     '<div class="actions"><button class="search-trigger" aria-label="Search documentation" aria-haspopup="dialog">'+icon('search')+'<span>Search</span><kbd>Ctrl K</kbd></button>'+
     '<button class="icon-button theme" aria-label="Toggle dark mode" title="Toggle dark mode">'+icon('moon')+icon('sun')+'</button>'+
     '<button class="icon-button toggle" aria-controls="navigation" aria-expanded="false" aria-label="Toggle navigation">'+icon('menu')+icon('close')+'</button></div></div></header>'
@@ -111,7 +111,7 @@ export function layout({path,active,title,description,body,repo='',origin='',com
     '<meta property="og:title" content="'+escape(label)+'"><meta property="og:description" content="'+escape(description)+'">'+
     '<meta property="og:type" content="website"><meta name="theme-color" content="#fffaf1">'+
     '<meta name="twitter:card" content="summary_large_image"><meta property="og:image" content="'+escape(origin?origin+'/':base)+'assets/social-preview.png">'+
-    '<meta property="og:image:alt" content="Cork evolves. You set the pace. A typed language that compiles to JavaScript.">'+
+    '<meta property="og:image:alt" content="Cork · Architecture, checked by the compiler. A typed language that compiles to JavaScript.">'+
     (origin?'<link rel="canonical" href="'+escape(origin+'/'+path.replace(/index\.html$/,''))+'">':'')+
     '<link rel="icon" href="'+base+'assets/mark.svg" type="image/svg+xml">'+
     '<script src="'+base+'assets/theme.js"></script><link rel="stylesheet" href="'+base+'assets/style.css">'+

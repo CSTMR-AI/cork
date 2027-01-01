@@ -1,0 +1,13 @@
+[
+  {
+    "class": "A",
+    "decision_sections": [],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "Reconcile the preview 3 guides and CLI help with the published homepage, status badges and Mida experiment. No changes to Cork programs or generated contracts.",
+    "evidence": "Main describes the to-do proof as planned. The development build links to the working CLI and TypeScript comparison. The same 94 web URLs load Mida as on main, while added guides and portable pages omit it.",
+    "migration": "No source migration. Keep existing compiler pins and use the portable documentation ZIP for offline reading without Mida.",
+    "rollback": "Restore the previous site and guides from their pinned revision. Existing application builds need no changes.",
+    "regression": "site/test.mjs and site/browser.mjs check experiment targets, page coverage, content policies and milestone status."
+  }
+]

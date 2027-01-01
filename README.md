@@ -3,17 +3,26 @@
 </p>
 
 <h1 align="center">Cork</h1>
-<p align="center"><strong>Cork evolves. You set the pace.</strong></p>
+<p align="center"><strong>Architecture, checked by the compiler.</strong></p>
 
 <p align="center">
-  A typed language that compiles to JavaScript.<br>
-  Tell callers what a function needs and how it can fail. Cork checks the promise.<br>
+  Cork is a typed language that compiles to JavaScript.<br>
+  It is being built so that module boundaries, data ownership and protected decisions<br>
+  are part of what a program means, checked by the compiler,<br>
+  so AI coding agents and humans cannot quietly turn an application into a kluge.<br>
   Created by <a href="https://github.com/dgroch">Daniel Groch</a> · Backed by <a href="https://github.com/CSTMR-AI">CSTMR</a>
+</p>
+
+<p align="center">
+  <strong>Developer preview</strong> · <a href="docs/roadmap.md">Roadmap and status</a><br>
+  This development build includes the conformance suite, nested modules, owned tables and the to-do proof app.<br>
+  Currency-typed money and narrow capabilities are in review. Module cards are planned.
 </p>
 
 <p align="center">
   <a href="docs/prompts.md"><strong>Start with an agent</strong></a> ·
   <a href="docs/prompts.md#rewrite-my-application-in-cork">Rewrite my app</a> ·
+  <a href="docs/why-cork.md">Why Cork</a> ·
   <a href="docs/getting-started.md">Get started</a> ·
   <a href="lang/playground/README.md">Playground</a> ·
   <a href="docs/README.md">Docs</a> ·
@@ -126,6 +135,10 @@ end
 
 Returning the empty string every time would also satisfy that law. Keep the example. The example pins down one answer and the law checks a pattern across many inputs. Cork distinguishes passing examples, sampled laws and exhaustive checks.
 
+## Check a module boundary
+
+Try the [to-do proof app](docs/examples.md) on `develop`. Add a dependency cycle, import a private helper or write to another module’s table. Compare the diagnostics with the strict TypeScript version. For a change that compiles, inspect the [architecture diff and its limits](docs/modules.md#what-to-review-by-hand).
+
 ## Bring one module to a JavaScript project
 
 Keep your existing UI, database driver and deployment. Try the library starter first.
@@ -206,7 +219,7 @@ npm ci --ignore-scripts
 npm run docs:dev
 ~~~
 
-Open [127.0.0.1:4173](http://127.0.0.1:4173). For a portable copy run `npm run docs:build` and open `dist/index.html`. The [standalone playground](lang/playground/README.md) also fits in a single HTML file.
+Open [127.0.0.1:4173](http://127.0.0.1:4173). The web build (`npm run docs:build`) includes Mida analytics and A/B testing on selected pages, even when served locally. For a copy without Mida, use the [portable documentation ZIP](RELEASING.md). The [standalone playground](lang/playground/README.md) also fits in a single HTML file.
 
 ## Help make a better error message
 
