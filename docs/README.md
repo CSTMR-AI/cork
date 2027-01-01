@@ -8,7 +8,7 @@ These guides describe the **0.2.0-preview.3** development package, including unr
 
 ### Learn Cork yourself
 
-[Get started](getting-started.md) runs a first program and breaks it twice. Then [read a program](language.md), [model its data](types.md) and [declare effects and failures](effects.md). Follow the [card order lessons](#learn-by-changing-a-card-order) or pick a project in the [examples gallery](examples.md).
+[Get started](getting-started.md) ([Español](getting-started-es.md)) runs a first program and breaks it twice. Then [read a program](language.md), [model its data](types.md) and [declare effects and failures](effects.md). Follow the [card order lessons](#learn-by-changing-a-card-order) or pick a project in the [examples gallery](examples.md).
 
 - [Ship a card receipt](tutorial.md) takes you from an empty directory to a tested two-module program with a TypeScript host.
 - [Syntax reference](syntax.md) shows how to write each form, from literals to service contracts.
@@ -59,6 +59,7 @@ Compare [measured build times, runtime and bundle sizes](benchmarks.md) for a sm
 
 | Find | Read | Ask the compiler |
 | --- | --- | --- |
+| Operations, operators, reserved words, diagnostics and commands | [A–Z index](az.md) | |
 | Syntax and precedence | [Syntax reference](syntax.md) | `cork learn` |
 | Terms and functional interfaces | [Glossary](glossary.md) | |
 | Everyday programming patterns | [Cork idioms](idioms.md) | `cork find "filter"` |
@@ -71,6 +72,6 @@ Compare [measured build times, runtime and bundle sizes](benchmarks.md) for a sm
 | JS and TypeScript | [Interop reference](../lang/compiler/README.md) | `cork interop` |
 | Tests and laws | [Verification](../lang/verify/README.md) | `cork help verify` |
 | Agent workflow | [Agent guide](../lang/SKILL.md) | `cork learn effects` |
-| Design rationale | [Decisions](../lang/DECISIONS.md) | |
+| Design rationale | [Design thesis](design.md) · [Case studies](case-studies.md) · [Decisions](../lang/DECISIONS.md) | |
 
 [Build the searchable website and playground](../README.md#read-the-docs-offline) or read these pages directly in your checkout.

@@ -326,6 +326,67 @@ test('deployment previews Vite and React, serves Node and ships a typed npm libr
   assert.equal((await run(consumer.join('\n'))).out,receipt)
 })
 
+test('the A–Z index has no unchecked examples',t=>{ guide(t,'az') })
+
+test('both starting guides use the same examples and run the local steps offline',async t=>{
+  const examples = page=>{
+    const source = read(join(root,'docs',page+'.md'))
+    assert.match(source,/(?:Not checked|Sin comprobar)[^\n]*\n\n~~~sh\ngit clone /)
+    const blocks = md.parse(source,{}).filter(b=>['fence','code_block'].includes(b.type))
+      .map(({type,info,content})=>({type,info,content}))
+    const versions = source.match(/\d+\.\d+\.\d+-preview\.\d+/g)
+    const upgrades = source.match(/migration\.md#upgrade-to-[\w-]+/g)
+    return {versions,upgrades,blocks}
+  }
+  assert.deepEqual(examples('getting-started-es'),examples('getting-started'))
+  const {path,env,take,sh,write,run} = guide(t,'getting-started')
+  const program = take('crk')
+  assert.equal(take('sh'),'git clone --branch main https://github.com/CSTMR-AI/cork.git\ncd cork\ngit rev-parse HEAD\n')
+  symlinkSync(join(root,'lang'),path('lang'))
+  env.PATH = process.env.PATH
+  const starter = await sh()
+  assert.match(starter.out,/^v24\./)
+  assert.match(starter.out,/^42$/m)
+  assert.match(starter.out,/Passed +twice doubles an input/)
+  const file = 'hello/src/Main.crk'
+  const main = read(path(file))
+  assert.equal(main,'module Main export (main)\n\n'+program)
+  write(file,main.replace('n * 2','n * 3'))
+  await run('node lang/cork check hello')
+  assert.match((await run('node lang/cork verify hello --all --fresh',1)).out,/Failed +twice doubles an input/)
+  write(file,main.replace('n * 2','"forty-two"'))
+  assert.match((await run('node lang/cork check hello --suggest --json',1)).out,/TYPE_MISMATCH/)
+  write(file,main)
+  await run('node lang/cork build hello')
+  const generated = readdirSync(path('hello/generated'))
+  for (const file of ['Main.js','Main.d.ts','crk_runtime.js','crk_runtime.d.ts'])
+    assert.ok(generated.includes(file),file)
+
+  mkdirSync(path('vendor'))
+  const pack = take('sh')
+  assert.equal(pack,'npm pack --ignore-scripts\n')
+  const archive = await exec('sh',['-ec',pack],{cwd:root,env:{...env,npm_config_pack_destination:path('vendor')}})
+  write('package.json','{"private":true}')
+  const install = take('sh')
+  assert.equal(install.split('\n')[0],'npm install --save-dev ./vendor/'+archive.stdout.trim())
+  assert.match((await run(install)).out,/pie 1\ntea 2$/)
+})
+
+test('design guide checks the approved amount and rejects a raw replacement',async t=>{
+  const {save,write,run} = guide(t,'design')
+  const source = save('Refund.crk','crk')
+  const verified = await run('cork verify Refund.crk --all --fresh')
+  assert.match(verified.out,/Passed +keep the approved amount/)
+  write('Refund.crk',source.replace('record(approval)','record(8000)'))
+  const check = await run('cork check Refund.crk --suggest --json',1)
+  assert.equal(JSON.parse(check.out).diagnostics[0].code,'TYPE_MISMATCH')
+  write('Refund.crk',source.replace('<=','<'))
+  await run('cork check Refund.crk')
+  assert.match((await run('cork verify Refund.crk --all --fresh',1)).out,/Failed +keep the approved amount/)
+})
+
+test('the design case studies have no unchecked examples',t=>{ guide(t,'case-studies') })
+
 test('project guides and historical notes contain no unaccounted examples',()=>{
   for (const page of ['governance','licence','implementation','README','../CHANGELOG','../NOTICE','../lang/DECISIONS'])
     assert.deepEqual(md.parse(read(join(root,'docs',page+'.md')),{}).filter(b=>['code_block','fence'].includes(b.type)),[],page)

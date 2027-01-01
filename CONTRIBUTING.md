@@ -66,6 +66,8 @@ Write guides in `docs/`. Register a new guide in `site/pages.mjs` and link it fr
 
 Keep examples small enough to modify. Explain a surprising result and show the next edit a reader can try. Add tests for a new interaction, including the narrow layout.
 
+Maintain [Primeros pasos](docs/getting-started-es.md) by hand alongside [Get started](docs/getting-started.md). When the English guide changes, review the Spanish instructions, version references and links in the same change. Copy code blocks unchanged. The docs tests compare the preview versions, upgrade links and code blocks in order. They run the install example with the archive built from the checkout. Keep the lesson and download headings in `site/pages.mjs` in sync with each translation.
+
 ## Send a change
 
 1. Describe the behaviour you want. For a language change, include the smallest program whose meaning would change. Discuss major syntax or compatibility changes before building them.

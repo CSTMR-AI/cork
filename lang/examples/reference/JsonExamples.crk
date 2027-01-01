@@ -17,10 +17,13 @@ test "Json.index" do
   expect Json.index(Json.Array([]), 1) == Err(Json.Missing([Json.Index(1)]))
 end
 
-# Decode a nested JSON field with a typed reader and retain the path on failure.
+# Decode a nested JSON value. Prefix the reader's Missing and Expected errors with the path and pass Invalid through unchanged.
 test "Json.decode_at" do
   obj = Json.Object([("id", Json.int(42))])
   expect Json.decode_at(obj, [Json.Key("id")], Json.as_int) == Ok(42)
+  xs = Json.Array([Json.String("1"), Json.String("?")])
+  result = Json.decode_at(xs, [Json.Index(1)], x -> chain(Json.as_text(x), Json.parse))
+  expect result == Err(Json.Invalid(0, "expected a value"))
 end
 
 # Follow a path of object keys and array indices in JSON data.
@@ -34,9 +37,12 @@ test "Json.nullable" do
   expect Json.nullable(Json.Null, Json.as_text) == Ok(None)
 end
 
-# Apply a typed reader to every JSON array item. An error includes the failing index.
+# Decode JSON array items. Prefix the reader's Missing and Expected errors with the item index and pass Invalid through unchanged.
 test "Json.list_of" do
   expect Json.list_of(Json.Array([Json.int(7)]), Json.as_int) == Ok([7])
+  xs = Json.Array([Json.String("1"), Json.String("?")])
+  result = Json.list_of(xs, x -> chain(Json.as_text(x), Json.parse))
+  expect result == Err(Json.Invalid(0, "expected a value"))
 end
 
 # Read a JSON string without coercing numbers or null.

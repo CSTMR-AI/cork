@@ -3,6 +3,7 @@
 const chapters = [
   ['Start here', [
     ['getting-started','Get started'],
+    ['getting-started-es','Primeros pasos'],
     ['prompts','Agent prompts'],
     ['why-cork','Why Cork?'],
     ['adoption','Adopt one rule'],
@@ -41,6 +42,7 @@ const chapters = [
     ['troubleshooting','Troubleshooting']
   ]],
   ['Reference', [
+    ['az','A–Z index'],
     ['syntax','Syntax reference'],
     ['glossary','Glossary'],
     ['diagnostics','Diagnostic codes'],
@@ -62,6 +64,8 @@ const chapters = [
   ['Project', [
     ['index','Guide index','docs/README.md'],
     ['roadmap','Roadmap'],
+    ['design','Design thesis'],
+    ['case-studies','Design case studies'],
     ['migration','Move from Crk (historical)'],
     ['offline','Offline playground','lang/playground/README.md'],
     ['evaluation','Workflow tests','lang/evaluation/README.md'],
@@ -77,7 +81,11 @@ const chapters = [
     ['license','License','LICENSE']
   ]]
 ]
-const generators = {cli:'lang/project/help.mjs',diagnostics:'site/diagnostics.mjs'}
+export const startGuides = {
+  'getting-started':{lang:'en',name:'English',lesson:'Try a program',checkout:'from-a-checkout',install:'install-in-an-application'},
+  'getting-started-es':{lang:'es',name:'Español',lesson:'Prueba un programa',checkout:'desde-una-copia-local',install:'instala-cork-en-una-aplicación'}
+}
+const generators = {az:'site/az.mjs',cli:'lang/project/help.mjs',diagnostics:'site/diagnostics.mjs'}
 export const guides = chapters.flatMap(([group,items])=>items.map(([key,label,file='docs/'+key+'.md'])=>
   ({group,key,label,file,editFile:generators[key],path:'docs/'+key+'.html',guide:file?.startsWith('docs/') && key!=='index'})))
 
