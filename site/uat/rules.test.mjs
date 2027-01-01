@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { assess, releaseIssues, spanishInEnglish, guideLessons, overflow, headlineIssue, midaUnavailable } from './rules.mjs'
+import { parseHTML } from 'linkedom'
+import { chapterPaths, articleContent, assess, releaseIssues, spanishInEnglish, guideLessons, overflow, headlineIssue, midaUnavailable } from './rules.mjs'
 
 const classify = (id,errors)=>assess(id,errors).policy
 const missingSymptoms = (id,errors)=>assess(id,errors).missing
@@ -9,6 +10,10 @@ test('only the exact page, width and symptom are tolerated',()=>{
   const id = 'UAT-LINKS-02'
   const error = {page:'/examples/recipes/',width:1440,message:'examples/recipes/ returned HTTP 404'}
   assert.equal(classify(id,[error]),'known')
+  const prefixed = {...error,page:'/cork/examples/recipes/'}
+  assert.equal(assess(id,[prefixed],'/cork/').policy,'known')
+  assert.equal(assess(id,[error],'/cork/').policy,'blocking')
+  assert.equal(assess(id,[prefixed],'/ork/').policy,'blocking')
   assert.equal(classify(id,[error,error]),'blocking')
   for (const change of [{message:error.message+' timeout'},{message:error.message.replace('404','500')},
     {width:360},{page:'/other/'}]) assert.equal(classify(id,[error,{...error,...change}]),'blocking')
@@ -24,20 +29,49 @@ test('Mida resource refusals are distinct from script errors and unrelated hosts
   assert.ok(midaUnavailable(url,refusal))
   assert.ok(!midaUnavailable(url,refusal,'https://api-us.mida.so'))
   assert.ok(midaUnavailable('https://cdn.mida.so/js/optimize.js?test','Failed to load resource: net::ERR_BLOCKED_BY_CLIENT'))
+  const failed = 'Failed to load resource: net::ERR_CONNECTION_FAILED'
+  assert.ok(midaUnavailable('https://cdn.mida.so/js/optimize.js',failed,'https://corklang.dev'))
+  assert.ok(midaUnavailable(url,failed))
+  assert.ok(!midaUnavailable(url,'Uncaught TypeError: '+failed))
+  assert.ok(!midaUnavailable('https://corklang.dev/',failed))
   for (const other of ['https://corklang.dev/',url.replace('.so/', '.so.example/'),'https://example.org/?'+url,''])
     assert.ok(!midaUnavailable(other,refusal))
   for (const text of ['Uncaught TypeError: 403','Error: '+refusal,refusal.replace('403','404'),'Failed to load resource: invalid script'])
     assert.ok(!midaUnavailable(url,text))
 })
 
+test('only the Spanish guide substitutes its own chapter, including behind a prefix',()=>{
+  const base = new URL('https://example.org/cork/')
+  const [english,spanish,language] = ['getting-started','getting-started-es','language']
+    .map(name=>new URL('docs/'+name+'.html',base).href)
+  assert.deepEqual(chapterPaths(base,language,[english,language]),[english,language])
+  assert.deepEqual(chapterPaths(base,spanish,[spanish,language]),[english,language])
+  assert.throws(()=>chapterPaths(base,language,[spanish,language]),/Wrong getting started chapter/)
+  assert.throws(()=>chapterPaths(base,spanish,[english,language]),/Wrong getting started chapter/)
+})
+
+test('the article comparison retains instructions beside validated download links',()=>{
+  const {document} = parseHTML('<article><div class="download">Download the compiler here. '+
+    '<a>Descargar Cork 1.2.3</a><a>SHA-256</a></div><div class="snippet">Run</div></article>')
+  const {labels,prose} = articleContent(document.querySelector('article'))
+  assert.deepEqual(labels,['Descargar Cork 1.2.3','SHA-256'])
+  assert.equal(prose.trim(),'Download the compiler here.')
+})
+
 test('English prose and actual guide choices are checked independently',()=>{
   assert.ok(spanishInEnglish('Desde una copia local'))
   assert.ok(spanishInEnglish('Puedes ejecutar este programa en una aplicación.'))
+  for (const prose of ['La firma indica qué recibe y qué devuelve la función.',
+    'Aunque cambies main, la prueba sigue comprobando el mismo caso.',
+    'Conserva el archivo y los datos de la revisión para poder repetir el proceso.',
+    'Servicio que proporciona TypeScript'])
+    assert.ok(spanishInEnglish(prose),prose)
   assert.ok(!spanishInEnglish('Run the program to see the answer.'))
+  assert.ok(!spanishInEnglish('Install Node.js 24 and use npm ci --ignore-scripts.'))
+
   const lessons = ['Try a program','Prueba un programa']
   const errors = list=>guideLessons(list).map(message=>({message,page:'/playground.html',width:360}))
-  assert.equal(classify('UAT-LANG-02',errors(lessons)),'known')
-  assert.deepEqual(missingSymptoms('UAT-LANG-02',errors(lessons)).map(s=>s.width),[1440])
+  assert.equal(classify('UAT-LANG-02',errors(lessons)),'blocking')
   assert.equal(classify('UAT-LANG-02',errors(lessons.slice(1))),'blocking')
   assert.deepEqual(guideLessons(lessons.slice(0,1)),[])
 })
@@ -73,54 +107,35 @@ test('reject document, viewport, container and intrinsic overflow independently'
     assert.ok(headlineIssue({...box,...change},viewport,'sample'))
 })
 
-test('hero measurements are reported but only the same headline, location and overflow kinds are known',()=>{
+test('baseline and published headlines block even the old four-pixel overflow',()=>{
   const box = {scrollWidth:490,clientWidth:486,left:56,right:542,top:144,bottom:363,
     parent:{left:56,right:542,top:144,bottom:819},documentWidth:1000}
-  const issue = (change={},text='Architecture is part of the program.')=>({
-    page:'/',width:1000,...headlineIssue({...box,...change},{width:1000,height:900},text)
-  })
-  const changed = issue({scrollWidth:507,clientWidth:484})
-  assert.match(changed.message,/scrollWidth 507px, clientWidth 484px/)
-  for (const id of ['UAT-HERO-01','UAT-HERO-02']) {
-    assert.deepEqual(assess(id,[changed]),{policy:'known',missing:[]})
-    for (const error of [issue({left:55}),issue({clientWidth:0}),issue({},'Other'),
-      {...issue(),width:1024},{...issue(),page:'/other/'},{page:'/',width:1000,message:changed.message}])
-      assert.equal(classify(id,[error]),'blocking')
-    assert.equal(classify(id,[issue(),changed]),'blocking')
-    assert.equal(classify(id,[issue(),{page:'/',width:1000,message:'Screenshot failed'}]),'blocking')
-    assert.equal(classify(id,[]),'unexpected pass')
+  for (const clientWidth of [486,470,1,0]) {
+    const issue = headlineIssue({...box,clientWidth},{width:1000,height:900},'Architecture is part of the program.')
+    for (const id of ['UAT-HERO-01','UAT-HERO-02'])
+      assert.equal(classify(id,[{page:'/',width:1000,...issue}]),'blocking')
   }
-  assert.equal(classify('UAT-HERO-03',[changed]),'blocking')
 })
 
-test('forced headlines require the full set of overflow kinds regardless of metrics or order',()=>{
+test('only the measured bottom overrun of the long substitution is known',()=>{
   const id = 'UAT-HERO-03'
-  const box = {scrollWidth:899,clientWidth:379,left:38,right:417,top:144,bottom:200,
-    parent:{left:38,right:417,top:144,bottom:679},documentWidth:937}
-  const failure = change=>({page:'/',width:768,...headlineIssue({...box,...change},
-    {width:768,height:900},'A strict language for cheeky agents')})
-  const changed = failure({scrollWidth:916,clientWidth:378,documentWidth:954})
-  assert.match(changed.message,/document scrollWidth 954px/)
-  assert.equal(classify(id,[changed]),'known')
-  changed.signature.overflow.reverse()
-  assert.equal(classify(id,[changed]),'known')
-  assert.equal(missingSymptoms(id,[changed]).length,17)
-  for (const change of [{documentWidth:768},{scrollWidth:379},{right:418}])
-    assert.equal(classify(id,[failure(change)]),'blocking')
+  const sentence = 'A strict language for cheeky agents who need to check every change before sharing their work with the team.'
+  for (const [width,clientWidth,bottom] of [[1280,614,963],[1440,643,1037]]) {
+    const box = {clientWidth,scrollWidth:clientWidth,left:50,right:50+clientWidth,top:166,bottom,
+      parent:{left:50,right:50+clientWidth,top:166,bottom:1600},documentWidth:width}
+    const failure = (change={},text=sentence)=>({page:'/',width,...headlineIssue({...box,...change},{width,height:900},text)})
+    assert.equal(classify(id,[failure()]),'known')
+    assert.equal(classify(id,[failure({bottom:bottom+3})]),'known')
+    assert.equal(missingSymptoms(id,[failure()]).length,1)
+    for (const error of [failure({bottom:bottom+30}),failure({clientWidth:1,scrollWidth:1}),
+      failure({scrollWidth:clientWidth+1}),failure({left:-1}),failure({},'Other'),
+      {...failure(),width:1024},{...failure(),page:'/other/'},{...failure(),metrics:undefined}])
+      assert.equal(classify(id,[error]),'blocking')
+    assert.equal(classify(id,[failure(),failure()]),'blocking')
+  }
 })
 
-test('mobile overflow must cross the same viewport edges',()=>{
-  const id = 'UAT-HERO-03'
-  const box = {scrollWidth:740,clientWidth:740,left:-190,right:550,top:100,bottom:200,
-    parent:{left:-190,right:550,top:100,bottom:600},documentWidth:550}
-  const failure = change=>({page:'/',width:360,...headlineIssue({...box,...change},
-    {width:360,height:800},'A strict language for cheeky agents')})
-  assert.equal(classify(id,[failure()]),'known')
-  assert.equal(classify(id,[failure({left:0})]),'blocking')
-  assert.equal(classify(id,[failure({right:360})]),'blocking')
-})
-
-test('only the reproduced preview contradiction and stale range are exempt',()=>{
+test('the preview contradiction and stale range now block independently',()=>{
   const id = 'UAT-STATUS-01'
   const badges = [['preview','AVAILABLE TODAY','available'],['preview','PLANNED','planned']]
   const data = {
@@ -136,17 +151,8 @@ test('only the reproduced preview contradiction and stale range are exempt',()=>
   }
   const errors = change=>releaseIssues({...data,...change}).map(issue=>({page:'/',width:360,...issue}))
   assert.equal(errors().length,2)
-  assert.equal(classify(id,errors()),'known')
-  const reworded = errors({preview:data.preview.replace(/see the status.*/,'release notes'),
-    summary:'M0 through M4 are available now.',headings:data.headings.toReversed()})
-  assert.equal(classify(id,reworded),'known')
-  assert.ok(reworded.some(e=>e.message.includes('release notes')))
-  const partial = errors({summary:'M0 through M5 are available'})
-  assert.equal(classify(id,partial),'known')
-  const missing = missingSymptoms(id,partial).filter(s=>s.width===360)
-  assert.equal(missing.length,1)
-  assert.deepEqual(missing[0].signature.summaryRange,['M0','M4'])
-  assert.equal(classify(id,[...reworded,...partial]),'blocking')
+  for (const error of errors()) assert.equal(classify(id,[error]),'blocking')
+  assert.equal(classify(id,[]),'pass')
   for (const change of [{badges:badges.slice(2)},{badges:badges.slice(1)},{version:'0.3'},
     {badges:[...badges,badges[0]]},{badges:[['preview','AVAILABLE TODAY','planned'],...badges.slice(1)]},
     {headings:data.headings.slice(0,4)},{summary:data.summary.replace('M4','M3')},

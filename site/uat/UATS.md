@@ -36,7 +36,7 @@ fonts load. Keep collecting failures after an individual check fails.
 | ID | User journey and steps | Expected result |
 | --- | --- | --- |
 | UAT-HOME-01 | As a new visitor, open home, read the headline, detect the preview error and apply the fix. | The hero and start link are visible. The checker identifies the missing Printer dependency, then the test passes. |
-| UAT-NAV-01 | As a reader, inspect the top nav and sidebar on every docs and library page. On mobile open the main menu, dismiss it with Esc and expand the chapter menu. | Docs, Prompts, Library, Playground and Downloads lead to their sections. Both chapter menus contain the section’s chapters and mark the current page. The standalone starter instructions have no chapter entry. The Spanish guide replaces the English chapter. |
+| UAT-NAV-01 | As a reader, inspect the top nav and sidebar on every docs and library page. On mobile open the main menu, dismiss it with Esc and expand the chapter menu. | Docs, Prompts, Library, Playground and Downloads lead to their sections. Both chapter menus contain the section’s chapters and mark the current page. The standalone starter instructions have no chapter entry. Only the Spanish guide replaces the English chapter with its translation. |
 | UAT-SEARCH-01 | Open search, enter “round money”, inspect results and press Esc. If the field clears and search remains open, press Esc once more. | Number.to_cents appears first with its library link. The dialog closes in at most two presses. |
 | UAT-COPY-01 | Copy the home example, an editable agent prompt and playground code. Read the clipboard after each click. | Each copy exactly matches the corresponding code or field value. |
 | UAT-PLAY-01 | Load First program from Examples, click Check and then Run. | The editor shows the selected sample. Check passes and Output shows 42. |
@@ -52,7 +52,7 @@ fonts load. Keep collecting failures after an individual check fails.
 | UAT-CONSOLE-01 | Watch the browser console and uncaught exceptions throughout the sweep and interactions. | No uncaught exceptions or console errors except the Mida resource notes below. The separate HTTP probes do not count as page interactions. |
 | UAT-LAYOUT-01 | Read every page at 360, 768, 1024, 1280 and 1440 CSS pixels. | `document.documentElement.scrollWidth` never exceeds the configured viewport width. Report page, width and scrollWidth for every violation. |
 | UAT-HERO-01 | Read the original home headline without the experiment at those five widths and 1000px. | The page and headline fit at all six widths under the hero rule below. |
-| UAT-HERO-02 | Open home with the published Mida script at each of the six widths. Wait for a variant and record the displayed text. | The observed headline and page fit. An unchanged headline is reported as “variant not observed”. |
+| UAT-HERO-02 | Open home with the published Mida script at each of the six widths. Wait for a variant and record the displayed text. | Record script presence and request separately from the variant. The observed headline and page fit. An unchanged headline is reported as “variant not observed”. |
 | UAT-HERO-03 | At each of the six widths, substitute the three texts below into the home h1 without Mida. | The headline and page fit for every substitution. |
 | UAT-STATUS-01 | Compare the home preview line, milestone summary, cards and feature badges against Downloads and Roadmap. | The release rule below holds for every badge. |
 
@@ -110,31 +110,27 @@ planned does not turn the preview itself into a planned release.
 
 The PR job tests the built candidate. The manual job tests the deployed
 target. Both exit 1 for any unexpected failure and 0 when all failures
-are known. The existing English lesson leak, recipes 404, preview badge
-contradiction, stale milestone range and measured hero overflows on
-develop remain failures in Markdown and JSON. This keeps the PR check
-useful while those defects await separate fixes.
+are known. Known failures stay visible in Markdown and JSON.
 
 Each entry in `known-failures.json` can match once per UAT ID, pathname
-and listed viewport width. Match the symptom as follows.
+relative to the configured site root and listed viewport width.
 
-- Hero checks require the exact observed headline and the complete set of
-  overflow kinds, including which edges cross the viewport or container.
-  Report the pixel measurements for review. Font metrics can change them
-  without changing the symptom. A zero-width h1 is a separate defect.
-- The preview contradiction requires both recorded badge labels and styles.
-  The milestone discrepancy requires the stated range and the exact set of
-  available roadmap milestones. Surrounding prose and link labels can vary.
-  Version checks run independently.
-- The Spanish lesson and recipes 404 require the exact diagnostic message.
+- The recipes probe must report the exact HTTP 404 diagnostic.
+- Only the long controlled sentence still extends below a 900px viewport.
+  Its bottom exceeded the viewport by 63px at 1280px and 137px at 1440px,
+  with headline widths of 614px and 643px. Allow 8px of measurement
+  variation in the maximum overrun and minimum width. Require the same
+  text and only the bottom edge violation. All horizontal overflow blocks,
+  as does any overflow of the original or published headline.
 
 A changed or additional symptom blocks even within a known journey.
 A missing symptom produces a cleanup warning per width, including partial fixes.
 Check the target revision before removing a pin. A deployment can differ
 from develop. A fully fixed journey is marked “unexpected pass”.
 
-Language checks are regression tests. The English scan uses Spanish guide
-phrases and common Spanish words. Review new prose and translations by
-hand, especially when testing a deployment with different guide revisions.
+The English scan uses Spanish guide headings, consecutive three-word
+phrases from the translation and common Spanish words. Review new prose
+and translations by hand, especially when testing a deployment with
+different guide revisions.
 Run `node --test site/uat/rules.test.mjs` to exercise the failure policy
 and detection rules without a browser.

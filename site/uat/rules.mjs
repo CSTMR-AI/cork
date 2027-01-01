@@ -4,25 +4,22 @@ import MarkdownIt from 'markdown-it'
 import { parseHTML } from 'linkedom'
 import known from './known-failures.json' with {type:'json'}
 
-// Compare unordered observations without losing duplicate badges or changing report order.
-function canonical(signature) {
-  if (signature.overflow) return {...signature,overflow:signature.overflow.toSorted()}
-  if (signature.available) return {...signature,available:signature.available.toSorted()}
-  if (signature.previewBadges) return {...signature,previewBadges:signature.previewBadges.toSorted()}
-  return signature
+function matches(rule,{signature,message,metrics}) {
+  if (!isDeepStrictEqual(rule.signature,signature ?? message)) return false
+  if (!rule.signature.overflow) return true
+  // Only a bounded vertical overrun is known. Missing measurements fail closed.
+  return metrics?.clientWidth>=rule.minClientWidth && metrics?.bottomOverflow<=rule.maxBottomOverflow
 }
 
 // Each listed symptom can account for one failure per width. A second
 // occurrence or another message in that journey needs its own review.
-export function assess(id,errors) {
+export function assess(id,errors,basePath='/') {
   const remaining = (known[id] || []).flatMap(rule=>rule.widths.map(width=>({
-    page:rule.page,width,signature:rule.signature
+    ...rule,page:basePath+rule.page.slice(1),width
   })))
   let policy = errors.length?'known':remaining.length?'unexpected pass':'pass'
-  for (const {page,width,message,signature} of errors) {
-    const symptom = canonical(signature ?? message)
-    const index = remaining.findIndex(r=>r.page===page && r.width===width &&
-      isDeepStrictEqual(canonical(r.signature),symptom))
+  for (const error of errors) {
+    const index = remaining.findIndex(r=>r.page===error.page && r.width===error.width && matches(r,error))
     if (index===-1) policy = 'blocking'
     else remaining.splice(index,1)
   }
@@ -34,7 +31,25 @@ export function midaUnavailable(url,text,siteOrigin) {
   const {origin} = new URL(url)
   if (origin===siteOrigin || !['https://api-us.mida.so','https://cdn.mida.so'].includes(origin)) return false
   return /^Failed to load resource: the server responded with a status of (403|408|429|5\d\d)( \([^)]*\))?$/.test(text) ||
-    /^Failed to load resource: net::ERR_(BLOCKED_BY_CLIENT|CONNECTION_(CLOSED|REFUSED|RESET|TIMED_OUT)|NAME_NOT_RESOLVED|INTERNET_DISCONNECTED|TIMED_OUT|ADDRESS_UNREACHABLE|FAILED)$/.test(text)
+    /^Failed to load resource: net::ERR_(BLOCKED_BY_CLIENT|CONNECTION_(CLOSED|FAILED|REFUSED|RESET|TIMED_OUT)|NAME_NOT_RESOLVED|INTERNET_DISCONNECTED|TIMED_OUT|ADDRESS_UNREACHABLE|FAILED)$/.test(text)
+}
+
+export function chapterPaths(base,url,paths) {
+  const english = new URL('docs/getting-started.html',base).href
+  const spanish = new URL('docs/getting-started-es.html',base).href
+  const expected = url===spanish?spanish:english
+  const starts = paths.filter(path=>path===english || path===spanish)
+  if (starts.length!==1 || starts[0]!==expected)
+    throw new Error('Wrong getting started chapter. Expected '+expected+', found '+starts.join(', '))
+  return url===spanish?paths.map(path=>path===spanish?english:path):paths
+}
+
+// Runs inside the page. Only discard download labels checked separately by the journey.
+export function articleContent(el) {
+  const copy = el.cloneNode(true)
+  const labels = [...copy.querySelectorAll('.download a')].map(a=>a.textContent)
+  copy.querySelectorAll('.snippet,.download a').forEach(e=>e.remove())
+  return {labels,prose:copy.textContent}
 }
 
 // The hand-maintained translation is the reference, including lists and tables.
@@ -44,8 +59,19 @@ for (const pre of document.querySelectorAll('pre')) pre.remove()
 export const normalize = text=>text.replace(/\s+/g,' ').trim()
 export const translation = normalize(document.querySelector('article').textContent)
 const headings = [...document.querySelectorAll('h1,h2,h3')].map(h=>h.textContent.toLowerCase())
+// Match runs of prose, without treating shared commands and filenames as Spanish.
+for (const code of document.querySelectorAll('code')) code.replaceWith(' ')
+function* phrases(text) {
+  const words = text.toLowerCase().match(/\p{L}+/gu) || []
+  for (let i=2;i<words.length;i++) yield words.slice(i-2,i+1).join(' ')
+}
+const guidePhrases = new Set()
+for (const el of document.querySelectorAll('p,li,th,td'))
+  for (const phrase of phrases(el.textContent)) guidePhrases.add(phrase)
+
 export function spanishInEnglish(text) {
   const prose = normalize(text).toLowerCase()
+  for (const phrase of phrases(prose)) if (guidePhrases.has(phrase)) return phrase
   return headings.find(h=>prose.includes(h)) ||
     prose.match(/[¿¡]|\b(?:hola|gracias|bienvenidos?|puedes|deberías|ejecuta|ejecutar|comprueba|siguiente|código|ejemplo|descargar|programa|español)\b|(?:aplicación|versión preliminar)/u)?.[0]
 }
@@ -120,6 +146,7 @@ export function headlineIssue(box,{width,height},text) {
   checkEdges('outside container',box.parent)
   if (issues.length) return {
     signature:{headline:text,overflow:issues},
-    message:`“${text}” ${issues.join(', ')} · document scrollWidth ${box.documentWidth}px · h1 scrollWidth ${box.scrollWidth}px, clientWidth ${box.clientWidth}px`
+    metrics:{clientWidth:box.clientWidth,bottomOverflow:box.bottom-height},
+    message:`“${text}” ${issues.join(', ')} · document scrollWidth ${box.documentWidth}px · h1 scrollWidth ${box.scrollWidth}px, clientWidth ${box.clientWidth}px · bottom ${box.bottom}px, viewport height ${height}px`
   }
 }

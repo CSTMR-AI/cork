@@ -1,11 +1,4 @@
 {
-  "UAT-LANG-02": [
-    {
-      "page": "/playground.html",
-      "widths": [360, 1440],
-      "signature": "From the guides includes Prueba un programa"
-    }
-  ],
   "UAT-LINKS-02": [
     {
       "page": "/examples/recipes/",
@@ -13,90 +6,25 @@
       "signature": "examples/recipes/ returned HTTP 404"
     }
   ],
-  "UAT-STATUS-01": [
-    {
-      "page": "/",
-      "widths": [360, 1440],
-      "signature": {
-        "previewBadges": [["AVAILABLE TODAY", "available"], ["PLANNED", "planned"]]
-      }
-    },
-    {
-      "page": "/",
-      "widths": [360, 1440],
-      "signature": {
-        "summaryRange": ["M0", "M4"],
-        "available": ["M0", "M1", "M2", "M3", "M4", "M5"]
-      }
-    }
-  ],
-  "UAT-HERO-01": [
-    {
-      "page": "/",
-      "widths": [1000],
-      "signature": {
-        "headline": "Architecture is part of the program.",
-        "overflow": ["h1 overflow"]
-      }
-    }
-  ],
-  "UAT-HERO-02": [
-    {
-      "page": "/",
-      "widths": [1000],
-      "signature": {
-        "headline": "Architecture is part of the program.",
-        "overflow": ["h1 overflow"]
-      }
-    }
-  ],
   "UAT-HERO-03": [
     {
       "page": "/",
-      "widths": [360],
-      "signature": {
-        "headline": "A strict language for cheeky agents",
-        "overflow": ["document overflow", "outside viewport left", "outside viewport right"]
-      }
-    },
-    {
-      "page": "/",
-      "widths": [360],
+      "widths": [1280],
+      "minClientWidth": 606,
+      "maxBottomOverflow": 71,
       "signature": {
         "headline": "A strict language for cheeky agents who need to check every change before sharing their work with the team.",
-        "overflow": ["document overflow", "outside viewport left", "outside viewport right"]
+        "overflow": ["outside viewport bottom"]
       }
     },
     {
       "page": "/",
-      "widths": [360],
-      "signature": {
-        "headline": "SupercalifragilisticexpialidociousSupercalifragilisticexpialidocious",
-        "overflow": ["document overflow", "outside viewport left", "outside viewport right"]
-      }
-    },
-    {
-      "page": "/",
-      "widths": [768, 1000, 1024, 1280, 1440],
-      "signature": {
-        "headline": "A strict language for cheeky agents",
-        "overflow": ["document overflow", "h1 overflow"]
-      }
-    },
-    {
-      "page": "/",
-      "widths": [768, 1000, 1024, 1280, 1440],
+      "widths": [1440],
+      "minClientWidth": 635,
+      "maxBottomOverflow": 145,
       "signature": {
         "headline": "A strict language for cheeky agents who need to check every change before sharing their work with the team.",
-        "overflow": ["document overflow", "h1 overflow"]
-      }
-    },
-    {
-      "page": "/",
-      "widths": [768, 1000, 1024, 1280, 1440],
-      "signature": {
-        "headline": "SupercalifragilisticexpialidociousSupercalifragilisticexpialidocious",
-        "overflow": ["document overflow", "h1 overflow"]
+        "overflow": ["outside viewport bottom"]
       }
     }
   ]

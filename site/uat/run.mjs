@@ -29,11 +29,11 @@ function result(id) {
   return row
 }
 function fail(id,page,issue) {
-  const {message:detail,signature} = typeof issue==='string'?{message:issue}:issue
+  const {message:detail,signature,metrics} = typeof issue==='string'?{message:issue}:issue
   const message = stripVTControlCharacters(detail)
   const url = new URL(page.url())
   console.log(id,url.pathname,page.viewportSize().width,message.split('\n')[0].slice(0,150))
-  result(id).failures.push({page:url.pathname,width:page.viewportSize().width,message,signature})
+  result(id).failures.push({page:url.pathname,width:page.viewportSize().width,message,signature,metrics})
 }
 function note(id,message) {
   const notes = result(id).notes
@@ -86,7 +86,7 @@ async function writeReport() {
     if (!row.checks) row.failures.push({message:'Journey did not run'})
     if (!row.screenshots.length) row.failures.push({message:'Missing screenshot'})
     row.status = row.failures.length?'fail':'pass'
-    const {policy,missing} = assess(row.id,row.failures)
+    const {policy,missing} = assess(row.id,row.failures,report.target && new URL(report.target).pathname)
     row.policy = policy
     for (const {page,width,signature} of missing) {
       const symptom = typeof signature==='string'?signature:JSON.stringify(signature)
@@ -100,8 +100,9 @@ async function writeReport() {
   const blocking = results.filter(r=>r.policy==='blocking').length
   report.totals = {total,passed,failed:total-passed,known:total-passed-blocking,blocking}
   const lines = ['# Cork website acceptance run','',
-    'Target '+report.target,'','Build '+(report.build || 'unavailable'),'',
-    'Runner '+(report.runnerCommit || 'unavailable')+' · Chromium '+report.chromium+' · '+report.timestamp,'',
+    ...(report.error?['Run error · '+report.error,'']:[]),
+    'Target '+(report.target || 'unavailable'),'','Build '+(report.build || 'unavailable'),'',
+    'Runner '+(report.runnerCommit || 'unavailable')+' · Chromium '+(report.chromium || 'unavailable')+' · '+report.timestamp,'',
     `${report.pages || 0} pages · ${report.links || 0} internal destinations`,'',
     `${total} journeys · ${passed} passed · ${total-passed} failed · ${total-passed-blocking} known · ${blocking} blocking`,'',
     '| ID | Result | Policy | Screenshots |','| --- | --- | --- | --- |']
@@ -155,6 +156,9 @@ try {
       if (!mobile) await sweep(page,suite)
     } finally { await context.close() }
   }
+} catch (error) {
+  report.error = stripVTControlCharacters(error.message).split('\n')[0]
+  throw error
 } finally {
   host?.close()
   await browser?.close()

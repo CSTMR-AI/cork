@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
-import { guideLessons, normalize, releaseIssues, translation } from './rules.mjs'
+import { articleContent, guideLessons, normalize, releaseIssues, translation } from './rules.mjs'
 
 export async function journeys(page,{base,check,shot,report}) {
   const $ = selector=>page.locator(selector)
   const mobile = page.viewportSize().width===360
   const go = async (path='')=>{
-    const response = await page.goto(new URL(path,base).href)
+    const response = await page.goto(new URL(path,base).href,{waitUntil:'domcontentloaded'})
     assert.equal(response.status(),200,path+' HTTP '+response.status())
     await page.evaluate(()=>document.fonts.ready)
     await $('#abhide').waitFor({state:'detached'})
@@ -153,17 +153,12 @@ export async function journeys(page,{base,check,shot,report}) {
   await test('UAT-LANG-03',async ()=>{
     await go('docs/getting-started.html')
     await $('main a[hreflang=es]').click()
-    await page.waitForURL('**/docs/getting-started-es.html')
+    await page.waitForURL('**/docs/getting-started-es.html',{waitUntil:'domcontentloaded'})
     const article = $('main div[lang=es]')
     await article.waitFor()
-    const labels = await article.locator('.download a').allTextContents()
+    const {labels,prose} = await article.evaluate(articleContent)
     assert.ok(labels.some(label=>label.startsWith('Descargar Cork ')))
-    for (const label of labels) assert.match(label,/^(Descargar Cork \S+|Descargar ZIP del código fuente|Otras descargas|SHA-256)$/)
-    const prose = await article.evaluate(el=>{
-      const copy = el.cloneNode(true)
-      copy.querySelectorAll('.snippet,.download').forEach(e=>e.remove())
-      return copy.textContent
-    })
+    for (const label of labels) assert.match(label,/^(Descargar Cork \d+\.\d+\.\d+[\w.-]*|Descargar ZIP del código fuente|Otras descargas|SHA-256)$/)
     const english = prose.match(/\b(the|your|this|will|from|after|and|you|which|with|should|into|download|use|open|first|try|next)\b/i)
     if (english) throw new Error('English in Spanish article near “'+english[0]+'”')
     const text = normalize(prose.replace('Descomprime el archivo y abre la carpeta cork.',''))
@@ -178,7 +173,7 @@ export async function journeys(page,{base,check,shot,report}) {
     await go()
     if (mobile) await $('.toggle').click()
     await $('#navigation a[href$="downloads.html"]').click()
-    await page.waitForURL('**/downloads.html')
+    await page.waitForURL('**/downloads.html',{waitUntil:'domcontentloaded'})
     const link = $('.artifacts a[download][href$=".tgz"]')
     const name = await $('.artifacts li:has(a[href$=".tgz"]) code').textContent()
     const [download] = await Promise.all([page.waitForEvent('download'),link.click()])

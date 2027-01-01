@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import { errors } from 'playwright-core'
+import { optimize } from '../mida.mjs'
 import { headlineIssue, normalize } from './rules.mjs'
 
+const optimizer = optimize.split('?')[0]
 const variants = {
   cheeky:'A strict language for cheeky agents',
   sentence:'A strict language for cheeky agents who need to check every change before sharing their work with the team.',
@@ -41,7 +43,7 @@ export async function heroes(browser,{base,check,note,monitoredPage}) {
   // Isolate all substitutions from the experiment, even on a deployed build.
   const controlled = await browser.newContext({colorScheme:'light'})
   try {
-    await controlled.route('https://cdn.mida.so/js/optimize.js*',route=>route.fulfill({contentType:'text/javascript',body:''}))
+    await controlled.route(optimizer+'*',route=>route.fulfill({contentType:'text/javascript',body:''}))
     const page = await monitoredPage(controlled)
     const headline = page.locator('h1#hero-headline')
     for (const width of widths) {
@@ -64,9 +66,14 @@ export async function heroes(browser,{base,check,note,monitoredPage}) {
   try {
     const page = await monitoredPage(published)
     const id = 'UAT-HERO-02'
+    let requested
+    page.on('request',request=>{
+      if (request.url().split('?')[0]===optimizer) requested = true
+    })
     for (const width of widths) {
       await page.setViewportSize({width,height:width===360?800:900})
       await check(id,page,async ()=>{
+        requested = false
         await openHome(page,base)
         const baseline = original.get(width)
         try {
@@ -77,6 +84,9 @@ export async function heroes(browser,{base,check,note,monitoredPage}) {
         } catch (e) {
           if (!(e instanceof errors.TimeoutError)) throw e
         }
+        const present = await page.locator('script[src]').evaluateAll((scripts,url)=>
+          scripts.some(script=>script.src.split('?')[0]===url),optimizer)
+        note(id,width+'px · Mida script present: '+present+' · requested: '+requested)
         return measure(page,page.locator('h1#hero-headline'),null,text=>{
           const state = !baseline?'baseline unavailable':text===baseline?'variant not observed':'variant observed'
           note(id,width+'px · '+state+' · “'+text+'”')

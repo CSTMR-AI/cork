@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { glob } from 'node:fs/promises'
-import { spanishInEnglish, overflow } from './rules.mjs'
+import { chapterPaths, spanishInEnglish, overflow } from './rules.mjs'
 
 const desktop = 1440
 const mobile = 360
@@ -33,7 +33,8 @@ async function navigation(page,base,menus) {
   const url = page.url()
   assert.deepEqual(current,url.endsWith('/docs/starter-guide.html')?[]:[url],'Wrong active chapter')
   const section = url.startsWith(new URL('library/',base).href)?'library':'docs'
-  const paths = chapters.map(c=>c.href.replace('/getting-started-es.html','/getting-started.html'))
+  const links = chapters.map(c=>c.href)
+  const paths = section==='docs'?chapterPaths(base,url,links):links
   if (!menus.has(section)) menus.set(section,paths)
   assert.deepEqual(paths,menus.get(section),'Chapter links differ from the '+section+' menu')
 }
@@ -74,7 +75,7 @@ export async function sweep(page,{base,local,check,shot,report}) {
   const probe = await page.context().newPage()
   try {
     await check('UAT-LINKS-02',probe,async ()=>{
-      const response = await probe.goto(recipes)
+      const response = await probe.goto(recipes,{waitUntil:'domcontentloaded'})
       if (response.request().redirectedFrom()) throw new Error('examples/recipes/ redirected')
       if (response.status()!==200) return ['examples/recipes/ returned HTTP '+response.status()]
       add(recipes,'direct probe')
@@ -98,7 +99,7 @@ export async function sweep(page,{base,local,check,shot,report}) {
         return
       }
       await page.setViewportSize({width:desktop,height:900})
-      const response = await page.goto(href)
+      const response = await page.goto(href,{waitUntil:'domcontentloaded'})
       if (response.request().redirectedFrom()) return [source+' redirected']
       if (response.status()!==200) return [source+' HTTP '+response.status()]
       await page.locator('#abhide').waitFor({state:'detached'})
