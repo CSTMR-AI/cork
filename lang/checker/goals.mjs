@@ -1,31 +1,49 @@
-import { foldType } from './types.mjs'
+import { foldType, resolve } from './types.mjs'
 
 // A completed subtree can be reused if all its back edges close inside it.
-// The active key decides when to stop descending. The memo key also includes
-// substitutions (and, for evidence, the origins of parameter slots).
+// The active key decides when to stop descending. Law checks stop at the
+// type name, so their memo key must also distinguish substituted arguments.
 export function goalMemo() {
   const path = [], active = new Map(), finished = new Set()
-  let memo = new Map()
+  const memo = new Map(), byGoal = new Map()
+  let revisiting = 0
 
-  // Intern solved types bottom up. The printed type deliberately omits
-  // slot origins, but even a mark deep inside a container can change
-  // which recursive rule its proof must discharge. Keep those marks in
-  // the memo key, independent of node sharing and slot insertion order.
+  // Only arguments are substituted into prerequisites. A mark on the
+  // goal itself is never inspected, but the same type used as an argument
+  // must retain that mark. Intern arguments bottom up, including origins.
   const types = new Map(), folded = new Map()
-  function memoKey(id,t) {
-    const index = foldType(t,(part,args)=>{
+  function argument(t) {
+    return foldType(t,(part,args)=>{
       const shape = JSON.stringify([part.name,part.slots && [...part.slots].sort(),args])
       if (!types.has(shape)) types.set(shape,types.size)
       return types.get(shape)
     },folded)
-    return id+'/'+index
   }
 
-  // Track the earliest ancestor needed by any descendant. A growing
-  // rule belongs to its own scope and must never escape to the outer memo.
-  function isolate() {
-    dependsOn(-1)
-    memo = new Map()
+  // A closed proof never used a growing rule. Changing its incoming
+  // origins can only matter if a new mark could trigger such a rule.
+  // Only the declaring interface/type can inspect a particular slot.
+  function origins(t) {
+    const keys = new Set(), parts = new Set(t.args)
+    for (const input of parts) {
+      const part = resolve(input)
+      for (const slot of part.slots || []) keys.add(slot.slice(0,slot.lastIndexOf('/')))
+      for (const a of part.args) parts.add(a)
+    }
+    return keys
+  }
+
+  // If an earlier derivation visited a now-active goal (Tree vs List(Tree)),
+  // its back edge would close in a different place. Check only the candidate
+  // subtree, keeping independent descendants available on a cache miss.
+  function reusable(entry,marks) {
+    if (!revisiting && !marks?.size) return true
+    const work = new Set([entry])
+    for (const node of work) {
+      if (active.has(node.goal) || marks?.has(node.key)) return false
+      if (node.children) for (const child of node.children) work.add(child)
+    }
+    return true
   }
 
   function dependsOn(index) {
@@ -33,38 +51,53 @@ export function goalMemo() {
     frame.earliest = Math.min(frame.earliest,index)
   }
 
+  function use(entry) {
+    const parent = path.at(-1)
+    if (parent) {
+      parent.children ??= new Set()
+      parent.children.add(entry)
+    }
+    return entry.result
+  }
+
   function enter(goal,id,t,details) {
-    const cacheKey = memoKey(id,t)
-    const siblings = path.at(-1)?.local
-    if (siblings?.has(cacheKey)) return siblings.get(cacheKey)
-    if (memo.has(cacheKey)) return memo.get(cacheKey)
-    const frame = {goal,cacheKey,memo,earliest:path.length,...details}
-    // A previous proof may pass through this goal. In that case its
-    // descendants must close cycles against the new path instead. For
-    // example, Tree -> List(Tree) and List(Tree) -> Tree stop differently.
-    if (finished.has(goal)) memo = new Map()
+    const cacheKey = JSON.stringify([id,t.name,t.args.map(argument)])
+    const sibling = path.at(-1)?.local?.get(cacheKey)
+    if (sibling) return use(sibling)
+    const exact = memo.get(cacheKey)
+    if (exact && reusable(exact)) return use(exact)
+    // Evidence goals include the complete solved type, without origins.
+    const other = details && byGoal.get(goal)
+    if (!exact && other && reusable(other,origins(t))) {
+      memo.set(cacheKey,other)
+      return use(other)
+    }
+    if (finished.has(goal)) revisiting++
     if (goal !== null) active.set(goal,path.length)
-    path.push(frame)
+    path.push({goal,cacheKey,earliest:path.length,...details})
   }
 
   function leave(result) {
-    const {goal,cacheKey,memo:outer,earliest} = path.pop()
-    memo = outer
+    const {goal,key,cacheKey,earliest,children} = path.pop()
     if (goal !== null) {
       active.delete(goal)
+      if (finished.has(goal)) revisiting--
       finished.add(goal)
     }
-    if (earliest === path.length) memo.set(cacheKey,result)
-    else if (path.length) {
+    const entry = {goal,key,children,result}
+    if (earliest === path.length) {
+      memo.set(cacheKey,entry)
+      if (key) byGoal.set(goal,entry)
+    } else if (path.length) {
       // Even proofs depending on an outer assumption are identical across
       // fields of the same parent. Discard these when that parent returns.
       const parent = path.at(-1)
       parent.local ??= new Map()
-      parent.local.set(cacheKey,result)
+      parent.local.set(cacheKey,entry)
       dependsOn(earliest)
     }
-    return result
+    return use(entry)
   }
 
-  return {path,active,enter,leave,dependsOn,isolate}
+  return {path,active,enter,leave,dependsOn}
 }

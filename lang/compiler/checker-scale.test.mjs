@@ -21,8 +21,8 @@ const leaf = 'type Leaf do\n  End\n  More(Leaf)\nend\n'
 const branching = depth=>'module Branching export (pay, T0)\n'+records('Leaf',depth,true)+leaf+generate
 const cli = fileURLToPath(new URL('../cork',import.meta.url))
 
-function run(args,input,flags = []) {
-  const result = spawnSync(process.execPath,[...flags,cli,...args],{input,encoding:'utf8',timeout:60000})
+function run(args,input,flags = [],compiler = cli) {
+  const result = spawnSync(process.execPath,[...flags,compiler,...args],{input,encoding:'utf8',timeout:60000})
   assert.ifError(result.error)
   assert.equal(result.status,0,result.stderr || result.stdout.slice(0,400))
   assert.equal(result.stderr,'')
@@ -115,6 +115,97 @@ test('m6-scale-shared-proof',t=>{
   }
   assert.ok(counts[22] <= 3*counts[11])
   assert.ok(counts[44] <= 3*counts[22])
+})
+
+const smallHeap = ['--max-old-space-size=96']
+function mixed(depth) {
+  const fields = Array.from({length:depth},(_,i)=>
+    'type T'+i+' = { x: T'+(i+1)+', y: Box(T'+(i+1)+') }\n')
+  return 'module Mixed export (pay, T0, Box)\ntype Box(a) = { v: a }\n'+
+    fields.join('')+'type T'+depth+' = { x: Int }\n'+generate
+}
+
+test('m6-scale-mixed shares direct and boxed proofs under a bounded heap',t=>{
+  const dir = mkdtempSync(join(tmpdir(),'cork-mixed-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const file = join(dir,'Mixed.crk')
+  const source = mixed(18)
+  writeFileSync(file,source)
+  const printed = run(['roundtrip',file],undefined,smallHeap)
+  writeFileSync(file,printed)
+  assert.equal(run(['roundtrip',file],undefined,smallHeap),printed)
+  const [root] = stdin('Mixed.crk',source,smallHeap).evidence
+  let node = root
+  for (let i=0;i<18;i++) {
+    const [child,box] = node.dependencies
+    assert.equal(child.key,'Generate/T'+(i+1))
+    assert.equal(box.key,'Generate/Box')
+    assert.deepEqual(box.arguments,['T'+(i+1)])
+    assert.ok(Number.isInteger(child.proofId))
+    assert.deepEqual(box.dependencies,[{key:child.key,proofRef:child.proofId}])
+    node = child
+  }
+  assert.equal(node.dependencies[0].key,'Generate/Int')
+  for (const depth of [6,11,14,18,44]) {
+    const {evidence} = check(mixed(depth))
+    const nodes = new Set(evidence)
+    for (const node of nodes) for (const child of node.dependencies) nodes.add(child)
+    t.diagnostic('Mixed('+depth+') = '+nodes.size+' stored proof nodes')
+    assert.equal(nodes.size,2*depth+2)
+  }
+})
+
+test('incidental origins inside substituted arguments preserve sharing',()=>{
+  const {evidence:[pair]} = check(`type Wrap(a) = { x: List(Box(a)) }
+type Box(a) = { v: a }
+same : Pair(List(Box(Int)), Wrap(Int)) -> Bool
+same(x) = x == x`)
+  const [list,wrap] = pair.dependencies
+  assert.equal(wrap.dependencies[0],list)
+})
+
+test('a new cycle entry reuses only independent descendants',()=>{
+  const {evidence:[pair]} = check(`type Tree do
+  Tip(Int)
+  More(List(Tree))
+end
+same : Pair(Tree, List(Tree)) -> Bool
+same(x) = x == x`)
+  const [tree,list] = pair.dependencies
+  const [inner] = list.dependencies
+  assert.equal(inner.dependencies[0],tree.dependencies[0])
+  assert.deepEqual(inner.dependencies[1],{key:'Eq/List',recursive:true})
+  assert.deepEqual(tree.dependencies[1].dependencies,[{key:'Eq/Tree',recursive:true}])
+})
+
+test('shared evidence fits the heap even below the compact string limit',()=>{
+  for (const depth of [15,17,21]) {
+    const [root] = stdin('Branching.crk',branching(depth),smallHeap).evidence
+    const [child,again] = root.dependencies
+    assert.ok(Number.isInteger(child.proofId))
+    assert.deepEqual(again,{key:child.key,proofRef:child.proofId})
+  }
+})
+
+// For the develop differential, set CORK_SCALE_BASE to the unpacked
+// 9c77c013 checkout. Only use commands known to finish there under 96 MB.
+test('develop scale commands still finish under the same heap',t=>{
+  const base = process.env.CORK_SCALE_BASE
+  const dir = mkdtempSync(join(tmpdir(),'cork-develop-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  function compare(args,input) {
+    const after = run(args,input,smallHeap)
+    if (base) assert.equal(after,run(args,input,smallHeap,join(base,'lang/cork')))
+  }
+  const file = join(dir,'Mixed.crk')
+  for (const source of [mixed(18),mixed(18).replace(/x: (T\d+), y: Box\(\1\)/g,'x: Box($1), y: $1')]) {
+    writeFileSync(file,source)
+    compare(['roundtrip',file])
+    const bounded = source.replace('pay,','pay needs (),').replace('-> T0','-> T0 given Generate(T0)')
+    compare(['check','--stdin','Mixed.crk','--suggest','--json'],bounded)
+  }
+  for (const source of [mixed(9),branching(9)])
+    compare(['check','--stdin',source.split(' ')[1]+'.crk','--suggest','--json'],source)
 })
 
 test('ordinary JSON still inlines shared evidence at every field',()=>{

@@ -25,7 +25,9 @@ All output goes to stdout. Files are never rewritten. Each file is checked indep
 
 Each entry in `evidence` describes one requested operation. The checker shares equivalent proofs in memory and preserves the order of `dependencies`, including repeated fields. Ordinary JSON reports expand these entries inline.
 
-When expanding shared proofs would require at least 536,870,912 UTF-16 code units even without indentation, the result cannot fit in a Node.js string. For these reports the first occurrence of a shared proof has a numeric `proofId`. Later occurrences give the same `key` and a `proofRef` equal to that ID. Resolve references in dependency order within the report. IDs start at zero. A `recursive: true` marker still denotes recursion in the derivation.
+The CLI estimates the size of the indented evidence before expanding it. It uses references when the estimate reaches Node’s string limit or the reporting budget of one UTF-16 code unit per eight bytes of V8 heap limit. The budget leaves room to parse the report and format the command envelope. A smaller heap can therefore produce a more compact report.
+
+In these reports the first occurrence of a shared proof has a numeric `proofId`. Later occurrences give the same `key` and a `proofRef` equal to that ID. Resolve references in dependency order within the report. IDs start at zero. A `recursive: true` marker still denotes recursion in the derivation.
 
 ## Short reference
 

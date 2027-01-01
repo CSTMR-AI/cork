@@ -269,11 +269,9 @@ export function instances(items, arities, data, errors) {
             for (const f of fields) rule.fields.push(yield [id,f,local])
             appendAll(dependencies,rule.fields)
           }
-          // Growth switches from deriving fields to proving arguments.
-          // An earlier field proof can contain this very goal as a child.
-          // Keep the active path for cycle checks, but share completed
-          // proofs only among the new argument obligations.
-          walk.isolate()
+          // Growing rules depend on the path that introduced their slots.
+          // Keep this proof local, even when its arguments are independent.
+          walk.dependsOn(-1)
           for (const a of t.args) dependencies.push(yield [id,a,context])
           const proof = {key,arguments:t.args.map(print),recursive:true,dependencies}
           resolutions.set(proof,{t,rule})
