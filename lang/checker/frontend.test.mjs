@@ -357,6 +357,31 @@ test('syntax errors from other languages name the Cork form',()=>{
   assert.ok(parse(body('let = n\n  return = let\n  return')))
 })
 
+for (const depth of [900,950,1000]) {
+  test(`check preserves bindings and arrow diagnostics at depth ${depth} on the default stack`,()=>{
+    const cli = fileURLToPath(new URL('../cork',import.meta.url))
+    const file = fileURLToPath(new URL('example.crk',import.meta.url))
+    const prefix = 'f : () -> Int\nf() = '+'do\n_ = '.repeat(depth)
+    function run(value,status) {
+      const input = prefix+value+'\n1\nend'.repeat(depth)
+      // Start cold without the test runner's execArgv or NODE_OPTIONS.
+      const result = spawnSync(process.execPath,[cli,'check','--stdin',file,'--json'],
+        {input,encoding:'utf8',env:{...process.env,NODE_OPTIONS:''}})
+      assert.equal(result.status,status,result.stderr || result.stdout)
+      return JSON.parse(result.stdout).diagnostics
+    }
+    assert.deepEqual(run('1',0),[])
+    const issues = run('x => x',1)
+    assert.equal(issues.length,1)
+    const [issue] = issues
+    assert.equal(issue.code,'SOURCE_ERROR')
+    assert.equal(issue.line,depth+2)
+    assert.equal(issue.column,7)
+    assert.deepEqual(issue.span,{start:prefix.length+2,end:prefix.length+3})
+    assert.equal(issue.message,'expected a new line, found =. Write x -> value, not =>.')
+  })
+}
+
 test('record braces survive the repair for a missing delimiter',()=>{
   for (const [signature,equation,missing] of [
     ['Row -> Row','f(r) { r | n: 1 }','='],

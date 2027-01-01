@@ -24,10 +24,14 @@ export function sourceTree(source, {recover = true} = {}) {
       throw e
     }
     diagnostic = e.message
-    parts.push(production('Error',tokens,parts.at(-1)?.stop || 0,tokens.length-1))
+    parts.push(errorPart(tokens,parts))
   }
   const tree = production('File',tokens,0,tokens.length-1,parts)
   return { ...tree, items, diagnostic }
+}
+
+function errorPart(tokens, parts) {
+  return production('Error',tokens,parts.at(-1)?.stop || 0,tokens.length-1)
 }
 
 const arrowHint = 'Write x -> value, not =>.'
@@ -71,7 +75,6 @@ function read(tokens, raw, parts) {
     if ((value?.grouped || value?.kind === 'pair' || value?.type === 'Unit') && parenthesizedParams()) return arrowHint
   }
   function lineHint(item, steps) {
-    if (peek() === '\n') return
     if (item.kind === 'bind') return lambdaHint(item.value)
     const value = item.kind === 'eq' ? item.body : item
     if (peek() === '=') return lambdaHint(value)
@@ -85,8 +88,18 @@ function read(tokens, raw, parts) {
     const display = message.replaceAll('\n','a new line') + (hint ? '. '+hint : '')
     error(at(),message,undefined,display)
   }
+  function expected(text, hint) {
+    if (text === '->' && fatArrow()) hint = arrowHint
+    syntax(`expected ${text}, found ${peek()}`,hint)
+  }
   function take(text, hint) {
-    if (!eat(text)) syntax(`expected ${text}, found ${peek()}`,hint)
+    if (!eat(text)) expected(text,hint)
+  }
+  function takeLine(items, steps) {
+    if (!eat('\n')) expected('\n',lineHint(items.at(-1),steps))
+  }
+  function takeClose(items) {
+    if (!eat(')')) expected(')',lambdaHint(items.at(-1)))
   }
   function name(re = /^[a-zA-Z]/) {
     if (reserved.has(peek()) && !at().field && !['true','false','state'].includes(peek())) error(at(),'reserved name ' + peek())
@@ -146,10 +159,10 @@ function read(tokens, raw, parts) {
     take(')')
     return xs
   }
-  function group(read, close = ')') {
-    if (eat(close)) return []
+  function group(read) {
+    if (eat(')')) return []
     const xs = commas(read)
-    take(close, lambdaHint(xs.at(-1)))
+    takeClose(xs)
     return xs
   }
   function members(allowed,empty = false) {
@@ -158,14 +171,16 @@ function read(tokens, raw, parts) {
     for (const item of items) if (!allowed.includes(item.kind)) error(item,'unexpected ' + item.kind)
     return items
   }
-  function lines(read, end = 'end', steps = false) {
+  function nextLine(items, end = 'end', steps = false) {
+    if (!items.length) eat('\n')
+    else if (peek() !== end) takeLine(items,steps)
+    if (eat(end)) return false
+    if (peek() === '<eof>') error(at(), `missing ${end}`)
+    return true
+  }
+  function lines(read, end) {
     const xs = []
-    eat('\n')
-    while (!eat(end)) {
-      if (peek() === '<eof>') error(at(), `missing ${end}`)
-      xs.push(read())
-      if (peek() !== end) take('\n',lineHint(xs.at(-1),steps))
-    }
+    while (nextLine(xs,end)) xs.push(read())
     return xs
   }
   function moduleHeader() {
@@ -195,7 +210,7 @@ function read(tokens, raw, parts) {
         error(at(),'missing end')
       }
       xs.push(declaration())
-      if (peek() !== 'end' && peek() !== '<eof>') take('\n',lineHint(xs.at(-1)))
+      if (peek() !== 'end' && peek() !== '<eof>') takeLine(xs)
     }
     return xs
   }
@@ -263,11 +278,10 @@ function read(tokens, raw, parts) {
     const id = /^[A-Z]/.test(peek()) ? qualified() : name(/^[a-z_0-9"]/)
     return { ...pos, name:id, args:/^[A-Z]/.test(id) && eat('(') ? nonempty(pattern) : [] }
   }
-  function bindingValue(arrow) {
+  function bindingEquals(arrow) {
     // A step consumes the '=' as a binding. Keep the error on the unexpected '>'.
     take('=')
     if (arrow) syntax('expected a name',arrowHint)
-    return expr()
   }
   function step() {
     const pos = at()
@@ -281,8 +295,8 @@ function read(tokens, raw, parts) {
       let pat
       try { pat = pattern() } catch (e) { if (!(e instanceof SyntaxError)) throw e }
       if (pat && peek() === '=') {
-        const arrow = pos.text === '(' && fatArrow() && parenthesizedParams()
-        return { ...pos, kind:'bind', pat, value:bindingValue(arrow) }
+        bindingEquals(pos.text === '(' && fatArrow() && parenthesizedParams())
+        return { ...pos, kind:'bind', pat, value:expr() }
       }
       i = start
     }
@@ -290,21 +304,24 @@ function read(tokens, raw, parts) {
       if (peek() === '_' && peek(1) === ':') error(at(),'expected named binding')
       const id = eat('_') ? '_' : lower()
       const annotation = eat(':') ? type() : null
-      return { ...pos, kind:'bind', id, annotation, value:bindingValue(!annotation && fatArrow()) }
+      bindingEquals(!annotation && fatArrow())
+      return { ...pos, kind:'bind', id, annotation, value:expr() }
     }
     return expr()
   }
   function body(end = 'end', checks = false) {
     const pos = at()
     take('do', bracesHint())
-    const steps = lines(() => {
+    // Finish separator and hint checks before recursing into each step.
+    const steps = []
+    while (nextLine(steps,end,true)) {
       const leading = tokens[i-1]?.text === '\n' && Object.hasOwn(precedence,peek())
       if (leading && peek() !== '-') error(at(),'move the operator to the end of the previous line')
       if (peek() === 'expect' && !checks) error(at(),'expect outside test or law')
       const item = step()
       if (leading && peek() === '\n') error(item,'leading operator after complete step. Move the operator to the end of the previous line')
-      return item
-    }, end, true)
+      steps.push(item)
+    }
     if (!steps.length || (!checks && steps.at(-1).kind === 'bind')) error(pos, 'expected final expression')
     return { ...pos, kind:'body', steps }
   }
@@ -375,7 +392,7 @@ function read(tokens, raw, parts) {
       take('do', bracesHint())
       const arms = lines(() => {
         const pat = pattern()
-        take('->', fatArrow() && arrowHint)
+        take('->')
         return { pat, value:expr() }
       })
       if (!arms.length) error(pos,'empty match')
