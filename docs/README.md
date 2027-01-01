@@ -40,6 +40,7 @@ These guides describe the **0.1.0-preview.3** package on `develop`, including un
 - [Share code](sharing.md) explains vendoring and import search order.
 - [Deploy a Cork build](deployment.md) covers Vite, React, Node, CommonJS and npm libraries.
 - [Owned tables](tables.md) covers read-only views, transactions, migrations and a JavaScript adapter.
+- [npm recipes](recipes.md) connects Cork to Node, React, fetch, PostgreSQL, environment variables, jose, pino and Vitest.
 - [Editors and coding agents](tooling.md) covers completions, structured diagnostics and draft checks.
 - [Development evidence](feedback.md) covers opt-in research, privacy, proposals and trials.
 - [Debug a Cork program](debugging.md) covers inspecting values, recording calls, replaying failures and reading stacks.
@@ -58,6 +59,7 @@ These guides describe the **0.1.0-preview.3** package on `develop`, including un
 | Language rules | [Specification](../lang/SPEC.md) | `cork learn` |
 | Implementation status | [Architecture checks](implementation.md) | `node conformance/run.mjs --json` |
 | Worked programs | [Samples](../lang/SAMPLES.md) | `cork examples checkout` |
+| Diagnostic codes | [Diagnostic index](diagnostics.md) | `cork check FILE --suggest --json` |
 | Commands and manifests | [Compiler reference](../lang/README.md) | `cork help build` |
 | Data and operations | [Standard library](../lang/stdlib/README.md) | `cork find "round money"` |
 | JS and TypeScript | [Interop reference](../lang/compiler/README.md) | `cork interop` |

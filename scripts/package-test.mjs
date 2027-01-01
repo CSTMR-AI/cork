@@ -20,6 +20,7 @@ try {
   const files = archive.files.map(f=>f.path)
   for (const path of ['README.md','LICENSE','lang/crk','lang/cork','lang/SKILL.md','NOTICE.md',
     'lang/compiler/cli.mjs','lang/checker/prelude.crk','lang/examples/library/Tags.crk',
+    'docs/diagnostics.md','docs/recipes.md','examples/recipes/crk.json','examples/recipes/recipes.test.mjs',
     'examples/m3-todo/README.md','examples/m3-todo/COMPARISON.md','examples/m3-todo/demo.mjs',
     'examples/m3-todo/cork/crk.json','examples/m3-todo/cork/src/Todos.crk',
     'examples/m3-todo/cork/src/TodoApp.crk','examples/m3-todo/ts-baseline/app.ts',

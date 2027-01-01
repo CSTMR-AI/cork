@@ -57,8 +57,9 @@
     "test:strict": "node scripts/strict.mjs",
     "test:workflows": "node lang/evaluate.mjs",
     "test:package": "node scripts/package-test.mjs",
-    "test:docs": "node --test --test-isolation=none site/test.mjs",
-    "test:browser": "node site/browser.mjs",
+    "test:docs": "node --test --test-isolation=none site/test.mjs lang/docs-examples.test.mjs lang/docs-guides.test.mjs",
+    "test:recipes": "node lang/cork verify examples/recipes/src/Feed.crk --all --fresh --summary && node lang/cork build examples/recipes && vitest run examples/recipes/recipes.test.mjs",
+    "test:browser": "node lang/cork build examples/recipes && node site/browser.mjs",
     "test:offline": "node lang/playground/browser.mjs",
     "test:playground": "node --test --test-isolation=none lang/playground/playground.test.mjs",
     "test:compat": "node --test --test-isolation=none scripts/stability/policy.test.mjs && node scripts/stability/check.mjs",
@@ -70,19 +71,23 @@
     "docs:dev": "node site/serve.mjs"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.6.4",
     "@fontsource-variable/bricolage-grotesque": "6.0.2",
     "@fontsource-variable/dm-sans": "6.0.1",
     "@fontsource-variable/jetbrains-mono": "6.0.1",
     "axe-core": "4.11.1",
     "esbuild": "0.28.1",
     "fflate": "0.8.2",
+    "jose": "6.3.1",
     "linkedom": "0.18.15",
     "markdown-it": "14.1.1",
     "parse5": "8.0.0",
+    "pino": "10.4.0",
     "playwright-core": "1.66.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "typescript": "5.9.3",
-    "vite": "7.3.8"
+    "vite": "7.3.8",
+    "vitest": "5.1.2"
   }
 }

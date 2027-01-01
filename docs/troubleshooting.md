@@ -4,6 +4,10 @@ First run `node --version` and `cork --version`. Use Node.js 24. In a checkout, 
 
 [Ask your agent to fix a checker error](prompts.md#fix-a-checker-error) or use the steps below.
 
+## Look up a diagnostic
+
+Run `cork check FILE --suggest --json` and find the code in the [diagnostic index](diagnostics.md). For “cannot find module” see [MODULE_NOT_FOUND](diagnostics.md#module_not_found). For “omits needs” or “omits fails” see [MISSING_EFFECT](diagnostics.md#missing_effect).
+
 ## The command is missing
 
 Avoid `npm install cork`. That package is unrelated. Use the source checkout or the verified `@cstmr-ai/cork` preview archive.
