@@ -78,5 +78,10 @@ export async function verificationCli([command,...argv],output = console,interna
     else if (summary) printSummary(report,output)
     else print(report,output)
     return report.ok ? 0 : 1
-  } catch (e) { output.error(e.message); return 2 }
+  } catch (e) {
+    // Worker failures are classified from text alone, without a checker node or details.
+    if (e.diagnosticMessage) output.error(e.message,{messageOnly:true,diagnosticMessage:e.diagnosticMessage})
+    else output.error(e.message)
+    return 2
+  }
 }

@@ -36,7 +36,7 @@ export function isolated(file,config) {
       if (m.name !== undefined) { active = m.name; counts = {}; arm() }
       if (m.counts) counts = m.counts
       if (m.result) checks.push(m.result)
-      if (m.error) stop(null,new Error(m.error))
+      if (m.error) stop(null,Object.assign(new Error(m.error),{diagnosticMessage:m.diagnosticMessage}))
       if (m.report) stop(m.report)
     })
     worker.on('error',e => aborted('Crashed',e.message))

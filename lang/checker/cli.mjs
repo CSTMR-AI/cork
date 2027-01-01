@@ -63,8 +63,7 @@ export function main(argv, output = console) {
         continue
       }
       if (command === 'parse' || command === 'roundtrip') {
-        const tree = sourceTree(source)
-        if (tree.diagnostic) throw new SyntaxError(tree.diagnostic)
+        const tree = sourceTree(source,{recover:false})
         if (printSource(tree) !== source) throw new Error('lossless source round trip failed')
         if (command === 'parse') {
           output.log(JSON.stringify({ file, tree },null,2))

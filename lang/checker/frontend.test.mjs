@@ -2,7 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { parse, sourceTree, printSource } from './parser.mjs'
-import { layout, tokenize, reserved } from './source.mjs'
+import { error, layout, tokenize, reserved } from './source.mjs'
+import { explain } from './explain.mjs'
 import { format } from './format.mjs'
 import { printChecked } from './print.mjs'
 import { check } from './check.mjs'
@@ -299,15 +300,53 @@ test('syntax errors from other languages name the Cork form',()=>{
   for (const [source,hint] of [
     [body('let x = n\n  x'),/Cork has no let\. Write x = value inside do … end\.$/],
     [body('const x = n\n  x'),/Cork has no const\. Write x = value inside do … end\.$/],
+    [body('let count_2 = n\n  count_2'),/Cork has no let\. Write x = value inside do … end\.$/],
     [body('return n'),/Cork has no return\. The last expression is the result\.$/],
+    ['f(n) = return n',/Cork has no return\. The last expression is the result\.$/],
+    [body('id = x => x\n  id(n)'),/Write x -> value, not =>\.$/],
     ['f : Int -> Int\nf(n) {\n  n\n}',/Cork has no braces around code\./],
     ['f : Int -> Int\nf(n) = if n > 0 { n } else { 0 }',/Cork has no braces around code\./],
     ['f : Int -> Int\nf(n) = match n {\n}',/Cork has no braces around code\./],
     ['f : List(Int) -> List(Int)\nf(xs) = map(xs, x => x)',/Write x -> value, not =>\.$/],
+    ['identity : () -> (Int -> Int)\nidentity() = do\n  x => x\nend',/^3:6: expected a name\. Write x -> value, not =>\.$/],
     ['f : Maybe(Int) -> Int\nf(m) = match m do\n  Some(x) => x\n  None -> 0\nend',/Write x -> value, not =>\.$/]
-  ]) assert.throws(()=>parse(source),hint,source)
+  ]) {
+    const {diagnostic} = sourceTree(source)
+    assert.match(diagnostic,hint,source)
+    for (const read of [parse,check,format]) assert.throws(()=>read(source),{message:diagnostic},source)
+  }
   // A new line is named in words, not printed into the message.
   assert.throws(()=>parse(body('x y')),{message:/^3:5: expected a new line, found y$/})
   // These names are not reserved, so programs using them still parse.
   assert.ok(parse(body('let = n\n  return = let\n  return')))
+})
+
+test('habit hints require a matching grammar context and a valid binding name',()=>{
+  for (const source of [
+    'type Row = { let = Int }','type Row { n: Int }','f = { const = 1 }','f = { return = 1 }',
+    'let # note','let\nx = 1','const 42 = 1','let Name = 1','let state = 1','let x',
+    'f = do\n  let @ = 1\n  x\nend','f = do\n  const _ = 1\nend','f = do\n  return @\nend',
+    'f = do\n  row.let x = 1\nend','f = do\n  row.return x\nend','f = call(let x = 1)',
+    'f = do\n  n = let x = 1\nend','f = do\n  let "missing end\nend','f = do\n  x = > x\nend',
+    'type Row = { x => Int }','f = race do\n  let x = 1\n  2\nend','f = do\n  return x = 1\nend'
+  ]) {
+    const {diagnostic} = sourceTree(source)
+    assert.doesNotMatch(diagnostic,/Cork has no|Write x ->|\n/,source)
+    assert.throws(()=>parse(source),{message:diagnostic},source)
+  }
+  check('type Row = { let: Int, const: Int, return: Int }')
+  check('identity : () -> (Int -> Int)\nidentity() = do\n  x -> x\nend')
+})
+
+test('only the original diagnostic determines classification and structured remedies',()=>{
+  const source = 'x', file = 'Main.crk', [at] = tokenize(source)
+  function report(message,hint) {
+    try { error(at,message,undefined,hint ? message+'. '+hint : message) }
+    catch (e) { return explain(file+':'+e.message,file,'check',1,{...e,source}) }
+  }
+  for (const message of ['expected a name','missing end']) {
+    const hint = 'unknown type Foo, missing end, unfilled hole ?x'
+    const original = report(message)
+    assert.deepEqual(report(message,hint),{...original,message:message+'. '+hint})
+  }
 })

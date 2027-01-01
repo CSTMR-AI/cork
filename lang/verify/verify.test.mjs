@@ -44,6 +44,23 @@ test('an omitted expect is a static error',async t => {
   await assert.rejects(verify(file(t,'test "empty" do () end'),quick),/top-level expect/)
 })
 
+test('worker diagnostics classify the original text before rendering newlines and hints',async t=>{
+  for (const [command,source,code,expected,actual] of [
+    ['verify','f = do\n  let count = 1\n  count\nend','SOURCE_ERROR'],
+    ['verify','let x = 1','TYPE_MISMATCH','=','x'],
+    ['mutate','f = map(xs, x => x)','TYPE_MISMATCH',')','=']
+  ]) {
+    const path = file(t,source)
+    let issue
+    await cli([command,path,'--json'],{log:s=>{ [issue] = JSON.parse(s).diagnostics },error:assert.fail})
+    assert.match(issue.message,/Cork has no let|Write x ->/)
+    assert.equal(issue.code,code)
+    assert.equal(issue.expected,expected)
+    assert.equal(issue.actual,actual)
+    assert.equal(issue.suggestion,expected && 'Supply '+expected+' at this expression or change the enclosing signature if its contract is incorrect.')
+  }
+})
+
 test('filters do not count as successes and empty domains block',async t => {
   const result = await verify(file(t,`law "one" for x: Bool when x do
   expect x
