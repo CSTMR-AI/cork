@@ -222,11 +222,10 @@ function reviewFiles(files,root,{legacy=new Set(),probes=[],coverage={}}={}) {
     if (!all.has(prior) || all.get(prior).class>=all.get(id).class)
       throw Error(id+' cannot supersede '+prior)
   }
+  const minimums=new Map()
   function requireClass(id,minimum,reason) {
-    const effective=corrections.get(id)??id
-    const level=all.get(effective)?.class
-    if (!level || level<minimum)
-      throw Error(effective+' '+reason+' requires at least class '+minimum+' (found '+(level??'no record')+')')
+    const current=minimums.get(id)
+    if (!current || current.minimum<minimum) minimums.set(id,{minimum,reason})
   }
   for (const [id,row] of all) {
     if (row.changes_runtime_behaviour_of_accepted_programs) requireClass(id,'E','runtime change')
@@ -236,6 +235,29 @@ function reviewFiles(files,root,{legacy=new Set(),probes=[],coverage={}}={}) {
     const targets=coverage[probe]
     if (!targets?.length) throw Error(probe+' requires class '+minimum+' coverage')
     for (const id of targets) requireClass(id,minimum,probe)
+  }
+  // Decisions constrain rows in both directions, even without a row.decision.
+  const linked=new Map()
+  for (const [file,approval] of approvals) {
+    linked.set('../'+decisions+file,approval)
+    if (all.has(approval.assessment)) requireClass(approval.assessment,approval.class,file)
+  }
+  for (const [id,row] of all) {
+    for (const number of row.decision_sections) {
+      for (const href of section(number)) {
+        const approval=linked.get(href)
+        if (approval) requireClass(id,approval.class,'§'+number+' links '+href)
+      }
+    }
+  }
+
+  // Check each direct correction against its target. It also has its own minimum.
+  for (const [id,{minimum,reason}] of minimums) {
+    const effective=corrections.get(id)??id
+    const level=all.get(effective)?.class
+    const source=effective===id ? id : effective+' correcting '+id
+    if (!level || level<minimum)
+      throw Error(source+' '+reason+' requires at least class '+minimum+' (found '+(level??'no record')+')')
   }
 }
 

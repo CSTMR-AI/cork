@@ -35,7 +35,7 @@ Development snapshots are for isolated experiments. Preview candidates require t
 
 Use the highest applicable class for each change. For mixed work, record each decision separately. A change affecting users needs a new JSON file under `scripts/stability/changes/` on the pull request. Use an array of assessments as in `breaking-preview-3.json`. Prior assessments and frozen fixtures are append-only.
 
-The gate classifies changes from structured fields and behavioural probes. Every new row requires these fields.
+Every new row requires these fields.
 
 | Field | Value |
 | --- | --- |
@@ -43,6 +43,14 @@ The gate classifies changes from structured fields and behavioural probes. Every
 | `decision_sections` | An array of distinct positive integers identifying entries in `lang/DECISIONS.md`. Use `[]` when none apply. |
 | `rejects_previously_accepted_programs` | Boolean. Set to `true` for newly invalid programs, including rejected host startup. Minimum D. |
 | `changes_runtime_behaviour_of_accepted_programs` | Boolean. Set to `true` for a changed result of an accepted program, including a rejected call after startup. Minimum E. |
+
+The gate takes the highest minimum class from all of the following sources.
+
+- Both impact flags and any pinned behavioural probes covering the row.
+- Every decision in `scripts/stability/decisions/` whose `assessment` names the row, even if the row omits `decision`.
+- Every D or E decision linked from any entry listed in `decision_sections`, even when the decision names a different assessment. Use a Markdown link such as `[host defect](../scripts/stability/decisions/thrown-null.json)` in the ledger. For example, listing §61 requires E even with both flags false. Put references that provide context only in `notes`.
+
+A row below its minimum fails unless an approved correction directly supersedes it and reaches that minimum. Each correction must meet the minimum for every row it supersedes. The gate also derives the correction’s own minimum from the same sources, including its own decision links.
 
 Include nonempty `impact`, `evidence`, `migration`, `rollback` and `regression` strings. Link a real test. Optional `notes`, these descriptions and ledger prose are documentation only. Wording and citations in prose never set a class or select a decision. Reviewers verify the classification, evidence and migration safety even when both flags are false.
 

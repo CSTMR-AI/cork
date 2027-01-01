@@ -485,6 +485,66 @@ function preview(t) {
   return {folder,edit,check}
 }
 
+function relabelHost(section) {
+  const rows=JSON.parse(readFileSync(new URL('changes/breaking-preview-3.json',import.meta.url)))
+  const row=rows[2]
+  row.class='C'
+  row.changes_runtime_behaviour_of_accepted_programs=false
+  row.decision_sections=[section]
+  delete row.decision
+  delete row.supersedes
+  return row
+}
+
+test('a decision naming a C row requires E even without a ledger citation',t=>{
+  const {folder,rows,ledger,check}=fixture(t)
+  const row=relabelHost(62)
+  rows('trial',row)
+  const decision=JSON.parse(readFileSync(new URL('decisions/thrown-null.json',import.meta.url)))
+  delete decision.supersedes
+  writeFileSync(join(folder,'decisions/trial.json'),JSON.stringify({...decision,assessment:'trial.json#1',section:62}))
+  ledger('## 62. Trial\n[Trial](../scripts/stability/decisions/trial.json)\n')
+  assert.throws(check,/trial.json#1.*class E/)
+  rows('trial',{...row,decision_sections:[]})
+  assert.throws(check,/trial.json#1.*class E/)
+})
+
+test('a C row citing §61 inherits the linked host decision even with both flags false',t=>{
+  const {folder,check}=preview(t)
+  writeFileSync(join(folder,'changes/relabel.json'),JSON.stringify([relabelHost(61)]))
+  assert.throws(check,/relabel.json#1.*class E/)
+})
+
+for (const [index,name,level] of [[1,'service-keys','D'],[2,'thrown-null','E']]) {
+  test('class '+level+' correction for a row citing §61 must meet the linked E minimum',t=>{
+    const {folder,edit,check}=preview(t)
+    writeFileSync(join(folder,'changes/relabel.json'),JSON.stringify([relabelHost(61)]))
+    const cover=row=>row.supersedes.push('relabel.json#1')
+    edit('changes/breaking-preview-3.json',rows=>cover(rows[index]))
+    edit('decisions/'+name+'.json',cover)
+    if (level==='D') assert.throws(check,/breaking-preview-3.json#2.*relabel.json#1.*class E/)
+    else check()
+  })
+}
+
+test('a correction must also meet the highest class linked from its own sections',t=>{
+  const {edit,check}=preview(t)
+  edit('changes/breaking-preview-3.json',rows=>{rows[1].decision_sections=[61,60]})
+  assert.throws(check,/breaking-preview-3.json#2.*class E/)
+})
+
+test('only actual links in cited sections set a minimum, even outside the approval section',t=>{
+  const {rows,ledger,approve,check}=fixture(t)
+  const link='[context](../scripts/stability/decisions/change.json)'
+  approve(approved)
+  rows('new',breaking)
+  rows('other',{...example,class:'B',decision_sections:[55]})
+  ledger('## 55. Context\n~~~md\n'+link+'\n~~~\n## 56. Change\n'+link)
+  check()
+  ledger('## 55. Context\n'+link+'\n## 56. Change\n'+link)
+  assert.throws(check,/other.json#1.*class D/)
+})
+
 test('adding a history exemption cannot grandfather compatibility-markdown',t=>{
   const {edit,check}=preview(t)
   edit('changes/compatibility-markdown.json',([row])=>{
