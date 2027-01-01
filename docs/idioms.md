@@ -14,7 +14,7 @@ Start with the task you want to express. Each Cork example stands alone. Run a `
 
 If a line looks right because it would work in another language, check it here.
 
-**String interpolation compiles and does nothing.** `"hi ${name}"` is ordinary text, so the result contains `${name}`. Write `"hi " <> name`.
+**String interpolation compiles and does nothing.** `"hi ${name}"` is ordinary text, so the result contains `${name}`. `cork check` warns about it. Write `"hi " <> name`.
 
 | Write this | Not this |
 | --- | --- |
