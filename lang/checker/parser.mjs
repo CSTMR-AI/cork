@@ -40,9 +40,13 @@ function read(tokens, raw, parts) {
     if (reserved.has(peek()) && !at().field) error(at(),'reserved name ' + peek())
     return name(/^[a-z]/)
   }
-  function qualified() {
-    const first = upper()
-    return eat('.') ? first + '.' + upper() : first
+  function qualified(member = upper) {
+    let prefix = ''
+    while (/^[A-Z]/.test(peek()) && peek(1) === '.') {
+      prefix += upper() + '.'
+      take('.')
+    }
+    return prefix + member()
   }
   function constraint() {
     const pos = at(), id = qualified()
@@ -105,6 +109,42 @@ function read(tokens, raw, parts) {
       if (peek() !== end) take('\n')
     }
     return xs
+  }
+  function moduleHeader() {
+    const pos = at()
+    take('module')
+    const id = upper()
+    take('export')
+    const entries = eat('(') ? group(() => {
+      const id = /^[A-Z]/.test(peek()) ? upper() : lower()
+      const expose = /^[A-Z]/.test(id) && eat('(')
+      if (expose) { take('..'); take(')') }
+      return { id, expose }
+    }) : null
+    if (!entries) error(pos,'expected exports')
+    return { ...pos, kind:'module', id, entries }
+  }
+  function moduleBody(top) {
+    const xs = []
+    eat('\n')
+    while (!eat('end')) {
+      if (peek() === '<eof>') {
+        if (top) break
+        error(at(),'missing end')
+      }
+      xs.push(declaration())
+      if (peek() !== 'end' && peek() !== '<eof>') take('\n')
+    }
+    return xs
+  }
+  function topLevel() {
+    if (peek() === 'module') {
+      const header = moduleHeader()
+      const items = moduleBody(true)
+      if (peek() !== '<eof>') error(at(),'expected end of file')
+      return [header,...items]
+    }
+    return lines(declaration,'<eof>')
   }
   function parameter() {
     const pos = at()
@@ -213,12 +253,7 @@ function read(tokens, raw, parts) {
       const pos = at()
       const service = qualified()
       take('=')
-      let qualifier = ''
-      if (/^[A-Z]/.test(peek())) {
-        qualifier = upper() + '.'
-        take('.')
-      }
-      return { ...pos, service, provider:qualifier + lower() }
+      return { ...pos, service, provider:qualified(lower) }
     })
   }
   function atom() {
@@ -313,11 +348,8 @@ function read(tokens, raw, parts) {
       take('->')
       return node('lambda',{ params:[id],body:expr() })
     }
-    let id = name(/^[a-zA-Z]/)
-    if ((/^[A-Z]/.test(id) || id === 'state') && eat('.')) {
-      id += '.' + name()
-      if (/^[A-Z]\w*\.[A-Z]/.test(id) && eat('.')) id += '.' + lower()
-    }
+    let id = qualified(name)
+    if (id === 'state' && eat('.')) id += '.' + qualified(name)
     if (id === 'Clock.timeout') {
       take('(')
       const duration = expr()
@@ -356,18 +388,25 @@ function read(tokens, raw, parts) {
   }
   function declaration() {
     const pos = at()
-    if (eat('module') || eat('import')) {
-      const id = upper()
-      if (pos.text === 'module') take('export')
+    if (peek() === 'module') {
+      const header = moduleHeader()
+      header.items = moduleBody(false)
+      return header
+    }
+    if (eat('import')) {
+      const id = qualified()
       const entries = eat('(') ? group(() => {
         const id = /^[A-Z]/.test(peek()) ? upper() : lower()
         const expose = /^[A-Z]/.test(id) && eat('(')
         if (expose) { take('..'); take(')') }
         return { id, expose }
       }) : null
-      if (pos.text === 'import' && entries?.length === 0) error(pos,'empty import list')
-      if (pos.text === 'module' && !entries) error(pos,'expected exports')
-      return { ...pos,kind:pos.text,id,entries }
+      if (entries?.length === 0) error(pos,'empty import list')
+      return { ...pos,kind:'import',id,entries }
+    }
+    if (peek() === 'uses' && /^[A-Z]/.test(peek(1))) {
+      take('uses')
+      return { ...pos,kind:'uses',ids:commas(() => qualified()) }
     }
     if (eat('foreign')) {
       const path = name(/^"/)
@@ -487,13 +526,14 @@ function read(tokens, raw, parts) {
   }
   if (parts) {
     declaration = trace('item',declaration)
+    moduleHeader = trace('module',moduleHeader)
     expr = trace('expression',expr)
     pattern = trace('pattern',pattern)
     type = trace('type',type)
     step = trace('step',step)
     body = trace('body',body)
   }
-  const items = lines(declaration, '<eof>')
+  const items = topLevel()
   if (!items.length) error(tokens[0],'expected a declaration')
   return items
 }

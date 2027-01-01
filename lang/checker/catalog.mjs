@@ -37,6 +37,9 @@ export function catalog(graphs) {
     if (modules.has(m.name)) return
     sources.set(m.file,m.text)
     const standard = m === prelude
+    // A private module's header still grants access to its siblings.
+    // Only visible modules contribute to the public catalog.
+    const published = new Set(m.visible ? [...m.exports.values()].map(item=>item.d) : [])
     const display = graph.display
     const key = id => graph.origins.get(id) || m.name+'.'+id
     const shapes = [], services = [], adapters = [], checks = [], exports = [], pending = []
@@ -51,8 +54,7 @@ export function catalog(graphs) {
       const name = parent?.kind === 'service' ? key(parent.id)+'.'+d.id : key(d.id)
       const node = symbol(name,d,'function',source)
       node.signature = signature(name,d,m,display,parent)
-      const exported = standard || (!m.header && d.id === 'main') ||
-        [...m.exports.values()].some(item=>item.d === d || parent && item.d === parent)
+      const exported = standard || (!m.header && d.id === 'main') || published.has(d) || published.has(parent)
       node.signature.exported = exported
       if (exported) exports.push(node.signature)
       rows.push({signature:node.signature,d,m,parent})
@@ -73,7 +75,7 @@ export function catalog(graphs) {
         aliases.set(name,d.id)
         for (const c of d.constructors || []) constructors.set(key(c.id),name)
         const node = symbol(name,d,d.kind,source)
-        node.exported = standard || [...m.exports.values()].some(item=>item.d === d)
+        node.exported = standard || published.has(d)
         if (d.kind === 'service') services.push(name)
         else shapes.push({name,kind:d.kind,location:node.location,opaque:!!d.opaque,exported:node.exported})
       }

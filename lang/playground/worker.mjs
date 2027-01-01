@@ -21,7 +21,7 @@ async function compile(tree,graph) {
   for (const d of data) {
     if (d.kind==='error') d.origin = graph.origins.get(d.id)
     for (const c of d.constructors || (d.kind==='error' ? [d] : []))
-      c.short = graph.origins.get(c.id).split('.')[1]
+      c.short = graph.origins.get(c.id).split('.').at(-1)
   }
   const definitions = R.library(R), checks = []
   definitions.$types = new Map(data.map(d=>[d.id,d]))
@@ -49,7 +49,12 @@ async function run(source,action) {
   if (action==='check') return {ok:true,checked:true}
   if (action!=='run') throw new Error('Expected run, check or format.')
   const root = graph.root
-  const own = new Set(tree.slice(tree.length-root.items.length))
+  const own = new Set()
+  let offset = graph.root.header ? 1 : 0
+  for (const m of graph.order) {
+    if (m === root) for (let i=0;i<m.decls.length;i++) own.add(tree[offset+i])
+    offset += m.decls.length
+  }
   const id = root.key('main')
   const main = tree.find(d=>d.kind==='sig' && d.id===id)
   const result = {ok:true,console:[],checks:[]}

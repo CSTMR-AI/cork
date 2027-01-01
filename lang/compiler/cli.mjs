@@ -76,6 +76,7 @@ async function execute(argv,output) {
     const { interop } = await import('./interop.mjs')
     return interop(rest,output)
   }
+  if (command === 'arch') return (await import('../project/arch.mjs')).archCli(rest,output)
   if (isProject(argv)) return projectCli(argv,output,execute)
   if (['verify','replay','mutate'].includes(command)) {
     const { verificationCli } = await import('../verify/cli.mjs')

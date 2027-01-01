@@ -91,9 +91,10 @@ export function plan(project,{readSource = read,holes = false} = {}) {
     return texts.get(file)
   }
   const modules = new Map()
-  function visit(file,chain = []) {
-    if (chain.includes(file)) throw new SyntaxError('import cycle '+[...chain,file].map(f=>basename(f,'.crk')).join(' -> '))
-    if (modules.has(file)) return
+  const state = new Map()
+  function visit(file) {
+    if (state.get(file) === 'visiting' || state.get(file) === 'done') return
+    state.set(file,'visiting')
     let items
     try { items = parse(snapshot(file)) }
     catch (e) { e.file = file; throw e }
@@ -107,34 +108,57 @@ export function plan(project,{readSource = read,holes = false} = {}) {
     output.set(stem.toLowerCase(),file)
     names.set(name,file)
     const dependencies = []
-    for (const decl of items) if (decl.kind === 'import') {
-      const target = findImport(file,decl.id,project.paths)
-      if (!target) {
-        const e = new SyntaxError(decl.line+':'+decl.column+': cannot find module '+decl.id)
-        e.file = file
-        throw e
+    function scan(decls) {
+      for (const decl of decls) {
+        if (decl.kind === 'module') { scan(decl.items || []); continue }
+        const ids = decl.kind === 'import' ? [decl.id] : decl.kind === 'uses' ? decl.ids || [] : []
+        for (const id of ids) {
+          const target = findImport(file,id,project.paths)
+          if (!target) {
+            const e = new SyntaxError(decl.line+':'+decl.column+': cannot find module '+id)
+            e.file = file
+            throw e
+          }
+          imported.add(target)
+          dependencies.push(target)
+          visit(target)
+        }
       }
-      imported.add(target)
-      visit(target,[...chain,file])
-      dependencies.push(target)
     }
+    scan(items)
     modules.set(file,{name,file,dependencies})
+    state.set(file,'done')
   }
   for (const file of project.files) visit(file)
   const roots = project.files.filter(file=>!imported.has(file))
+  const checkedRoots = roots.length ? roots : [...project.files]
   let projectSeparator = '__'
   for (const text of texts.values()) for (const {kind,text:id} of tokenize(text)) {
     if (kind !== 'token' || !/^[A-Za-z]/.test(id)) continue
     while (id.includes(projectSeparator)) projectSeparator += '_'
   }
-  const checked = roots.map(file=>{
+  const checkFile = file => {
     try {
       const result = check(snapshot(file),{filename:file,paths:project.paths,projectSeparator,tree:true,graph:true,readSource:snapshot,holes})
       return {file,...result}
     } catch (e) { e.file ??= file; throw e }
-  })
+  }
+  const checked = [], reached = new Set()
+  for (const file of checkedRoots) {
+    if (reached.has(file)) continue
+    const result = checkFile(file)
+    checked.push(result)
+    for (const module of result.graph.order) reached.add(module.file)
+  }
+  for (const file of project.files) {
+    if (reached.has(file)) continue
+    const result = checkFile(file)
+    checked.push(result)
+    for (const module of result.graph.order) reached.add(module.file)
+  }
+  const moduleGraph = checked.flatMap(({graph}) => graph.order.map(m => ({name:m.name,dependencies:[...m.imports.keys()]})))
   const revision = fingerprint('crk-project-1',[...modules.keys()].map(file=>[relative(project.root,file),texts.get(file)]))
-  return {project,revision,modules,roots,checked}
+  return {project,revision,modules,roots:checkedRoots,checked,moduleGraph}
 }
 
 export function summary({project,revision,modules,roots}) {

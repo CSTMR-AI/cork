@@ -4,6 +4,7 @@ import { main as frontend } from '../checker/cli.mjs'
 import { project, init, plan, summary, moduleCount, checkedText } from './project.mjs'
 import { buildProject } from './build.mjs'
 import { doctor } from './doctor.mjs'
+import { fanInWarnings } from './arch.mjs'
 
 const commands = new Set(['build','check','roundtrip','run','verify'])
 const valueFlags = new Set(['--project','--template','--out','--path','--max-frames','--cases','--draws','--shrinks','--seed','--timeout-ms'])
@@ -96,6 +97,8 @@ export async function projectCli(argv,output,execute) {
       }
     }
     const result = summary(data)
+    const warnings = command === 'check' ? fanInWarnings(data.moduleGraph || []) : []
+    if (command === 'check') result.warnings = warnings
     if (command === 'roundtrip') {
       const status = frontend(['roundtrip',...p.files,...paths],{log(){},error:msg=>output.error(msg)})
       if (status) return status
@@ -107,7 +110,7 @@ export async function projectCli(argv,output,execute) {
       const integrations = forwarded.includes('--integration'), seen = new Set()
       for (const {file:entry,graph} of data.checked) {
         const snapshot = graph.order.map(m=>[m.file,m.text])
-        const internal = {snapshot}
+        const internal = {snapshot,allChecks:true}
         if (integrations) {
           // A shared dependency can have several importers. Real service
           // checks must be selected only once per declaring module.
@@ -131,7 +134,11 @@ export async function projectCli(argv,output,execute) {
       if (json) output.log(JSON.stringify(result))
       return status
     }
-    output.log(json ? JSON.stringify(result) : checkedText(data))
+    if (json) output.log(JSON.stringify(result))
+    else {
+      output.log(checkedText(data))
+      for (const warning of warnings) output.error(typeof warning === 'string' ? warning : warning.message)
+    }
     return 0
   } catch (error) {
     output.error((error.file ? error.file+':' : '')+error.message,error)

@@ -12,6 +12,6 @@ export function claimSites(tree,graph) {
       d.methods.forEach((method,i)=>visit(method,parsed.methods[i],file))
   }
   let i = graph.root.header ? 1 : 0
-  for (const m of graph.order) for (const parsed of m.items) visit(tree[i++],parsed,m.file)
+  for (const m of graph.order) for (const parsed of m.decls) visit(tree[i++],parsed,m.file)
   return sites
 }

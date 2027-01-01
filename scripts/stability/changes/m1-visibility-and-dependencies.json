@@ -1,0 +1,10 @@
+[
+  {
+    "class": "C",
+    "impact": "Keep same-named nested modules private when exporting a type, resolve sibling re-exports in architecture diffs and reject ambiguous short supply keys at startup.",
+    "evidence": "Regression tests cover private imports and catalog visibility, resolved nested type and service dependencies, and both mixed supply forms alongside full and unique short keys.",
+    "migration": "Use a distinct public module name for intentional access. Supply both fully qualified keys when service names collide. Unique short keys remain valid.",
+    "rollback": "Revert this correction and rebuild generated modules with the prior compiler.",
+    "regression": "lang/checker/queries.test.mjs, lang/project/arch.test.mjs, lang/compiler/modules.test.mjs"
+  }
+]
