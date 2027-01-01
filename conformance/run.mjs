@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -49,14 +49,27 @@ export function normalizeProcessResult(result, label = 'process') {
 }
 
 export function runProcess(command, args, cwd, label = command) {
-  const result = spawnSync(command, args, {
-    cwd,
-    encoding: 'utf8',
-    env: cleanEnv(),
-    timeout: 60000,
-    maxBuffer: 10 * 1024 * 1024,
-  })
-  return normalizeProcessResult(result, label)
+  const captureDir = mkdtempSync(join(tmpdir(), 'cork-process-'))
+  const stdoutPath = join(captureDir, 'stdout')
+  const stderrPath = join(captureDir, 'stderr')
+  const stdoutFd = openSync(stdoutPath, 'w')
+  const stderrFd = openSync(stderrPath, 'w')
+  let result
+  try {
+    result = spawnSync(command, args, {
+      cwd,
+      env: cleanEnv(),
+      timeout: 60000,
+      stdio: ['ignore', stdoutFd, stderrFd],
+    })
+  } finally {
+    closeSync(stdoutFd)
+    closeSync(stderrFd)
+  }
+  const stdout = readFileSync(stdoutPath, 'utf8')
+  const stderr = readFileSync(stderrPath, 'utf8')
+  rmSync(captureDir, { recursive: true, force: true })
+  return normalizeProcessResult({ ...result, stdout, stderr }, label)
 }
 
 function createContext(dir) {
