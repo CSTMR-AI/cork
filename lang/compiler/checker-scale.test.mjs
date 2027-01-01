@@ -188,15 +188,32 @@ test('shared evidence fits the heap even below the compact string limit',()=>{
 })
 
 // For the develop differential, set CORK_SCALE_BASE to the unpacked
-// 9c77c013 checkout. Only use commands known to finish there under 96 MB.
-test('develop scale commands still finish under the same heap',t=>{
+// daf8e808 checkout. Only use commands known to finish there under 96 MB.
+function compare(args,input) {
   const base = process.env.CORK_SCALE_BASE
+  const after = run(args,input,smallHeap)
+  if (base) assert.equal(after,run(args,input,smallHeap,join(base,'lang/cork')))
+  return after
+}
+
+test('recursive record roundtrip matches develop under a 96 MB heap',t=>{
+  const dir = mkdtempSync(join(tmpdir(),'cork-recursive-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const file = join(dir,'Roundtrip.crk')
+  const fields = Array.from({length:14},(_,i)=>
+    `type T${i} = { x: T${i+1}, y: R${i} }\ntype R${i} = { x: T${i+1} }\n`)
+  const source = 'module Roundtrip export (pay, T0)\n'+fields.join('')+
+    'type T14 do\n  End\n  More(T0)\nend\n'+generate
+  writeFileSync(file,source)
+  const printed = compare(['roundtrip',file])
+  assert.equal(printed.replaceAll('\n\n','\n'),source)
+  writeFileSync(file,printed)
+  assert.equal(run(['roundtrip',file],undefined,smallHeap),printed)
+})
+
+test('develop scale commands still finish under the same heap',t=>{
   const dir = mkdtempSync(join(tmpdir(),'cork-develop-'))
   t.after(()=>rmSync(dir,{recursive:true,force:true}))
-  function compare(args,input) {
-    const after = run(args,input,smallHeap)
-    if (base) assert.equal(after,run(args,input,smallHeap,join(base,'lang/cork')))
-  }
   const file = join(dir,'Mixed.crk')
   for (const source of [mixed(18),mixed(18).replace(/x: (T\d+), y: Box\(\1\)/g,'x: Box($1), y: $1')]) {
     writeFileSync(file,source)
@@ -256,6 +273,20 @@ test('roundtrip compares distinct occurrences of shared proof nodes',()=>{
   assert.ok(!sameTree(shared,[{...proof},{...proof,recursive:false}]))
   assert.ok(!sameTree(shared,[{...proof},{key:'Eq/Tree'}]))
   assert.ok(!sameTree(shared,{0:proof,1:proof}))
+})
+
+test('roundtrip checks each counterpart even across a cycle',()=>{
+  const shared = {key:'Eq/Tree'}
+  shared.next = shared
+  const first = {key:'Eq/Tree'}, second = {key:'Eq/Tree'}, third = {key:'Eq/Tree'}
+  first.next = second
+  second.next = third
+  third.next = first
+  assert.ok(sameTree(shared,first))
+  assert.ok(sameTree(first,shared))
+  third.key = 'Eq/List'
+  assert.ok(!sameTree(shared,first))
+  assert.ok(!sameTree(first,shared))
 })
 
 test('siblings can share an open back edge or growing rule on the same path',()=>{

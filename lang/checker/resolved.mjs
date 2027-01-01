@@ -41,20 +41,26 @@ export function resolved(items,graph) {
 // Resolved trees contain plain records, dense arrays and primitives.
 // Compare pairs, since sharing on one side need not occur on the other.
 export function sameTree(left,right) {
-  const seen = new Map(), work = [[left,right]]
+  const seen = new Map(), work = [left,right]
   while (work.length) {
-    const [a,b] = work.pop()
+    const b = work.pop(), a = work.pop()
     if (Object.is(a,b)) continue
     if (!a || !b || typeof a !== 'object' || typeof b !== 'object' ||
         Array.isArray(a) !== Array.isArray(b) || (Array.isArray(a) && a.length !== b.length)) return false
-    if (!seen.has(a)) seen.set(a,new Set())
-    if (seen.get(a).has(b)) continue
-    seen.get(a).add(b)
+    // Record the pair before descending to break cycles. Only a node
+    // shared across distinct counterparts needs a set of its own.
+    const previous = seen.get(a)
+    if (previous === b) continue
+    if (previous === undefined) seen.set(a,b)
+    else if (previous instanceof Set) {
+      if (previous.has(b)) continue
+      previous.add(b)
+    } else seen.set(a,new Set([previous,b]))
     const keys = Object.keys(a)
     if (keys.length !== Object.keys(b).length) return false
     for (const key of keys) {
       if (!Object.hasOwn(b,key)) return false
-      work.push([a[key],b[key]])
+      work.push(a[key],b[key])
     }
   }
   return true
