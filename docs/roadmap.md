@@ -38,11 +38,11 @@ The [examples gallery](examples.md) pairs a working to-do CLI with a strict Type
 
 This checkout includes the [Money library](services.md#convert-currencies-explicitly) and optional [service bounds on exports](services.md#limit-the-services-an-export-can-use) from [PR #31](https://github.com/CSTMR-AI/cork/pull/31).
 
+### M5 · Module cards — Available today
+
+[Read a module card](modules.md#read-a-module-card) for a public module or a whole project with `cork card`. Inspect checked interfaces, data, dependencies and capabilities separately from declared checks and commentary. The Billing conformance case pins the entire card.
+
 ## Later
-
-### M5 · Module cards — Planned
-
-The proposed `cork card` would describe a module’s interface, data, dependencies and capabilities, separating checked facts, executable contracts and commentary. The conformance case is pending.
 
 Other directions include impact queries, a searchable index of policies and types, and typed background jobs. There is no release date for these proposals.
 

@@ -1,0 +1,24 @@
+[
+  {
+    "class": "B",
+    "decision_sections": [],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "Restrict cards to public modules, include method requirements in the capability summary and show resolved dependencies outside the declared lists.",
+    "evidence": "At a969225 a headerless file published a Main card, App.Wire.go required a service absent from the summary and App.A omitted its reference to B.y. The listing now omits the file, requesting Main reports MODULE_NOT_FOUND, required includes App.Wire and implicit includes App.B. Private dependencies appear as (private).",
+    "migration": "No Cork source changes. Consumers can read the optional implicit list alongside imports, uses and nested.",
+    "rollback": "Restore the prior compiler pin and keep card output private until reviewed.",
+    "regression": "lang/project/card.test.mjs"
+  },
+  {
+    "class": "A",
+    "decision_sections": [],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "Choose card repair suggestions from the failing boundary and declaration while retaining the checker diagnostic.",
+    "evidence": "Exporting opaque V(..) previously suggested an import. The card now suggests exporting V, while a rejected import suggests importing V. Both repaired projects check.",
+    "migration": "No migration required. Diagnostic identifiers are unchanged.",
+    "rollback": "Use the previous compiler pin and review the failing export or import directly.",
+    "regression": "lang/project/card.test.mjs"
+  }
+]

@@ -134,6 +134,8 @@ function compilerOutcome({ status, stdout, stderr, dir }, expected) {
     diagnosticCodes.push(typeof warning === 'string' ? warning : warning.code)
 
   const actual = { exitCode: status, ok, diagnosticCodes, command, stderr }
+  for (const key of ['cards', 'revision'])
+    if (Object.hasOwn(expected, key)) actual[key] = report[key]
   if (Object.hasOwn(expected, 'diagnosticMessages'))
     actual.diagnosticMessages = diagnostics.map(issue => issue.message)
 

@@ -787,3 +787,47 @@ type Nest(a)`).replace('List(a)','Wrapper(a)').replace('Nest(Key)','Nest(Int)')
   assert.throws(()=>check(source),e=>e.details?.code === 'MISSING_EFFECT')
   exceeded(source.replace('Leaf(Int)','Leaf(a)'),/Export pay requires Database/)
 })
+
+const errorGiven = `module App export (pay needs (), Lookup, Bad, go)
+owns table refunds
+error Bad
+interface Lookup(a) do find : a -> Maybe(Int) end
+implement Lookup(Maybe(a)) do find(x) = refunds.read(0) end
+pay : Maybe(Errors(Bad)) -> Maybe(Int) given Lookup(Maybe(Errors(Bad)))
+pay(x) = find(x)
+go : () -> Maybe(Int)
+go() = pay(Some(Bad))`
+
+test('a demanded export constraint can contain concrete error unions (#49)',()=>{
+  for (const source of [errorGiven,errorGiven.replace(', go','').split('\ngo :')[0]
+    .replace('error Bad','error Bad\nerror Other').replace('Lookup, Bad','Lookup, Bad, Other')
+    .replaceAll('Errors(Bad)','Errors(Bad, Other)')]) {
+    exceeded(source,/Export pay requires Database, .*\(none\)/)
+    assert.throws(()=>check(source.replace('needs ()','needs Database')),e=>e.details?.code === 'MISSING_EFFECT')
+    check(source.replace('refunds.read(0)','Some(0)'))
+  }
+})
+
+const correlated = steps.split('pay :')[0]+`loop : (a, Int) -> Maybe(Int) given Step(a)
+loop(x,n) = if n == 0 then push(x,Box(x)) else loop(Box(x),n - 1)
+pay : Int -> Maybe(Int)
+pay(n) = loop(0,n)`
+
+test('polymorphic recursion preserves correlated receiver and method arguments (#49)',()=>{
+  for (const source of [correlated,correlated.replace('loop(0,n)','loop(Box(0),n)')]) {
+    assert.throws(()=>check(source),e=>e.details?.code === 'MISSING_EFFECT' && /left omits needs Database/.test(e.message))
+    exceeded(source.replace('push(x,Box(x))','push(x,x)'),/Export pay requires Database/)
+    exceeded(readRight(source),/Export pay requires Database/)
+    check(source.replace('refunds.read(x)','Some(x)'))
+  }
+})
+
+test('recursive dispatch retains a three-operation cycle and repeated argument wrapping',()=>{
+  const source = correlated.replace('right :','third : a -> Maybe(Int)\n  right :')
+    .replace('right(x) = Some(x)','third(x) = None\n  right(x) = Some(x)')
+    .replace('push(k,Box(x))','push(k,Box(Box(x)))')
+    .replace('right(Box(x)) = left(x)','right(Box(x)) = third(x)\n  third(Box(x)) = left(x)')
+  assert.throws(()=>check(source),e=>e.details?.code === 'MISSING_EFFECT' && /left omits/.test(e.message))
+  exceeded(source.replace('push(x,Box(x))','push(x,x)'),/Export pay requires Database/)
+  exceeded(readRight(source),/Export pay requires Database/)
+})

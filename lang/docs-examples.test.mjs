@@ -3,7 +3,7 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
 import { stripVTControlCharacters } from 'node:util'
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -458,3 +458,27 @@ async function verifyGuide(markdown,page = 'fixture') {
   assert.ok(counts.total,'Missing examples in '+page)
   return counts
 }
+
+test('the module card example changes TodoApp using the Todos.Store card',t=>{
+  const dir = mkdtempSync(join(tmpdir(),'cork-card-change-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  cpSync(join(root,'examples/m3-todo/cork'),dir,{recursive:true})
+  const run = (...args)=>execFileSync(process.execPath,[join(root,'lang/cork'),...args],{cwd:dir,encoding:'utf8'})
+  const {cards:[store]} = JSON.parse(run('card','Todos.Store','--json'))
+  const complete = store.facts.interface.find(e=>e.name==='complete')
+  assert.equal(complete.type,'Int -> Unit')
+  assert.deepEqual(complete.needs,['Database'])
+  assert.deepEqual(complete.fails,['Todos.Store.NotFound'])
+  assert.deepEqual(store.facts.data.types.find(d=>d.name==='NotFound').args,['Int'])
+  const blocks = md.parse(read('../docs/modules.md'),{}).filter(b=>b.info==='text' && b.content.includes('try_complete'))
+  assert.equal(blocks.length,2)
+  const file = join(dir,'src/TodoApp.crk')
+  const source = readFileSync(file,'utf8').trimEnd().slice(0,-3)
+  const trial = source+blocks[0].content+'end\n'
+  writeFileSync(file,trial)
+  assert.throws(()=>run('check','--json'),e=>JSON.parse(e.stdout).diagnostics[0].code==='UNKNOWN_NAME')
+  writeFileSync(file,trial.replace('complete, remove','complete, try_complete, remove')
+    .replace('  remove :',blocks[1].content+'\n  remove :'))
+  assert.equal(JSON.parse(run('check','--json')).ok,true)
+  assert.match(run('verify','--all','--fresh','--summary'),/example · 5 passed, 0 blocking/)
+})

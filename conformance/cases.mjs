@@ -1,11 +1,6 @@
 import { projectFiles } from '../examples/m3-todo/project.mjs'
-import pending from './pending.json' with { type: 'json' }
 
 export { default as baseline } from './baseline.json' with { type: 'json' }
-
-function pendingCase(id) {
-  return { id, pending: true, expected: pending[id] }
-}
 
 function checkM4(source) {
   return ctx => {
@@ -464,9 +459,28 @@ converted() = Money.convert(Money.of(Money.AUD, 500), Money.rate(Money.AUD, Mone
 `),
   },
   {
-    ...pendingCase('m5-module-cards'),
+    id: 'm5-module-cards',
     milestone: 'M5',
-    description: 'cork card generates a module card.',
+    description: 'Billing exposes an Int constant and hides the representation of Money.',
+    expected: {
+      exitCode: 0, ok: true, diagnosticCodes: [], command: 'card', stderr: '',
+      revision: '2223679108b981b6c4bedf6a1476624a3ba243e2187af9237cfcfd2a920cebd5',
+      cards: [{
+        module: 'Billing',
+        facts: {
+          interface: [
+            { name: 'Money', kind: 'type' },
+            { name: 'price', kind: 'constant', type: 'Int', given: [], needs: [], fails: [] },
+          ],
+          data: { types: [{ name: 'Money', visibility: 'opaque' }], tables: [], views: [] },
+          dependencies: { imports: [], uses: [], nested: [] },
+          capabilities: { required: [], granted: [] },
+        },
+        contracts: [], commentary: [],
+        omitted: ['Private declarations and modules', 'Hidden type representations',
+          'Bodies, provider state and adapter details', 'Verification results', 'Other comments'],
+      }],
+    },
     execute(ctx) {
       ctx.writeFiles({
         'crk.json': '{"version":1,"source":"src","out":"generated"}\n',
