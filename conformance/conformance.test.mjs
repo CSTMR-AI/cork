@@ -411,7 +411,7 @@ test('expected-fail cases with a declared stdout diagnostic reject a stderr Type
   }
 })
 
-test('m1-catchall-warning without the declared warning is a runner error, not a missing guarantee', async () => {
+test('m1-catchall-warning without the declared warning is a missing guarantee', async () => {
   const catchall = cases.find(entry => entry.id === 'm1-catchall-warning')
   assert.equal(catchall.expected, 'fail')
   assert.equal(catchall.exitCode, 0)
@@ -436,6 +436,40 @@ test('m1-catchall-warning without the declared warning is a runner error, not a 
     return { pass: observation.pass, diagnostic: observation.diagnostic }
   }
   const status = await main(['--json'], { cases: [catchall], runCase, stdout, stderr, baseline })
+  assert.equal(status, 0)
+  assert.equal(stderr.read(), '')
+  const report = JSON.parse(stdout.read())
+  assert.equal(report.ok, true)
+  assert.equal(report.exitCode, 0)
+  assert.equal(report.summary.missingGuarantees, 1)
+  assert.equal(report.summary.runnerErrors, 0)
+  assert.equal(report.cases[0].kind, 'missing-guarantee')
+  assert.match(report.cases[0].diagnostic, /did not emit the declared warning code/)
+})
+
+test('exit 0 without declared warning codes is a runner error', async () => {
+  const catchall = cases.find(entry => entry.id === 'm1-catchall-warning')
+  const withoutWarningCodes = { ...catchall, id: 'exit-0-without-warning-codes', warningCodes: undefined }
+  const result = {
+    status: 0,
+    signal: null,
+    stdout: JSON.stringify({ command: 'check', ok: true, status: 0, diagnostics: [] }),
+    stderr: '',
+    output: '',
+    error: null,
+  }
+  const context = {
+    dir: '/tmp/cork-conformance-injected',
+    writeFiles() {},
+    runCork() { return { ...result } },
+    runGit() { return { ...result } },
+  }
+  const stdout = sink(), stderr = sink()
+  const runCase = async definition => {
+    const observation = await definition.execute(context)
+    return { pass: observation.pass, diagnostic: observation.diagnostic }
+  }
+  const status = await main(['--json'], { cases: [withoutWarningCodes], runCase, stdout, stderr, baseline })
   assert.equal(status, 1)
   assert.equal(stderr.read(), '')
   const report = JSON.parse(stdout.read())
@@ -444,7 +478,49 @@ test('m1-catchall-warning without the declared warning is a runner error, not a 
   assert.equal(report.summary.missingGuarantees, 0)
   assert.equal(report.summary.runnerErrors, 1)
   assert.equal(report.cases[0].kind, 'runner-error')
-  assert.match(report.cases[0].diagnostic, /did not emit the declared warning code/)
+  assert.match(report.cases[0].diagnostic, /without a declared warning code/)
+})
+
+test('exit 0 with the declared warning present is an unexpected pass', async () => {
+  const catchall = cases.find(entry => entry.id === 'm1-catchall-warning')
+  assert.equal(catchall.expected, 'fail')
+  assert.equal(catchall.exitCode, 0)
+  assert.deepEqual(catchall.warningCodes, ['CATCHALL_WARNING'])
+  const result = {
+    status: 0,
+    signal: null,
+    stdout: JSON.stringify({
+      command: 'check',
+      ok: true,
+      status: 0,
+      diagnostics: [],
+      warnings: [{ code: 'CATCHALL_WARNING', message: 'catch-all module' }],
+    }),
+    stderr: '',
+    output: '',
+    error: null,
+  }
+  const context = {
+    dir: '/tmp/cork-conformance-injected',
+    writeFiles() {},
+    runCork() { return { ...result } },
+    runGit() { return { ...result } },
+  }
+  const stdout = sink(), stderr = sink()
+  const runCase = async definition => {
+    const observation = await definition.execute(context)
+    return { pass: observation.pass, diagnostic: observation.diagnostic }
+  }
+  const status = await main(['--json'], { cases: [catchall], runCase, stdout, stderr, baseline })
+  assert.equal(status, 1)
+  assert.equal(stderr.read(), '')
+  const report = JSON.parse(stdout.read())
+  assert.equal(report.ok, false)
+  assert.equal(report.exitCode, 1)
+  assert.equal(report.summary.unexpectedPasses, 1)
+  assert.equal(report.summary.runnerErrors, 0)
+  assert.equal(report.cases[0].kind, 'unexpected-pass')
+  assert.match(report.notices[0], /promote/i)
 })
 
 test('signal termination and null exit status are runner errors with non-zero suite exit', async () => {

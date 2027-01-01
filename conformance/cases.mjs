@@ -60,7 +60,7 @@ function missingRejection(result, expectation, definition) {
       throw new Error(expectation + ' failed with an unexpected exit code: ' + result.output)
     const hasDeclaredWarning = warningCodes.some(code => structuredWarnings(report).some(warning => warningMatches(warning, [code])))
     if (!hasDeclaredWarning)
-      throw new Error(expectation + ' did not emit the declared warning code ' + warningCodes.join(', '))
+      return { pass: false, diagnostic: expectation + ' did not emit the declared warning code ' + warningCodes.join(', ') }
     return { pass: true, diagnostic: structuredWarningText(report) }
   }
   if (result.status === 0 || report.ok === true)

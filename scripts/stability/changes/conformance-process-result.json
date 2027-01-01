@@ -1,8 +1,8 @@
 [
   {
     "class": "B",
-    "impact": "Conformance expected-fail cases are classified from the full process result: the declared exit code, the declared diagnostic or warning code on stdout, and a stderr with no uncaught exception or stack trace. Anything else is a runner error that fails the suite. The catch-all warning expectation is declared as a warning code in the warnings list.",
-    "evidence": "An expected-fail case that exited 1 with the declared structured diagnostic on stdout and a TypeError on stderr was counted as a missing guarantee, hiding a compiler crash. An exit 0 without the declared warning code was likewise misclassified as a missing guarantee.",
+    "impact": "Conformance expected-fail cases are classified from the full process result: the declared exit code, the declared diagnostic or warning code on stdout, and a stderr with no uncaught exception or stack trace. A clean exit 0 whose warnings list lacks the declared warning code is an expected missing guarantee. A non-zero exit, unparseable stdout, signal, uncaught exception, stack trace, or an exit 0 with no declared warning code is a runner error.",
+    "evidence": "An expected-fail case that exited 1 with the declared structured diagnostic on stdout and a TypeError on stderr was counted as a missing guarantee, hiding a compiler crash. Treating every clean exit 0 without the declared warning code as a runner error wrongly failed the suite instead of listing the missing guarantee.",
     "migration": "No application source or manifest changes are required. Expected-fail warning cases declare warningCodes and exitCode 0 instead of diagnosticCodes.",
     "rollback": "Restore the previous conformance helper and case declarations; compiler and runtime behaviour stay unchanged.",
     "regression": "conformance/conformance.test.mjs"
