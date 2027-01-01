@@ -7,7 +7,7 @@ How much does a small library cost to build, call and ship? This comparison expo
 Times are medians. Parentheses give the smallest and largest samples in the same run.
 
 | Measurement | Cork | TypeScript |
-| --- | ---: | ---: |
+| --- | --- | --- |
 | Fresh CLI build, ms | 79.38 (76.46–85.37) | 238.30 (224.18–249.47) |
 | Sum positives, ms per 100 calls | 38.49 (35.91–48.56) | 0.64 (0.60–0.76) |
 | Sort, ms per 100 calls | 176.76 (157.55–195.97) | 7.58 (7.27–8.18) |
