@@ -668,7 +668,7 @@ The checker tracks two sets for each expression. `needs` lists the services the 
 
 **Errors with data**
 
-`error EmptyCart` declares an error without data. `error NotFound(Int)` declares one that carries data and is written like a constructor. Each field must be transparent data with Eq and no functions, so that errors can be compared, printed and passed to JavaScript. The built-in errors are `Timeout`, `JsError(Text)` and `BadData(Text)`.
+`error EmptyCart` declares an error without data. `error NotFound(Int)` declares one that carries data and is written like a constructor. Each field must be transparent data with Eq and no functions, so that errors can be compared, printed and passed to JavaScript. This rule applies recursively through type arguments, fields, constructors and the payloads of all members of an error union. An opaque type remains invalid even with explicit Eq. The built-in errors are `Timeout`, `JsError(Text)` and `BadData(Text)`.
 
 At any expected result type, `fail NotFound(id)` evaluates its operand and exits immediately, skipping the remaining steps.
 

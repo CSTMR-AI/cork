@@ -19,6 +19,10 @@
 - `cork arch diff` reports dependencies introduced by qualified types and services in nested module signatures. It also tracks sibling re-exports and distinguishes local service calls from module references.
 - [Owned tables](docs/services.md#give-one-module-permission-to-write) support read-only views, owner migrations, declared transactions and a simulated database adapter.
 
+### Breaking changes
+
+- Error payloads containing opaque values now fail to compile, including values nested in records, containers or error unions. [Use transparent data or a safe projection from the owner](docs/migration.md#use-transparent-error-payloads).
+
 ## 0.1.0-preview.3
 
 - The homepage shows how a callback report led to a regression test. Review [upgrade and rollback steps](docs/migration.md#evaluate-preview-3) before changing a pin.

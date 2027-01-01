@@ -128,7 +128,7 @@ function checkFile(source,tree,library,runnable = false,graph) {
   // A source declaration takes priority over its implicit prelude import.
   const shadows = new Set(items.filter(d => d.kind === 'sig').map(d => d.id))
   for (const d of builtins) d.builtin = true
-  const algebra = instances([...builtins,...items],arities,data)
+  const algebra = instances([...builtins,...items],arities,data,errors)
   const definitions = new Map()
   const pending = []
   const tests = []
@@ -210,20 +210,6 @@ function checkFile(source,tree,library,runnable = false,graph) {
     } else if (!variables || !/^[a-z]/.test(t.name) || t.args.length > 1) error(t,'unknown type ' + t.name)
     t.args.forEach(x => validate(x,variables))
   }
-  // Check structural equality transitively, stopping at a recursive back edge.
-  // Check actual parameters before following a declaration's fields.
-  function comparable(t, seen = new Set(), field = false) {
-    t = resolve(t)
-    if (t.name === 'Fn' || t.name === '?') return false
-    if (/^[a-z]/.test(t.name)) return field
-    if (t.name === 'Errors') return true
-    if (!t.args.every(a => comparable(a,seen,field))) return false
-    const decl = data.get(t.name)
-    if (!decl || seen.has(t.name)) return true
-    const path = new Set(seen).add(t.name)
-    if (decl.fields) return decl.fields.every(f => comparable(f.value,path,true))
-    return decl.constructors.every(c => c.args.every(a => comparable(a,path,true)))
-  }
   function signature(d, service) {
     if (d.kind !== 'sig') error(d,'expected method signature')
     validate(d.type)
@@ -234,8 +220,18 @@ function checkFile(source,tree,library,runnable = false,graph) {
       error(d,'service methods require ordinary parameters and implicit needs')
     define(service ? service + '.' + d.id : d.id,d.type,service ? { ...d, service, needs:[service] } : d)
   }
+  // Error payloads and foreign signatures both require concrete transparent
+  // data. Structural Eq follows from the same rule. Follow error declarations
+  // by identity, since union arguments are names rather than payload types.
   function transferable(t,seen = new Set(),field = false) {
-    if (t.name === 'Fn' || !field && /^[a-z]/.test(t.name)) return false
+    if (t.name === 'Fn' || t.name === '?' || !field && /^[a-z]/.test(t.name)) return false
+    if (t.name === 'Errors') return t.args.every(({name})=>{
+      const payload = errors.get(name)
+      // validate() reports unknown members at their source location.
+      if (!payload || seen.has(payload)) return true
+      const path = new Set(seen).add(payload)
+      return payload.every(a=>transferable(a,path))
+    })
     if (!t.args.every(a=>transferable(a,seen,field))) return false
     const d = data.get(t.name)
     if (!d || seen.has(t.name)) return true
@@ -269,7 +265,7 @@ function checkFile(source,tree,library,runnable = false,graph) {
     }
     if (d.kind === 'error') d.args.forEach(x => {
       validate(x,false)
-      if (!comparable(x)) error(x,'error payload requires transparent data with Eq')
+      if (!transferable(x)) error(x,'error payload requires transparent data with Eq')
     })
     if (d.kind === 'service') d.methods.filter(m => m.kind === 'sig').forEach(m => signature(m,d.id))
     if (d.kind === 'foreign') for (const m of d.methods) {

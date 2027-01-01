@@ -1,0 +1,12 @@
+{
+  "class": "D",
+  "assessment": "m4-opaque-error-payloads.json#1",
+  "section": 62,
+  "approved_by": "Daniel Groch (architecture owner)",
+  "approved_at": "2027-01-01T19:47+11:00",
+  "affected_consumers": "Projects declaring an error with an opaque payload, directly or inside another type. This includes users of error unions in JSON and foreign adapters. The number of affected projects is unknown.",
+  "deprecation": "The breaking preview rejects these declarations immediately. Migrate on the previous pin before upgrading.",
+  "migration": "Make the payload transparent, or use a transparent record containing a safe projection exposed by the owner. For error Bad(Secret), have the owner project Secret to a public Detail record and change the error to Bad(Detail). Update producers, handlers, wire data and host callbacks together.",
+  "verification": "Run cork check --suggest --json on both pins. Confirm the old declaration fails on the new pin and the projected payload passes on both. Run cork verify --all --fresh and cork build. Test JSON round trips and host callbacks with the new payload.",
+  "rollback": "Restore the previous source, compiler pin, lockfile, generated tree, adapter and matching wire data together. Keep untrusted data away from the old opaque payload codecs."
+}

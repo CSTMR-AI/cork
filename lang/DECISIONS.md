@@ -684,3 +684,17 @@ Opaque amounts and directional rates make mixed arithmetic and unchecked
 rates unrepresentable through the public constructors. Integer products and
 floor division permit one rounding step with symmetric ties to even. Local
 modules retain the usual search priority.
+
+## 62. Require transparent error payloads at every depth (class D)
+
+Error unions carry their members' data across JSON and JavaScript boundaries.
+Encoding a hidden representation could erase a type parameter, and decoding
+could bypass the checks in an opaque type's constructor. Reject opaque values
+in error fields, including inside containers, records and other error unions.
+An explicit Eq implementation cannot make the representation transparent.
+Follow every member's payload when checking foreign signatures and deriving
+Json evidence.
+
+The [opaque error payload decision](../scripts/stability/decisions/opaque-error-payloads.json)
+covers the rejection of previously accepted declarations. Before upgrading,
+[project opaque values into transparent error data](../docs/migration.md#use-transparent-error-payloads).

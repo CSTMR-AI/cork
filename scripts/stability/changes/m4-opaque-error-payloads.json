@@ -1,0 +1,11 @@
+[
+  {
+    "class": "D",
+    "decision": "opaque-error-payloads",
+    "impact": "Reject previously accepted error declarations containing opaque values at any depth, even when the owner supplies Eq. See lang/DECISIONS.md §62.",
+    "evidence": "On 0a3e136 a JSON round trip changed the currency of a Cash payload and a host could return a Quote with an invalid rate. Both declarations now fail the transparent payload check. A transparent record still round-trips through a host and JSON.",
+    "migration": "Make the payload transparent or use a transparent record with a safe projection exposed by the owner. Update error handlers and adapters and verify the new wire format before upgrading.",
+    "rollback": "Restore the previous source, compiler pin, lockfile, generated tree, adapter and wire data together.",
+    "regression": "lang/compiler/error-payloads.test.mjs"
+  }
+]

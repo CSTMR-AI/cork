@@ -30,6 +30,31 @@ Keep the constructor for its own type. Move record literals, updates, field read
 
 You can make these edits on the previous compiler. Run `cork check`, `cork verify --all --fresh` and `cork build` on both versions. Retain the prior pin until migration is complete. To roll back, restore the prior source, compiler and generated files together.
 
+## Use transparent error payloads
+
+Earlier compilers accepted `error Bad(Secret)` when `Secret` was opaque.
+The checker now reports `error payload requires transparent data with Eq`
+even when the opaque value sits inside a list, record or another error union.
+
+Make the payload transparent, or have the owner expose a safe projection.
+For example, the owner can export `Detail(..)` and `describe` while keeping
+the fields of `Secret` private.
+
+~~~text
+opaque type Secret = { code: Int, token: Text }
+type Detail = { code: Int }
+describe : Secret -> Detail
+describe(secret) = { code: secret.code }
+error Bad(Detail)
+~~~
+
+Replace `Bad(secret)` with `Bad(describe(secret))`. Wrapping the entire
+secret in a record still exposes it. Update handlers, saved JSON and host
+callbacks to use the new fields. Run `cork check --suggest --json`,
+`cork verify --all --fresh` and `cork build` on both pins. Test the JSON
+round trip and host response. For rollback, restore the previous source,
+compiler, lockfile, generated files, adapters and matching data together.
+
 ## Evaluate preview 3
 
 Keep existing source and manifests unchanged for the first comparison. Record the exact compiler digest with `cork version --json`, especially for preview 2 and research builds that share a version. Compare both toolchains on identical inputs in separate copies. Run fresh verification and independent application tests. Check generated host bindings, failure results and the order of external calls. The fix for a foreign method named `decode` keeps the JavaScript callback name intact.
