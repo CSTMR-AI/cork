@@ -98,3 +98,26 @@ branching recursive evidence can grow exponentially. These also occur on
 develop and are outside the pass count. The two diagnostic differences for
 `Lookup(Maybe(Errors(Bad)))` and polymorphic recursion through `loop`
 remain deferred to M5.
+
+## Round 10 wide recursive types
+
+The original 97 tests and three wide cases pass together (100 of 100).
+Each wide case has 130 constructors with 1,000 Int fields each, plus
+`More(Nest(List(a)))`. Run just these cases with
+`node --test --test-isolation=none --test-name-pattern=wide lang/compiler/deep-structures.test.mjs`.
+
+| Reproduction or control | Expected | Before (955e1cf) | After |
+| --- | --- | --- | --- |
+| `same(x) = x == x` over `Nest(Int)` | Preserve all field proofs followed by the actual argument proof | Stack overflow | Pass |
+| Export given Generate, foreign result and error Json over Nest | Accept with empty grant and retain every Int in the payload | Stack overflow | Pass |
+| Additional final field with a generator reading Database | Deny the empty grant with `CAPABILITY_EXCEEDED` | Stack overflow | Pass |
+
+The develop comparison still covers 512 rejections, 360 accepted fixtures,
+six controls and 135 bounded variants. The wide equality check also returned
+the same report as develop in a separate comparison.
+
+Run `npm run test:spreads` for the syntax check and its negative control.
+Both `test:conformance` and `test:all` run it. The check covers all checker
+modules and the other M4 passes listed in `scripts/call-spreads.test.mjs`.
+It permits each documented fixed-size call once. Pass larger arrays as
+values or use `appendAll` to preserve order without hitting the argument limit.

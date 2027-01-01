@@ -3,7 +3,7 @@ import { load, lookupBinding } from './modules.mjs'
 import { baseArities, prelude } from './prelude.mjs'
 import { textValue } from './source.mjs'
 import { parse, error } from './parser.mjs'
-import { type, fn, fresh, union, resolve, solve, accept, instantiate, substitute, members, show, payloadTypes } from './types.mjs'
+import { type, appliedType, fn, fresh, union, resolve, solve, accept, instantiate, substitute, members, show, payloadTypes } from './types.mjs'
 import { resolved } from './resolved.mjs'
 import { inferNeeds } from './needs.mjs'
 import { instances } from './interfaces.mjs'
@@ -257,7 +257,7 @@ function checkFile(source,tree,library,runnable = false,graph) {
     }
     current = null
     if (d.kind === 'data') {
-      const out = type(d.id,...d.vars.map(n => type(n)))
+      const out = appliedType(d.id,d.vars.map(n => type(n)))
       if (d.fields) {
         if (new Set(d.fields.map(f => f.id)).size !== d.fields.length) error(d,'duplicate field')
         d.fields.forEach(f => validate(f.value))
@@ -537,7 +537,7 @@ function checkFile(source,tree,library,runnable = false,graph) {
         if (!t || t.name === '?' || t.name === '@') {
           const choices = [...data.values()].filter(d => visible(x,d.id) && d.fields?.length === names.size && d.fields.every(f => names.has(f.id)))
           if (choices.length !== 1) error(x,'expected unique record type')
-          t = type(choices[0].id,...choices[0].vars.map(fresh))
+          t = appliedType(choices[0].id,choices[0].vars.map(fresh))
         }
         const fs = recordFields(t,x)
         if (!x.base && fs.size !== names.size) error(x,'missing record fields')

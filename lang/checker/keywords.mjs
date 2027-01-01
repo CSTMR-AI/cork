@@ -1,3 +1,5 @@
+import { appendAll } from './arrays.mjs'
+
 // Literal names win. Match concepts against names, descriptions and then types.
 // Keep the vocabulary small and inspectable. Search never executes the examples.
 const groups = [
@@ -23,9 +25,10 @@ export function findEntries(entries,term) {
   const tokens = words(term)
   const phrase = tokens.join('_')
   const wanted = [...new Set(tokens.filter(w=>raw.includes('.') || !stop.has(w)))]
-  if (!wanted.length) wanted.push(...tokens)
+  if (!wanted.length) appendAll(wanted,tokens)
   if (!wanted.length) return []
   const hits = []
+  let best = 0, most = 0
   for (const entry of entries) {
     const name = entry.name.toLowerCase()
     const short = name.slice(name.lastIndexOf('.')+1)
@@ -50,9 +53,9 @@ export function findEntries(entries,term) {
     if (!count || score<=count) continue
     if (count === wanted.length) score += 100
     hits.push({entry,score,count})
+    best = Math.max(best,score)
+    most = Math.max(most,count)
   }
-  const best = Math.max(0,...hits.map(h=>h.score))
-  const most = Math.max(0,...hits.map(h=>h.count))
   return hits.filter(h=>h.count===most && h.score >= (best>=1000 ? 1000 : best>=100 ? 100 : Math.max(4,best/2)))
     .sort((a,b)=>b.score-a.score || a.entry.name.localeCompare(b.entry.name))
     .map(h=>h.entry)

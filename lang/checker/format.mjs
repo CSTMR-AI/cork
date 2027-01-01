@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
+import { appendAll } from './arrays.mjs'
 import { resolved } from './resolved.mjs'
 import { parse, sourceTree } from './parser.mjs'
 import { layout, tokenize, reserved } from './source.mjs'
@@ -114,7 +115,7 @@ export function format(source) {
   let pendingModule
   const brackets = [0]
   function flush() {
-    if (line.length) result.push(...wrap(line,depth+extra))
+    if (line.length) appendAll(result,wrap(line,depth+extra))
     line = []
   }
   for (const t of raw) {

@@ -1,8 +1,9 @@
 import { error } from './parser.mjs'
 
-export const type = (name, ...args) => ({ name, args })
-export const fn = (params, result) => type('Fn', ...params, result)
-export const union = names => type('Errors', ...[...new Set(names)].sort().map(n => type(n)))
+export const appliedType = (name, args) => ({ name, args })
+export const type = (name, ...args) => appliedType(name,args)
+export const fn = (params, result) => appliedType('Fn', [...params,result])
+export const union = names => appliedType('Errors', [...new Set(names)].sort().map(n => type(n)))
 export const members = t => t.args.map(x => x.name)
 export const fresh = () => ({ name:'?', args:[], lower:new Set() })
 // A constructor variable is shared by all applications of the same f.
@@ -11,7 +12,7 @@ export function resolve(t) {
   while (t.link) t = t.link
   if (t.head) {
     const head = resolve(t.head)
-    if (head.name !== '?') return type(head.name, t.args[0], ...head.args)
+    if (head.name !== '?') return appliedType(head.name, [t.args[0],...head.args])
   }
   return t
 }
@@ -71,7 +72,7 @@ export function instantiate(t, vars = new Map()) {
     if (t.args.length) return { ...type('@',instantiate(t.args[0],vars)), head }
     return head
   }
-  return type(t.name, ...t.args.map(x => instantiate(x, vars)))
+  return appliedType(t.name, t.args.map(x => instantiate(x, vars)))
 }
 
 function occurs(v, t) {
@@ -112,7 +113,7 @@ export function accept(actual, expected, pos, exact = false) {
     const [app,concrete] = a.head ? [a,b] : [b,a]
     if (!concrete.args.length || ['Errors','Pair','Fn'].includes(concrete.name))
       error(pos,'expected a type with an open first argument, found ' + show(concrete))
-    const head = concrete.head || type(concrete.name,...concrete.args.slice(1))
+    const head = concrete.head || appliedType(concrete.name,concrete.args.slice(1))
     accept(app.head,head,pos,true)
     accept(app.args[0],concrete.args[0],pos,true)
     return
@@ -141,7 +142,7 @@ export function solve(root, pos, required = true) {
 }
 
 export function substitute(t, vars) {
-  return foldType(t,(part,args)=>vars.get(part.name) ?? (args.length ? type(part.name,...args) : part))
+  return foldType(t,(part,args)=>vars.get(part.name) ?? (args.length ? appliedType(part.name,args) : part))
 }
 
 // Errors contain member names, not type arguments. Constraints can also

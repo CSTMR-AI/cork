@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { appendAll } from '../checker/arrays.mjs'
 import { check } from '../checker/check.mjs'
 import { build } from './build.mjs'
 
@@ -171,7 +172,7 @@ test('shared error declarations contribute linear Json evidence',()=>{
   const depth = 15
   const {evidence} = check(chain(depth,'Int',true)+send)
   const nodes = [...evidence]
-  for (const proof of nodes) nodes.push(...proof.dependencies || [])
+  for (const proof of nodes) appendAll(nodes,proof.dependencies || [])
   assert.ok(nodes.length <= 2*depth+2,'expanded '+nodes.length+' evidence nodes')
 })
 

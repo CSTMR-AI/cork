@@ -1,3 +1,4 @@
+import { appendAll } from './arrays.mjs'
 import { dictionary } from './interfaces.mjs'
 import { evaluateGoals, foldType } from './types.mjs'
 
@@ -26,7 +27,7 @@ export function inferNeeds(bodies,algebra,bounds) {
         const head = vars.get(t.name)
         if (head && !args.length) return head
         const name = head?.name ?? t.name
-        if (head) args.push(...head.args)
+        if (head) appendAll(args,head.args)
         const key = JSON.stringify([name,ids(args)])
         if (!types.has(key)) types.set(key,{id:types.size,name,args})
         return types.get(key)

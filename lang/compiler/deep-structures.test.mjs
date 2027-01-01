@@ -141,3 +141,50 @@ test('a bounded export uses inherited Eq through deep parent dictionaries',()=>{
     declarations.reverse().join('\n')+'\npay : a -> Bool given '+parents.at(-1)+'(a)\npay(x) = x == x'
   assert.ok(check(source).evidence[0].given)
 })
+
+// Each constructor fits comfortably in a call. The growing rule collects
+// all 130,000 field proofs before appending its actual type argument.
+const wide = Array.from({length:130},(_,i)=>'C'+i+'('+'Int,'.repeat(999)+'Int)').join('\n')
+const nest = 'type Nest(a) do\nMore(Nest(List(a)))\n'+wide+'\nend\n'
+
+test('wide growing Eq retains every field before the argument proof',()=>{
+  const [proof] = check(nest+'same : Nest(Int) -> Bool\nsame(x) = x == x').evidence
+  assert.equal(proof.key,'Eq/Nest')
+  assert.equal(proof.dependencies.length,130001)
+  const rule = proof.dependencies[0]
+  assert.ok(rule.recursive)
+  assert.equal(rule.dependencies.length,130002)
+  assert.equal(rule.dependencies.at(-2).key,'Eq/Int')
+  assert.equal(rule.dependencies.at(-1).key,'Eq/List')
+})
+
+const wideHeader = 'module App export (pay needs (), Nest)\n'
+const widePay = 'pay : () -> Nest(Int) given Generate(Nest(Int))\n'+generate
+
+test('wide export resolves a used given and traverses foreign and error payloads',()=>{
+  const result = check(wideHeader+nest+`
+error Bad(Nest(Int))
+foreign "host:shop" do
+  read : () -> Nest(Int) needs Js fails JsError, BadData
+end
+send : Errors(Bad) -> Text
+send(x) = encode(x)
+`+widePay,{graph:true})
+  assert.ok(result.evidence.find(p=>p.operation === 'generate').given)
+  assert.deepEqual(catalog([result.graph]).nodes.get('App.pay').signature.capabilities,[])
+  const payload = result.evidence.find(p=>p.operation === 'encode').dependencies[0]
+  assert.ok(payload.dependencies.some(p=>p.recursive))
+  assert.equal(payload.dependencies.filter(p=>p.key === 'Json/Int').length,130001)
+})
+
+test('wide derived generator checks capabilities even after 130,000 fields',()=>{
+  const source = wideHeader+nest.replace('\nend','\nLast(Key)\nend')+`
+owns table refunds
+opaque type Key = { id: Int }
+implement Generate(Key) do
+  generate(s, n) = { id: default_to(refunds.read(s), n) }
+end
+`+widePay
+  assert.throws(()=>check(source),e=>e.details?.code === 'CAPABILITY_EXCEEDED' &&
+    /Export pay requires Database, .*\(none\)/.test(e.message))
+})

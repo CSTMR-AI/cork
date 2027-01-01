@@ -1,5 +1,6 @@
+import { appendAll } from './arrays.mjs'
 import { error } from './source.mjs'
-import { type, resolve, show, substitute, solve, evaluateGoals, foldType, typePrinter, errorFields, payloadTypes } from './types.mjs'
+import { type, appliedType, resolve, show, substitute, solve, evaluateGoals, foldType, typePrinter, errorFields, payloadTypes } from './types.mjs'
 
 // Keep the checker's links off the serializable proofs. The same links
 // work for cached prelude equations and for user-defined operations.
@@ -48,7 +49,7 @@ function* parts(root) {
 
 function specialize(root,variable,head) {
   return foldType(root,(t,args)=>{
-    if (t.name === variable) return type(head.name,...args,...head.args.filter(a => a.name !== '_'))
+    if (t.name === variable) return appliedType(head.name,args.concat(head.args.filter(a => a.name !== '_')))
     return { ...t,args }
   })
 }
@@ -279,7 +280,7 @@ export function instances(items, arities, data, errors) {
             const given = d.vars.map(n=>({id,type:type(n)}))
             const local = scope(given,general)
             for (const f of fields) rule.fields.push(yield [id,f,local])
-            dependencies.push(...rule.fields)
+            appendAll(dependencies,rule.fields)
           }
           // Growth switches from deriving fields to proving arguments.
           // An earlier field proof can contain this very goal as a child.
@@ -316,7 +317,7 @@ export function instances(items, arities, data, errors) {
     }
     return (sig.requirements || []).map(r=>{
       if (!demanded.has(r)) return
-      const t = type(r.type.name,...r.type.args.filter(a=>a.name !== '_'))
+      const t = appliedType(r.type.name,r.type.args.filter(a=>a.name !== '_'))
       if (!closed(t,get(r.id,r).arity)) return
       try {
         return prove(r.id,t,[],sig)
@@ -329,7 +330,7 @@ export function instances(items, arities, data, errors) {
     requests.push({ node, assumptions:ctx.given || [], id,t,operation })
   }
   function descriptor(t) {
-    return foldType(t,(part,args)=>type(part.name,...args))
+    return foldType(t,(part,args)=>appliedType(part.name,args))
   }
   function finish() {
     // Bounded modules finish body evidence before checking the export
