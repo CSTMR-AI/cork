@@ -4,6 +4,7 @@
 
 Read [Upgrade Cork](docs/upgrading.md) before changing a pin. The development package still shares its version with the preview 3 baseline.
 
+- Browse the [A–Z index](docs/az.md), follow [Primeros pasos](docs/getting-started-es.md) in Spanish and explore the [design thesis](docs/design.md) and [case studies](docs/case-studies.md).
 - Look up [diagnostic codes](docs/diagnostics.md) with checked reproductions and fixes.
 - Run [npm recipes](docs/recipes.md) against generated modules and use the page links to suggest edits or report documentation problems.
 - The npm archive includes the [M3 to-do example and TypeScript comparison](docs/examples.md). The documentation site identifies the package version and build commit when available.

@@ -5,7 +5,7 @@ import { posix } from 'node:path'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { catalog, commandInfo } from '../lang/project/help.mjs'
 import { escape, icon, slug, linkFrom, rootFor, codeBox, highlight, promptBox } from './markup.mjs'
-import { guides, playground, libraryStart } from './pages.mjs'
+import { guides, playground, libraryStart, startGuides } from './pages.mjs'
 
 // An extracted archive may itself be inside an unrelated Git checkout.
 const root = new URL('../',import.meta.url)
@@ -40,7 +40,8 @@ export function headings() { return inventory }
 
 // The same relative links work in a checkout, behind a subdirectory and in
 // an extracted offline site. Linked source files get a read-only viewer.
-function destination(page,href,files) {
+function destination(page,href,files,routes) {
+  if (page.key==='az' && routes.has(href)) return linkFrom(page.path,routes.get(href))
   if (/^(?:[a-z]+:|#)/i.test(href)) return href
   const [target,hash] = href.split('#')
   const source = posix.normalize(posix.join(posix.dirname(page.file),decodeURI(target))).replace(/\/$/,'')
@@ -48,7 +49,7 @@ function destination(page,href,files) {
   if (source==='assets/social-preview.png') return linkFrom(page.path,source)
   let route = docs.get(source)
   if (source==='lang/playground/README.md' && page.guide) {
-    const exercise = {effects:'Print preview','getting-started':'Try a program'}[page.key]
+    const exercise = startGuides[page.key]?.lesson || (page.key==='effects' && 'Print preview')
     return linkFrom(page.path,playground)+(exercise?'#'+encodeURIComponent(exercise):'')
   }
   if (source==='README.md' && hash==='read-the-docs-offline') return linkFrom(page.path,'docs/contributing.html')+'#work-on-documentation'
@@ -85,7 +86,7 @@ md.renderer.rules.heading_close = (tokens,i,opts,env,self)=>{
     self.renderToken(tokens,i,opts)
 }
 
-export function fromMarkdown(page,{search,files,lessons,download}) {
+export function fromMarkdown(page,{search,files,lessons,download,routes}) {
   let raw = readFileSync(page.file,'utf8').replace(/^---\n[\s\S]*?\n---\n/,'')
   if (page.file==='LICENSE') raw = '# ISC license\n\n'+raw.replace(/^ISC License\n\n/,'')
   const env = {page,lessons}, tokens = md.parse(raw,env), ids = new Set()
@@ -111,7 +112,7 @@ export function fromMarkdown(page,{search,files,lessons,download}) {
       t.attrSet('class','lead')
     }
     for (const child of t.children || []) {
-      if (child.type==='link_open') child.attrSet('href',destination(page,child.attrGet('href'),files))
+      if (child.type==='link_open') child.attrSet('href',destination(page,child.attrGet('href'),files,routes))
     }
   }
   inventory.set(page.file,ids)
@@ -122,13 +123,31 @@ export function fromMarkdown(page,{search,files,lessons,download}) {
     html = html.replace(/(<h2 id="build-your-first-cork-program">.*?<\/h2>)/,match=>match+
       '<div class="prompt-download"><a download href="'+base+'downloads/'+download.source+'">'+icon('download')+'Download the Cork source ZIP</a></div>')
   }
-  if (page.key==='getting-started') {
-    if (download.source) html = html.replace(/(<h2 id="from-a-checkout">.*?<\/h2>)/,match=>match+
-      '<div class="download"><a class="button plain" download href="'+base+'downloads/'+download.source+'">'+icon('download')+'Download source ZIP</a>'+
-      '<a href="'+base+'downloads.html">Other downloads</a></div><p>Unzip the archive and open the <code>cork</code> folder.</p>')
-    html = html.replace(/(<h2 id="install-in-an-application">.*?<\/h2>)/,match=>match+
-      '<div class="download"><a class="button primary" download href="'+base+'downloads/'+download.filename+'">'+icon('download')+'Download Cork '+escape(download.version)+'</a>'+
+  const start = startGuides[page.key]
+  if (start) {
+    const es = start.lang==='es'
+    const afterHeading = (id,extra)=>{
+      const heading = '<h2 id="'+id+'">'
+      if (!html.includes(heading)) throw new Error('Missing heading '+id+' in '+page.file)
+      const end = html.indexOf('</h2>',html.indexOf(heading))+5
+      html = html.slice(0,end)+extra+html.slice(end)
+    }
+    if (download.source) afterHeading(start.checkout,
+      '<div class="download"><a class="button plain" download href="'+base+'downloads/'+download.source+'">'+icon('download')+
+      (es?'Descargar ZIP del código fuente':'Download source ZIP')+'</a>'+
+      '<a href="'+base+'downloads.html">'+(es?'Otras descargas':'Other downloads')+'</a></div><p>'+
+      (es?'Descomprime el archivo y abre la carpeta <code>cork</code>.':'Unzip the archive and open the <code>cork</code> folder.')+'</p>')
+    afterHeading(start.install,
+      '<div class="download"><a class="button primary" download href="'+base+'downloads/'+download.filename+'">'+icon('download')+
+      (es?'Descargar':'Download')+' Cork '+escape(download.version)+'</a>'+
       '<a href="'+base+'downloads/SHA256SUMS.txt">SHA-256</a></div>')
+    const languages = guides.filter(g=>startGuides[g.key]).map(g=>{
+      const {lang,name} = startGuides[g.key]
+      return '<a lang="'+lang+'" hreflang="'+lang+'" href="'+linkFrom(page.path,g.path)+'"'+
+        (g.key===page.key?' aria-current="page"':'')+'>'+name+'</a>'
+    })
+    html = '<nav class="languages" aria-label="Language">'+languages.join(' · ')+'</nav>'+
+      '<div lang="'+start.lang+'">'+html+'</div>'
   }
   if (download.extension && ['vscode','tooling'].includes(page.key)) {
     html = html.replace('</h1>','</h1><div class="download"><a class="button primary" download href="'+base+'downloads/'+download.extension+'">'+icon('download')+'Download Cork for VS Code</a>'+
@@ -191,6 +210,8 @@ export function libraryPage(page,pages,search) {
 
 export function article(page,pages,{html,toc=[],label=page.label},library=false) {
   const base = rootFor(page.path)
+  // The translation occupies the same chapter as the original.
+  pages = pages.filter(p=>!startGuides[p.key] || p.key===(startGuides[page.key] ? page.key : 'getting-started'))
   const groupings = Object.groupBy(pages,p=>p.group)
   const sidebar = Object.entries(groupings).map(([group,rows])=>'<div class="nav-group"><b>'+escape(group)+'</b>'+
     rows.map(row=>'<a href="'+base+row.path+'"'+(row.path===page.path?' aria-current="page"':'')+'>'+escape(row.label)+'</a>').join('')+'</div>').join('')

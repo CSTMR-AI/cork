@@ -7,6 +7,7 @@ import { parse } from 'parse5'
 import MarkdownIt from 'markdown-it'
 import { buildSite, out } from './build.mjs'
 import { guides } from './pages.mjs'
+import { reserved } from '../lang/checker/source.mjs'
 import { catalog } from '../lang/project/help.mjs'
 import { reference } from '../lang/checker/find.mjs'
 import { workerRunner } from '../lang/playground/test-worker.mjs'
@@ -201,9 +202,32 @@ test('the searchable index matches diagnostic identifiers in the compiler source
   assert.deepEqual(headings.sort(),[...codes].sort())
 })
 
+test('A–Z links cover every inventory, including words that are also operators',()=>{
+  const path = 'docs/az.html'
+  const items = pages.get(path).all.filter(n=>n.tagName==='li')
+  const links = items.map(item=>{
+    const a = [...nodes(item)].find(n=>n.tagName==='a')
+    return [content(a),attr(a,'href')]
+  })
+  const expected = [
+    ...state.search.filter(([,,url])=>url.startsWith('library/') && url.includes('#'))
+      .map(([name,,url])=>[name,'../'+url]),
+    ...catalog.map(({name})=>['cork '+name,'cli.html#'+name]),
+    ...[...reserved].map(word=>[word,'syntax.html#reserved-words']),
+    ...state.search.filter(([,,url])=>url.startsWith('docs/diagnostics.html#'))
+      .map(([code,,url])=>[code,url.slice(5)])
+  ]
+  const table = read('docs/syntax.md').split('### Operator precedence\n')[1].split('\n#')[0]
+  const rows = table.split('\n').filter(line=>line.startsWith('| ')).slice(2)
+  const operators = new Set(rows.flatMap(row=>Array.from(row.matchAll(/`([^`]+)`/g),m=>m[1].replace('\\|','|'))))
+  for (const op of operators) expected.push([op,'syntax.html#operator-precedence'])
+  assert.deepEqual(links.sort(),expected.sort())
+})
+
 test('each article and source viewer links to its editable source and identifies its build on GitHub',()=>{
   const repo = pkg.repository.url.replace(/^git\+/,'').replace(/\.git$/,'')
   const sources = new Map(guides.map(g=>[g.path,g.file]))
+  sources.set('docs/az.html','site/az.mjs')
   sources.set('docs/cli.html','lang/project/help.mjs')
   sources.set('docs/diagnostics.html','site/diagnostics.mjs')
   sources.set('docs/starter-guide.html','lang/project/agent.md')

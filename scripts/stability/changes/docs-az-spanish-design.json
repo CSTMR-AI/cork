@@ -1,0 +1,18 @@
+[
+  {
+    "class": "A",
+    "impact": "Add the generated A–Z reference and a language selector for the English and Spanish starting guides. Existing English URLs and compiler behaviour stay unchanged.",
+    "evidence": "Readers previously had separate inventories. Text.words now links from W to its tested example. The build rejects stale entries and browser checks switch between both guides.",
+    "migration": "Keep existing compiler pins and rebuild the matching docs bundle.",
+    "rollback": "Restore the previous documentation bundle.",
+    "regression": "site/test.mjs"
+  },
+  {
+    "class": "A",
+    "impact": "Document the design thesis, the scope of the to-do comparison and possible future experiments. Run the starting guide and design examples in documentation checks.",
+    "evidence": "The design draft used proposed approval syntax. The new example accepts a checked amount, rejects a raw integer and detects a changed limit through a test.",
+    "migration": "Keep existing source and compiler pins. Review the opaque record limits for the chosen revision.",
+    "rollback": "Restore the previous guides and documentation tests.",
+    "regression": "lang/docs-guides.test.mjs"
+  }
+]

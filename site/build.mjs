@@ -6,6 +6,7 @@ import { writeDownloads } from './downloads.mjs'
 import { pack, root } from '../scripts/pack.mjs'
 import { buildWorker, inline, page as playgroundPage } from '../lang/playground/build.mjs'
 import { reference } from '../lang/checker/find.mjs'
+import { indexPage } from './az.mjs'
 import { home } from './home.mjs'
 import { guides, libraryPages, playground } from './pages.mjs'
 import { layout, codeBox, escape, linkFrom } from './markup.mjs'
@@ -43,7 +44,9 @@ async function generate(dest,sourceArchive) {
     copyFileSync(resolve(extension),asset('downloads/'+download.extension))
   }
   search.push(['Downloads','Project','downloads.html','Install source ZIP offline compiler archive VSIX'])
-  const context = {files,search,lessons,download}
+  const {markdown,routes} = indexPage(entries)
+  if (file('docs/az.md')!==markdown) throw new Error('Stale docs/az.md. Run node site/az.mjs')
+  const context = {files,search,lessons,download,routes}
   const write = options=>put(options.path,layout({...options,repo,origin}))
   write({path:'index.html',active:'home',title:'Cork evolves. You set the pace.',
     description:'Cork is a typed language that compiles to JavaScript. Learn how developers and AI agents shape Cork and how the Stability Charter protects working programs.',
