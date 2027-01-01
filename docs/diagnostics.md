@@ -622,7 +622,7 @@ get(id) = Store.stock_view.read(id)
 
 ## TEXT_INTERPOLATION
 
-A Text literal contains `${name}`. Cork keeps those characters as written. Look in `warnings`. Exit status stays zero.
+A Text literal contains a placeholder such as `${name}` after escapes are decoded. Cork keeps the placeholder as text. Check reports one entry per matching literal in `warnings`. Exit status stays zero.
 
 Run `cork check . --json` with these files.
 

@@ -55,7 +55,11 @@ For example, in the default starter, call `crk_hole` with these arguments.
 }
 ```
 
-Expect an Int. Try the same buffer with `crk_check` after filling the hole. A type failure returns `isError`, the offending file, a diagnostic and suggestions where available. Each tool supplies structured content and a serialized JSON text equivalent. Context defaults to 8192 bytes for its excerpt. All tool responses are limited to 192 KiB of unescaped structured JSON, with search pagination and narrower queries available. Messages on stdin are limited to 4 MiB each.
+Expect an Int. Try the same buffer with `crk_check` after filling the hole. A type failure returns `isError`, the offending file, a diagnostic and suggestions where available. Each tool supplies structured content and a serialized JSON text equivalent. Context defaults to 8192 bytes for its excerpt. Each structured result is limited to 192 KiB of UTF-8 JSON. Use search pagination or a narrower query for large results. Messages on stdin are limited to 4 MiB each.
+
+A successful `crk_check` can include [`TEXT_INTERPOLATION`](../../docs/diagnostics.md#text_interpolation) entries in `warnings`. Each matching Text literal appears once, even in a nested module shared by several entries. A check with no matches keeps its original result fields.
+
+If the warnings would exceed the limit, the server returns as many as fit and reports the number left out in `warningsOmitted`. When none fit, `warnings` can be absent. If the original result leaves no room even for the count, read `_meta.warningsOmitted` on the tool result. Warnings never turn a successful check into an error. For the complete list on disk, run `cork check . --json`.
 
 ## Check a change across modules
 

@@ -415,7 +415,7 @@ Generated from the library reference, command help, parser, lexer and diagnostic
 - [`Prelude.text_code`](../lang/examples/reference/PreludeExamples.crk#L385) · Return the code point of one Unicode scalar. Empty and longer strings give None.
 - [`Prelude.text_ends_with`](../lang/examples/reference/PreludeExamples.crk#L375) · Check for a specific literal suffix.
 - [`Prelude.text_index`](../lang/examples/reference/PreludeExamples.crk#L380) · Find the first occurrence of a substring and return its Unicode scalar offset.
-- [`TEXT_INTERPOLATION`](diagnostics.md#text_interpolation) · Diagnostic. A Text literal contains `${name}`. Cork keeps those characters as written. Look in `warnings`. Exit status stays zero.
+- [`TEXT_INTERPOLATION`](diagnostics.md#text_interpolation) · Diagnostic. A Text literal contains a placeholder such as `${name}` after escapes are decoded. Cork keeps the placeholder as text. Check reports one entry per matching literal in `warnings`. Exit status stays zero.
 - [`Prelude.text_join`](../lang/examples/reference/PreludeExamples.crk#L365) · Join strings using the labelled separator.
 - [`Prelude.text_length`](../lang/examples/reference/PreludeExamples.crk#L345) · Count Unicode scalar values. An emoji can use more than one UTF-16 code unit.
 - [`Prelude.text_lower`](../lang/examples/reference/PreludeExamples.crk#L350) · Convert a string to lowercase with locale-independent Unicode rules.

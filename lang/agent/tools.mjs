@@ -4,7 +4,6 @@ import { readFileSync, realpathSync, statSync } from 'node:fs'
 import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path'
 import { diagnostic, revisionOf } from '../checker/diagnostics.mjs'
 import { find } from '../checker/find.mjs'
-import { textWarnings } from '../checker/source.mjs'
 import { learn, libraryText, projectText } from '../checker/learn.mjs'
 import { standardDirectory } from '../checker/modules.mjs'
 import { query } from '../checker/queries.mjs'
@@ -113,7 +112,7 @@ function execute(root,command,args,buffers) {
   const planned = installed ? undefined : checked(root,command,args,buffers)
   if (command === 'check') return {revision:planned.revision,modules:planned.modules.size,entries:planned.roots.length,
     sourceRevision:args.file ? revisionOf(args.source) : undefined,drafts:args.drafts ? planned.drafts : undefined,diagnostics:[],
-    warnings:textWarnings([...new Map(planned.checked.flatMap(c=>c.graph.order.map(m=>[m.file,m]))).values()])}
+    ...(planned.warnings.length ? {warnings:planned.warnings} : {})}
   if (command === 'interop') {
     const result = interopReport(planned.checked.map(c=>c.graph),planned.revision)
     if (args.module) result.modules = result.modules.filter(m=>m.name === args.module)

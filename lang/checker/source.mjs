@@ -36,11 +36,24 @@ function validateText(t) {
   }
 }
 
-// ${name} is ordinary text in Cork. It compiles, so warn instead of rejecting.
-export function textWarnings(modules) {
-  return modules.flatMap(({file,text})=>tokenize(text)
-    .filter(t=>t.text.startsWith('"') && /\$\{\s*[A-Za-z_][^}]*\}/.test(t.text))
-    .map(t=>({code:'TEXT_INTERPOLATION',message:`warning: ${file}:${t.line}:${t.column}: Text has no interpolation, so \${…} stays as written. Join with <> and show(value).`})))
+// Share one collector across a project's entry graphs. The loader supplies
+// the physical path and the validated tokens before splitting nested modules.
+export function textWarnings() {
+  const seen = new Set(), warnings = []
+  function scan(path,file,tokens) {
+    if (seen.has(path)) return
+    seen.add(path)
+    for (const t of tokens) {
+      if (!t.text.startsWith('"')) continue
+      const value = textValue(t.text)
+      // Any closing brace after the first qualifying prefix suffices. Never
+      // search the same suffix again for each unclosed prefix.
+      const start = value.search(/\$\{\s*[A-Za-z_]/)
+      if (start < 0 || !value.includes('}',start)) continue
+      warnings.push({code:'TEXT_INTERPOLATION',message:`warning: ${file}:${t.line}:${t.column}: Text has no interpolation, so \${…} stays as written. Join with <> and show(value).`})
+    }
+  }
+  return {scan,warnings}
 }
 
 // Store every token including trivia, indexed by half-open UTF-8 byte span.

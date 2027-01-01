@@ -85,7 +85,7 @@ export const cases = [
     request({revision:revisionOf(saved+'\n'),edit}),{setup:main(saved),command:'edit Main.crk --patch request.json --json'}),
   example('TABLE_OWNERSHIP','A different module owns this table.',
     read.replace('stock_view','stock'),'Use the published view to read the value.',read,{setup:store}),
-  example('TEXT_INTERPOLATION','A Text literal contains `${name}`. Cork keeps those characters as written. Look in `warnings`. Exit status stays zero.',
+  example('TEXT_INTERPOLATION','A Text literal contains a placeholder such as `${name}` after escapes are decoded. Cork keeps the placeholder as text. Check reports one entry per matching literal in `warnings`. Exit status stays zero.',
     'greet : Text -> Text\ngreet(name) = "hi ${name}"','Join with `<>`, using `show` for values that are not Text. To keep the characters, write `"$" <> "{name}"`.',
     'greet : Text -> Text\ngreet(name) = "hi " <> name',{command:project,status:0}),
   example('TYPED_FAILURE','Running main raised an unhandled typed failure.',
