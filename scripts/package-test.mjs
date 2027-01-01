@@ -64,6 +64,12 @@ try {
   const cork = (...args)=>node(join(installed,json.bin.cork),...args)
   const snippet = (page,info)=>new MarkdownIt().parse(readFileSync(join(installed,'docs',page+'.md'),'utf8'),{})
     .find(t=>t.type==='fence' && t.info===info).content
+  mkdirSync(join(cwd,'counter'))
+  writeFileSync(join(cwd,'counter/package.json'),snippet('tables','json'))
+  writeFileSync(join(cwd,'counter/Counter.crk'),snippet('tables','crk'))
+  cork('build','counter/Counter.crk')
+  writeFileSync(join(cwd,'counter/count.mjs'),snippet('tables','js'))
+  assert.equal(node('counter/count.mjs'),'1n 2n')
   const local = JSON.parse(npm(cwd,['exec','--offline','--','cork','--version','--json'],env))
   assert.equal(local.compiler,compilerRevision())
   const tasks = JSON.parse(cork('learn','prompts','--json')).prompts
