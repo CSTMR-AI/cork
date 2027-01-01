@@ -95,5 +95,8 @@ test('learn serves the habits table from the idioms guide',async () => {
   assert.match(content,/^## Habits to drop/)
   assert.match(content,/`x = n` inside `do … end`/)
   assert.doesNotMatch(content,/How do I declare/)
+  // Markdown table escapes are not Cork, so the terminal text drops them.
+  assert.match(content,/`a && !a`, `a \|\| b`/)
+  assert.doesNotMatch(content,/\\\|/)
   assert.match((await json('learn')).content,/cork learn habits/)
 })

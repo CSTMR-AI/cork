@@ -30,7 +30,8 @@ function habitsGuide() {
   const section = doc('../docs/idioms.md').replaceAll('\r\n','\n').split(/^(?=## )/m)
     .find(part=>part.startsWith('## Habits to drop\n'))
   if (!section) throw new Error('update Cork habits section')
-  return section.trimEnd()
+  // Markdown needs \| inside a table. Readers of the terminal text do not.
+  return section.trimEnd().replaceAll('\\|','|')
 }
 
 function samples() {
