@@ -27,6 +27,42 @@ async function checkGuideList(page,lang) {
   assert.equal(await page.locator('#choices .group').nth(1).textContent(),lang==='es'?'De las guías':'From the guides')
 }
 
+async function checkCatalogNavigation(page) {
+  const choices = page.locator('#choices')
+  const modules = page.locator('#modules'), term = page.locator('#term')
+  for (const [scenario,name,previous,initialScroll] of [
+    ['module','Text.words','Text.upper'],
+    ['search','Text.words','Text.upper'],
+    ['example','Stock rollback','First program',60],
+    ['library','Text.words','Text.upper'],
+    ['library','Csv.parse','Csv.escape',0]
+  ]) {
+    if (scenario==='module') await modules.selectOption('Text')
+    if (scenario==='search') await term.fill('text')
+    const button = await choices.locator('[data-name="'+name+'"]').elementHandle()
+    await button.focus()
+    if (initialScroll!==undefined) await choices.evaluate((el,y)=>el.scrollTop = y,initialScroll)
+    const scroll = await choices.evaluate(el=>el.scrollTop)
+    if (initialScroll===undefined) assert.ok(scroll>0,scenario)
+    else assert.equal(scroll,initialScroll)
+    const top = await button.evaluate(el=>el.getBoundingClientRect().top)
+    await page.keyboard.press('Enter')
+    assert.equal(await page.locator('#title').textContent(),name)
+    assert.ok(await button.evaluate(el=>el===document.activeElement && el.matches('[aria-current]')),scenario)
+    // More guides appear above the unfiltered library. Keep the button in place on screen.
+    if (scenario==='library') assert.equal(await button.evaluate(el=>el.getBoundingClientRect().top),top)
+    else assert.equal(await choices.evaluate(el=>el.scrollTop),scroll,scenario)
+    await page.keyboard.press('ArrowUp')
+    assert.equal(await choices.locator('button:focus').getAttribute('data-name'),previous)
+    if (scenario==='module') await modules.selectOption('')
+    if (scenario==='search') await term.fill('')
+    await checkGuideList(page,'en')
+    await page.goBack()
+    await page.locator('#category',{hasText:'De las guías'}).waitFor()
+    await checkGuideList(page,'es')
+  }
+}
+
 async function checkHero(page) {
   const viewport = page.viewportSize()
   const variants = {experiment:'A strict language for cheeky agents',unbroken:'Unbroken'.repeat(20)}
@@ -241,6 +277,7 @@ try {
     assert.match(await $('#results').textContent(),/^Ejecuta el código/)
     await checkGuideList(page,'es')
     await size(page)
+    if (width===1360) await checkCatalogNavigation(page)
     if (await $('#browse').isVisible()) await $('#browse').click()
     await $('#choices button').first().click()
     await checkGuideList(page,'en')
