@@ -3,6 +3,18 @@ import { codeBox, escape, icon, highlight, copyButton } from './markup.mjs'
 import { previewLesson } from '../lang/playground/build.mjs'
 import { guideStart, libraryStart } from './pages.mjs'
 
+const availableThrough = 4
+
+function statusBadge(milestone) {
+  return milestone<=availableThrough
+    ? '<span class="status available">Available today</span>'
+    : '<span class="status planned">Planned</span>'
+}
+
+function milestoneHeading(number,title) {
+  return `${statusBadge(number)}<h3>M${number} · ${escape(title)}</h3>`
+}
+
 const questions = [
   ['What can I use today?',
     'A typed language that compiles to ES modules and TypeScript declarations, with checked effects, typed failures, opaque types, explicit exports, import-cycle rejection, and laws verified with generated inputs. This build also includes the conformance suite, nested modules, owned tables, narrow capabilities and currency-typed money. Try the CLI, LSP, VS Code extension, read-only MCP server or playground. <a href="docs/roadmap.html">See the roadmap</a> for the exact split.'],
@@ -39,7 +51,7 @@ export function home(version,total) {
     <div class="intro">
       <h1 id="hero-headline">Architecture is<br>part of the<br><span class="underlined">program<em>.</em><svg viewBox="0 0 530 31" aria-hidden="true" preserveAspectRatio="none"><path d="M4 21Q229 -6 519 12L524 19Q301 8 15 29Z"/><path d="M45 25Q272 1 480 23Q236 11 46 30Z"/></svg></span></h1>
       <p id="hero-sub">Cork is a typed language that compiles to JavaScript. It is being built so that module boundaries, data ownership and protected decisions are part of what a program means, checked by the compiler, so AI coding agents and humans cannot quietly turn an application into a kluge.</p>
-      <p class="status-note">Developer preview ${escape(version)} · <span class="status available">Available today</span> <span class="status planned">Planned</span> · <a class="under" href="docs/roadmap.html">see the status</a> · <a class="under" href="docs/stability.html">Stability Charter</a> · <a class="under" href="#evolution">How Cork evolves</a></p>
+      <p class="status-note">Developer preview ${escape(version)} · ${statusBadge(availableThrough)} · <a class="under" href="docs/roadmap.html">see the status</a> · <a class="under" href="docs/stability.html">Stability Charter</a> · <a class="under" href="#evolution">How Cork evolves</a></p>
       <div class="choices">
         <a id="cta-primary" class="button primary" href="docs/prompts.html">Start with an agent</a>
         <a class="button plain" href="docs/why-cork.html">Why Cork</a>
@@ -51,36 +63,30 @@ export function home(version,total) {
   <section class="frame status-band">
     <div class="eyebrow"><i></i>Developer preview ${escape(version)}</div>
     <h2>Where Cork stands today.</h2>
-    <p class="measure">M0 through M4 are available in this development build. The released preview on <code>main</code> is still 0.1.0-preview.2.</p>
+    <p class="measure">M0 through M${availableThrough} are available in this development build. The released preview on <code>main</code> is still 0.1.0-preview.2.</p>
     <div class="status-grid">
       <div class="status-card">
-        <span class="status available">Available today</span>
-        <h3>M0 · Conformance suite</h3>
+        ${milestoneHeading(0,'Conformance suite')}
         <p>Run <code>npm run test:conformance</code> in a checkout to check compiler outcomes. Pending cases are reported separately.</p>
       </div>
       <div class="status-card">
-        <span class="status available">Available today</span>
-        <h3>M1 · Nested modules and architecture diffs</h3>
+        ${milestoneHeading(1,'Nested modules and architecture diffs')}
         <p>Keep inner modules private, declare dependencies with <code>uses</code> and compare revisions with <code>cork arch diff</code>. <a class="under" href="docs/modules.html#what-to-review-by-hand">Check the diff limits</a>.</p>
       </div>
       <div class="status-card">
-        <span class="status available">Available today</span>
-        <h3>M2 · Owned tables</h3>
+        ${milestoneHeading(2,'Owned tables')}
         <p>Give one module write access and let it publish read-only views. The owner declares transactions across its own tables and runs migrations.</p>
       </div>
       <div class="status-card">
-        <span class="status available">Available today</span>
-        <h3>M3 · To-do proof app</h3>
+        ${milestoneHeading(3,'To-do proof app')}
         <p>Compare a <a class="under" href="docs/examples.html">working to-do CLI</a> with strict TypeScript. Try adding a cycle, importing a private helper or writing outside the owner.</p>
       </div>
       <div class="status-card">
-        <span class="status available">Available today</span>
-        <h3>M4 · Narrow capabilities and currency-typed money</h3>
+        ${milestoneHeading(4,'Narrow capabilities and currency-typed money')}
         <p>Limit the services an export can use. Use <code>Money</code> to keep currencies distinct and convert amounts explicitly.</p>
       </div>
       <div class="status-card">
-        <span class="status planned">Planned</span>
-        <h3>M5 · Module cards</h3>
+        ${milestoneHeading(5,'Module cards')}
         <p>The proposed <code>cork card</code> would summarise a module’s interface, owned data, dependencies and capabilities.</p>
       </div>
     </div>
@@ -123,8 +129,8 @@ export function home(version,total) {
     </div>
     <p class="sketch">Design sketch. Billing can export an opaque <code>ApprovedRefund</code> and keep its record fields private.</p>
     <div class="explain">
-      <div><h3>Boundaries <span class="status available">Available today</span></h3><p>Explicit exports, private inner modules and declared dependencies limit imports. The checker rejects cycles across nested modules.</p></div>
-      <div><h3>Ownership <span class="status available">Available today</span></h3><p>One module owns each table. Other modules can read through views the owner publishes. A rejected write names the owner.</p></div>
+      <div><h3>Boundaries ${statusBadge(1)}</h3><p>Explicit exports, private inner modules and declared dependencies limit imports. The checker rejects cycles across nested modules.</p></div>
+      <div><h3>Ownership ${statusBadge(2)}</h3><p>One module owns each table. Other modules can read through views the owner publishes. A rejected write names the owner.</p></div>
       <div><h3>Protected decisions <span class="status available">Opaque types today</span></h3><p>Direct record construction outside billing fails. A caller can still construct an opaque record by <a class="under" href="https://github.com/CSTMR-AI/cork/issues/9">decoding an error payload</a>.</p></div>
     </div>
     <a class="under" href="docs/why-cork.html">Read the full argument</a>

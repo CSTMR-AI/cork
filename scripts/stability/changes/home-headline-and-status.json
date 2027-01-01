@@ -1,0 +1,24 @@
+[
+  {
+    "class": "A",
+    "decision_sections": [],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "The documentation home page wraps replacement headlines within the hero.",
+    "evidence": "At 1024px a replacement headline widened the document to 1190px. Long phrases and unbroken words now fit the text column.",
+    "migration": "Rebuild the documentation site. Compiler pins and applications stay unchanged.",
+    "rollback": "Restore the previous documentation bundle.",
+    "regression": "site/browser.mjs"
+  },
+  {
+    "class": "A",
+    "decision_sections": [],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "The home page uses the same milestone availability for the preview and milestone badges.",
+    "evidence": "The preview previously showed both Available today and Planned. It now shows Available today alongside M0 through M4, while M5 stays Planned.",
+    "migration": "Rebuild the documentation site. No application changes are needed.",
+    "rollback": "Restore the previous documentation bundle.",
+    "regression": "site/test.mjs"
+  }
+]

@@ -27,6 +27,44 @@ async function checkGuideList(page,lang) {
   assert.equal(await page.locator('#choices .group').nth(1).textContent(),lang==='es'?'De las guías':'From the guides')
 }
 
+async function checkHero(page) {
+  const viewport = page.viewportSize()
+  const variants = {experiment:'A strict language for cheeky agents',unbroken:'Unbroken'.repeat(20)}
+  const failures = []
+  await page.locator('#abhide').waitFor({state:'detached'})
+  for (const width of [360,768,1024,1280,1440]) {
+    await page.setViewportSize({...viewport,width})
+    const results = await page.locator('#hero-headline').evaluate((heading,variants)=>{
+      const original = [...heading.childNodes]
+      const measure = headline=>{
+        const box = heading.getBoundingClientRect()
+        const parent = heading.parentElement.getBoundingClientRect()
+        const hero = heading.closest('.hero').getBoundingClientRect()
+        return {
+          headline,
+          documentWidth:document.documentElement.scrollWidth,
+          headingWidth:heading.scrollWidth,
+          containerWidth:heading.parentElement.clientWidth,
+          fits:parent.left>=hero.left && parent.right<=hero.right &&
+            box.left>=parent.left && box.right<=parent.right && heading.scrollWidth<=heading.clientWidth
+        }
+      }
+      const results = [measure('default')]
+      // Experiments replace the built headline after the page loads.
+      for (const [name,text] of Object.entries(variants)) {
+        heading.textContent = text
+        results.push(measure(name))
+      }
+      heading.replaceChildren(...original)
+      return results
+    },variants)
+    for (const result of results)
+      if (result.documentWidth>width || !result.fits) failures.push({width,...result})
+  }
+  await page.setViewportSize(viewport)
+  assert.deepEqual(failures,[])
+}
+
 async function checkInlinePolicy(context) {
   const probe = await context.newPage()
   await probe.route(optimize,route=>route.fulfill({contentType:'text/javascript',body:`
@@ -104,6 +142,7 @@ try {
     await go('')
     if (full) await inspect(page,'Home')
     if (width===1360) {
+      await checkHero(page)
       for (const edge of [731,836,940,1021,1171]) {
         await page.setViewportSize({width:edge,height})
         await size(page)
