@@ -1,10 +1,14 @@
 # Design decisions · draft 3
 
+**Historical record.** Sections 1–9 describe draft reviews. Sections 10–20 follow the early compiler one step at a time. Later entries record decisions as they were made, including changes that supersede earlier ones. Check the [implementation status](../docs/implementation.md) and [upgrade guide](../docs/upgrading.md) for current behaviour.
+
 This ledger covers the reviews of `8e0e645a` in [PR 1](https://github.com/dgroch/crocks/pull/1). Section numbers refer to [SPEC.md](SPEC.md), and Sample numbers to [SAMPLES.md](SAMPLES.md). **fixed** means the draft now specifies a resolution. **kept** identifies a deliberate choice. **deferred** places work outside the initial design or release. **changed** marks a draft 2 default that draft 3 replaces. None implies an implemented compiler or a reproduced experiment.
 
 Sections 1 to 5 were written for draft 2. Draft 3 corrects the rows that the review of draft 2 in [PR 2](https://github.com/dgroch/crocks/pull/2#pullrequestreview-6523976884) found overstated. Section 6 answers that review finding by finding. Section 9 records the follow-up review of §6.1.
 
 ## 1. Blockers and replies
+
+**Historical.** Draft 2 review, continued through §5.
 
 | Finding | Disposition | Resolution and location |
 |---|---|---|
@@ -112,6 +116,8 @@ These are proposed defaults introduced to make this draft checkable. They can be
 | Compare against the strongest baseline on defects with completion and productivity guardrails | kept | §§12.2–12.3 |
 
 ## 6. Review of draft 2
+
+**Historical.** Draft 3 responses and design choices, continued through §9.
 
 This section answers the review of `5318247` in [PR 2](https://github.com/dgroch/crocks/pull/2#pullrequestreview-6523976884). Numbers are the review's own. The owner approved the two language additions, errors with data and block parameters, before this draft was written.
 
@@ -239,6 +245,8 @@ Step 2 can check the static cases and preserve the distinctions in the resolved 
 
 ## 10. Initial checker
 
+**Historical.** Initial implementation, superseded by §11.
+
 The [single-file checker](checker/README.md) started step 2 with a subset parser before the step 1 front end was available. It reads the examples from SAMPLES.md directly. The regression suite checks Samples 0, 1, 4, 7 and 9 and rejection cases. Keep union bounds open across nested generic calls and validate outstanding bounds before reporting success. Otherwise reversing two arguments can change acceptance or a return can bypass the declared union.
 
 Section 11 supersedes this initial implementation. At that point no language program had run.
@@ -354,6 +362,8 @@ Generated calls carry the concrete type arguments selected by the checker throug
 Mutation now swaps complete expression spans inside argument lists and records passes and failures by claim number on the original draws. A regression kills a same-type swap on the second claim while retaining the first as passing. Selection is still the requested source file. This intentionally includes unchanged definitions and makes no changed-line optimization claim.
 
 ## 20. Release check and first-use guide
+
+**Historical.** First release check. Counts and guide versions below refer to that run.
 
 Run `node lang/validate.mjs` from the repository root with Node.js 24. The check runs the checker, compiler and verifier suites and extracts programs directly from [the samples](SAMPLES.md) and [guide version 1](SKILL.md). It checks both round trips, executes Sample 0 expecting 42, verifies Sample 6 against a local JavaScript adapter that requires 12n and an AbortSignal, and runs the other samples and stock example fresh with default budgets. The six guide examples use 20 cases and up to 300 draws for quick feedback. A verification with only prelude checks cannot satisfy a fixture.
 
@@ -516,6 +526,8 @@ Accept a mix of full drafts and compact edits. Require a saved revision for ever
 A clean installation also exposed a missing ignore entry for node_modules in a new project. Add it when creating a new .gitignore and preserve any existing file. Use the singular for a one-module starter in the project commands.
 
 ## 45. Cork has its own distribution
+
+**Historical.** Repository split. See §49 for the subsequent move.
 
 Cork is the language name. The project started under `lang/` in a fork of crocks. Extract the commits affecting that directory into an independent repository, retaining the directory so existing source-checkout paths continue to work. Preserve the original ISC notice and document the split in [the attribution notes](../NOTICE.md). Leave the library fork and applications pinned to it intact. Historical entries here retain their original names.
 

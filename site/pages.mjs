@@ -49,6 +49,7 @@ const chapters = [
     ['agent','Agent guide','lang/SKILL.md'],
     ['samples','Sample programs','lang/SAMPLES.md'],
     ['spec','Specification','lang/SPEC.md'],
+    ['implementation','Implementation status'],
     ['decisions','Decisions','lang/DECISIONS.md']
   ]],
   ['Project', [
@@ -59,6 +60,8 @@ const chapters = [
     ['evaluation','Workflow tests','lang/evaluation/README.md'],
     ['research','Language research','lang/feedback/README.md'],
     ['contributing','Contributing','CONTRIBUTING.md'],
+    ['governance','Governance'],
+    ['licence','Licence and versions'],
     ['changes','Changelog','CHANGELOG.md'],
     ['releasing','Release packaging','RELEASING.md'],
     ['conduct','Code of conduct','CODE_OF_CONDUCT.md'],

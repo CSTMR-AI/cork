@@ -36,6 +36,10 @@
   "files": [
     "lang",
     "examples",
+    "conformance/run.mjs",
+    "conformance/cases.mjs",
+    "conformance/baseline.json",
+    "conformance/pending.json",
     "docs",
     "site",
     "scripts",

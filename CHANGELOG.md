@@ -4,6 +4,8 @@
 
 Read [Upgrade Cork](docs/upgrading.md) before changing a pin. The development package still shares its version with the preview 3 baseline.
 
+- The website shows [implementation status](docs/implementation.md) from the architecture suite and runs [standalone samples](lang/SAMPLES.md) in the playground. Building the site now requires Git for the test fixtures. The package includes the conformance runner and its inputs.
+- See [governance](docs/governance.md) for questions and contributions and [licence and versions](docs/licence.md) for redistribution and exact source revisions.
 - The npm archive includes the [M3 to-do example and TypeScript comparison](docs/examples.md). The documentation site identifies the package version and build commit when available.
 - Generated applications reject ambiguous short service keys at startup. [Qualify both keys](docs/upgrading.md#ambiguous-service-keys).
 

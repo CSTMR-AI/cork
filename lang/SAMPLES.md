@@ -2,9 +2,13 @@
 
 These are fixtures for the [specification](SPEC.md). The [front end](checker/README.md) checks all ten samples. Sample 0 runs through the [compiler](compiler/README.md). The [runner](verify/README.md) verifies the language files in Samples 1, 2, 3, 4, 5, 7, 8 and 9. Each block is a file. Use the module name as its file stem where present. Samples 2, 3 and 6 form one source project. Sample 8 is a project of one module and one page script. All other files stand alone.
 
+On the website, **Run** executes the displayed Cork file and **Edit** opens it in the playground. In a checkout, [start the local site](../CONTRIBUTING.md#work-on-documentation) on port 4173 before following the playground links. Samples 3 and 6 need local project files.
+
 Each fixture identifies one expression before any surrounding test supplies or claim handlers. Empty sets are written as `{}`.
 
 ## 0. First program to run
+
+[Open Sample 0 in the playground](http://127.0.0.1:4173/playground.html#Sample%200)
 
 Run the [example](examples/first.crk) from the repository root with `./lang/cork run lang/examples/first.crk`. It prints `42`. No imports, test runner or service host are needed.
 
@@ -21,6 +25,8 @@ main() = double(21)
 The body of `main` calls double with one Int literal and returns `42`.
 
 ## 1. Symbolic algebra
+
+[Open Sample 1 in the playground](http://127.0.0.1:4173/playground.html#Sample%201)
 
 A program in this little language is an Expr. The two interpreters below differentiate it and evaluate it at an integer point.
 
@@ -64,6 +70,8 @@ end
 Both functions are pure. The last claim compares two calls with swapped Add children. Expect Sampled. Multiplying instead of adding would still commute, but would give 18 in the first test.
 
 ## 2. A shopping cart
+
+[Open Sample 2 in the playground](http://127.0.0.1:4173/playground.html#Sample%202)
 
 Prices are integer minor units. Money and Quantity are distinct types. Construction here permits signed values, so the addition law also covers returns.
 
@@ -112,6 +120,8 @@ end
 The fixture shows the first two stages of the pipeline expanded. They select Functor(List) and Foldable(List), and the last stage applies the constructor. The law joins the lists with `<>`, which is `concat` from Semigroup(List(Item)). Expect Passed and Sampled. A change to cost reruns both checks. A comment alone permits reuse.
 
 ## 3. Checkout
+
+**CLI project.** Checkout imports Shopping from Sample 2.
 
 Run `./lang/cork verify lang/examples/shop/Orders.crk` from the repository root. It loads [Shopping](examples/shop/Shopping.crk) and runs its checks once along with the four [checkout tests](examples/shop/Orders.crk).
 
@@ -172,6 +182,8 @@ end
 The first checkout head matches exactly the empty list. The fallback covers only nonempty carts. Supplying the fake leaves no service needs. `each` and `concurrent` are prelude functions that take a block (§6.1). One test passes a lambda and the other passes the method by name, and both calls count the needs and failures of `charge`. PaymentsUnavailable carries a description for Sample 6. Expect Passed for each isolated test. A charge hidden inside attempt before failing EmptyCart changes the second snapshot and must fail that test.
 
 ## 4. Racing two servers
+
+[Open Sample 4 in the playground](http://127.0.0.1:4173/playground.html#Sample%204)
 
 The test observes cancellation in the primary's cleanup. The Clock in the signature pays for the deadline even when neither server needs a timer.
 
@@ -246,6 +258,8 @@ For separate timing fixtures on the first provider, change both waits to one sec
 
 ## 5. A discount DSL
 
+[Open Sample 5 in the playground](http://127.0.0.1:4173/playground.html#Sample%205)
+
 Use integer minor units throughout. A negative fixed discount saves nothing. Both applies each rule to the original price, while Best chooses the larger saving.
 
 ~~~crk
@@ -297,6 +311,8 @@ The first right side divides the product by literal 100. All equations are pure.
 
 ## 6. Calling JavaScript
 
+**CLI project.** This sample imports Shopping and Orders and needs a JavaScript adapter for integration tests.
+
 Run `./lang/cork check lang/examples/shop/StripeAdapter.crk` to check all three source modules without contacting Stripe. The [foreign adapter tests](compiler/foreign.test.mjs) exercise this project with a local JavaScript fixture. No live payment is made.
 
 Use a controlled Stripe test account and a host-supplied adapter. This integration fixture requires `./stripe.js` and credentials outside these examples.
@@ -339,6 +355,8 @@ end
 The adapter receives `12n` and an AbortSignal. A Promise resolving to `{tag:"Charged", args:["c1"]}` yields a Receipt with charge_id "c1". A valid Declined gives CardDeclined. A throw or rejection reaches the JsError arm with its message, and a missing charge id reaches the BadData arm with a description of the mismatch. The two arms cover the union `Errors(BadData, JsError)`, so no fallback arm is needed. The provider handles both foreign errors and still needs Js. A misspelt export name in the `foreign` block is a build or startup error and never reaches these arms. Success depends on the external fixture. Never reuse this result.
 
 ## 7. First program demonstrating the central algebra · a user-defined Monad
+
+[Open Sample 7 in the playground](http://127.0.0.1:4173/playground.html#Sample%207)
 
 Run the [example](examples/box.crk) from the repository root with `./lang/cork verify lang/examples/box.crk`. This file needs no `main` or imports.
 
@@ -387,6 +405,8 @@ The second claim resolves map and chain at Box with pure Int callbacks. Expect P
 The derived implementations bring their own laws: three for `Eq(Box(a))` and the round trip for `Json(Box(a))`, each at Bool, Int and Text. Expect Exhaustive at `Box(Bool)`, which has two values, and Sampled at Int and Text. Removing the example must leave all of these obligations intact.
 
 ## 8. First application · a to-do list
+
+[Open Sample 8 in the playground](http://127.0.0.1:4173/playground.html#Sample%208)
 
 Build the [example](examples/todos/) with `./lang/cork build lang/examples/todos/Todos.crk` from the repository root. Serve `lang/examples/todos` over HTTP and open its index page. The database is simulated by a provider, and its contents must survive from one call to the next.
 
@@ -533,7 +553,9 @@ The contract enters the supply afresh for each input, so every case starts with 
 
 In the last test `concurrent` takes the function `add` as a block. The three children start in input order and none of them waits, so each finishes before the next starts.
 
-**The page**
+**The page · JavaScript host**
+
+Run the Cork checks above in the playground. This separate page script needs the generated module and a page with an element whose ID is `status`.
 
 ~~~js
 import { start, in_memory, summary } from "./out/Todos.js";
@@ -568,6 +590,8 @@ That value is the point of the sample. It is right only if the two items added b
 The page passes `1` and `9` as JavaScript numbers. Both are safe integers and are accepted for Int, and every Int in a result is a bigint. A declared failure arrives as `Err` in a resolved Promise. `summary` needs no service, so it is exported directly and runs synchronously. After `stop`, a further call rejects with `CrkStopped`.
 
 ## 9. Which attempt catches A?
+
+[Open Sample 9 in the playground](http://127.0.0.1:4173/playground.html#Sample%209)
 
 The same error can come from the callee, a wrapper or the original block. Each test changes its origin while keeping the error value identical.
 

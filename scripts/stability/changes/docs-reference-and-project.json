@@ -1,0 +1,18 @@
+[
+  {
+    "class": "A",
+    "impact": "Mark historical plans and fragments, explain the licence and revision pins, and direct questions and ordinary contributions to Issues and develop.",
+    "evidence": "A reader could mistake the original delivery sequence for current implementation evidence. The specification now links to per-case results and the docs tests require a version match and explicit fragment labels.",
+    "migration": "Keep existing pins and section links. Use the documentation for the selected revision.",
+    "rollback": "Restore the previous guides and templates with their documentation tests.",
+    "regression": "lang/docs-guides.test.mjs"
+  },
+  {
+    "class": "B",
+    "impact": "Run architecture conformance during site generation and offer Run and Edit on standalone reference programs. The package includes the four conformance inputs needed by the site builder.",
+    "evidence": "Sample 9 previously had only a copy button. The browser test now opens its exact source in the playground. The site tests execute the added lessons and compare every generated status row with the suite, including the known Money gap and pending cases. The package test checks the runner and its inputs.",
+    "migration": "Keep the compiler and application pins. Building the site requires Git for disposable conformance fixtures. Existing CLI and playground links remain available.",
+    "rollback": "Restore the previous documentation build and package archive together. No application or generated module changes are needed.",
+    "regression": "site/test.mjs"
+  }
+]
