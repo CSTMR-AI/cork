@@ -7,7 +7,15 @@ Add `--json` in either mode for a structured report.
 
 The runner compares the entire outcome tuple with the case's pin. It checks
 `exitCode`, `ok`, `diagnosticCodes` (including warnings, order and duplicates),
-`command` and `stderr` exactly. Diagnostic messages are for display only.
+`command` and `stderr` exactly.
+
+To pin wording, add `diagnosticMessages` to the expected tuple. It lists the
+exact `message` strings from the JSON `diagnostics` array in order, including
+duplicates. A missing message or a change in whitespace fails the pin.
+The comparison uses the full strings before the runner adds locations or
+shortens text for display. Separate `warnings` contribute codes only.
+Omit `diagnosticMessages` to leave wording out of the comparison.
+
 [Pending pins](pending.json) record current compiler behaviour. A match
 leaves the guarantee pending.
 

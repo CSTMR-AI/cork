@@ -85,8 +85,8 @@ const ownership = cases.find(entry => entry.id === 'm2-table-ownership')
 const todo = cases.find(entry => entry.id === 'm3-todo-proof')
 const catchall = cases.find(entry => entry.id === 'm1-catchall-warning')
 
-function compilerResult({ exitCode, ok, diagnosticCodes, command, stderr }, overrides = {}) {
-  const diagnostics = diagnosticCodes.map(code => ({ code, message: 'test diagnostic' }))
+function compilerResult({ exitCode, ok, diagnosticCodes, diagnosticMessages, command, stderr }, overrides = {}) {
+  const diagnostics = diagnosticCodes.map((code, i) => ({ code, message: diagnosticMessages?.[i] ?? 'test diagnostic' }))
   const stdout = JSON.stringify({ command, status: exitCode, ok, diagnostics, ...overrides })
   return normalizeProcessResult({ status: exitCode, stdout, stderr })
 }
@@ -138,7 +138,12 @@ test('every case has one exact pin and the pending manifest covers only pending 
     assert.ok(description.length > 0, id)
     assert.equal(typeof execute, 'function', id)
     if (Object.hasOwn(pending, id)) assert.deepEqual(expected, pending[id], id)
-    assert.deepEqual(Object.keys(expected).sort(), ['command', 'diagnosticCodes', 'exitCode', 'ok', 'stderr'], id)
+    const { diagnosticMessages, ...required } = expected
+    assert.deepEqual(Object.keys(required).sort(), ['command', 'diagnosticCodes', 'exitCode', 'ok', 'stderr'], id)
+    if (Object.hasOwn(expected, 'diagnosticMessages')) {
+      assert.ok(Array.isArray(diagnosticMessages), id)
+      assert.ok(diagnosticMessages.every(message => typeof message === 'string' && message.length), id)
+    }
     assert.ok(Number.isInteger(expected.exitCode), id)
     assert.equal(typeof expected.ok, 'boolean', id)
     assert.ok(Array.isArray(expected.diagnosticCodes), id)
@@ -156,8 +161,13 @@ test('all cases reject a change to any one field of the tuple', async () => {
     () => ({ command: 'unrelated' }),
     () => ({ stderr: ' \n' }),
   ]) {
-    const { status, report } = await runInjectedCases(cases, ({ expected }) =>
-      compilerResult({ ...expected, ...change(expected) }))
+    const { status, report } = await runInjectedCases(cases, ({ expected }) => {
+      const delta = change(expected)
+      // An extra warning changes the codes without changing the diagnostic messages.
+      return delta.diagnosticCodes
+        ? compilerResult(expected, { warnings: ['EXTRA'] })
+        : compilerResult({ ...expected, ...delta })
+    })
     assert.equal(status, 1)
     assert.equal(report.summary.failed, cases.length)
     for (const item of report.cases) {
@@ -175,11 +185,37 @@ test('diagnostic codes retain order and multiplicity', async () => {
     await assertMismatch(entry, compilerResult({ ...expected, diagnosticCodes }))
 })
 
+test('optional message pins compare full diagnostic text in order, independently of the display', async () => {
+  const diagnosticMessages = ['x'.repeat(230) + ' first', 'second']
+  const expected = { ...nested.expected, diagnosticCodes: ['A', 'A'], diagnosticMessages }
+  const entry = { ...nested, expected }
+  assert.equal((await runInjectedCases([entry], () => compilerResult(expected))).status, 0)
+  for (const messages of [diagnosticMessages.toReversed(), [diagnosticMessages[0] + ' ', 'second']]) {
+    const item = await assertMismatch(entry, compilerResult({ ...expected, diagnosticMessages: messages }))
+    assert.deepEqual(item.actual.diagnosticMessages, messages)
+  }
+})
+
+const ownershipMessage = 'Billing.Refunds owns table refunds. Only the owner may access it directly. Read through view Billing.Refunds.refunds_view'
+
+for (const [problem, diagnostics] of [
+  ['missing message', [{ code: 'TABLE_OWNERSHIP' }]],
+  ['wrong owner', [{ code: 'TABLE_OWNERSHIP', message: ownershipMessage.replace('Billing.Refunds', 'Orders') }]],
+  ['missing view', [{ code: 'TABLE_OWNERSHIP', message: ownershipMessage.split(' Read through view')[0] }]],
+  ['missing diagnostic', []],
+]) {
+  test('M2 rejects a table ownership result with a ' + problem, async () => {
+    const item = await assertMismatch(ownership, compilerResult(ownership.expected, { diagnostics }))
+    assert.equal(item.status, 'FAIL')
+  })
+}
+
 test('M2 rejects both writes with TABLE_OWNERSHIP while the M3 proof remains pending', async () => {
   const pin = { exitCode: 1, ok: false, diagnosticCodes: ['TABLE_OWNERSHIP'], command: 'check', stderr: '' }
+  assert.deepEqual(ownership.expected, { ...pin, diagnosticMessages: [ownershipMessage] })
+  assert.deepEqual(todo.expected, pin)
   for (const entry of [ownership, todo]) {
-    assert.deepEqual(entry.expected, pin)
-    await assertMismatch(entry, compilerResult({ ...pin, diagnosticCodes: ['SOURCE_ERROR'] }))
+    await assertMismatch(entry, compilerResult({ ...entry.expected, diagnosticCodes: ['SOURCE_ERROR'] }))
     await assertMismatch(entry, compilerResult({ exitCode: 0, ok: true, diagnosticCodes: [], command: 'check', stderr: '' }))
   }
   assert.equal(todo.pending, true)

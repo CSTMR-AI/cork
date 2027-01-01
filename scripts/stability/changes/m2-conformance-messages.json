@@ -1,0 +1,10 @@
+[
+  {
+    "class": "B",
+    "impact": "Conformance cases can pin exact diagnostic messages alongside the existing outcome fields. The table ownership case requires both the owner and the published view.",
+    "evidence": "An injected TABLE_OWNERSHIP without a message previously passed. It now fails, as do a wrong owner and a missing view. Cases without message pins retain the original comparison.",
+    "migration": "No Cork source changes are required. Report readers can accept an optional diagnosticMessages array in expected and actual tuples.",
+    "rollback": "Restore the prior conformance runner and cases together. Compiler behaviour is unchanged.",
+    "regression": "conformance/conformance.test.mjs"
+  }
+]

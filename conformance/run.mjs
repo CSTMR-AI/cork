@@ -116,7 +116,7 @@ export async function executeCase(definition, options = {}) {
   }
 }
 
-function compilerOutcome({ status, stdout, stderr, dir }) {
+function compilerOutcome({ status, stdout, stderr, dir }, expected) {
   let report
   try {
     report = JSON.parse(stdout)
@@ -133,13 +133,17 @@ function compilerOutcome({ status, stdout, stderr, dir }) {
   for (const warning of warnings)
     diagnosticCodes.push(typeof warning === 'string' ? warning : warning.code)
 
+  const actual = { exitCode: status, ok, diagnosticCodes, command, stderr }
+  if (Object.hasOwn(expected, 'diagnosticMessages'))
+    actual.diagnosticMessages = diagnostics.map(issue => issue.message)
+
   const messages = diagnostics.map(issue => {
     const where = [issue.file, issue.line, issue.column].filter(value => value != null).join(':')
     const message = String(issue.message ?? '')
     return where && !message.startsWith(where + ':') ? where + ': ' + message : message
   })
   return {
-    actual: { exitCode: status, ok, diagnosticCodes, command, stderr },
+    actual,
     diagnostic: normalizeDiagnostic(messages.join(' | '), dir),
   }
 }
@@ -151,7 +155,7 @@ export async function runConformance({ cases = defaultCases, runCase = executeCa
     const entry = { id, milestone, description, expected, pending, gap }
     try {
       const result = await runCase(definition)
-      observations.push({ ...entry, ...compilerOutcome(result) })
+      observations.push({ ...entry, ...compilerOutcome(result, expected) })
     } catch (error) {
       observations.push({
         ...entry, actual: null, runnerError: true,

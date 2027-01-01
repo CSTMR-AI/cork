@@ -322,8 +322,11 @@ end
   {
     id: 'm2-table-ownership',
     milestone: 'M2',
-    expected: { exitCode: 1, ok: false, diagnosticCodes: ['TABLE_OWNERSHIP'], command: 'check', stderr: '' },
-    description: 'A cross-module write to an owned table fails to compile and names the owner.',
+    expected: {
+      exitCode: 1, ok: false, diagnosticCodes: ['TABLE_OWNERSHIP'], command: 'check', stderr: '',
+      diagnosticMessages: ['Billing.Refunds owns table refunds. Only the owner may access it directly. Read through view Billing.Refunds.refunds_view'],
+    },
+    description: 'A cross-module write to an owned table fails to compile and names the owner and published view.',
     execute(ctx) {
       ctx.writeFiles({
         'Billing.crk': `module Billing export (Refunds)
