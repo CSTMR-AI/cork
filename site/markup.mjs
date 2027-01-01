@@ -101,7 +101,7 @@ const modal = '<dialog id="finder" aria-label="Search documentation"><div class=
   '<p id="match-count" role="status"></p><div id="matches" role="listbox" aria-label="Search results"></div>'+
   '<div class="find-help"><kbd>↑</kbd><kbd>↓</kbd> Select <kbd>Enter</kbd> Open <kbd>Esc</kbd> Close</div></dialog>'
 
-export function layout({path,active,title,description,body,repo='',origin='',compiler=false}) {
+export function layout({path,active,title,description,body,repo='',origin='',compiler=false,markdown}) {
   const base = rootFor(path)
   const label = active==='home'?title:title+' · Cork'
   return '<!doctype html>\n<html lang="en" data-root="'+base+'"><head><meta charset="utf-8">'+
@@ -113,6 +113,7 @@ export function layout({path,active,title,description,body,repo='',origin='',com
     '<meta name="twitter:card" content="summary_large_image"><meta property="og:image" content="'+escape(origin?origin+'/':base)+'assets/social-preview.png">'+
     '<meta property="og:image:alt" content="Cork · Architecture, checked by the compiler. A typed language that compiles to JavaScript.">'+
     (origin?'<link rel="canonical" href="'+escape(origin+'/'+path.replace(/index\.html$/,''))+'">':'')+
+    (markdown?'<link rel="alternate" type="text/markdown" href="'+escape(markdown)+'">':'')+
     '<link rel="icon" href="'+base+'assets/mark.svg" type="image/svg+xml">'+
     '<script src="'+base+'assets/theme.js"></script><link rel="stylesheet" href="'+base+'assets/style.css">'+
     '<script defer src="'+base+'assets/search.js"></script>'+(compiler?'<script defer src="'+base+'assets/compiler.js"></script>':'')+

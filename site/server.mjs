@@ -7,7 +7,7 @@ const base = fileURLToPath(new URL('dist',import.meta.url))
 
 const types = {'.js':'text/javascript; charset=utf-8','.html':'text/html; charset=utf-8',
   '.css':'text/css; charset=utf-8','.woff2':'font/woff2','.svg':'image/svg+xml',
-  '.zip':'application/zip','.png':'image/png','.vsix':'application/octet-stream','.txt':'text/plain; charset=utf-8','.tgz':'application/gzip'}
+  '.zip':'application/zip','.png':'image/png','.vsix':'application/octet-stream','.md':'text/markdown; charset=utf-8','.txt':'text/plain; charset=utf-8','.tgz':'application/gzip'}
 export function server(out=base) {
   return createServer(async (req,res)=>{
     try {
