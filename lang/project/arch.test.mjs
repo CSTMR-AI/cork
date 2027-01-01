@@ -249,6 +249,31 @@ answer = App.answer
   assert.deepEqual(removed.dependencies.removed,['Extra -> App'])
 })
 
+test('changing only a nested signature adds its sibling type or service dependency',()=>{
+  const snapshot = signature => extract({
+    'Billing.crk':`module Billing export (Invoices, Payments, Refunds)
+  module Invoices export (T(..))
+    type T = { cents: Int }
+  end
+  module Payments export (S)
+    service S do
+      charge : Int -> Int
+    end
+  end
+  module Refunds export (refund)
+    refund : ${signature}
+    refund(x) = x
+  end
+end
+`,
+  }).modules
+  const base = snapshot('Int -> Int')
+  for (const [signature,owner] of [['Invoices.T -> Invoices.T','Invoices'],['Int -> Int needs Payments.S','Payments']]) {
+    const result = diff(base,snapshot(signature))
+    assert.deepEqual(result.dependencies,{added:['Billing.Refunds -> Billing.'+owner],removed:[]})
+  }
+})
+
 test('signature dependencies resolve beyond a dotted import and stay with the declaring module',()=>{
   const snapshot = signature => extract({
     'Billing.crk':`module Billing export (Payments)

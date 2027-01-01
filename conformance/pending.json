@@ -1,0 +1,6 @@
+{
+  "m2-table-ownership": { "exitCode": 1, "ok": false, "diagnosticCodes": ["SOURCE_ERROR"], "command": "check", "stderr": "" },
+  "m3-todo-proof": { "exitCode": 1, "ok": false, "diagnosticCodes": ["SOURCE_ERROR"], "command": "check", "stderr": "" },
+  "m4-narrow-capabilities": { "exitCode": 1, "ok": false, "diagnosticCodes": ["SOURCE_ERROR"], "command": "check", "stderr": "" },
+  "m5-module-cards": { "exitCode": 2, "ok": false, "diagnosticCodes": ["COMMAND_ERROR"], "command": "card", "stderr": "" }
+}

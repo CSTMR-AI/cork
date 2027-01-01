@@ -1,0 +1,10 @@
+[
+  {
+    "class": "B",
+    "impact": "Apply the M0 exact outcome comparison to all eleven M1 cases. Compiler and architecture tests check the exported names, adapter stubs and dependency edges separately.",
+    "evidence": "M1 locates the flat A to B to A cycle at the import and reports SOURCE_ERROR where M0 reported COMMAND_ERROR. The table ownership and to-do fixtures now reach the table syntax and report SOURCE_ERROR instead of UNEXPECTED_END. Both remain pending. A missing or unrelated warning and an error from the wrong command fail conformance.",
+    "migration": "Keep the M1 compiler and source unchanged. Report consumers can read the expected and actual tuples and the four remaining pending cases in the version 3 report.",
+    "rollback": "Use the previous conformance suite with its matching compiler revision.",
+    "regression": "conformance/conformance.test.mjs, lang/compiler/modules.test.mjs, lang/project/arch.test.mjs"
+  }
+]

@@ -656,6 +656,68 @@ end
   assert.throws(() => check(source,{filename:join(p.dir,'Billing.crk'),paths:[p.dir]}),/hides Prelude\.count/)
 })
 
+test('interop and explore hide exports of a private child and its descendants',async t => {
+  const file = project(t).write('Billing',`module Billing export (Refunds)
+  module Internal export (rate, Price(..), Detail)
+    rate : Int
+    rate = 10
+    type Price = { cents: Int }
+    module Detail export (amount)
+      amount : () -> Int
+      amount() = 1
+    end
+  end
+  module Refunds export (total)
+    total : () -> Int
+    total() = Internal.rate
+  end
+end
+`)
+  async function report(command) {
+    const lines = []
+    assert.equal(await cli([command,file,'--json'],{log:s => lines.push(s),error:assert.fail}),0)
+    return JSON.parse(lines.join('\n'))
+  }
+  const interop = await report('interop')
+  const names = interop.modules.flatMap(m =>
+    [...m.functions,...m.providers,...m.codecs].map(d => m.name+'.'+d.name))
+  assert.deepEqual(names,['Billing.Refunds.total'])
+
+  const explore = await report('explore')
+  const exports = explore.modules.flatMap(m =>
+    [...m.exports,...m.shapes.filter(s => s.exported)].map(d => d.name))
+  assert.deepEqual(exports,['Billing.Refunds.total'])
+  assert.equal(explore.counts.exports,1)
+})
+
+test('interop selects the root adapter and rejects a private child adapter',async t => {
+  const p = project(t,{Ledger:'module Ledger export ()\n'})
+  const file = p.write('Billing',`module Billing export (Refunds)
+  import Ledger
+  foreign "host:billing" do
+    lookup : Int -> Int needs Js fails JsError, BadData
+  end
+  module Refunds export ()
+  end
+  module Internal export ()
+    foreign "host:internal" do
+      secret : Int -> Int needs Js fails JsError, BadData
+    end
+  end
+end
+`)
+  const lines = [], errors = []
+  const stub = name => cli(['interop',file,'--stub',name],{log:s => lines.push(s),error:s => errors.push(s)})
+  assert.equal(await stub('host:billing'),0)
+  assert.deepEqual(errors,[])
+  const code = lines.join('\n')
+  assert.match(code,/Billing\.js/)
+  assert.match(code,/"lookup"\(arg0, signal\)/)
+  assert.doesNotMatch(code,/secret/)
+  assert.equal(await stub('host:internal'),1)
+  assert.match(errors.join('\n'),/no foreign declaration for host:internal/)
+})
+
 test('nested data constructors keep their names in interop reports',async t => {
   const source = `module Billing export (Refunds)
   module Refunds export (Status(..), read)

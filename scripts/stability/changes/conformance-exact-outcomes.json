@@ -1,0 +1,10 @@
+[
+  {
+    "class": "B",
+    "impact": "M0 conformance compares each compiler result with one exact outcome. The version 3 report shows expected and actual tuples and identifies pending cases and the plain Money gap separately.",
+    "evidence": "An unrelated warning on a clean check and an exit 2 COMMAND_ERROR from check substituted for arch or card previously passed. Each substitution now exits the suite with status 1. The unchanged compiler matches all 14 pins.",
+    "migration": "Keep the compiler pin and application source. Report consumers can read expected, actual and ok for each case. Review pending outcome changes in conformance/pending.json.",
+    "rollback": "Revert the conformance files to restore the previous runner and report format. Keep the compiler pin and stability history.",
+    "regression": "conformance/conformance.test.mjs"
+  }
+]
