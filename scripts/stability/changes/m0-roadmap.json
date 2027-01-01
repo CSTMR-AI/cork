@@ -1,0 +1,10 @@
+[
+  {
+    "class": "A",
+    "impact": "Keep the roadmap and homepage aligned with preview.3 while retaining the feedback and upgrade guides.",
+    "evidence": "The incoming roadmap named preview.2 while the M0 download contains preview.3. The site test checks the roadmap against the download version.",
+    "migration": "No application changes are required. Existing compiler pins remain valid.",
+    "rollback": "Restore the previous documentation build and keep the existing compiler pin.",
+    "regression": "site/test.mjs"
+  }
+]

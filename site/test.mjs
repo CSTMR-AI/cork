@@ -17,7 +17,10 @@ const read = file=>readFileSync(file,'utf8')
 const md = new MarkdownIt()
 const fences = file=>md.parse(read(file),{}).filter(t=>t.type==='fence')
 const html = file=>read(join(out,file))
-const state = await buildSite()
+const portablePages = new Map()
+const state = await buildSite({portablePages})
+const optimize = 'https://cdn.mida.so/js/optimize.js?key=1rZ95mgaRyQ6eReyvJKlzx'
+const api = 'https://api-us.mida.so'
 const artifacts = new Set(globSync('**/*',{cwd:out}).map(s=>s.replaceAll('\\','/')))
 const pages = new Map()
 const fragments = new Map()
@@ -55,11 +58,25 @@ test('portable HTML, unique anchors, fragment destinations, navigation and offli
     assert.equal(all.filter(n=>n.tagName==='h1').length,1,path)
     assert.equal(all.filter(n=>n.tagName==='title' && n.parentNode?.tagName==='head').length,1,path)
     assert.equal(all.filter(n=>attr(n,'id')).length,fragments.get(path).size,'Duplicate id in '+path)
+    const published = !path.startsWith('downloads/')
+    const scripts = all.filter(n=>n.tagName==='script' && attr(n,'src')===optimize)
+    const links = all.filter(n=>n.tagName==='link' && attr(n,'rel')==='preconnect' && attr(n,'href')===api)
+    assert.equal(scripts.length,Number(published),path)
+    assert.equal(links.length,Number(published),path)
+    if (published) {
+      assert(!portablePages.get(path).includes('mida.so'),path)
+      const csp = all.find(n=>attr(n,'http-equiv')==='Content-Security-Policy')
+      assert(csp && all.indexOf(csp)<all.findIndex(n=>n.tagName==='script'),path)
+      assert.equal(scripts[0].parentNode.tagName,'head',path)
+      assert.equal(attr(scripts[0],'async'),'',path)
+      assert.equal(attr(links[0],'crossorigin'),'',path)
+      assert.equal(html(path).includes('"abhide"'),path==='index.html',path)
+    }
     for (const n of all) {
       if (n.tagName==='img') assert.notEqual(attr(n,'alt'),undefined,path)
       for (const key of ['src','href']) {
         const href = attr(n,key)
-        if (!href) continue
+        if (!href || (n===scripts[0] && key==='src') || (n===links[0] && key==='href')) continue
         if (n.tagName!=='a' && attr(n,'rel')!=='canonical' && /^(https?:)?\/\//.test(href)) failures.push('Remote dependency '+href)
         validLink(path,href,n.tagName)
       }
@@ -68,6 +85,49 @@ test('portable HTML, unique anchors, fragment destinations, navigation and offli
   for (const [,src] of html('assets/style.css').matchAll(/url\(([^)]+)\)/g)) validLink('assets/style.css',src)
   for (const [,,route] of state.search) validLink('index.html',route)
   assert.deepEqual([...new Set(failures)],[])
+})
+
+test('home experiment targets and anti-flicker policy',()=>{
+  const {all} = pages.get('index.html')
+  const byId = id=>all.find(n=>attr(n,'id')===id)
+  assert.equal(byId('hero-headline').tagName,'h1')
+  assert.equal(byId('hero-sub').tagName,'p')
+  assert.equal(attr(byId('cta-primary'),'href'),'docs/prompts.html')
+  assert.equal(attr(byId('cta-docs'),'href'),'docs/roadmap.html')
+  const github = byId('cta-github')
+  if (process.env.CORK_REPOSITORY_URL) {
+    assert.equal(attr(github,'href'),new URL(process.env.CORK_REPOSITORY_URL).href.replace(/\/$/,''))
+    assert.equal(github.parentNode.parentNode.parentNode.tagName,'header')
+  } else assert.equal(github,undefined)
+  const script = content(all.find(n=>n.tagName==='script'))
+  assert.match(script,/var timeout = 1000;/)
+  assert.match(script,/innerHTML='body.*body::after.*z-index:2147483647}'/)
+})
+
+test('only the published home page gains inline permissions for Mida',()=>{
+  const remote = ' https://cdn.mida.so/js/ https://openfpcdn.io/botd/v1'
+  const standard = "default-src 'self'; script-src 'self' blob:"
+  const restrictions = "; worker-src blob:; img-src 'self' data:; base-uri 'none'; object-src 'none'; form-action 'none'"
+  // Both standalone playgrounds already embed their own scripts and styles.
+  const playground = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' blob:"
+  const sandbox = "; worker-src blob:; img-src data:; base-uri 'none'; form-action 'none'"
+  function check(all,expected,path) {
+    const policies = all.filter(n=>attr(n,'http-equiv')==='Content-Security-Policy')
+    assert.deepEqual(policies.map(n=>attr(n,'content')),[expected],path)
+  }
+  for (const [path,{all}] of pages) {
+    if (path==='downloads/cork-playground.html') {
+      check(all,playground+sandbox,path)
+      continue
+    }
+    const editor = path==='playground.html'
+    const home = path==='index.html'
+    const portable = parse(portablePages.get(path).toString())
+    check([...nodes(portable)],editor?playground+sandbox:standard+restrictions,'portable '+path)
+    if (editor) check(all,playground+remote+sandbox+'; connect-src '+api,path)
+    else check(all,standard+remote+(home?" 'unsafe-inline'":'')+restrictions+
+      "; connect-src 'self' "+api+(home?"; style-src 'self' 'unsafe-inline'":''),path)
+  }
 })
 
 test('Markdown links and docs coverage work independently of the web renderer',()=>{
@@ -84,6 +144,7 @@ test('Markdown links and docs coverage work independently of the web renderer',(
     }
   }
   assert(read('docs/getting-started.md').includes(state.download.filename))
+  assert(read('docs/roadmap.md').includes(state.download.version))
   assert.equal(state.download.version,pkg.version)
 })
 
