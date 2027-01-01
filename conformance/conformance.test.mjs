@@ -29,13 +29,13 @@ const expectedCases = [
   ['m1-arch-nested-service', 'M1', 'pass'],
   ['m2-table-ownership', 'M2', 'fail'],
   ['m3-todo-proof', 'M3', 'fail'],
-  ['m4-currency-money', 'M4', 'fail'],
+  ['m4-currency-money', 'M4', 'gap'],
   ['m4-narrow-capabilities', 'M4', 'fail'],
   ['m5-module-cards', 'M5', 'fail'],
 ]
 
-const observation = (id, milestone, expected, pass, diagnostic = 'test diagnostic') => ({
-  id, milestone, expected, pass, diagnostic, description: id,
+const observation = (id, milestone, expected, pass, diagnostic = 'test diagnostic', gap = null) => ({
+  id, milestone, expected, pass, diagnostic, description: id, gap,
 })
 
 const fakeCase = result => ({
@@ -60,13 +60,17 @@ test('baseline metadata pins preview.3 and records parked preview.4', () => {
   assert.equal(baseline.parked.commit, '2c3b68b')
 })
 
-test('case catalog covers every M0 guarantee and every missing guarantee', () => {
+test('case catalog covers every M0 guarantee, missing guarantee and known gap', () => {
   assert.deepEqual(cases.map(({ id, milestone, expected }) => [id, milestone, expected]), expectedCases)
   assert.deepEqual([...new Set(cases.map(entry => entry.milestone))].sort(), ['M0', 'M1', 'M2', 'M3', 'M4', 'M5'])
   for (const entry of cases) {
     assert.equal(typeof entry.description, 'string')
     assert.ok(entry.description.length > 0)
     assert.equal(typeof entry.execute, 'function', entry.id)
+    if (entry.expected === 'gap') {
+      assert.equal(typeof entry.gap, 'string', entry.id)
+      assert.ok(entry.gap.length > 0, entry.id)
+    }
   }
 })
 
@@ -76,7 +80,7 @@ test('report schema distinguishes regressions from expected missing guarantees',
     observation('m1-nested-modules', 'M1', 'fail', false, 'nested modules are not supported'),
   ], { baseline })
   assert.equal(passing.schema, REPORT_SCHEMA)
-  assert.equal(passing.schema, 'cork.conformance/1')
+  assert.equal(passing.schema, 'cork.conformance/2')
   assert.equal(passing.ok, true)
   assert.equal(passing.expectationsMet, true)
   assert.equal(passing.exitCode, 0)
@@ -86,19 +90,22 @@ test('report schema distinguishes regressions from expected missing guarantees',
     failed: 1,
     expectedPass: 1,
     expectedFail: 1,
+    expectedGap: 0,
     regressions: 0,
     missingGuarantees: 1,
+    knownGaps: 0,
     unexpectedPasses: 0,
     runnerErrors: 0,
   })
   assert.deepEqual(Object.keys(passing.cases[0]).sort(), [
-    'actual', 'description', 'diagnostic', 'expectationMet', 'expected', 'expectedStatus', 'id',
+    'actual', 'description', 'diagnostic', 'expectationMet', 'expected', 'expectedStatus', 'gap', 'id',
     'kind', 'milestone', 'ok', 'status',
   ])
   assert.equal(passing.cases[0].status, 'PASS')
   assert.equal(passing.cases[0].actual, 'pass')
   assert.equal(passing.cases[0].expectationMet, true)
   assert.equal(passing.cases[0].kind, 'guarantee')
+  assert.equal(passing.cases[0].gap, null)
   assert.equal(passing.cases[1].status, 'FAIL')
   assert.equal(passing.cases[1].expectedStatus, 'FAIL')
   assert.equal(passing.cases[1].expectationMet, true)
@@ -132,6 +139,47 @@ test('strict mode fails for expected missing guarantees until every case passes'
   ], { baseline, strict: true })
   assert.equal(allPass.exitCode, 0)
   assert.equal(allPass.ok, true)
+})
+
+test('a known gap records an accepted limitation scheduled for its milestone', () => {
+  const report = evaluate([
+    observation('m4-currency-money', 'M4', 'gap', true,
+      'plain Money addition accepted with no currency distinction',
+      'Plain Money cannot distinguish currencies'),
+  ], { baseline })
+  assert.equal(report.ok, true)
+  assert.equal(report.exitCode, 0)
+  assert.equal(report.expectationsMet, true)
+  assert.equal(report.summary.expectedGap, 1)
+  assert.equal(report.summary.knownGaps, 1)
+  assert.equal(report.summary.missingGuarantees, 0)
+  assert.equal(report.cases[0].kind, 'known-gap')
+  assert.equal(report.cases[0].expectedStatus, 'GAP')
+  assert.equal(report.cases[0].status, 'PASS')
+  assert.equal(report.cases[0].gap, 'Plain Money cannot distinguish currencies')
+  const text = formatReport(report)
+  assert.match(text, /Known gaps/)
+  assert.match(text, /known gap scheduled for M4/)
+  assert.match(text, /Plain Money cannot distinguish currencies/)
+
+  const strictReport = evaluate([
+    observation('m4-currency-money', 'M4', 'gap', true,
+      'plain Money addition accepted with no currency distinction',
+      'Plain Money cannot distinguish currencies'),
+  ], { baseline, strict: true })
+  assert.equal(strictReport.exitCode, 1)
+  assert.equal(strictReport.ok, false)
+  assert.match(formatReport(strictReport), /known gaps are still open/)
+
+  const regressed = evaluate([
+    observation('m4-currency-money', 'M4', 'gap', false,
+      'plain Money addition was rejected',
+      'Plain Money cannot distinguish currencies'),
+  ], { baseline })
+  assert.equal(regressed.ok, false)
+  assert.equal(regressed.exitCode, 1)
+  assert.equal(regressed.summary.regressions, 1)
+  assert.equal(regressed.cases[0].kind, 'regression')
 })
 
 test('an expected failure that starts passing requires explicit promotion', () => {

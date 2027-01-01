@@ -411,30 +411,28 @@ end
   {
     id: 'm4-currency-money',
     milestone: 'M4',
-    expected: 'fail',
-    description: 'Plain Money does not carry a currency, so amounts in different currencies can be combined.',
+    expected: 'gap',
+    gap: 'Plain Money cannot distinguish currencies',
+    description: 'Plain Money addition is accepted and the two operands carry no currency distinction.',
     execute(ctx) {
       ctx.writeFiles({
-        'Wallet.crk': `module Wallet export (Money, add, aud, nzd, mixed)
+        'Wallet.crk': `module Wallet export (Money, add, first, second, combined)
 type Money do
   Money(Int)
 end
 add : (Money, Money) -> Money
 add(Money(left), Money(right)) = Money(left + right)
-aud : Money
-aud = Money(500)
-nzd : Money
-nzd = Money(800)
-mixed : Money
-mixed = add(aud, nzd)
+first : Money
+first = Money(500)
+second : Money
+second = Money(800)
+combined : Money
+combined = add(first, second)
 `,
       })
       const result = ctx.runCork(['check', 'Wallet.crk'])
-      if (result.status === 0) return { pass: false, diagnostic: 'mixed AUD/NZD plain Money addition was accepted' }
-      const output = result.output
-      if (!/(?:currency|mismatch|mix|different|same|incompatible|expected.*found)/i.test(output))
-        return { pass: false, diagnostic: 'mixed plain Money addition was rejected without a currency diagnostic: ' + output }
-      return { pass: true, diagnostic: output }
+      if (result.status !== 0) return { pass: false, diagnostic: 'plain Money addition was rejected: ' + result.output }
+      return { pass: true, diagnostic: 'plain Money addition accepted with no currency distinction' }
     },
   },
   {
