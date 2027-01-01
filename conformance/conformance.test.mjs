@@ -275,6 +275,45 @@ test('cleanEnv removes git repository variables and feedback session state', () 
   assert.equal(env.HOME, '/home/tester')
 })
 
+test('expected-fail cases reject an injected TypeError crash as a runner error', async () => {
+  const expectedFailCases = cases.filter(entry => entry.expected === 'fail')
+  assert.equal(expectedFailCases.length, 10)
+  const crash = {
+    status: 1,
+    signal: null,
+    stdout: '',
+    stderr: 'TypeError: Cannot read properties of undefined',
+    output: 'TypeError: Cannot read properties of undefined',
+    error: null,
+  }
+  const success = { status: 0, signal: null, stdout: 'deadbeef', stderr: '', output: 'deadbeef', error: null }
+  const crashingContext = {
+    dir: '/tmp/cork-conformance-injected',
+    writeFiles() {},
+    runCork() { return { ...crash } },
+    runGit() { return { ...success } },
+  }
+  const runCase = async definition => {
+    const observation = await definition.execute(crashingContext)
+    if (!observation || typeof observation.pass !== 'boolean')
+      throw new Error('case ' + definition.id + ' did not return a boolean pass result')
+    return { pass: observation.pass, diagnostic: observation.diagnostic }
+  }
+  const stdout = sink(), stderr = sink()
+  const status = await main(['--json'], { cases: expectedFailCases, runCase, stdout, stderr, baseline })
+  assert.equal(status, 1)
+  assert.equal(stderr.read(), '')
+  const report = JSON.parse(stdout.read())
+  assert.equal(report.ok, false)
+  assert.equal(report.exitCode, 1)
+  assert.equal(report.summary.runnerErrors, expectedFailCases.length)
+  assert.equal(report.summary.missingGuarantees, 0)
+  for (const item of report.cases) {
+    assert.equal(item.kind, 'runner-error')
+    assert.match(item.diagnostic, /TypeError|unexpected diagnostic|failed/)
+  }
+})
+
 test('signal termination and null exit status are runner errors with non-zero suite exit', async () => {
   const processCases = [
     {

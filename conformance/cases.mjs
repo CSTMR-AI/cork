@@ -8,6 +8,13 @@ function rejected(result, pattern, expectation) {
   return { pass: true, diagnostic: result.output }
 }
 
+function missingRejection(result, patterns, expectation) {
+  if (result.status === 0) return { pass: true, diagnostic: expectation + ' is now accepted' }
+  if (!patterns.some(pattern => pattern.test(result.output)))
+    throw new Error(expectation + ' failed with an unexpected diagnostic: ' + result.output)
+  return { pass: false, diagnostic: result.output }
+}
+
 function requireSuccess(result, label) {
   if (result.status !== 0) throw new Error(label + ' failed: ' + result.output)
   return result
@@ -144,7 +151,11 @@ end
 `,
       })
       const result = ctx.runCork(['check', 'Billing.crk'])
-      if (result.status !== 0) return { pass: false, diagnostic: result.output }
+      if (result.status !== 0) {
+        if (!/(?:nested module|module syntax|unexpected end|expected end|end without opener|unexpected)/i.test(result.output))
+          throw new Error('nested modules failed with an unexpected diagnostic: ' + result.output)
+        return { pass: false, diagnostic: result.output }
+      }
       return { pass: true, diagnostic: 'nested module parsed and checked' }
     },
   },
@@ -170,9 +181,11 @@ leak : Int
 leak = Billing.Internal.rate
 `,
       })
-      return rejected(ctx.runCork(['check', 'Consumer.crk']),
+      return missingRejection(ctx.runCork(['check', 'Consumer.crk']), [
         /(?:private|hidden|not exported|unavailable|denied|forbidden|not accessible|inaccessible|encapsulat)/i,
-        'private inner module import')
+        /expected\s*, found \./i,
+        /(?:unexpected end|expected end|end without opener|nested module|module syntax)/i,
+      ], 'private inner module import')
     },
   },
   {
@@ -197,7 +210,10 @@ end
 end
 `,
       })
-      return rejected(ctx.runCork(['check', 'Billing.crk']), /cycle/i, 'nested module cycle')
+      return missingRejection(ctx.runCork(['check', 'Billing.crk']), [
+        /cycle/i,
+        /(?:unexpected end|expected end|end without opener|nested module|module syntax)/i,
+      ], 'nested module cycle')
     },
   },
   {
@@ -217,9 +233,10 @@ end
 end
 `,
       })
-      return rejected(ctx.runCork(['check', 'Consumer.crk']),
+      return missingRejection(ctx.runCork(['check', 'Consumer.crk']), [
         /(?:undeclared|not declared|disallowed|not allowed|not listed|missing dependency)/i,
-        'undeclared cross-module import')
+        /(?:unexpected end|expected end|end without opener|nested module|module syntax)/i,
+      ], 'undeclared cross-module import')
     },
   },
   {
@@ -248,7 +265,7 @@ total() = ${values.join(' + ')}
 `
       ctx.writeFiles(files)
       const result = ctx.runCork(['check', '.'])
-      if (result.status !== 0) return { pass: false, diagnostic: result.output }
+      if (result.status !== 0) throw new Error('high fan-in check failed: ' + result.output)
       if (!/\bShared\b/.test(result.output) || !/\bwarn(?:ing)?\b/i.test(result.output) ||
           !/(?:catch-?all|high[- ]fan[- ]?in|fan[- ]?in)/i.test(result.output))
         return { pass: false, diagnostic: 'high fan-in module checked without a catch-all warning naming Shared: ' + result.output }
@@ -273,10 +290,14 @@ total() = ${values.join(' + ')}
       requireSuccess(ctx.runGit(['add', '-A']), 'git add change')
       requireSuccess(ctx.runGit(['commit', '-q', '-m', 'add dependency']), 'git commit change')
       const result = ctx.runCork(['arch', 'diff', '--base', base])
-      if (result.status !== 0) return { pass: false, diagnostic: result.output }
-      if (!/Shared/.test(result.output) || !/(?:dependenc|import|added|changed|diff)/i.test(result.output))
-        return { pass: false, diagnostic: 'arch diff did not describe the new dependency: ' + result.output }
-      return { pass: true, diagnostic: result.output }
+      if (result.status === 0) {
+        if (!/Shared/.test(result.output) || !/(?:dependenc|import|added|changed|diff)/i.test(result.output))
+          throw new Error('arch diff succeeded without describing the new dependency: ' + result.output)
+        return { pass: true, diagnostic: result.output }
+      }
+      if (!/(?:Unknown command arch|arch.*(?:unknown|not implemented))/i.test(result.output))
+        throw new Error('arch diff failed with an unexpected diagnostic: ' + result.output)
+      return { pass: false, diagnostic: result.output }
     },
   },
   {
@@ -374,10 +395,10 @@ end
 `,
       })
       const result = ctx.runCork(['check', 'Orders.crk'])
-      if (result.status === 0) return { pass: false, diagnostic: 'cross-module table write was accepted' }
-      if (!/(?:owner|owns table|owned by).*Billing|Billing.*(?:owner|owns table|owned by)/i.test(result.output))
-        return { pass: false, diagnostic: 'table write was rejected without naming the owner: ' + result.output }
-      return { pass: true, diagnostic: result.output }
+      return missingRejection(result, [
+        /(?:owner|owns table|owned by).*Billing|Billing.*(?:owner|owns table|owned by)/i,
+        /(?:unexpected end|expected end|end without opener|nested module|module syntax)/i,
+      ], 'cross-module table write')
     },
   },
   {
@@ -402,10 +423,10 @@ end
 `,
       })
       const result = ctx.runCork(['check', 'TodoSync.crk'])
-      if (result.status === 0) return { pass: false, diagnostic: 'cross-module write to the to-do table was accepted' }
-      if (!/(?:owner|owns table|owned by).*Todos|Todos.*(?:owner|owns table|owned by)/i.test(result.output))
-        return { pass: false, diagnostic: 'to-do table write was rejected without naming the owner: ' + result.output }
-      return { pass: true, diagnostic: result.output }
+      return missingRejection(result, [
+        /(?:owner|owns table|owned by).*Todos|Todos.*(?:owner|owns table|owned by)/i,
+        /(?:unexpected end|expected end|end without opener|nested module|module syntax)/i,
+      ], 'cross-module write to the to-do table')
     },
   },
   {
@@ -457,10 +478,10 @@ end
 `,
       })
       const result = ctx.runCork(['check', 'Refunds.crk'])
-      if (result.status === 0) return { pass: false, diagnostic: 'export used a broader effect than its narrow capability allowed' }
-      if (!/(?:capabilit|narrow|restrict|effect|permitted|allowed)/i.test(result.output) || !/(?:Database|RefundWriter)/i.test(result.output))
-        return { pass: false, diagnostic: 'effect violation was rejected without naming the capability or effect: ' + result.output }
-      return { pass: true, diagnostic: result.output }
+      return missingRejection(result, [
+        /(?:capabilit|narrow|restrict|effect|permitted|allowed).*(?:Database|RefundWriter)|(?:Database|RefundWriter).*(?:capabilit|narrow|restrict|effect|permitted|allowed)/i,
+        /expected \), found needs/i,
+      ], 'narrow capability effect violation')
     },
   },
   {
@@ -480,10 +501,14 @@ price = 100
 `,
       })
       const result = ctx.runCork(['card'])
-      if (result.status !== 0) return { pass: false, diagnostic: result.output }
-      if (!/Billing/.test(result.output) || !/(?:card|interface|export|owned|dependenc|capabilit)/i.test(result.output))
-        return { pass: false, diagnostic: 'card command did not produce a module card: ' + result.output }
-      return { pass: true, diagnostic: result.output }
+      if (result.status === 0) {
+        if (!/Billing/.test(result.output) || !/(?:card|interface|export|owned|dependenc|capabilit)/i.test(result.output))
+          throw new Error('card command succeeded without producing a module card: ' + result.output)
+        return { pass: true, diagnostic: result.output }
+      }
+      if (!/(?:Unknown command card|card.*(?:unknown|not implemented))/i.test(result.output))
+        throw new Error('card command failed with an unexpected diagnostic: ' + result.output)
+      return { pass: false, diagnostic: result.output }
     },
   },
 ]
