@@ -1,0 +1,10 @@
+[
+  {
+    "class": "B",
+    "impact": "Conformance checks use the compiler JSON result on stdout and require empty stderr. The exit code, JSON status and ok flag must agree. Expected failures also require the declared exit and diagnostic or the declared warning check.",
+    "evidence": "A thrown string or stack frames without line numbers alongside a declared rejection previously counted as a missing guarantee. Exit 0 with ok false and exit 2 with ok true against declared exit 1 produced unexpected passes. All four now fail as runner errors.",
+    "migration": "Keep the current compiler pin. No source or manifest changes are required.",
+    "rollback": "Revert the conformance runner and test changes while retaining the compiler pin.",
+    "regression": "conformance/conformance.test.mjs"
+  }
+]

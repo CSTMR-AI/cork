@@ -2,30 +2,36 @@ import { readFileSync } from 'node:fs'
 
 export const baseline = JSON.parse(readFileSync(new URL('./baseline.json', import.meta.url), 'utf8'))
 
-function rejected(result, pattern, expectation) {
-  if (result.status === 0) return { pass: false, diagnostic: expectation + ' was accepted' }
-  if (!pattern.test(result.output)) return { pass: false, diagnostic: expectation + ' failed with an unexpected diagnostic: ' + result.output }
-  return { pass: true, diagnostic: result.output }
+function compilerReport(result, expectation) {
+  if (result.stderr !== '')
+    throw new Error(expectation + ' produced unexpected stderr: ' + result.stderr)
+  let report
+  try {
+    report = JSON.parse(result.stdout)
+  } catch {
+    throw new Error(expectation + ' did not return a single JSON result on stdout: ' + result.stdout)
+  }
+  if (!Array.isArray(report?.diagnostics))
+    throw new Error(expectation + ' failed without a structured diagnostic: ' + result.stdout)
+  if (report.status !== result.status || report.ok !== (result.status === 0))
+    throw new Error(expectation + ' returned inconsistent status or ok for exit ' + result.status + ': ' + result.stdout)
+  return report
 }
 
-function parseStructured(result) {
-  if (!result || typeof result.stdout !== 'string') return null
-  try { return JSON.parse(result.stdout) } catch { return null }
+function rejected(result, pattern, expectation) {
+  const report = compilerReport(result, expectation)
+  if (report.ok) return { pass: false, diagnostic: expectation + ' was accepted' }
+  const diagnostic = structuredDiagnosticText(report)
+  if (!pattern.test(diagnostic)) return { pass: false, diagnostic: expectation + ' failed with an unexpected diagnostic: ' + diagnostic }
+  return { pass: true, diagnostic }
 }
 
 function structuredDiagnosticText(report) {
-  const diagnostics = Array.isArray(report?.diagnostics) ? report.diagnostics : []
-  return diagnostics.map(issue => {
+  return report.diagnostics.map(issue => {
     const where = [issue.file, issue.line, issue.column].filter(value => value !== undefined && value !== null).join(':')
-    return (where ? where + ': ' : '') + (issue.message ?? '')
+    const message = issue.message ?? ''
+    return where && !message.startsWith(where + ':') ? where + ': ' + message : message
   }).join(' | ')
-}
-
-function uncaughtIn(stderr) {
-  const text = String(stderr ?? '')
-  return /\b(?:TypeError|ReferenceError|RangeError|SyntaxError|URIError|EvalError|AggregateError|Error)\b/.test(text) ||
-    /\bUncaught\b/.test(text) ||
-    /^\s*at\s+[^\n]*:\d+:\d+[^\n]*$/m.test(text)
 }
 
 function structuredWarnings(report) {
@@ -46,31 +52,23 @@ function structuredWarningText(report) {
 }
 
 function missingRejection(result, expectation, definition) {
-  if (uncaughtIn(result.stderr))
-    throw new Error(expectation + ' failed with an uncaught exception on stderr: ' + result.stderr)
-  const report = parseStructured(result)
-  if (!report || typeof report !== 'object' || !Array.isArray(report.diagnostics))
-    throw new Error(expectation + ' failed without a structured diagnostic: ' + result.output)
-  const warningCodes = definition.warningCodes ?? []
-  const declaredCodes = definition.diagnosticCodes ?? []
+  const report = compilerReport(result, expectation)
+  if (result.status !== definition.exitCode)
+    throw new Error(expectation + ' expected exit ' + definition.exitCode + ' but got ' + result.status)
   if (definition.exitCode === 0) {
+    const warningCodes = definition.warningCodes ?? []
     if (warningCodes.length === 0)
       throw new Error(expectation + ' declared an exit code of 0 without a declared warning code')
-    if (result.status !== 0)
-      throw new Error(expectation + ' failed with an unexpected exit code: ' + result.output)
-    const hasDeclaredWarning = warningCodes.some(code => structuredWarnings(report).some(warning => warningMatches(warning, [code])))
+    const hasDeclaredWarning = structuredWarnings(report).some(warning => warningMatches(warning, warningCodes))
     if (!hasDeclaredWarning)
       return { pass: false, diagnostic: expectation + ' did not emit the declared warning code ' + warningCodes.join(', ') }
     return { pass: true, diagnostic: structuredWarningText(report) }
   }
-  if (result.status === 0 || report.ok === true)
-    return { pass: true, diagnostic: expectation + ' is now accepted' }
-  if (definition.exitCode !== undefined && result.status !== definition.exitCode)
-    throw new Error(expectation + ' failed with an unexpected exit code: ' + result.output)
+  const declaredCodes = definition.diagnosticCodes ?? []
   const hasDeclaredCode = report.diagnostics.some(issue => declaredCodes.includes(issue.code))
   if (!hasDeclaredCode)
     throw new Error(expectation + ' failed with an undeclared diagnostic code: ' +
-      report.diagnostics.map(issue => issue.code).join(', ') + ': ' + result.output)
+      report.diagnostics.map(issue => issue.code).join(', ') + ': ' + result.stdout)
   return { pass: false, diagnostic: structuredDiagnosticText(report) }
 }
 
@@ -90,7 +88,7 @@ export const cases = [
         'A.crk': 'module A export ()\nimport B\n',
         'B.crk': 'module B export ()\nimport A\n',
       })
-      return rejected(ctx.runCork(['check', 'A.crk']), /import cycle/i, 'flat import cycle')
+      return rejected(ctx.runCork(['check', '--json', 'A.crk']), /import cycle/i, 'flat import cycle')
     },
   },
   {
@@ -111,7 +109,7 @@ forged : ApprovedRefund
 forged = { refund_id: 1 }
 `,
       })
-      return rejected(ctx.runCork(['check', 'Client.crk']), /hidden record.*ApprovedRefund/i,
+      return rejected(ctx.runCork(['check', '--json', 'Client.crk']), /hidden record.*ApprovedRefund/i,
         'opaque ApprovedRefund construction')
     },
   },
@@ -134,7 +132,7 @@ read : Int
 read = hidden
 `,
       })
-      return rejected(ctx.runCork(['check', 'Client.crk']), /unknown or private (?:name|value) hidden/i,
+      return rejected(ctx.runCork(['check', '--json', 'Client.crk']), /unknown or private (?:name|value) hidden/i,
         'unexported value import')
     },
   },
@@ -366,8 +364,8 @@ combined : Money
 combined = add(first, second)
 `,
       })
-      const result = ctx.runCork(['check', 'Wallet.crk'])
-      if (result.status !== 0) return { pass: false, diagnostic: 'plain Money addition was rejected: ' + result.output }
+      const report = compilerReport(ctx.runCork(['check', '--json', 'Wallet.crk']), 'plain Money addition')
+      if (!report.ok) return { pass: false, diagnostic: 'plain Money addition was rejected: ' + structuredDiagnosticText(report) }
       return { pass: true, diagnostic: 'plain Money addition accepted with no currency distinction' }
     },
   },
