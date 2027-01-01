@@ -21,6 +21,12 @@ node --test --test-isolation=none lang/checker/*.test.mjs
 
 All output goes to stdout. Files are never rewritten. Each file is checked independently. A failed file produces a location on stderr and exit status 1. Usage errors return 2.
 
+### Shared evidence in check reports
+
+Each entry in `evidence` describes one requested operation. The checker shares equivalent proofs in memory and preserves the order of `dependencies`, including repeated fields. Ordinary JSON reports expand these entries inline.
+
+When expanding shared proofs would require at least 536,870,912 UTF-16 code units even without indentation, the result cannot fit in a Node.js string. For these reports the first occurrence of a shared proof has a numeric `proofId`. Later occurrences give the same `key` and a `proofRef` equal to that ID. Resolve references in dependency order within the report. IDs start at zero. A `recursive: true` marker still denotes recursion in the derivation.
+
 ## Short reference
 
 * Put a signature before a definition. `twice : Int -> Int` followed by `twice(x) = x + x` defines a function. Use `() -> Int` for a function with no parameters.

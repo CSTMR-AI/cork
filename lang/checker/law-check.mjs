@@ -1,5 +1,7 @@
 import { plan } from '../verify/laws.mjs'
 import { inputs,label } from '../verify/inputs.mjs'
+import { goalMemo } from './goals.mjs'
+import { evaluateGoals } from './types.mjs'
 import { error } from './source.mjs'
 
 // Use the runner's exact substitutions, generated binders and comparison
@@ -12,19 +14,22 @@ export function checkLaws(tree,positions) {
   const bundle = {tree,data,definitions:Object.create(null),checks:[]}
   const gen = inputs(bundle,{})
   function validate(owner,name,binders,comparisons) {
-    function visit(t,compare,seen = new Set()) {
+    const walk = goalMemo()
+    function* visit(t,compare) {
       const has = id => implementations.has(id+'/'+t.name)
       if (compare ? has('Eq') || has('Observe') : has('Generate')) return
       if (types.get(t.name)?.opaque || compare && t.name === 'Fn')
         error(positions[tree.indexOf(owner)],name+' requires '+(compare ? 'Eq or Observe' : 'Generate')+' for '+label(t))
-      if (types.has(t.name) && seen.has(t.name)) return
-      const path = new Set(seen).add(t.name)
+      if (walk.active.has(t.name)) return walk.dependsOn(walk.active.get(t.name))
+      const goal = types.has(t.name) ? t.name : null
+      if (walk.enter(goal,compare ? 'compare' : 'generate',t)) return
       const shapes = gen.shapes(t)
       const parts = shapes.length ? shapes.flatMap(s=>s.args) : t.args
-      for (const part of parts) visit(part,compare,path)
+      for (const part of parts) yield [part,compare]
+      walk.leave(true)
     }
-    for (const t of binders) visit(t,false)
-    for (const t of comparisons) visit(t,true)
+    for (const t of binders) evaluateGoals(visit,t,false)
+    for (const t of comparisons) evaluateGoals(visit,t,true)
   }
   plan(bundle,{validate},gen)
 }

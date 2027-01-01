@@ -3,9 +3,8 @@ import { fileSettings } from '../project/project.mjs'
 import { query } from './queries.mjs'
 import { readFileSync, statSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
-import { isDeepStrictEqual } from 'node:util'
 import { check, checkPrelude } from './check.mjs'
-import { checkJSON } from './resolved.mjs'
+import { checkJSON, sameTree } from './resolved.mjs'
 import { format } from './format.mjs'
 import { sourceTree, printSource } from './parser.mjs'
 import { printChecked } from './print.mjs'
@@ -76,7 +75,7 @@ export function main(argv, output = console) {
       if (command === 'roundtrip') {
         const printed = printChecked(report.tree)
         const again = check(printed,{filename:file,paths:settings.paths,tree:true})
-        if (!isDeepStrictEqual(again.tree,report.tree)) throw new Error('checked tree round trip failed')
+        if (!sameTree(again.tree,report.tree)) throw new Error('checked tree round trip failed')
         output.log(printed.replace(/\n$/,''))
       } else output.log(checkJSON({ file, ...report }))
     } catch (err) {

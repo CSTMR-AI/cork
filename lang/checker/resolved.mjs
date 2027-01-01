@@ -38,10 +38,76 @@ export function resolved(items,graph) {
   return result
 }
 
+// Resolved trees contain plain records, dense arrays and primitives.
+// Compare pairs, since sharing on one side need not occur on the other.
+export function sameTree(left,right) {
+  const seen = new Map(), work = [[left,right]]
+  while (work.length) {
+    const [a,b] = work.pop()
+    if (Object.is(a,b)) continue
+    if (!a || !b || typeof a !== 'object' || typeof b !== 'object' ||
+        Array.isArray(a) !== Array.isArray(b) || (Array.isArray(a) && a.length !== b.length)) return false
+    if (!seen.has(a)) seen.set(a,new Set())
+    if (seen.get(a).has(b)) continue
+    seen.get(a).add(b)
+    const keys = Object.keys(a)
+    if (keys.length !== Object.keys(b).length) return false
+    for (const key of keys) {
+      if (!Object.hasOwn(b,key)) return false
+      work.push([a[key],b[key]])
+    }
+  }
+  return true
+}
+
+// JSON has no object identity. Keep the existing inline format whenever
+// possible, but an expanded proof can exceed even Node's string limit
+// (less than 512 Mi code units) before counting indentation. Measure it
+// bottom up without materialising the expansion. Recursive markers are leaves.
+function printableEvidence(roots) {
+  const sizes = new Map(), repeated = new Set()
+  function* measure(node) {
+    if (sizes.has(node)) {
+      repeated.add(node)
+      return sizes.get(node)
+    }
+    const children = node.dependencies
+    let size = JSON.stringify(children ? {...node,dependencies:[]} : node).length
+    if (children?.length) {
+      size += children.length-1
+      for (const child of children) size += yield [child]
+    }
+    sizes.set(node,size)
+    return size
+  }
+  let total = 0
+  for (const root of roots) total += evaluateGoals(measure,root)
+  if (!repeated.size || total < 512 * 1024 * 1024) return roots
+
+  // Number the first occurrence in dependency order. Keep both field
+  // positions and every fact, including given and recursive leaves.
+  const ids = new Map()
+  function* copy(node) {
+    if (ids.has(node)) return {key:node.key,proofRef:ids.get(node)}
+    const result = {...node}
+    if (repeated.has(node)) {
+      result.proofId = ids.size
+      ids.set(node,result.proofId)
+    }
+    if (node.dependencies) {
+      result.dependencies = []
+      for (const child of node.dependencies) result.dependencies.push(yield [child])
+    }
+    return result
+  }
+  return roots.map(root=>evaluateGoals(copy,root))
+}
+
 // Even an iteratively built proof can exceed the native JSON writer's stack.
 // Preserve ordinary formatting and fall back to compact JSON for deep reports.
 // Check reports contain only plain records, arrays and JSON primitives.
 export function checkJSON(report) {
+  if (report.evidence) report = {...report,evidence:printableEvidence(report.evidence)}
   try {
     return JSON.stringify(report,null,2)
   } catch (e) {
