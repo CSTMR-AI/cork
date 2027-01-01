@@ -23,7 +23,7 @@ try {
   </style></head>
   <body><div class="logo"><img src="${artwork('mark')}" alt="">cork</div>
   <h1>Architecture is<br><span>part of the program<i>.</i><svg viewBox="0 0 530 31" preserveAspectRatio="none"><path d="M4 21Q229 -6 519 12L524 19Q301 8 15 29Z"/><path d="M45 25Q272 1 480 23Q236 11 46 30Z"/></svg></span></h1>
-  <p>A typed language that compiles to JavaScript.<br>Architecture is part of the program. The compiler checks it.</p>
+  <p>A typed language that compiles to JavaScript.<br>Cork is being built so the compiler checks it.</p>
   <img class="runner" src="${artwork('cork')}" alt=""></body></html>`)
   await page.evaluate(()=>document.fonts.ready)
   await page.screenshot({path:'assets/social-preview.png'})

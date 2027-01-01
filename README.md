@@ -7,9 +7,12 @@
 
 <p align="center">
   Cork is a typed language that compiles to JavaScript.<br>
-  It treats module boundaries, data ownership and protected decisions as part of what a program means,<br>
+  It is being built so that module boundaries, data ownership and protected decisions<br>
+  are part of what a program means, checked by the compiler,<br>
   so AI coding agents and humans cannot quietly turn an application into a kluge.
 </p>
+
+<p align="center">Created by <a href="https://github.com/dgroch">Daniel Groch</a></p>
 
 <p align="center">
   <strong>Developer preview</strong> · <a href="docs/roadmap.md">Roadmap and status</a><br>

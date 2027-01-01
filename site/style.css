@@ -142,6 +142,7 @@ summary::-webkit-details-marker{display:none}
 .status.available{color:var(--positive);background:#e2f4ec;border:1px solid currentColor}
 .status.progress{color:var(--accent);background:var(--active);border:1px solid currentColor}
 .status.planned{color:var(--sub);background:var(--subtle);border:1px dashed var(--line)}
+.status.partial{color:var(--positive);background:var(--subtle);border:1px dashed currentColor}
 [data-theme=dark] .status.available{background:#14352b}
 [data-theme=dark] .status.progress{background:#3d241b}
 [data-theme=dark] .status.planned{background:#2c2b28}
@@ -154,7 +155,7 @@ summary::-webkit-details-marker{display:none}
 .status-card h3{font-size:23px;letter-spacing:-.03em;font-weight:700;line-height:1.2}
 .status-card p{margin-top:9px;font-size:15.5px}
 .status-card code{font-size:.88em}
-.sketch{font-size:14.5px;color:var(--sub);margin:-12px 0 0}
+.sketch{font-size:14.5px;color:var(--sub);margin:14px 0 0}
 
 /* Readable source and live examples */
 .snippet{overflow:hidden;background:var(--dark);border:1px solid #202125;border-radius:16px;color:#f4f1ec;min-width:0;font:14px/1.73 var(--mono);letter-spacing:-.01em}

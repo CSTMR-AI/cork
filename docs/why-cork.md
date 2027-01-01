@@ -47,7 +47,7 @@ A constraint is hard to game when breaking it changes what the program *means*, 
 
 - A refund cannot be paid without an `ApprovedRefund`, and only the billing module can construct one. The payment step takes that value, so it cannot look up a different refund.
 - A table cannot be written without its owner's capability. Another module can read it only through a read-only view the owner publishes.
-- A new dependency cannot slip in unnoticed, because the compiler produces an architecture diff that lists new dependencies, exports, capabilities and data access.
+- A new dependency cannot slip in unnoticed, because the compiler would produce an architecture diff that lists added, removed and changed modules, exports and dependencies — and, later, capabilities and data access.
 
 This changes what a human reviews. Today a reviewer reads implementation diffs and tries to infer whether the shape of the system changed. With architecture diffs, implementation changes flow normally, and changes to the shape are shown separately and explicitly. A person still owns the architecture; the compiler watches between reviews.
 
@@ -70,7 +70,7 @@ test "the approval travels as a value" do
 end
 ```
 
-Run it with `node lang/cork verify` and the test passes. A second module that tries to build `{ refund_id: 1 }` and call it an `ApprovedRefund` is rejected: the record is hidden outside `Refunds`. That is the exact shape of the guarantee — what is missing today is the *module* side: nested modules, the rule that only a designated owner may construct and store the approval, and the architecture diff that shows when the boundary moves. Those are planned and marked in the roadmap.
+Run it with `node lang/cork verify` and the test passes. A second module that tries to build `{ refund_id: 1 }` and call it an `ApprovedRefund` is rejected: the record is hidden outside `Refunds`. That is the exact shape of the guarantee — what is missing today is the *module* side: nested modules, the rule that only a designated owner may construct and store the approval, and the architecture diff that shows when the boundary moves. Those are in progress or planned, and marked in the roadmap.
 
 What the compiler cannot tell you, today or later, is whether the rule inside the single policy is the *right* rule — an off-by-one in a refund limit still type-checks. What it does is keep the rule in one place, where one boundary test can catch it.
 
@@ -81,7 +81,7 @@ The next steps put boundaries and ownership into the language. This is a design 
 ```text
 module Billing.Refunds export (SucceededRefund, refunds_view)
   owns table refunds
-  publishes view refunds_view   -- read-only
+  publishes view refunds_view   # read-only
 end
 
 module Orders export (record_refund)

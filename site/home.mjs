@@ -34,7 +34,7 @@ export function home(version,total) {
   <section class="frame hero">
     <div class="intro">
       <h1>Architecture is<br>part of the<br><span class="underlined">program<em>.</em><svg viewBox="0 0 530 31" aria-hidden="true" preserveAspectRatio="none"><path d="M4 21Q229 -6 519 12L524 19Q301 8 15 29Z"/><path d="M45 25Q272 1 480 23Q236 11 46 30Z"/></svg></span></h1>
-      <p>Cork is a typed language that compiles to JavaScript. It treats module boundaries, data ownership and protected decisions as part of what a program means — and checks them at build time, so AI coding agents and humans cannot quietly turn an application into a kluge.</p>
+      <p>Cork is a typed language that compiles to JavaScript. It is being built so that module boundaries, data ownership and protected decisions are part of what a program means, checked by the compiler, so AI coding agents and humans cannot quietly turn an application into a kluge.</p>
       <p class="status-note">Developer preview ${escape(version)} · <span class="status available">Available today</span> <span class="status progress">In progress</span> <span class="status planned">Planned</span> · <a class="under" href="docs/roadmap.html">see the status</a></p>
       <div class="choices">
         <a class="button primary" href="docs/prompts.html">Start with an agent</a>
@@ -57,7 +57,7 @@ export function home(version,total) {
       <div class="status-card">
         <span class="status progress">In progress</span>
         <h3>Nested modules and architecture diffs</h3>
-        <p>Private inner modules, declared dependencies with <code>uses</code>, catch-all fan-in warnings and <code>cork arch diff</code>. Open as a pull request, not yet merged or reviewed.</p>
+        <p>Private inner modules, declared dependencies with <code>uses</code>, catch-all fan-in warnings and <code>cork arch diff</code>. Open as a pull request, not yet merged, and has not passed review.</p>
       </div>
       <div class="status-card">
         <span class="status planned">Planned</span>
@@ -104,7 +104,7 @@ export function home(version,total) {
     </div>
     <p class="sketch">Design sketch. <code>ApprovedRefund</code> is an opaque type today; the module-ownership parts that keep only billing able to construct it are planned.</p>
     <div class="explain">
-      <div><h3>Boundaries <span class="status planned">Planned</span></h3><p>Modules declare what they export and use. Cycles are rejected, and new dependencies show up in an architecture diff.</p></div>
+      <div><h3>Boundaries <span class="status partial">Partly today</span></h3><p>Explicit exports and flat import-cycle rejection ship today. Nested modules, declared dependencies and architecture diffs are in progress.</p></div>
       <div><h3>Ownership <span class="status planned">Planned</span></h3><p>One module owns each table. Others read only through views the owner publishes, and cross-module writes name the owner.</p></div>
       <div><h3>Protected decisions <span class="status available">Opaque today</span></h3><p>Paying a refund requires an <code>ApprovedRefund</code> only the billing module can construct. No shortcut compiles.</p></div>
     </div>
@@ -134,7 +134,7 @@ export function home(version,total) {
     <div class="pitch">
       <div class="eyebrow"><i></i>Common questions</div>
       <h2>Before you commit.</h2>
-      <p>Developer preview ${escape(version)}<br>Node.js 24 · ISC license<br><a class="under" href="docs/roadmap.html">Roadmap and status</a></p>
+      <p>Developer preview ${escape(version)}<br>Node.js 24 · ISC license<br>Created by <a class="under" href="https://github.com/dgroch">Daniel Groch</a><br><a class="under" href="docs/roadmap.html">Roadmap and status</a></p>
       <a class="under" href="${libraryStart}">Browse all ${total} library examples</a>
     </div>
     <div class="answers">${questions.map(([q,a])=>'<details><summary>'+escape(q)+icon('plus')+'</summary><p>'+a+'</p></details>').join('')}</div>

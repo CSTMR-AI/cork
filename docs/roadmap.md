@@ -36,7 +36,7 @@ Open as a pull request, not merged, and **not yet passed review**. Treat every M
 - **Cycle rejection across nesting.** Import cycles involving nested modules are rejected.
 - **Declared dependencies (`uses`).** When a module declares its dependencies, an undeclared cross-module import is rejected.
 - **Catch-all fan-in warning.** A `common`/`shared` module that many modules import gets flagged as a catch-all.
-- **`cork arch diff`.** Produce an architecture diff against a base revision, listing new dependencies, exports, capabilities and data access.
+- **`cork arch diff`.** Produce an architecture diff against a base revision, listing added, removed and changed modules, exports and dependencies. Listing capabilities and data access is planned.
 
 ### M2 · Table ownership — **Planned**
 

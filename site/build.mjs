@@ -46,7 +46,7 @@ async function generate(dest,sourceArchive) {
   const context = {files,search,lessons,download}
   const write = options=>put(options.path,layout({...options,repo,origin}))
   write({path:'index.html',active:'home',title:'Cork · Architecture, checked by the compiler.',
-    description:'Cork checks module boundaries, data ownership and protected decisions — architecture as part of what a program means — so AI coding agents and humans cannot quietly turn an application into a kluge.',
+    description:'Cork is being built so that module boundaries, data ownership and protected decisions are part of what a program means, checked by the compiler — so AI coding agents and humans cannot quietly turn an application into a kluge.',
     body:home(download.version,entries.length),compiler:true})
   for (const page of [...guides,{file:'lang/project/agent.md',path:'docs/starter-guide.html',label:'Starter instructions',group:'Develop'}]) {
     const doc = page.key==='cli'?cliPage(page,search):fromMarkdown(page,context)
@@ -94,7 +94,7 @@ async function generate(dest,sourceArchive) {
   put('downloads/cork-playground.html',offline)
   writeDownloads(dest,download,{repo,origin})
   put('llms.txt',['# Cork','',
-    '> Cork is a typed language that compiles to JavaScript. It checks module boundaries, data ownership and protected decisions — architecture as part of what a program means. Use Node.js 24 and the cork command. Keep .crk and crk.json.','',
+    '> Cork is a typed language that compiles to JavaScript. It is being built so that module boundaries, data ownership and protected decisions are part of what a program means, checked by the compiler. Use Node.js 24 and the cork command. Keep .crk and crk.json.','',
     'Use the installed @cstmr-ai/cork archive or node lang/cork from a source checkout. The unscoped npm package cork is unrelated.','',
     'Run cork learn prompts to list agent tasks or cork learn prompt first for a complete example.','',
     '## Guides','',...guides.filter(p=>p.guide).map(p=>'- ['+p.label+']('+p.path+')'),
