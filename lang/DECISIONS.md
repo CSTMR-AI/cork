@@ -1,6 +1,6 @@
 # Design decisions · draft 3
 
-**Historical record.** Sections 1–9 describe draft reviews. Sections 10–20 follow the early compiler one step at a time. Later entries record decisions as they were made, including changes that supersede earlier ones. Check the [implementation status](../docs/implementation.md) and [upgrade guide](../docs/upgrading.md) for current behaviour.
+**Historical record.** Sections 1–9 cover draft reviews, design choices and proposed defaults. Sections 10–20 follow the early compiler one step at a time. Later entries record decisions as they were made, including changes that supersede earlier ones. Check the [implementation status](../docs/implementation.md) and [upgrade guide](../docs/upgrading.md) for current behaviour.
 
 This ledger covers the reviews of `8e0e645a` in [PR 1](https://github.com/dgroch/crocks/pull/1). Section numbers refer to [SPEC.md](SPEC.md), and Sample numbers to [SAMPLES.md](SAMPLES.md). **fixed** means the draft now specifies a resolution. **kept** identifies a deliberate choice. **deferred** places work outside the initial design or release. **changed** marks a draft 2 default that draft 3 replaces. None implies an implemented compiler or a reproduced experiment.
 
@@ -8,7 +8,7 @@ Sections 1 to 5 were written for draft 2. Draft 3 corrects the rows that the rev
 
 ## 1. Blockers and replies
 
-**Historical.** Draft 2 review, continued through §5.
+**Historical.** Sections 1–4 cover the reviews that shaped draft 2. Section 5 lists proposed defaults.
 
 | Finding | Disposition | Resolution and location |
 |---|---|---|
@@ -57,7 +57,7 @@ Sections 1 to 5 were written for draft 2. Draft 3 corrects the rows that the rev
 | S2 · state, cancellation and resource release | fixed | §§6.2–6.3, 7.1, 11.2 cover fresh shared cells, the two-key counterexample, release on cancellation and deterministic reuse. Samples 3–4 use both mechanisms. Draft 3 adds the acquiring form of `ensure` for cancellation during acquisition, and the application scope of §9.3 for state that lasts across calls from JavaScript. |
 | S3 · runtime cost, tail copies and missing effect operations | fixed | §§7.2, 9.1, 12.2 replace crocks with plain data, array views, explicit execution and the runtime's own scheduler. Benchmark allocation, list walks and exact arithmetic. |
 | S4 · weak claims, no claims and misleading sample counts | fixed | §§8.1–8.3 require claims, counts and mutation checks. Samples 1 and 5 catch wrong operators, swapped bounds and negative savings. Include a nonempty median control. |
-| S5 · fifteen handwritten pilot submissions | fixed | §§2.1–2.3, 3.3, 5–8, 9.3 settle Bool, Maybe, Unit, comments, operators, helpers, discards, provider state, iteration, retry, date interop and verdicts. The repeat on PR 2 still found 15 to 19 guesses per model. Section 6 lists the rules added in response, and §12.3 repeats the trial against draft 3. |
+| S5 · fifteen handwritten pilot submissions | fixed | §§2.1–2.3, 3.3, 5–8, 9.3 settle Bool, Maybe, Unit, comments, operators, helpers, discards, provider state, iteration, retry, date interop and verdicts. The repeat on PR 2 still found 15 to 19 guesses per model. Section 6 lists the rules added in response, and §12.3 proposes repeating the trial against draft 3. |
 | S6 · argument swaps | fixed | §§2.3, 3.3, 5, 8.3 let any signature declare labels, which a direct call must then give. They use value-first order and separate Money from Quantity. Same-type positional swaps such as reversed concat still need examples and mutations. |
 | S7 · hidden foreign effects and Promise encoding | fixed | §§9.2–9.3 and Sample 6 show both clauses, exact export name, tagged payloads and settlement before checking. |
 | S8 · alignment churn | fixed | §2.2 and all samples use single spaces and no column alignment. |
@@ -363,7 +363,7 @@ Mutation now swaps complete expression spans inside argument lists and records p
 
 ## 20. Release check and first-use guide
 
-**Historical.** First release check. Counts and guide versions below refer to that run.
+**Historical.** This section records the first release check with version 1 of the guide.
 
 Run `node lang/validate.mjs` from the repository root with Node.js 24. The check runs the checker, compiler and verifier suites and extracts programs directly from [the samples](SAMPLES.md) and [guide version 1](SKILL.md). It checks both round trips, executes Sample 0 expecting 42, verifies Sample 6 against a local JavaScript adapter that requires 12n and an AbortSignal, and runs the other samples and stock example fresh with default budgets. The six guide examples use 20 cases and up to 300 draws for quick feedback. A verification with only prelude checks cannot satisfy a fixture.
 

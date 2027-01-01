@@ -358,7 +358,7 @@ The adapter receives `12n` and an AbortSignal. A Promise resolving to `{tag:"Cha
 
 [Open Sample 7 in the playground](http://127.0.0.1:4173/playground.html#Sample%207)
 
-Run the [example](examples/box.crk) from the repository root with `./lang/cork verify lang/examples/box.crk`. This file needs no `main` or imports.
+In the playground, **Run** executes only the explicit test `compose through Box`. To run that test and verify the automatic laws for Box, use the CLI from the repository root with `./lang/cork verify lang/examples/box.crk`. The [example](examples/box.crk) needs no `main` or imports.
 
 Box holds one value. Supply the operations in the parent interfaces, then declare Monad to request its additional laws. The compiler derives Eq for Box given Eq for its contents.
 

@@ -1286,7 +1286,7 @@ On edits run affected ordinary checks. Before merge add mutations and affected i
 
 ## 12. Delivery and evaluation
 
-**Historical plan.** Sections 12.1–12.3 record the proposed build order and evaluation methods. They do not report completed trials or define current release requirements. See the [roadmap](../docs/roadmap.md), [development evidence](../docs/feedback.md) and [contributor checks](../CONTRIBUTING.md).
+**Historical plan.** Sections 12.1–12.3 record the proposed build order and evaluations. Section 12.3 cites results from the completed draft 2 to-do list trial and proposes repeating it for draft 3. This plan does not define current release requirements. See the [roadmap](../docs/roadmap.md), [development evidence](../docs/feedback.md) and [contributor checks](../CONTRIBUTING.md).
 
 ### 12.1 Build order
 
