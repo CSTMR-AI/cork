@@ -12,6 +12,8 @@ Preview 2 and `0.1.0-preview.3` accepted all three cases. Read [Upgrade Cork](do
 
 ### Other changes
 
+- Look up [diagnostic codes](docs/diagnostics.md) with checked reproductions and fixes.
+- Run [npm recipes](docs/recipes.md) against generated modules and use the page links to suggest edits or report documentation problems.
 - The npm archive includes the [M3 to-do example and TypeScript comparison](docs/examples.md). The documentation site identifies the package version and build commit when available.
 - The [compatibility gate](docs/stability.md#review-a-breaking-change) checks impact flags, behavioural probes and decisions that name an assessment or declare one of its listed sections. Ledger links are optional. The gate rejects misplaced decision references, placeholder approvals, duplicate JSON keys and references to missing decisions or assessments.
 - Private module diagnostics name the module and its owner for import lists, dotted imports and `uses`.

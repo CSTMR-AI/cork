@@ -8,6 +8,7 @@ import { chromium } from 'playwright-core'
 import axe from 'axe-core'
 import { buildSite, out } from './build.mjs'
 import { server } from './server.mjs'
+import { counterServer } from '../examples/recipes/browser.mjs'
 import { guides } from './pages.mjs'
 
 const {download} = await buildSite()
@@ -173,6 +174,11 @@ try {
     await $('#query').fill('cork verify')
     await page.keyboard.press('Enter')
     await page.waitForURL('**/docs/cli.html#verify')
+    await page.keyboard.press('/')
+    await $('#query').fill('MISSING_EFFECT')
+    await page.keyboard.press('Enter')
+    await page.waitForURL('**/docs/diagnostics.html#missing_effect')
+    assert.equal(await $('main .page-feedback a').count(),2)
     await size(page)
     await $('.search-trigger').click()
     await page.keyboard.press('Escape')
@@ -202,6 +208,20 @@ try {
     }
     console.log(width+'px · navigation, exercises, search and examples checked')
     await context.close()
+  }
+  const counter = (await counterServer()).listen(0,'127.0.0.1')
+  try {
+    await once(counter,'listening')
+    const page = await browser.newPage()
+    page.setDefaultTimeout(8000)
+    page.on('pageerror',e=>errors.push(e.message))
+    await page.goto('http://127.0.0.1:'+counter.address().port+'/')
+    for (const n of [0,1]) await page.getByRole('button',{name:'Count '+n}).click()
+    await page.getByRole('button',{name:'Count 2'}).waitFor()
+    await page.close()
+    console.log('React counter synchronized with the Cork provider')
+  } finally {
+    counter.close()
   }
   for (const error of findings) console.error(error)
   assert.deepEqual(errors,[])
