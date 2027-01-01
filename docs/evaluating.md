@@ -13,7 +13,7 @@ Cork is an ISC-licensed developer preview. A useful pilot asks whether catching 
 ## Risks to budget for
 
 - **Maturity.** The released line on `main` is 0.1.0-preview.2. The [roadmap](roadmap.md) separates it from unreleased work, including nested modules and table ownership. Keep development experiments isolated.
-- **Scope.** The checker follows Cork declarations. It cannot certify business correctness, host access controls or durable writes. Review [known issues](guarantees.md), including the opaque error payload case, and test actual adapters independently.
+- **Scope.** The checker follows Cork declarations. It cannot certify business correctness, host access controls or durable writes. Review [known issues](guarantees.md), check whether the [opaque error payload case](guarantees.md#opaque-records) affects your pin and test actual adapters independently.
 - **Operations.** CI tests Ubuntu with Node.js 24. Validate your own target, performance and deployment constraints. Pin the compiler and keep its runtime, library and generated files together. Rehearse [upgrading and rolling back](upgrading.md).
 
 ## Support and release policy

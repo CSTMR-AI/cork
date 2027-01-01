@@ -177,7 +177,7 @@ This is a developer preview. Syntax, libraries and generated interfaces can chan
 <details>
 <summary><strong>Can the compiler prevent every side effect or prove my app correct?</strong></summary>
 
-No. It checks declared services and failures in Cork. Privacy checks apply to Cork source. Even there, [decoding an error payload can bypass opaque record construction rules](docs/guarantees.md#opaque-records). A JavaScript adapter can still do something its author did not describe. Sampled laws can miss a bug. Use focused adapters, tests of the actual boundary and ordinary production safeguards.
+No. It checks declared services and failures in Cork. Privacy checks apply to Cork source. On affected compiler revisions, including `fc34e15`, decoding an error payload can bypass opaque record construction rules. Check the [known issues for your pin](docs/guarantees.md#opaque-records). A JavaScript adapter can still do something its author did not describe. Sampled laws can miss a bug. Use focused adapters, tests of the actual boundary and ordinary production safeguards.
 
 </details>
 

@@ -66,7 +66,7 @@ In a disposable copy with Git history, change `publishes view done_view` in `exa
 
 ## What to review by hand
 
-Both snapshots must resolve names. The diff links modules without type-checking the bodies. Run checks and tests for each revision and its consumers, even with an empty diff.
+The compiler must parse and link the modules in both snapshots. The diff can miss an unresolved function name in a body or report a changed export without flagging an unknown type in its signature. Run `cork check` separately on each revision. Test each revision and its consumers, even when the diff is empty.
 
 - [#10](https://github.com/CSTMR-AI/cork/issues/10) · Removing a public interface implementation or tightening its constraints can go unreported. The diff does track parent constraints on the interface declaration.
 - [#11](https://github.com/CSTMR-AI/cork/issues/11) · Both snapshots use the working tree’s manifest settings. If `source` changed, inspect the old directory separately.

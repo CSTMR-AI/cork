@@ -19,7 +19,7 @@ Check real adapters separately. A simulated clock or store cannot establish that
 In checked Cork source, a module can export a type name while hiding its fields. A direct record literal, update, field read or pattern outside the owner is normally rejected by the checker. Put validation in an exported factory and test what happens at every input boundary. Two cases matter when choosing a compiler.
 
 - Earlier pins allowed direct access when a different type exported a constructor of the same name. This build rejects that access. See the [upgrade steps](upgrading.md#hidden-records).
-- [#9](https://github.com/CSTMR-AI/cork/issues/9) reports a separate path. A consumer can declare an error carrying an opaque record and decode an error union to obtain the record without calling the owner’s factory. The reproduction succeeds on `develop` at `fc34e15`. The fix is tracked in [M4, PR #31](https://github.com/CSTMR-AI/cork/pull/31). Check the issue and the revision you use before relying on this boundary.
+- [#9](https://github.com/CSTMR-AI/cork/issues/9) reports a separate path. On `develop` at `fc34e15`, a consumer can declare an error carrying an opaque record and decode an error union to obtain the record without calling the owner’s factory. [M4, PR #31](https://github.com/CSTMR-AI/cork/pull/31) rejects that declaration as of `79cd181`. Check the issue and the revision you use before relying on this boundary.
 
 ## Known issues by task
 

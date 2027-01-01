@@ -44,10 +44,12 @@ The [changelog](../CHANGELOG.md#unreleased) lists changes beyond the baseline as
 
 **Class D · newly rejected startup.** JavaScript hosts supplying services with the same final name must use full keys for both. Count dependencies introduced by providers too. Unique short keys still work.
 
+Full keys work at runtime on preview 2 and the preview 3 baseline (`223fb76`). Their generated TypeScript declarations can still reject the call with `TS2345` because they require a short `Charge` key.
+
 - **Before** · Both `start({'A.Charge': a, Charge: b})` and `start({Charge: a, 'B.Charge': b})` could start.
 - **After** · Use `const app = await start({'A.Charge': a, 'B.Charge': b})`. Keep each provider paired with its own service.
-- **Verify** · Rebuild and type-check the client. On both pins exercise each method, inspect which provider received each call and await `app.stop()`. On the candidate both mixed forms reject with a `TypeError` naming the ambiguous key and the full alternatives.
-- **Rollback** · Restore the prior host, lockfile, compiler and generated tree. Repeat the dispatch tests. Full keys also work on the old pin.
+- **Verify** · Rebuild and type-check the updated client against the candidate declarations. On both pins exercise each method in JavaScript, inspect which provider received each call and await `app.stop()`. On the candidate both mixed forms reject with a `TypeError` naming the ambiguous key and the full alternatives.
+- **Rollback** · Keep the original typed client. Restore it with the prior host, lockfile, compiler and generated tree. Repeat the dispatch tests.
 
 ### Falsy exceptions from the host
 
