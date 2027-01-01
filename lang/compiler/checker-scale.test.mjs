@@ -188,13 +188,79 @@ test('shared evidence fits the heap even below the compact string limit',()=>{
 })
 
 // For the develop differential, set CORK_SCALE_BASE to the unpacked
-// daf8e808 checkout. Only use commands known to finish there under 96 MB.
+// 0a00a0d8 checkout. Only use commands known to finish there under 96 MB.
 function compare(args,input) {
   const base = process.env.CORK_SCALE_BASE
   const after = run(args,input,smallHeap)
   if (base) assert.equal(after,run(args,input,smallHeap,join(base,'lang/cork')))
   return after
 }
+
+function recursiveLists(depth,wrappedFirst = false) {
+  const fields = Array.from({length:depth},(_,i)=>{
+    const next = 'T'+(i+1), list = 'List('+next+')'
+    return `type T${i} = { x: ${wrappedFirst ? list : next}, y: ${wrappedFirst ? next : list} }\n`
+  })
+  return fields.join('')+'type T'+depth+' = { children: List(T0) }\n'
+}
+
+test('recursive collection laws match develop under a 96 MB heap',()=>{
+  for (const wrappedFirst of [false,true]) {
+    const source = 'module LawList export (T0)\n'+recursiveLists(18,wrappedFirst)+
+      'law "ok" for x: T0 do expect true end\n'
+    const report = JSON.parse(compare(['check','--stdin','LawList.crk','--suggest','--json'],source))
+    assert.equal(report.ok,true)
+    assert.deepEqual(report.diagnostics,[])
+  }
+  stdin('LawList.crk',recursiveLists(44)+'law "ok" for x: T0 do expect true end',smallHeap)
+})
+
+test('direct and wrapped fields share proofs under the same recursive assumption',()=>{
+  for (const wrappedFirst of [false,true]) {
+    const {evidence:[root]} = check(recursiveLists(8,wrappedFirst)+generate)
+    let node = root
+    for (let i=0;i<8;i++) {
+      const child = node.dependencies[wrappedFirst ? 1 : 0]
+      const list = node.dependencies[wrappedFirst ? 0 : 1]
+      assert.equal(child.key,'Generate/T'+(i+1))
+      assert.equal(list.key,'Generate/List')
+      assert.ok(list.dependencies[0] === child)
+      node = child
+    }
+    assert.deepEqual(node.dependencies,[{key:'Generate/List',arguments:['T0'],
+      dependencies:[{key:'Generate/T0',recursive:true}]}])
+  }
+})
+
+test('sharing an outer assumption still respects a new inner cycle entry',()=>{
+  const {evidence:[root]} = check(`type Root = { direct: Tree, wrapped: List(Tree) }
+type Tree = { parent: Root, children: List(Tree) }
+same : Root -> Bool
+same(x) = x == x`)
+  const [tree,list] = root.dependencies
+  const [inner] = list.dependencies
+  assert.deepEqual(tree.dependencies[0],{key:'Eq/Root',recursive:true})
+  assert.equal(inner.dependencies[0],tree.dependencies[0])
+  assert.deepEqual(tree.dependencies[1].dependencies,[{key:'Eq/Tree',recursive:true}])
+  assert.deepEqual(inner.dependencies[1],{key:'Eq/List',recursive:true})
+})
+
+test('an open proof cannot cross an explicit implementation',()=>{
+  assert.throws(()=>check(`opaque type Box(a) do Box(a) end
+implement Eq(Box(a)) given Eq(a) do equal(Box(x), Box(y)) = x == y end
+type Root = { direct: Child, boxed: Box(Child) }
+type Child = { back: List(Root) }
+same : Root -> Bool
+same(x) = x == x`),/cyclic evidence/)
+})
+
+test('law validation discharges every enclosing assumption before reuse',()=>{
+  assert.throws(()=>check(`opaque type Secret = { n: Int }
+type Outer = { inner: Inner(Int), again: Child }
+type Inner(a) = { child: Child, value: a }
+type Child = { outer: List(Outer), inner: List(Inner(Secret)) }
+law "both" for x: Outer do expect true end`),/both requires Generate for Secret/)
+})
 
 test('recursive record roundtrip matches develop under a 96 MB heap',t=>{
   const dir = mkdtempSync(join(tmpdir(),'cork-recursive-'))
