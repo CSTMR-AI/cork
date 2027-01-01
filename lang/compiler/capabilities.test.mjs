@@ -256,6 +256,7 @@ test('omitted provider needs reach the bound and remain errors when granted or u
     assert.throws(()=>check(supplied.replace(' needs ()',grant)),e=>
       e.details?.code === 'MISSING_EFFECT' && /send omits needs Database/.test(e.message))
   exceeded(supplied,/pay requires Database, .*\(none\)/)
+  exceeded(supplied.replace('fake : Gateway','fake : Gateway needs Database'),/pay requires Database/)
 })
 
 test('a private helper called by a provider contributes its inferred needs to callers',()=>{
@@ -296,6 +297,16 @@ record() = refunds.write(1, 2)`
 })
 
 test('run requires Show on the resolved main through bounded re-exports',async t=>{
+  const nestedMain = `module Payments export (main needs ())
+  import Payments.Inner (main)
+  module Inner export (main)
+    import Money
+    main : () -> Money.Money(Money.AUD)
+    main() = Money.of(Money.AUD, 42)
+  end
+end`
+  assert.throws(()=>check(nestedMain,{filename:fixture(t,{Payments:nestedMain}),runnable:true}),
+    /no evidence for Show\(Money\.Money/)
   const wallet = `module Wallet export (main)
 import Money
 main : () -> Money.Rate(Money.AUD, Money.NZD) fails Money.InvalidRate
@@ -655,4 +666,124 @@ pay : Int -> Int
 pay(id) = loop({ id: id }, 3)`
   exceeded(source,/Export pay requires Database, .*\(none\)/)
   check(source.replace('refunds.read(s)','Some(s)'))
+})
+
+const concrete = `module App export (pay needs (), go, Lookup)
+owns table refunds
+interface Lookup(a) do find : a -> Maybe(Int) end
+implement Lookup(Int) do find(x) = refunds.read(x) end
+pay : Int -> Maybe(Int) given Lookup(Int)
+pay(x) = find(x)
+go : () -> Maybe(Int)
+go() = pay(3)`
+
+const steps = `module App export (pay needs ())
+owns table refunds
+type Box(a) do Box(a) end
+interface Step(a) do
+  push : (a, b) -> Maybe(Int) given Step(b)
+  left : a -> Maybe(Int)
+  right : a -> Maybe(Int)
+end
+implement Step(Int) do
+  push(k,x) = left(x)
+  left(x) = refunds.read(x)
+  right(x) = Some(x)
+end
+implement Step(Box(a)) given Step(a) do
+  push(Box(k),x) = push(k,Box(x))
+  left(Box(x)) = right(x)
+  right(Box(x)) = left(x)
+end
+pay : Int -> Maybe(Int)
+pay(n) = push(Box(Box(Box(0))), n)`
+
+const separate = steps.replaceAll('Step','Lookup')
+  .replace('interface Lookup(a) do','interface Route(a) do')
+  .replace('  left :','end\ninterface Lookup(a) do\n  left :')
+  .replace('  push(k,x) = left(x)\n','')
+  .replace('  push(Box(k),x) = push(k,Box(x))\n','') + `
+implement Route(Int) do push(k,x) = left(x) end
+implement Route(Box(a)) given Route(a) do
+  push(Box(k),x) = push(k,Box(x))
+end`
+
+const nest = `module App export (pay needs ())
+owns table refunds
+opaque type Key = { id: Int }
+implement Generate(Key) do
+  generate(s, n) = { id: default_to(refunds.read(s), n) }
+end
+type Nest(a) do
+  Leaf(Int)
+  Next(Nest(List(a)))
+end
+pay : Int -> Int
+pay(seed) = do
+  x: Nest(Key) = generate(seed: seed, size: 2)
+  match x do
+    Leaf(n) -> n
+    Next(_) -> 0
+  end
+end`
+
+const readRight = source=>source.replace('refunds.read(x)','Some(x)').replace('right(x) = Some(x)','right(x) = refunds.read(x)')
+for (const [name,source,unused] of [
+  ['concrete given',concrete],
+  ['concrete given without a caller',concrete.replace(', go','').split('\ngo :')[0]],
+  ['three wrappers',steps,'left'],
+  ['inlined wrappers',steps.replace('Box(Box(Box(0))), n','0, Box(Box(Box(n)))'),'left'],
+  ['four wrappers',steps.replace('Box(0)','Box(Box(0))')],
+  ['selected right',readRight(steps)],
+  ['separate interfaces',separate,'left'],
+  ['separate interfaces with selected right',readRight(separate)],
+  ['recursive phantom argument',nest,'generate'],
+  ['regular phantom argument',nest.replace('Nest(List(a))','Nest(a)'),'generate'],
+  ['recursive field',nest.replace('Leaf(Int)','Leaf(Key)').replace('Leaf(n) -> n','Leaf(n) -> n.id')]
+]) test('resolved export dictionaries follow '+name,()=>{
+  if (unused) assert.throws(()=>check(source),e=>
+    e.details?.code === 'MISSING_EFFECT' && e.message.includes(unused+' omits needs Database'))
+  else exceeded(source,/Export pay requires Database, .*\(none\)/)
+  assert.throws(()=>check(source.replace('needs ()','needs Database')),e=>
+    e.details?.code === 'MISSING_EFFECT' && /omits needs Database/.test(e.message))
+  check(source.replaceAll('refunds.read','Some'))
+})
+
+test('recursive generation uses a changing argument only when a field demands it',()=>{
+  const source = nest.replace('type Nest(a)',`opaque type Wrapper(a) = { value: a }
+implement Generate(Wrapper(a)) given Generate(a) do
+  generate(s, n) = { value: generate(seed: s, size: n) }
+end
+type Nest(a)`).replace('List(a)','Wrapper(a)')
+  assert.throws(()=>check(source),e=>e.details?.code === 'MISSING_EFFECT')
+  exceeded(source.replace('Leaf(Int)','Leaf(a)').replace('Leaf(n) -> n','Leaf(n) -> 0'),
+    /Export pay requires Database/)
+})
+
+test('unresolved and unused export givens do not invoke operations or impose new obligations',()=>{
+  check(`module App export (pay needs (), Key)
+opaque type Key = { id: Int }
+pay : () -> Int given Json(Key)
+pay() = 1`)
+  assert.throws(()=>check(concrete.replace('pay(x) = find(x)','pay(x) = None')),
+    e=>e.details?.code === 'MISSING_EFFECT')
+})
+
+test('overlapping recursive constraints grow together without a dictionary back edge in every slot',()=>{
+  check(`module App export (pay needs ())
+loop : (a, Int) -> Int given Generate(a), Generate(List(a))
+loop(x, n) = if n == 0 then 0 else loop(Some(x), n - 1)
+pay : Int -> Int
+pay(id) = loop(id, 1)`)
+})
+
+test('a recursive field can demand a generator only after its argument changes',()=>{
+  const source = nest.replace('type Nest(a)',`opaque type Wrapper(a) = { id: Int }
+implement Generate(Wrapper(a)) do
+  generate(s, n) = { id: default_to(refunds.read(s), n) }
+end
+type Nest(a)`).replace('List(a)','Wrapper(a)').replace('Nest(Key)','Nest(Int)')
+    .replace('Leaf(n) -> n','Leaf(n) -> 0').replace('refunds.read(s)','Some(s)')
+  assert.throws(()=>check(source),e=>e.details?.code === 'MISSING_EFFECT')
+  exceeded(source.replace('Leaf(Int)','Leaf(a)'),/Export pay requires Database/)
 })

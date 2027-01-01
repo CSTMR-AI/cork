@@ -163,7 +163,11 @@ expose a private representation or bypass approval.
 
 Use `needs ()` to forbid service requirements or `needs (PaymentGateway, Clock)`
 to permit two. A grant is an upper bound. The signature still tells callers
-which services to supply. Review changes with `cork arch diff`. In the JSON
+which services to supply. If a helper omits a service outside the grant,
+the checker reports `CAPABILITY_EXCEEDED` on the export. If the grant allows
+that service, the helper still needs to declare it or you get `MISSING_EFFECT`.
+The checker follows the operations called at each concrete type. Passing
+a constraint alone does not use its implementation. Review changes with `cork arch diff`. In the JSON
 from `cork explore` and `cork interop`, compare `capabilities` with `needs`.
 
 ## Convert currencies explicitly

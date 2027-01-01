@@ -4,7 +4,7 @@ import { type, resolve, show, substitute, solve, errorFields, payloadTypes } fro
 // Keep the checker's links off the serializable proofs. The same links
 // work for cached prelude equations and for user-defined operations.
 const givenSlots = new WeakMap()
-const selected = new WeakMap()
+const resolutions = new WeakMap()
 
 export function dictionary(proof,given,retain) {
   if (proof.given) {
@@ -14,8 +14,12 @@ export function dictionary(proof,given,retain) {
     for (const parent of slot.parents) entry = entry?.dependencies.at(parent)
     return entry
   }
-  const dependencies = (proof.dependencies || []).map(p=>dictionary(p,given,retain))
-  return retain(proof,selected.get(proof),dependencies)
+  // A growing derivation carries both the general rule's field proofs
+  // and the actual arguments. Only the latter belong to the caller.
+  const resolution = resolutions.get(proof)
+  const rule = resolution?.rule
+  const inputs = rule ? proof.dependencies.slice(-rule.vars.length) : proof.dependencies || []
+  return retain(proof,resolution,inputs.map(p=>dictionary(p,given,retain)))
 }
 
 const derived = new Set(['Eq','Show','Generate','Json'])
@@ -146,7 +150,7 @@ export function instances(items, arities, data, errors) {
   function nested(t,slot) {
     return t.args.some(a=>a.slots?.has(slot) || nested(a,slot))
   }
-  function prove(id, t, assumptions, pos, path = [], rules = new Set()) {
+  function prove(id, t, assumptions, pos, path = [], rules = new Map()) {
     t = solve(t,pos)
     const key = keyOf(id,t)
     const goal = id + '(' + show(t) + ')'
@@ -156,7 +160,7 @@ export function instances(items, arities, data, errors) {
       const proof = {key,given:true}
       // Assumptions introduced for a recursive derivation are local to
       // its general rule. The actual arguments have separate proofs.
-      if (!rules.size) givenSlots.set(proof,{index,parents})
+      givenSlots.set(proof,{index,parents})
       return proof
     }
     // A derived cycle may come back through a built-in container first.
@@ -201,13 +205,18 @@ export function instances(items, arities, data, errors) {
           // that rule still requires evidence for every new argument.
           const start = rules.has(key) ? 0 : path.findIndex(p=>p.key===key)
           if (path.slice(start).some(p=>!p.structural)) error(pos,'cyclic evidence for '+goal)
-          if (!rules.has(key)) {
-            const general = new Set(rules).add(key)
+          let rule = rules.get(key)
+          if (!rule) {
+            rule = {vars:d.vars,fields:[]}
+            const general = new Map(rules).set(key,rule)
             const given = d.vars.map(n=>({id,type:type(n)}))
-            for (const f of fields) dependencies.push(prove(id,f,given,pos,[],general))
+            for (const f of fields) rule.fields.push(prove(id,f,given,pos,[],general))
+            dependencies.push(...rule.fields)
           }
           for (const a of t.args) need(id,a)
-          return {key,arguments:t.args.map(show),recursive:true,dependencies}
+          const proof = {key,arguments:t.args.map(show),recursive:true,dependencies}
+          resolutions.set(proof,{t,rule})
+          return proof
         }
         const vars = new Map(d.vars.map((n,i)=>{
           const a = resolve(t.args[i])
@@ -219,8 +228,26 @@ export function instances(items, arities, data, errors) {
       need('Semigroup',t.args[0])
     for (const p of get(id,pos).parents) need(p.id,t)
     const proof = {key,arguments:t.args.map(show),dependencies}
-    if (impl) selected.set(proof,impl)
+    resolutions.set(proof,{t,impl})
     return proof
+  }
+  // An export can be called without a local reference. Resolve closed
+  // givens with the very same prover used at a call site. A constraint
+  // remains an assumption if there is no concrete evidence for it.
+  function exportProofs(sig) {
+    function closed(t,holes = 0) {
+      return !value(t) && (t.name === 'Errors' || t.name === 'Fn' ||
+        arities.get(t.name) === t.args.length + holes) && t.args.every(a=>closed(a))
+    }
+    return (sig.requirements || []).map(r=>{
+      const t = type(r.type.name,...r.type.args.filter(a=>a.name !== '_'))
+      if (!closed(t,get(r.id,r).arity)) return
+      try {
+        return prove(r.id,t,[],sig)
+      } catch (e) {
+        if (!(e instanceof SyntaxError)) throw e
+      }
+    })
   }
   function request(node,ctx,id,t,operation) {
     requests.push({ node, assumptions:ctx.given || [], id,t,operation })
@@ -241,5 +268,5 @@ export function instances(items, arities, data, errors) {
     }
     requests.length = 0
   }
-  return { methods, operations, request, finish, evidence, validate }
+  return { methods, operations, request, finish, evidence, validate, exportProofs }
 }

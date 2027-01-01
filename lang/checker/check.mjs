@@ -175,12 +175,12 @@ function checkFile(source,tree,library,runnable = false,graph) {
     if (!dependencies.has(owner)) dependencies.set(owner,new Set())
     if (bodies && !bodies.has(owner)) bodies.set(owner,{needs:new Set(),calls:[]})
   }
-  function recordCall(callee,supplies,node,service) {
-    if (bodies && owner) bodies.get(owner).calls.push({callee,supplies,node,service})
+  function recordCall(callee,supplies,node,service,vars) {
+    if (bodies && owner) bodies.get(owner).calls.push({callee,supplies,node,service,vars})
   }
   function checkBounds() {
     if (!preludeBodies) checkPrelude()
-    const required = inferNeeds(new Map([...preludeBodies,...bodies]),algebra.operations,graph.bounds)
+    const required = inferNeeds(new Map([...preludeBodies,...bodies]),algebra,graph.bounds)
     for (const [sig,targets] of graph.bounds) for (const {module:m,entry,granted} of targets) {
       const denied = [...required.get(sig.id)].filter(id=>!granted.includes(id))
       if (!denied.length) continue
@@ -388,7 +388,7 @@ function checkFile(source,tree,library,runnable = false,graph) {
       arg.args = arg.args.filter(a => a.name !== '_')
       algebra.request(node,ctx,r.id,arg,node.id)
     }
-    recordCall(node.id,ctx.supplies,node,g.service)
+    recordCall(node.id,ctx.supplies,node,g.service,vars)
     node.inferred = instantiated
     return { ...g, type:instantiated, params:g.type.params }
   }

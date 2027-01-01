@@ -1,0 +1,13 @@
+[
+  {
+    "class": "C",
+    "decision_sections": [62],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "Correct the diagnostic for omitted services on rejected programs with bounded exports. Follow the export's concrete givens and each selected operation at its resolved type. For recursive Generate, count only generators reached through fields.",
+    "evidence": "On 4996011, pay needs () using given Lookup(Int) reported MISSING_EFFECT for a table read. It now reports CAPABILITY_EXCEEDED on pay for Database. Three Box wrappers ending at pure right and Nest(Key) with only an Int leaf previously reported CAPABILITY_EXCEEDED. Both now leave MISSING_EFFECT on the unused invalid method. Granting Database preserves the omission. See scripts/m4-regressions.md for the cumulative checks and develop comparison.",
+    "migration": "Accepted programs need no edits. Keep interface operations pure. Declare needed services on helpers and review the export bound separately.",
+    "rollback": "Restore the previous compiler pin and its generated files to recover the prior diagnostics.",
+    "regression": "lang/compiler/capabilities.test.mjs"
+  }
+]

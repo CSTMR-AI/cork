@@ -1,0 +1,53 @@
+# M4 cumulative regression table
+
+Run both commands from the repository root with Node 24 after installing development dependencies.
+
+```sh
+node --test --test-isolation=none lang/compiler/{capabilities,error-payloads}.test.mjs
+node scripts/check-m4-acceptance.mjs
+```
+
+The first command runs the capability and payload cases together, including the controls.
+The second compares the accepted corpus against develop at `3655ede`.
+Denied means `CAPABILITY_EXCEEDED` on the bounded export naming the service and grant.
+Missing means `MISSING_EFFECT` on the undeclared dependency. Granting Database leaves an
+omitted declaration missing. Replacing the read with a pure implementation must succeed.
+
+| Review | Reproduction or control | Expected | Before (4996011) | After |
+| --- | --- | --- | --- | --- |
+| 1 | Cash across currencies via error JSON, forged Rate via host error | Reject opaque payloads (§64) | Pass | Pass |
+| 1 | Re-export private nested service, grant alone, private record | Reject private signature | Pass | Pass |
+| 1 | Provider method, declared provider dependency, private helper | Denied | Pass | Pass |
+| 1–2 | Forwarded main returning opaque Money or Rate, including two hops | Runnable check requires Show, Int runs | Pass | Pass |
+| 1 | Arrow constant interop report and absent wrapper | Pre-existing reporting discrepancy, follow-up outside effect checking | — | — |
+| 2 | Unsatisfied concrete given Json | Pre-existing limit, outside this change | — | — |
+| 2 | Derived container Json bypasses owner decoder | Pre-existing limit, outside this change | — | — |
+| 2 | Provider state initializer through helper, including unused service | Denied | Pass | Pass |
+| 2 | Json(Errors(Int)) | Accept without crashing | Pass | Pass |
+| 3 | Free variable in transparent record error payload | Accept and preserve JSON | Pass | Pass |
+| 3 | Direct and indirect Lookup, provider, aliases and unused operations | Denied only on the selected path | Pass | Pass |
+| 3–4 | 2,200-link chain and cycle, depth-15 shared graph, opaque exits | Terminate, linear evidence, reject opaque exits | Pass | Pass |
+| 4 | Generic Maybe wrapper directly and via provider | Denied | Pass | Pass |
+| 4 | Prelude min and sort with custom Ord | Denied | Pass | Pass |
+| 5 | Higher-kinded Route(f(a)) | Accept without crashing | Pass | Pass |
+| 5 | Applied Result(Int, Text), read on Int | Denied | Pass | Pass |
+| 5 | Applied Result(Int, Text), read on Text | Missing | Pass | Pass |
+| 5 | Nested Route with method constraint | Denied | Pass | Pass |
+| 5 | Derived Generate(Box) with Key field | Denied | Pass | Pass |
+| 6 | Concrete given Lookup(Int) on pay with and without caller go | Denied | Both missing | Pass |
+| 6 | Three Box wrappers ending at pure right, and inlined control | Missing | Denied, inlined passes | Pass |
+| 6 | Even depth or read on selected right | Denied | Pass | Pass |
+| 6 | Separate Route and Lookup with three wrappers | Missing for left, denied for right | Both denied | Pass |
+| 6 | Recursive Nest(Key) with Leaf(Int) | Missing | Denied | Pass |
+| 6 | Recursive Nest(Key) with Leaf(Key) | Denied | Pass | Pass |
+| Extra | Recursive Wrapper argument with and without field use | Denied only for field use | Phantom denied | Pass |
+| Extra | Unresolved and unused export givens | No new obligations | Pass | Pass |
+| Extra | Overlapping Generate(a) and Generate(List(a)) | Accept and terminate | Pass | Pass |
+| Extra | Custom generator introduced by a recursive step | Denied only if the field uses it | Phantom denied | Pass |
+| 1–6 | Develop acceptance suite | 360 fixtures, 6 controls and 135 bounded variants | Pass | Pass |
+
+The initial run passed 69 of 74 tests. With the four extra controls above,
+the same suite passed 71 of 78 on an archive of `4996011` and 78 of 78 after
+the fix. All seven failures were diagnostic mismatches on rejected programs.
+Both runs matched all develop acceptance counts. Rows marked with a dash
+document existing limitations and are outside the pass count.
