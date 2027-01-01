@@ -89,7 +89,7 @@ export function plan(bundle,options,gen) {
     for (const law of laws) {
       if (!options.validate && !!d.integration !== options.integration) continue
       const key = ['test','law'].includes(d.kind) ? String(d.checkIndex) :
-        owner.checkIndex+':'+owner.methods.indexOf(law)
+        String(d.checkIndex)+':'+owner.methods.indexOf(law)
       const check = options.validate ? null : checks[checksByKey.get(key)]
       if (!options.validate && check == null) continue
       for (const target of d.kind === 'impl' ? substitutions(d) : [null]) {

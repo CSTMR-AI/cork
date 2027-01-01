@@ -42,13 +42,20 @@ export async function verify(file,options = {},progress = () => {},directory) {
       if (!sourcesByFile.has(path)) throw new Error('import changed during verification: '+path)
       return sourcesByFile.get(path)
     })
-    const {path,tree,sources,display,owners,sites} = build(file,{out,verify:true,paths:config.paths,readSource})
+    const {path,tree,sources,display,owners,sites,paths} = build(file,{out,verify:true,paths:config.paths,readSource})
     const revision = digest(JSON.stringify(sources))
     if (replay && revision !== replay.revision) throw new Error('source revision mismatch')
-    const module = await import(pathToFileURL(path))
-    if (config.integration) await module.__load()
+    const chunkPaths = options.allChecks ? paths : [path]
+    const chunks = await Promise.all(chunkPaths.map(p => import(pathToFileURL(p).href+'?verify='+encodeURIComponent(file))))
+    const module = chunks[chunkPaths.indexOf(path)] || chunks[0]
+    if (config.integration) {
+      if (options.allChecks) await Promise.all(chunks.map(m => m.__load()))
+      else await module.__load()
+    }
     const data = tree.filter(x => x.kind === 'data' || x.kind === 'error')
-    const bundle = {...module,tree,data,sites}
+    const checkFns = options.allChecks ? chunks.flatMap(m => m.checks || []) : module.checks
+    const definitionMap = options.allChecks ? Object.assign(module.definitions,...chunks.map(m => m.definitions)) : module.definitions
+    const bundle = {...module,tree,data,sites,checks:checkFns,definitions:definitionMap}
     const gen = inputs(bundle,config)
     const jobs = plan(bundle,config,gen)
     if (replay && !jobs[replay.index]) throw new Error('missing replay check')

@@ -25,16 +25,19 @@ function unique(values) {
 // Parse-only architecture snapshot. No typecheck and no adapter loading.
 export function extract(files = {}) {
   const modules = []
+  const short = name => name.split('.').at(-1)
   function add(parent, header, items, file) {
     const name = parent ? parent.name + '.' + header.id : header?.id || 'Main'
     const record = {
       name,
+      shortName: short(name),
       file,
       visible: parent ? parent.visible && !!header && parent.exports.includes(header.id) : true,
       parent: parent?.name || null,
       exports: header?.entries?.map(entry => entry.id) || [],
       exposed: header?.entries?.filter(entry => entry.expose).map(entry => entry.id) || [],
       dependencies: [],
+      items: items || [],
     }
     modules.push(record)
     for (const decl of items || []) {
@@ -52,6 +55,53 @@ export function extract(files = {}) {
     const items = parse(text)
     const header = items[0]?.kind === 'module' ? items[0] : null
     add(null,header,header ? items.slice(1) : items,file)
+  }
+  const byName = new Map(modules.map(m => [m.name,m]))
+  const children = new Map(modules.map(m => [m.name,[]]))
+  for (const m of modules) if (m.parent) children.get(m.parent).push(m)
+  const aliases = new Map(modules.map(m => [m, new Map()]))
+  for (const m of modules) {
+    const map = aliases.get(m)
+    for (const child of children.get(m.name)) map.set(child.shortName, child.name)
+    for (const sibling of children.get(m.parent) || []) if (sibling !== m) map.set(sibling.shortName, sibling.name)
+    for (const dep of m.dependencies) map.set(dep, dep)
+  }
+  function resolvePrefix(m,prefix) {
+    const parts = prefix.split('.')
+    if (m.dependencies.includes(prefix) && byName.has(prefix)) return prefix
+    let current = byName.get(aliases.get(m).get(parts[0]))
+    if (!current && byName.has(prefix)) current = byName.get(prefix)
+    if (!current) return
+    for (let i = 1; i < parts.length; i++) {
+      current = (children.get(current.name) || []).find(child => child.shortName === parts[i])
+      if (!current) return
+    }
+    return current.name
+  }
+  function qualifier(m,id) {
+    const parts = id.split('.')
+    for (let cut = parts.length-1; cut >= 1; cut--) {
+      const prefix = parts.slice(0,cut).join('.')
+      const resolved = resolvePrefix(m,prefix)
+      if (resolved) return resolved
+    }
+  }
+  function refs(node,out) {
+    if (!node || typeof node !== 'object') return
+    if (node.kind === 'ref' && node.id.includes('.')) out.push(node.id)
+    for (const [key,value] of Object.entries(node)) {
+      if (key === 'items' && node.kind === 'module') continue
+      refs(value,out)
+    }
+  }
+  for (const m of modules) {
+    const qualified = []
+    for (const decl of m.items) if (decl.kind !== 'module') refs(decl,qualified)
+    for (const id of qualified) {
+      const owner = qualifier(m,id)
+      if (owner && owner !== m.name) m.dependencies.push(owner)
+    }
+    m.dependencies = unique(m.dependencies)
   }
   modules.sort((a,b) => compare(a.name,b.name))
   return {modules}
@@ -71,11 +121,21 @@ export function diff(baseModules,currentModules) {
   const base = new Map(baseModules.map(m=>[m.name,m]))
   const current = new Map(currentModules.map(m=>[m.name,m]))
   const modules = []
-  for (const [name,module] of current) if (!base.has(name)) modules.push({...module,kind:'added'})
-  for (const [name,module] of base) if (!current.has(name)) modules.push({...module,kind:'removed'})
   const exports = {added:[],removed:[]}
   const dependencies = {added:[],removed:[]}
   const exposed = {added:[],removed:[]}
+  for (const [name,module] of current) if (!base.has(name)) {
+    modules.push({...module,kind:'added'})
+    for (const id of module.exports) exports.added.push(name+'.'+id)
+    for (const id of module.exposed || []) exposed.added.push(name+'.'+id+'(..)')
+    for (const dep of module.dependencies) dependencies.added.push(name+' -> '+dep)
+  }
+  for (const [name,module] of base) if (!current.has(name)) {
+    modules.push({...module,kind:'removed'})
+    for (const id of module.exports) exports.removed.push(name+'.'+id)
+    for (const id of module.exposed || []) exposed.removed.push(name+'.'+id+'(..)')
+    for (const dep of module.dependencies) dependencies.removed.push(name+' -> '+dep)
+  }
   for (const [name,module] of current) {
     const before = base.get(name)
     if (!before) continue
@@ -145,7 +205,7 @@ function currentSnapshot(config) {
 
 function baseSnapshot(config,ref) {
   const top = gitTop(config.root)
-  const source = gitPath(relative(top,config.source))
+  const source = gitPath(relative(top,config.source)) || '.'
   const args = ['ls-tree','-r','--name-only',ref,'--',source]
   const tree = git(top,args)
   if (tree.status !== 0) throw new Error((tree.stderr || tree.stdout).trim() || 'cannot read git ref '+ref)

@@ -399,3 +399,58 @@ total() = ${values.join(' + ')}
   assert.equal(json.ok,true)
   assert.deepEqual(json.warnings,['warning: high fan-in module Shared (5 importers)'])
 })
+
+test('unreachable project import cycles still fail check and build',async t=>{
+  const {root,write} = fixture(t)
+  write('crk.json',JSON.stringify({version:1,source:'src',out:'generated'}))
+  write('src/Main.crk','module Main export (answer)\nanswer : Int\nanswer = 1\n')
+  write('src/A.crk','module A export ()\nimport B\n')
+  write('src/B.crk','module B export ()\nimport A\n')
+  const check = await run('check',root)
+  assert.equal(check.ok,false)
+  assert.match(check.diagnostics[0].message,/A -> B -> A/)
+  assert.throws(()=>buildProject(root),/A -> B -> A/)
+})
+
+test('project verify never drops a parent module check',async t=>{
+  const {root,write} = fixture(t)
+  write('crk.json',JSON.stringify({version:1,source:'src',out:'generated'}))
+  write('src/Billing.crk',`module Billing export (Refunds)
+  test "parent" do expect 1 == 2 end
+  module Refunds export (total)
+    test "child" do expect 2 == 2 end
+    total : () -> Int
+    total() = 2
+  end
+end
+`)
+  write('src/Main.crk',`import Billing.Refunds
+main : () -> Int
+main() = Billing.Refunds.total()
+`)
+  const result = await run('verify',root,'--all','--fresh','--cases','2')
+  assert.equal(result.ok,false)
+  const checks = result.results.flatMap(r=>r.checks)
+  assert.deepEqual(checks.filter(c=>['parent','child'].includes(c.name)).map(c=>[c.name,c.status]),
+    [['parent','Failed'],['child','Passed']])
+})
+
+test('project discovery and revision include nested module dependencies',async t=>{
+  const {root,write} = fixture(t)
+  write('crk.json',JSON.stringify({version:1,source:'src',out:'generated',paths:['deps']}))
+  write('deps/Listed.crk','module Listed export (value)\nvalue : Int\nvalue = 1\n')
+  write('src/Billing.crk',`module Billing export (Refunds)
+  module Refunds export (total)
+    import Listed
+    total : () -> Int
+    total() = Listed.value
+  end
+end
+`)
+  const first = buildProject(root)
+  assert.equal(first.modules.length,2)
+  assert.ok(first.modules.some(m=>m.name === 'Listed'))
+  write('deps/Listed.crk','module Listed export (value)\nvalue : Int\nvalue = 2\n')
+  const second = buildProject(root)
+  assert.ok(second.written.includes('Listed.js'))
+})

@@ -57,7 +57,7 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
     const visible = parent ? parent.visible && !!parent.header && parent.header.entries.some(e => e.id === header.id) : true
     const m = {name,shortName:parent ? header.id : name,parent,visible,file,text,header,items,
       decls:items.filter(checkable),imports:new Map(),uses:new Set(),scope:new Map(),exports:new Map(),
-      records:new Set(),children:[],qualifiers:new Set(),state:'new'}
+      records:new Set(),children:[],qualifiers:new Set(),qualifierAt:new Map(),state:'new'}
     names.set(name,m)
     entry.modules.set(name,m)
     entry.records.push(m)
@@ -144,12 +144,13 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
     }
   }
 
-  function rejectCycles() {
+  function rejectCycles(includeQualifiers = false) {
     const nodes = [...order]
     const outgoing = new Map(nodes.map(m => [m, []]))
     for (const m of nodes) {
       for (const {dep} of m.imports.values()) outgoing.get(m).push(dep)
       for (const child of m.children) outgoing.get(m).push(child)
+      if (includeQualifiers) for (const dep of m.qualifiers) outgoing.get(m).push(dep)
     }
     const index = new Map(), low = new Map(), stack = [], onStack = new Set()
     const components = []
@@ -188,11 +189,20 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
       path.pop(); return false
     }
     walk(start)
-    throw new SyntaxError('import cycle '+path.map(m => m.name).join(' -> '))
+    const node = cycleNode(path) || start.header || start.items[0]
+    error(node || path[0], 'import cycle '+path.map(m => m.name).join(' -> '))
+  }
+  function cycleNode(path) {
+    for (let i = 0; i < path.length-1; i++) {
+      const from = path[i], to = path[i+1]
+      if (from.qualifiers.has(to)) return from.qualifierAt.get(to)
+      for (const {d,dep} of from.imports.values()) if (dep === to && d) return d
+      if (to.parent === from) return to.header
+    }
   }
   const initial = inModule(filename,source,() => readFile(filename,source,null))
   for (const record of initial.records) visit(record,[])
-  rejectCycles()
+  rejectCycles(false)
   const root = initial.root
   // Keep source spelling separate from linker keys. A user name can never
   // spell a generated key, even when it contains double underscores.
@@ -247,14 +257,16 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
     function listing(pos,entries,from,to) {
       for (const {id,expose} of entries || []) {
         const moduleEntry = from.get('module:'+id)
+        const typeEntry = from.get('type:'+id)
         let found = false
-        if (moduleEntry) {
-          const typeEntry = from.get('type:'+id)
-          if (expose && !typeEntry) error(pos,'hidden or unavailable representation '+id)
+        if (moduleEntry && !typeEntry) {
+          if (expose) error(pos,'hidden or unavailable representation '+id)
           if (moduleEntry.owner && !moduleEntry.owner.visible && moduleEntry.owner.parent !== m)
             error(pos,'cannot re-export private module '+moduleEntry.owner.name)
           if (to.has('module:'+id)) error(pos,'name collision '+moduleEntry.id)
           to.set('module:'+id,{...moduleEntry,exposed:true})
+          found = true
+        } else if (moduleEntry) {
           found = true
         }
         const type = from.get('type:'+id)
@@ -275,10 +287,16 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
       }
     }
     if (m.header) listing(m.header,m.header.entries,m.scope,m.exports)
-    for (const {d,dep,imported,entries} of m.imports.values()) {
+    for (const {d,dep,imported,entries} of m.imports.values())
       if (imported) listing(d,entries,dep.exports,m.scope)
+    const modules = [...m.scope.keys()].filter(key => key.startsWith('module:')).map(key => key.slice(7))
+    for (const id of [m.name,'Prelude',...m.imports.keys(),...modules])
+      if (m.scope.has('service:'+id)) error(m.header || m.items[0],'module and service collide '+id)
+  }
+  for (const m of order) inModule(m.file,m.text,()=>recordVisibility(m))
+  function recordVisibility(m) {
+    for (const {dep} of m.imports.values())
       for (const item of dep.exports.values()) if (item.exposed) m.records.add(item.key)
-    }
     const exposed = new Set()
     function exposeRecords(module) {
       if (!module || exposed.has(module)) return
@@ -292,9 +310,6 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
     for (const [key,item] of m.scope) {
       if (key.startsWith('module:') && item.owner && item.owner !== m) exposeRecords(item.owner)
     }
-    const modules = [...m.scope.keys()].filter(key => key.startsWith('module:')).map(key => key.slice(7))
-    for (const id of [m.name,'Prelude',...m.imports.keys(),...modules])
-      if (m.scope.has('service:'+id)) error(m.header || m.items[0],'module and service collide '+id)
   }
 
   for (const m of order) inModule(m.file,m.text,()=>link(m))
@@ -339,7 +354,10 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
       if (ref) {
         const resolved = resolveModule(ref,space)
         if (resolved.entry) {
-          if (ref.entry.owner !== m) m.qualifiers.add(ref.entry.owner)
+          if (ref.entry.owner !== m) {
+            m.qualifiers.add(ref.entry.owner)
+            if (!m.qualifierAt.has(ref.entry.owner)) m.qualifierAt.set(ref.entry.owner,pos)
+          }
           return resolved.entry
         }
         if (resolved.missing === 'child') error(pos,'unknown or private module '+resolved.prefix)
@@ -354,22 +372,30 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
     }
     function use(space,id,pos,pub = false) {
       const item = find(space,id,pos)
-      if (pub && item?.owner === m && !m.exports.has(space+':'+item.id))
-        error(pos,'public signature mentions private '+space+' '+id)
+      if (pub && item?.owner) {
+        const local = item.owner === m && !m.exports.has(space+':'+item.id)
+        const privateNested = m.visible && item.owner !== m && !item.owner.visible
+        if (local || privateNested) error(pos,'public signature mentions private '+space+' '+id)
+      }
       return item?.key || id.replace(/^Prelude\./,'')
     }
     function value(id,pos) {
       const ref = modulePrefix(id)
+      let servicePath = false
       if (ref) {
         const resolved = resolveModule(ref,'value')
         if (resolved.entry) {
-          if (ref.entry.owner !== m) m.qualifiers.add(ref.entry.owner)
+          if (ref.entry.owner !== m) {
+            m.qualifiers.add(ref.entry.owner)
+            if (!m.qualifierAt.has(ref.entry.owner)) m.qualifierAt.set(ref.entry.owner,pos)
+          }
           return resolved.entry.key
         }
-        if (resolved.missing !== 'child') return use('value',id,pos)
+        if (resolved.missing === 'child') servicePath = true
+        else return use('value',id,pos)
       }
       const parts = id.split('.')
-      if (parts.length === 3 || parts.length === 2 && !m.imports.has(parts[0]) && parts[0] !== 'Prelude') {
+      if (servicePath || parts.length === 2 && !m.imports.has(parts[0]) && parts[0] !== 'Prelude') {
         const method = parts.pop()
         return use('service',parts.join('.'),pos)+'.'+method
       }
@@ -421,9 +447,10 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
       if (d.kind === 'impl') d.target = d.head.name
     }
   }
+  rejectCycles(true)
+  for (const m of order) m.decls.forEach((item,index) => { item.checkIndex = m.name+':'+index })
   const display = text => linked ? text.replace(/[A-Za-z]\w*/g,id => origins.get(id) || id) : text
   const items = [...(root.header ? [root.header] : []),...order.flatMap(m => m.decls)]
-  items.forEach((item,index) => { item.checkIndex = index })
   return {root,order,context,origins,linked,display,spelling,entry,
     items}
 }

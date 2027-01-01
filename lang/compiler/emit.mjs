@@ -211,9 +211,8 @@ export function emitDefinitions(items, library = false, verify = false, scope = 
       if (d.kind === 'test' || d.kind === 'law') add(d,d.bindings,'',String(d.checkIndex))
       if (d.kind === 'contract' || d.kind === 'impl') {
         const owner = scope.find(i => i.kind === (d.kind === 'impl' ? 'interface' : 'service') && i.id === d.id)
-        const ownerIndex = owner?.checkIndex ?? scope.indexOf(owner)
         for (const [lawIndex,law] of (owner?.methods || []).entries())
-          if (law.kind === 'law') add(law,d.bindings,d.target || d.id,ownerIndex+':'+lawIndex)
+          if (law.kind === 'law') add(law,d.bindings,d.target || d.id,String(d.checkIndex)+':'+lawIndex)
       }
     }
   }

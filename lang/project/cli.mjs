@@ -110,7 +110,7 @@ export async function projectCli(argv,output,execute) {
       const integrations = forwarded.includes('--integration'), seen = new Set()
       for (const {file:entry,graph} of data.checked) {
         const snapshot = graph.order.map(m=>[m.file,m.text])
-        const internal = {snapshot}
+        const internal = {snapshot,allChecks:true}
         if (integrations) {
           // A shared dependency can have several importers. Real service
           // checks must be selected only once per declaring module.

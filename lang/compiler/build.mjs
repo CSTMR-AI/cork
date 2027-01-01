@@ -141,7 +141,8 @@ export function emitChecked({tree,graph},filename,options) {
 
 function emitModule(m,tree,items,imports,options,graph,mapping) {
   const header = m.header
-  const exported = new Map((header ? header.entries : [{id:'main'}]).map(e => [m.key(e.id),e.id]))
+  const publish = m.visible
+  const exported = new Map(publish ? (header ? header.entries : [{id:'main'}]).map(e => [m.key(e.id),e.id]) : [])
   const sigs = items.filter(d => d.kind === 'sig')
   const functions = new Set(items.filter(d => d.kind === 'eq' && d.params).map(d => d.id))
   const main = sigs.find(d => d.id === m.key('main'))
@@ -149,7 +150,7 @@ function emitModule(m,tree,items,imports,options,graph,mapping) {
   const adapters = items.filter(d=>d.adapter).map(d=>d.adapter)
   const hosts = tree.filter(d=>d.adapter?.host).map(d=>d.adapter)
   const hostKeys = hosts.flatMap(a=>a.methods.map(m=>[a.host,m.name]))
-  const aliases = [...functions].map(id => [graph.origins.get(id).split('.').at(-1),id])
+  const aliases = publish ? [...functions].map(id => [graph.origins.get(id).split('.').at(-1),id]) : []
   const js = ['import * as R from "./crk_runtime.js";',
     ...imports.map((dep,i) => 'import { __install as $dep'+i+' } from "./'+dep.name+'.js";'),
     'export function __install($g,$providers,checks,seen,loaders){',
@@ -167,12 +168,12 @@ function emitModule(m,tree,items,imports,options,graph,mapping) {
     'const $bindings=Object.create(null), $loaders=[];__install($g,$bindings,checks,new Set(),$loaders);',
     'export async function __load(){for(const load of $loaders)await load()}',
     ...(options.verify ? ['export {checks,$g as definitions,R as runtime};'] : []),
-    'const $entry=Object.create(null);',
-    ...aliases.map(([name,id]) => '$entry['+q(name)+']=$g['+q(id)+'];'),
-    'export const __crk=R.program($entry,'+q(aliases.map(([name]) => name))+','+(options.maxFrames ?? 1000000)+');',
+    ...(publish ? ['const $entry=Object.create(null);',
+      ...aliases.map(([name,id]) => '$entry['+q(name)+']=$g['+q(id)+'];'),
+      'export const __crk=R.program($entry,'+q(aliases.map(([name]) => name))+','+(options.maxFrames ?? 1000000)+');'] : []),
     ]
   const defs = new Map(data.map(d => [d.id,d]))
-  const types = [entryTypes,contracts('$Adapters',adapters,defs),contracts('$Host',hosts,defs,true)]
+  const types = [...(publish ? [entryTypes] : []),contracts('$Adapters',adapters,defs),contracts('$Host',hosts,defs,true)]
   const inContracts = new Set()
   function includeType(t) {
     t.args.forEach(includeType)
@@ -279,5 +280,6 @@ export function build(file, options = {}) {
   mkdirSync(out,{ recursive:true })
   for (const [name,body] of files) writeFileSync(join(out,name),body)
   const owners = options.verify ? new Map(result.chunks.flatMap(c=>c.items.map(item=>[item,c.file]))) : undefined
-  return { display:result.display, sources:result.sources, tree:result.tree, owners,sites:result.sites,path:join(out,result.name+'.js'), entry:result.entry }
+  const paths = result.chunks.map(c => join(out,c.name+'.js'))
+  return { display:result.display, sources:result.sources, tree:result.tree, owners,sites:result.sites,path:join(out,result.name+'.js'), entry:result.entry, paths }
 }

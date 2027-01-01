@@ -165,3 +165,82 @@ test('archCli rejects a missing base ref as a usage error',async()=>{
   assert.equal(result.status,2)
   assert.match(result.errors[0],/--base/)
 })
+
+test('archCli works when the source directory is the git top level',async t=>{
+  const {root,write} = fixture(t)
+  write('crk.json','{"version":1,"source":".","out":"generated"}\n')
+  write('Shared.crk','module Shared export (answer)\nanswer : Int\nanswer = 40\n')
+  write('App.crk','module App export (answer)\nanswer : Int\nanswer = 2\n')
+  git(root,['init','-q'])
+  git(root,['config','user.name','Cork Tests'])
+  git(root,['config','user.email','tests@example.invalid'])
+  git(root,['add','-A'])
+  git(root,['commit','-q','-m','base'])
+  const base = git(root,['rev-parse','HEAD'])
+  write('App.crk','module App export (answer)\nimport Shared\nanswer : Int\nanswer = Shared.answer + 2\n')
+
+  const json = await run(['arch','diff','--base',base,root,'--json'])
+  assert.equal(json.status,0)
+  assert.equal(json.errors.length,0)
+  const report = JSON.parse(json.rows[0])
+  assert.deepEqual(report.dependencies.added,['App -> Shared'])
+})
+
+test('diff reports resolved qualified sibling dependencies',()=>{
+  const base = extract({
+    'src/Billing.crk':`module Billing export (Refunds, Invoices, main)
+  module Invoices export (amount)
+    amount : Int
+    amount = 5
+  end
+  module Refunds export (total)
+    total : () -> Int
+    total() = 5
+  end
+  main : () -> Int
+  main() = Refunds.total()
+end
+`,
+  }).modules
+  const current = extract({
+    'src/Billing.crk':`module Billing export (Refunds, Invoices, main)
+  module Invoices export (amount)
+    amount : Int
+    amount = 5
+  end
+  module Refunds export (total)
+    total : () -> Int
+    total() = Invoices.amount
+  end
+  main : () -> Int
+  main() = Refunds.total()
+end
+`,
+  }).modules
+  const result = diff(base,current)
+  assert.deepEqual(result.dependencies.added,['Billing.Refunds -> Billing.Invoices'])
+})
+
+test('diff includes export, representation and dependency changes for added and removed modules',()=>{
+  const base = extract({'src/App.crk':'module App export (answer)\nanswer : Int\nanswer = 2\n'}).modules
+  const current = extract({
+    'src/App.crk':'module App export (answer)\nanswer : Int\nanswer = 2\n',
+    'src/Extra.crk':`module Extra export (T(..), answer)
+import App
+type T do C(Int) end
+answer : Int
+answer = App.answer
+`,
+  }).modules
+  const added = diff(base,current)
+  assert.deepEqual(added.modules.added,['Extra'])
+  assert.deepEqual(added.exports.added,['Extra.T','Extra.answer'])
+  assert.deepEqual(added.exposed.added,['Extra.T(..)'])
+  assert.deepEqual(added.dependencies.added,['Extra -> App'])
+
+  const removed = diff(current,base)
+  assert.deepEqual(removed.modules.removed,['Extra'])
+  assert.deepEqual(removed.exports.removed,['Extra.T','Extra.answer'])
+  assert.deepEqual(removed.exposed.removed,['Extra.T(..)'])
+  assert.deepEqual(removed.dependencies.removed,['Extra -> App'])
+})

@@ -723,3 +723,193 @@ test('a shadowed prelude function has a diagnostic and remains explicitly callab
   assert.throws(() => p.check(header+'count([1], x -> true)'),/hides Prelude.count/)
   assert.equal(await p.run(header+'count(41) + Prelude.count([1], x -> true)'),42n)
 })
+
+test('contract laws for one service run against their own provider',async t => {
+  const source = `module Contracts export (Counter, bad, good)
+service Counter do
+  read : () -> Int
+  law "reads one" for flag: Bool do
+    expect Counter.read() == 1
+  end
+end
+provider bad : Counter do
+  read() = 2
+end
+provider good : Counter do
+  read() = 1
+end
+contract Counter with Counter = bad
+contract Counter with Counter = good
+`
+  const p = project(t,{'Contracts':source})
+  const report = await verify(p.write('Contracts',source),{cases:2})
+  assert.deepEqual(report.checks.filter(c => c.name.startsWith('Counter[')).map(c => [c.name,c.status]),
+    [['Counter[bad] reads one','Failed'],['Counter[good] reads one','Exhaustive']])
+})
+
+test('sibling nested module cycles fail check with a source location',t => {
+  const billing = `module Billing export (A, B)
+module A export (f)
+  f : () -> Int
+  f() = B.g()
+end
+module B export (g)
+  g : () -> Int
+  g() = A.f()
+end
+`
+  const p = project(t,{'Billing':billing})
+  assert.throws(() => check(billing,{filename:p.write('Billing',billing),paths:[p.dir]}), e => {
+    assert.match(e.message,/^[0-9]+:[0-9]+: import cycle Billing\.A -> Billing\.B -> Billing\.A/)
+    assert.ok(Number.isInteger(e.offset))
+    return true
+  })
+})
+
+test('a type export is not a module re-export when it shares an import name',t => {
+  const p = project(t,{
+    'T':'module T export (x)\nx : Int\nx = 1\n',
+  })
+  const x = `module X export (T(..), main)
+import T
+type T do A end
+main : () -> Int
+main() = T.x
+`
+  p.write('X',x)
+  const y = `module Y export (main)
+import T
+import X (T(..))
+main : () -> Int
+main() = T.x
+`
+  check(y,{filename:p.write('Y',y),paths:[p.dir]})
+})
+
+test('nested service paths of any depth resolve behind uses',t => {
+  const billing = `module Billing export (Payments)
+  module Payments export (Gateway)
+    module Gateway export (Charge)
+      service Charge do
+        read : () -> Int
+      end
+      provider fixed : Charge do
+        read() = 42
+      end
+    end
+  end
+end
+`
+  const consumer = `module Consumer export (main)
+uses Billing.Payments
+main : () -> Int needs Billing.Payments.Gateway.Charge
+main() = Billing.Payments.Gateway.Charge.read()
+`
+  const p = project(t,{'Billing':billing})
+  check(consumer,{filename:p.write('Consumer',consumer),paths:[p.dir]})
+})
+
+test('private nested modules keep their public wrappers internal',async t => {
+  const billing = `module Billing export (Refunds, main)
+  module Internal export (rate)
+    rate : Int -> Int
+    rate(x) = x + 1
+  end
+  module Refunds export (total)
+    total : () -> Int
+    total() = Internal.rate(1)
+  end
+  main : () -> Int
+  main() = Refunds.total()
+end
+`
+  const p = project(t,{'Billing':billing})
+  const built = build(p.write('Billing',billing))
+  const internalJs = readFileSync(join(p.dir,'out/Billing.Internal.js'),'utf8')
+  const internalTypes = readFileSync(join(p.dir,'out/Billing.Internal.d.ts'),'utf8')
+  assert.doesNotMatch(internalJs,/export \{ \$export_rate/)
+  assert.doesNotMatch(internalTypes,/as rate/)
+  const api = await import(pathToFileURL(join(p.dir,'out/Billing.Internal.js')).href)
+  assert.equal(api.rate,undefined)
+  assert.equal(await (await import(pathToFileURL(built.path).href)).main(),2n)
+})
+
+test('exported signatures cannot expose a private nested type',t => {
+  const billing = `module Billing export (leak)
+  module Internal export (T(..))
+    type T do Secret end
+  end
+  leak : () -> Internal.T
+  leak() = Internal.Secret
+end
+`
+  const p = project(t,{'Billing':billing})
+  assert.throws(() => check(billing,{filename:p.write('Billing',billing),paths:[p.dir]}),
+    /public signature mentions private type Internal\.T/)
+})
+
+test('private modules can share private sibling types internally',async t => {
+  const billing = `module Billing export (Refunds, main)
+  module Money export (T(..), make)
+    type T = { amount: Int }
+    make : Int -> T
+    make(n) = { amount: n }
+  end
+  module Payments export (apply)
+    apply : () -> Money.T
+    apply() = Money.make(7)
+  end
+  module Refunds export (total)
+    total : () -> Int
+    total() = Payments.apply().amount
+  end
+  main : () -> Int
+  main() = Refunds.total()
+end
+`
+  const p = project(t,{'Billing':billing})
+  const file = p.write('Billing',billing)
+  check(billing,{filename:file,paths:[p.dir]})
+  const api = await import(pathToFileURL(build(file).path).href)
+  assert.equal(await api.main(),7n)
+})
+
+test('shared check identities are stable across unrelated import graphs',t => {
+  const p = project(t,{
+    'Shared':`module Shared export (value)
+test "shared" do expect true end
+value : () -> Int
+value() = 1
+`,
+    'Left':'module Left export ()\nimport Shared\nimport UnusedA\n',
+    'Right':'module Right export ()\nimport Shared\nimport UnusedB\n',
+    'UnusedA':'module UnusedA export ()',
+    'UnusedB':'module UnusedB export ()',
+  })
+  const left = load(readFileSync(join(p.dir,'Left.crk'),'utf8'),{filename:join(p.dir,'Left.crk'),paths:[p.dir]})
+  const right = load(readFileSync(join(p.dir,'Right.crk'),'utf8'),{filename:join(p.dir,'Right.crk'),paths:[p.dir]})
+  const shared = graph => graph.order.find(m => m.name === 'Shared').decls.find(d => d.kind === 'test')
+  assert.equal(shared(left).checkIndex,shared(right).checkIndex)
+})
+
+test('nested record visibility does not depend on sibling declaration order',async t => {
+  const billing = `module Billing export (Refunds, Internal, main)
+  module Refunds export (read)
+    read : () -> Int
+    read() = Internal.make(1).n
+  end
+  module Internal export (T(..), make)
+    type T = { n: Int }
+    make : Int -> T
+    make(n) = { n: n }
+  end
+  main : () -> Int
+  main() = Refunds.read()
+end
+`
+  const p = project(t,{'Billing':billing})
+  const file = p.write('Billing',billing)
+  check(billing,{filename:file,paths:[p.dir]})
+  const api = await import(pathToFileURL(build(file).path).href)
+  assert.equal(await api.main(),1n)
+})
