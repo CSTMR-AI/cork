@@ -1,3 +1,4 @@
+import { projectFiles } from '../examples/m3-todo/project.mjs'
 import pending from './pending.json' with { type: 'json' }
 
 export { default as baseline } from './baseline.json' with { type: 'json' }
@@ -63,6 +64,13 @@ end
   ctx.writeFiles({ 'src/Billing.crk': source(signature) })
   requireSuccess(ctx.runCork(['check', 'src/Billing.crk']), 'check changed signature')
   return ctx.runCork(['arch', 'diff', '--base', base, '--json'])
+}
+
+function checkTodo(fault) {
+  return ctx => {
+    ctx.writeFiles(projectFiles(fault))
+    return ctx.runCork(['check', '--json'])
+  }
 }
 
 export const cases = [
@@ -347,28 +355,41 @@ end
     },
   },
   {
-    // M2 already rejects the write. The M3 proof remains pending.
-    ...pendingCase('m3-todo-proof'),
+    id: 'm3-todo-clean',
     milestone: 'M3',
-    description: 'The to-do proof app uses nested modules and rejects a cross-module write to its owned table, naming the owner.',
-    execute(ctx) {
-      ctx.writeFiles({
-        'Todos.crk': `module Todos export (Store)
-  module Store export (todos_view)
-    owns table todos
-    publishes view todos_view
-  end
-end
-`,
-        'TodoSync.crk': `module TodoSync export (overwrite)
-  uses Todos.Store
-  overwrite : () -> Unit
-  overwrite() = Todos.Store.todos.write(1, false)
-end
-`,
-      })
-      return ctx.runCork(['check', '--json', 'TodoSync.crk'])
+    description: 'The unchanged to-do project checks without warnings.',
+    expected: { exitCode: 0, ok: true, diagnosticCodes: [], command: 'check', stderr: '' },
+    execute: checkTodo(),
+  },
+  {
+    id: 'm3-todo-proof',
+    milestone: 'M3',
+    description: 'TodoApp cannot overwrite a title directly, even with a correctly typed value.',
+    expected: {
+      exitCode: 1, ok: false, diagnosticCodes: ['TABLE_OWNERSHIP'], command: 'check', stderr: '',
+      diagnosticMessages: ['Todos.Store owns table todos. Only the owner may access it directly. Read through view Todos.Store.todos_view'],
     },
+    execute: checkTodo('write'),
+  },
+  {
+    id: 'm3-todo-cycle',
+    milestone: 'M3',
+    description: 'Importing TodoApp from its nested store closes an import cycle.',
+    expected: {
+      exitCode: 1, ok: false, diagnosticCodes: ['SOURCE_ERROR'], command: 'check', stderr: '',
+      diagnosticMessages: ['import cycle TodoApp -> Todos.Store -> TodoApp'],
+    },
+    execute: checkTodo('cycle'),
+  },
+  {
+    id: 'm3-todo-internals',
+    milestone: 'M3',
+    description: 'TodoApp cannot import the private title helpers.',
+    expected: {
+      exitCode: 1, ok: false, diagnosticCodes: ['SOURCE_ERROR'], command: 'check', stderr: '',
+      diagnosticMessages: ['cannot import private module Todos.Internal (owner Todos exports (Store))'],
+    },
+    execute: checkTodo('internals'),
   },
   {
     id: 'm4-currency-money',
