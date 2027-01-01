@@ -19,7 +19,7 @@ Pin a trusted compiler revision or archive. Check [download integrity](../SECURI
 
 A service in `needs` is a capability the caller must supply or pass on. For example, `needs Console` permits printing through that service. A local `with` can satisfy a requirement, so a caller may see a smaller set than an internal helper uses. A `fails` clause describes typed failures that can escape. Neither list tells you everything the JavaScript behind a provider can do.
 
-Review the [provider](services.md) and its dependencies as well as the signature. Give a pricing callback only the access it needs. Keep authorization checks close to the operation, especially when work can wait between the check and the write. This snapshot has no separate per-export service bounds. [M4, PR #31](https://github.com/CSTMR-AI/cork/pull/31) proposes them.
+Review the [provider](services.md) and its dependencies as well as the signature. Give a pricing callback only the access it needs. Keep authorization checks close to the operation, especially when work can wait between the check and the write. Check your compiler revision for the per-export service bounds described in [M4, PR #31](https://github.com/CSTMR-AI/cork/pull/31).
 
 ## Accept data through a checked boundary
 
@@ -29,7 +29,7 @@ Review the [provider](services.md) and its dependencies as well as the signature
 
 The generated [`__crk` launcher](../lang/compiler/README.md#how-execution-works) is internal to the CLI and tests. It accepts trusted language values and bypasses wrapper validation. Never route untrusted calls to it. Expose a small set of named wrappers from your host. Code with access to the generated files can still reach internal exports.
 
-Opaque records help steer Cork callers through a factory. Check the [known exceptions](guarantees.md#opaque-records) for your revision. [Issue #9](https://github.com/CSTMR-AI/cork/issues/9) reports that on `develop` at `fc34e15`, decoding an error union carrying an opaque record could bypass the factory. The M4 branch rejects the declaration as of `79cd181`. That change is outside this snapshot.
+Opaque records help steer Cork callers through a factory. Check the [known exceptions](guarantees.md#opaque-records) for your revision. [Issue #9](https://github.com/CSTMR-AI/cork/issues/9) reports a way to bypass the factory through error decoding. On `develop` at `fc34e15`, a consumer could declare an error carrying an opaque record and decode an error union to obtain that record. M4 rejects that declaration as of `79cd181`.
 
 ## Review adapters separately
 

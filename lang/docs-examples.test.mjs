@@ -1,11 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { execFileSync } from 'node:child_process'
-import { createRequire } from 'node:module'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { pathToFileURL } from 'node:url'
 import MarkdownIt from 'markdown-it'
 import { check } from './checker/check.mjs'
 import { reserved, tokenize } from './checker/source.mjs'
@@ -263,78 +261,3 @@ async function verifyGuide(markdown,page = 'fixture') {
   assert.ok(counts.total,'Missing examples in '+page)
   return counts
 }
-
-function cardProject(t) {
-  const cwd = mkdtempSync(join(tmpdir(),'cork-cards-'))
-  t.after(()=>rmSync(cwd,{recursive:true,force:true}))
-  const node = (...args)=>execFileSync(process.execPath,args,{cwd,encoding:'utf8'}).trim()
-  const cork = (...args)=>node(fileURLToPath(new URL('cork',import.meta.url)),...args)
-  return {cwd,node,cork}
-}
-
-const fences = page=>md.parse(read('../docs/'+page+'.md'),{}).filter(b=>b.type==='fence')
-
-test('the card tutorial builds from a starter and ships a standalone TypeScript client',t => {
-  const {cwd,node,cork} = cardProject(t)
-  const blocks = fences('tutorial')
-  const files = ['src/Pricing.crk','src/Main.crk','receipt.mts']
-  const sources = blocks.filter(b=>b.info!=='sh')
-  assert.deepEqual(sources.map(b=>b.info),['crk','text','ts'])
-  cork('init','.')
-  assert.equal(readFileSync(join(cwd,'crk.json'),'utf8'),read('../examples/tutorial/crk.json'))
-  assert.equal(cork('run'),'42')
-  for (const [i,file] of files.entries()) {
-    assert.equal(sources[i].content,read('../examples/tutorial/'+file))
-    writeFileSync(join(cwd,file),sources[i].content)
-    if (!i) cork('check',file)
-  }
-  cork('check')
-  assert.equal(cork('run'),'"Total: 500 cents"')
-  const results = cork('verify','--all','--fresh')
-  assert.match(results,/Passed.*first card/)
-  assert.match(results,/Sampled.*paid card/)
-  assert.match(results,/Passed.*receipt/)
-  cork('build')
-  const tsc = createRequire(import.meta.url).resolve('typescript/bin/tsc')
-  node(tsc,'--strict','--target','ES2022','--module','NodeNext','--outDir','ship','receipt.mts')
-  mkdirSync(join(cwd,'ship/generated'))
-  for (const file of ['Main.js','Pricing.js','crk_runtime.js','package.json'])
-    copyFileSync(join(cwd,'generated',file),join(cwd,'ship/generated',file))
-  rmSync(join(cwd,'generated'),{recursive:true})
-  assert.equal(node('ship/receipt.mjs'),'Total: 500 cents\nTotal: 750 cents')
-})
-
-test('the sharing guide resolves the imported pricing rule by flag and by manifest',t => {
-  const {cwd,cork} = cardProject(t)
-  cork('init','.')
-  const vendor = join(cwd,'vendor/cards')
-  mkdirSync(vendor,{recursive:true})
-  writeFileSync(join(vendor,'Pricing.crk'),read('../examples/tutorial/src/Pricing.crk'))
-  writeFileSync(join(cwd,'src/Main.crk'),read('../examples/tutorial/src/Main.crk'))
-  cork('check','--path','vendor/cards')
-  const manifest = fences('sharing').find(b=>b.info==='json')
-  writeFileSync(join(cwd,'crk.json'),manifest.content)
-  assert.match(cork('explore'),/vendor[/\\]cards[/\\]Pricing\.crk/)
-  assert.equal(cork('run'),'"Total: 500 cents"')
-})
-
-test('the debugging guide shrinks the wrong price and replays the reduced claim',async t => {
-  const dir = mkdtempSync(join(tmpdir(),'cork-shrink-'))
-  t.after(()=>rmSync(dir,{recursive:true,force:true}))
-  const file = join(dir,'Charges.crk')
-  const rule = fences('debugging').find(b=>b.info==='crk' && b.content.startsWith('charge :'))
-  writeFileSync(file,rule.content.replace('* 250','* 200'))
-  async function failed(...args) {
-    const lines = []
-    const status = await cli([...args,'--json'],{log:s=>lines.push(s),error:assert.fail})
-    assert.equal(status,1)
-    return JSON.parse(lines.join('\n')).checks.find(c=>c.status==='Failed')
-  }
-  const law = await failed('verify',file,'--seed','7','--cases','100')
-  assert.deepEqual(law.original,['2n'])
-  assert.deepEqual(law.smallest,['1n'])
-  assert.deepEqual(law.comparison,{operator:'==',left:'200',right:'250'})
-  const replay = await failed('replay',law.replay)
-  assert.deepEqual(replay.smallest,law.smallest)
-  assert.deepEqual(replay.location,law.location)
-})

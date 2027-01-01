@@ -89,17 +89,20 @@ Save `server.mjs` at the project root. This small server returns one fixed order
 import { createServer } from 'node:http'
 import { receipt } from './generated/Main.js'
 
-createServer((request, response) => {
+const server = createServer((request, response) => {
   response.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' })
   response.end(receipt(3n))
-}).listen(8080, '127.0.0.1')
+})
+server.listen(Number(process.env.PORT ?? 8080), '127.0.0.1', () => {
+  console.log(`http://127.0.0.1:${server.address().port}/`)
+})
 ~~~
 
 ~~~sh
 node server.mjs
 ~~~
 
-Open http://127.0.0.1:8080/ to see the receipt. Stop with Ctrl+C. Ship `server.mjs` and `generated/` with its JavaScript and `package.json` marker. No Vite or React install is needed for this server.
+Open the printed URL (http://127.0.0.1:8080/ by default) to see the receipt. If the port is busy, set `PORT=0` to let Node pick a free port. Stop with Ctrl+C. Ship `server.mjs` and `generated/` with its JavaScript and `package.json` marker. No Vite or React install is needed for this server.
 
 ## Load ES modules from CommonJS
 
