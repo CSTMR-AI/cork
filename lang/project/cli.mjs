@@ -4,6 +4,8 @@ import { main as frontend } from '../checker/cli.mjs'
 import { project, init, plan, summary, moduleCount, checkedText } from './project.mjs'
 import { buildProject } from './build.mjs'
 import { doctor } from './doctor.mjs'
+import { moduleCards, cardText } from './card.mjs'
+import { diagnostic } from '../checker/diagnostics.mjs'
 import { fanInWarnings } from './arch.mjs'
 
 const commands = new Set(['build','check','roundtrip','run','verify'])
@@ -35,13 +37,17 @@ function parseArgs([command,...args]) {
     } else if (!arg.startsWith('-')) positional.push(arg)
     else throw new Error('unexpected argument '+arg)
   }
+  if (command === 'card' && positional.length === 1 &&
+      /^[A-Z]\w*(?:\.[A-Z]\w*)*$/.test(positional[0]) &&
+      (target || !statSync(positional[0],{throwIfNoEntry:false})?.isDirectory()))
+    options.module = positional.pop()
   if (positional.length > 1 || (target && positional.length)) throw new Error('expected one project')
   return {target:target || positional[0],options,forwarded}
 }
 
 // Preserve the existing explicit file commands including multi-file checks.
 export function isProject([command,...args]) {
-  if (command === 'init' || command === 'doctor') return true
+  if (command === 'init' || command === 'doctor' || command === 'card') return true
   if (!commands.has(command)) return false
   let entry
   while (args.length) {
@@ -96,6 +102,12 @@ export async function projectCli(argv,output,execute) {
         seen.add(m.file)
       }
     }
+    if (command === 'card') {
+      const result = moduleCards(data,options.module)
+      output.log(json ? JSON.stringify(result) : cardText(result))
+      if (!json) for (const warning of result.warnings) output.error(warning.message)
+      return 0
+    }
     const result = summary(data)
     const warnings = command === 'check' ? fanInWarnings(data.moduleGraph || []) : []
     if (command === 'check') result.warnings = warnings
@@ -142,6 +154,10 @@ export async function projectCli(argv,output,execute) {
     return 0
   } catch (error) {
     output.error((error.file ? error.file+':' : '')+error.message,error)
+    if (command === 'card' && !json) {
+      const issue = diagnostic(error.message,error.file,command,1,error)
+      output.error(issue.code+' · '+issue.suggestion)
+    }
     return error instanceof SyntaxError ? 1 : 2
   }
 }

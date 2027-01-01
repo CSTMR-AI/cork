@@ -37,7 +37,7 @@ const expectedCases = [
   ['m4-valid-capabilities', 'M4', false],
   ['m4-pure-export', 'M4', false],
   ['m4-convert-money', 'M4', false],
-  ['m5-module-cards', 'M5', true],
+  ['m5-module-cards', 'M5', false],
 ]
 
 function sink() {
@@ -91,9 +91,9 @@ const ownership = cases.find(entry => entry.id === 'm2-table-ownership')
 const todo = cases.find(entry => entry.id === 'm3-todo-proof')
 const catchall = cases.find(entry => entry.id === 'm1-catchall-warning')
 
-function compilerResult({ exitCode, ok, diagnosticCodes, diagnosticMessages, command, stderr }, overrides = {}) {
+function compilerResult({ exitCode, ok, diagnosticCodes, diagnosticMessages, command, stderr, cards, revision }, overrides = {}) {
   const diagnostics = diagnosticCodes.map((code, i) => ({ code, message: diagnosticMessages?.[i] ?? 'test diagnostic' }))
-  const stdout = JSON.stringify({ command, status: exitCode, ok, diagnostics, ...overrides })
+  const stdout = JSON.stringify({ command, status: exitCode, ok, diagnostics, cards, revision, ...overrides })
   return normalizeProcessResult({ status: exitCode, stdout, stderr })
 }
 
@@ -125,15 +125,16 @@ test('m1-catchall-warning rejects even an unrelated warning on a clean exit', as
 
 for (const [id, pin] of [
   ['m1-arch-diff', { exitCode: 0, ok: true, diagnosticCodes: [], command: 'arch', stderr: '' }],
-  ['m5-module-cards', { exitCode: 2, ok: false, diagnosticCodes: ['COMMAND_ERROR'], command: 'card', stderr: '' }],
+  ['m5-module-cards', { exitCode: 0, ok: true, diagnosticCodes: [], command: 'card', stderr: '' }],
 ]) {
   test(id + ' rejects exit 2 COMMAND_ERROR substituted from check', async () => {
     const entry = cases.find(entry => entry.id === id)
     const wrong = { exitCode: 2, ok: false, diagnosticCodes: ['COMMAND_ERROR'], command: 'check', stderr: '' }
     const { actual } = await assertMismatch(entry, compilerResult(wrong))
     assert.deepEqual(actual, wrong)
-    assert.deepEqual(entry.expected, pin)
-    assert.equal((await runInjectedCases([entry], () => compilerResult(pin))).status, 0)
+    const {cards,revision,...tuple} = entry.expected
+    assert.deepEqual(tuple, pin)
+    assert.equal((await runInjectedCases([entry], () => compilerResult(entry.expected))).status, 0)
   })
 }
 
@@ -144,7 +145,7 @@ test('every case has one exact pin and the pending manifest covers only pending 
     assert.ok(description.length > 0, id)
     assert.equal(typeof execute, 'function', id)
     if (Object.hasOwn(pending, id)) assert.deepEqual(expected, pending[id], id)
-    const { diagnosticMessages, ...required } = expected
+    const { diagnosticMessages, cards, revision, ...required } = expected
     assert.deepEqual(Object.keys(required).sort(), ['command', 'diagnosticCodes', 'exitCode', 'ok', 'stderr'], id)
     if (Object.hasOwn(expected, 'diagnosticMessages')) {
       assert.ok(Array.isArray(diagnosticMessages), id)
@@ -241,10 +242,11 @@ test('M3 rejects changes to each of the three fault messages', async () => {
 for (const mode of ['default', 'strict']) {
   const args = mode === 'strict' ? ['--strict'] : []
   const narrow = cases.find(entry => entry.id === 'm4-narrow-capabilities')
-  const cards = cases.find(entry => entry.id === 'm5-module-cards')
+  // Exercise pending handling independently of the live milestone inventory.
+  const pendingControl = { ...narrow, id:'pending-control', milestone:'test', pending:true }
 
   test(mode + ' reports matching pending pins separately from passes', async () => {
-    const { status, report } = await runInjectedCases([ownership, todo, narrow, cards],
+    const { status, report } = await runInjectedCases([ownership, todo, narrow, pendingControl],
       entry => compilerResult(entry.expected), args)
     assert.equal(status, mode === 'strict' ? 1 : 0)
     assert.equal(report.exitCode, status)
@@ -256,13 +258,13 @@ for (const mode of ['default', 'strict']) {
     assert.match(text, /^PASS \[M2\] m2-table-ownership/m)
     assert.match(text, /^PASS \[M3\] m3-todo-proof/m)
     assert.match(text, /^PASS \[M4\] m4-narrow-capabilities/m)
-    assert.match(text, /^PENDING \(pin matched\) \[M5\] m5-module-cards/m)
-    assert.doesNotMatch(text, /^PASS \[M5\]/m)
+    assert.match(text, /^PENDING \(pin matched\) \[test\] pending-control/m)
+    assert.doesNotMatch(text, /^PASS \[test\]/m)
     assert.match(text, /Summary: 4 cases - 3 passed - 0 failed - 1 pending/)
   })
 
   test(mode + ' fails changed pending pins and non-pending mismatches', async () => {
-    for (const entry of [ownership, todo, narrow, cards]) {
+    for (const entry of [ownership, todo, narrow, pendingControl]) {
       const { status, report } = await runInjectedCases([entry],
         item => compilerResult({ ...item.expected, stderr: 'changed' }), args)
       assert.equal(status, 1)
@@ -290,7 +292,7 @@ test('JSON and human reports show both tuples for a mismatch', async () => {
   assert.match(text, /OTHER/)
 })
 
-test('strict mode blocks only the outstanding module card case', async () => {
+test('strict mode accepts all active milestones', async () => {
   const money = cases.find(entry => entry.id === 'm4-currency-money')
   assert.deepEqual(money.expected.diagnosticCodes, ['TYPE_MISMATCH'])
   assert.equal(money.gap, undefined)
@@ -298,19 +300,11 @@ test('strict mode blocks only the outstanding module card case', async () => {
   const { status, report } = await runInjectedCases(cases, matching)
   assert.equal(status, 0)
   assert.equal(report.ok, true)
-  assert.deepEqual(report.summary, { total: 25, passed: 24, failed: 0, pending: 1, knownGaps: 0, runnerErrors: 0 })
+  assert.deepEqual(report.summary, { total: 25, passed: 25, failed: 0, pending: 0, knownGaps: 0, runnerErrors: 0 })
   const text = formatReport(report)
-  assert.match(text, /Pending/)
-  assert.doesNotMatch(text, /Known gaps/)
-  for (const entry of cases.filter(entry => entry.pending)) {
-    const strict = await runInjectedCases([entry], matching, ['--strict'])
-    assert.equal(strict.status, 1)
-    assert.equal(strict.report.mode, 'strict')
-    assert.equal(strict.report.expectationsMet, true)
-    assert.equal(strict.report.ok, false)
-  }
-  const active = cases.filter(entry => !entry.pending && !entry.gap)
-  assert.equal((await runInjectedCases(active, matching, ['--strict'])).status, 0)
+  assert.doesNotMatch(text, /Pending|Known gaps/)
+  assert.match(text, /^PASS \[M5\] m5-module-cards/m)
+  assert.equal((await runInjectedCases(cases, matching, ['--strict'])).status, 0)
   await assertMismatch(money, compilerResult(ownership.expected))
 })
 
@@ -370,4 +364,17 @@ test('CLI rejects unknown options', async () => {
   const stderr = sink()
   assert.equal(await main(['--unknown'], { stdout: sink(), stderr }), 2)
   assert.match(stderr.read(), /unknown option/)
+})
+
+test('M5 pins the complete Billing card including opaque visibility and revision',async ()=>{
+  const entry = cases.find(item=>item.id === 'm5-module-cards')
+  const {expected} = entry
+  assert.equal(expected.command,'card')
+  assert.equal(expected.exitCode,0)
+  assert.equal(expected.cards[0].module,'Billing')
+  assert.match(expected.revision,/^[a-f0-9]{64}$/)
+  assert.deepEqual(expected.cards[0].facts.data.types,[{name:'Money',visibility:'opaque'}])
+  for (const change of [{cards:[]},{cards:[{...expected.cards[0],representation:'Money(Int)'}]},
+    {revision:'wrong'},{command:'check'},{cards:undefined}])
+    await assertMismatch(entry,compilerResult(expected,change))
 })

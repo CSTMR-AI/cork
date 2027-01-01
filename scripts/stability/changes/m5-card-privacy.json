@@ -1,0 +1,13 @@
+[
+  {
+    "class": "B",
+    "decision_sections": [],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "Keep the new card command read-only in an opt-in feedback session. Withhold private module names in card warnings and allow requesting a public dependency by name outside the source directory.",
+    "evidence": "A synthetic observer wrote one event for card before the fix and now writes none. Five clients of a private Core still trigger CATCHALL_WARNING. Only the card hides its name. A project importing bundled Money can request its card without exposing fields.",
+    "migration": "No action required. The check command still identifies the module in its warning.",
+    "rollback": "Revert to the prior compiler pin and inspect dependencies with explore.",
+    "regression": "lang/project/card.test.mjs and lang/feedback/feedback.test.mjs"
+  }
+]

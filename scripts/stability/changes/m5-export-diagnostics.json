@@ -1,0 +1,13 @@
+[
+  {
+    "class": "C",
+    "decision_sections": [62],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "Refine which diagnostic takes precedence for rejected bounded exports. Check concrete union members in the error namespace and distinguish forwarding operations when closing recursive dictionary calls.",
+    "evidence": "At 4640f0c the concrete Lookup(Maybe(Errors(Bad))) case reported MISSING_EFFECT and the correlated recursive push reported CAPABILITY_EXCEEDED. They now report CAPABILITY_EXCEEDED and MISSING_EFFECT respectively. The pure controls still check. The develop comparison retains 512 rejections, 360 accepted fixtures, six controls and 135 bounded variants.",
+    "migration": "No source change. Update expectations for the primary error on these invalid programs.",
+    "rollback": "Restore the previous compiler pin and diagnostic expectations.",
+    "regression": "lang/compiler/capabilities.test.mjs"
+  }
+]

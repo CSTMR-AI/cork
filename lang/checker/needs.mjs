@@ -1,5 +1,5 @@
 import { appendAll } from './arrays.mjs'
-import { dictionary } from './interfaces.mjs'
+import { dictionary, givenEntry } from './interfaces.mjs'
 import { evaluateGoals, foldType } from './types.mjs'
 
 // Follow the proofs attached to references and operators by instances.finish.
@@ -34,6 +34,29 @@ export function inferNeeds(bodies,algebra,bounds) {
       },memo)
     }
 
+    // A wrapper can permute operations as it forwards to its prerequisites.
+    // Partition growing dictionaries by the implementations reachable from
+    // each operation before tying a recursive knot. Otherwise two uses of
+    // the same dictionary can independently choose different wrapper depths.
+    // Sets of method identities are finite even when argument types grow.
+    const methodIds = new Map()
+    function dispatch(impl,dependencies) {
+      if (!impl) return
+      const targets = new Map()
+      for (const [op,sig] of impl.signatures) {
+        if (!methodIds.has(sig)) methodIds.set(sig,methodIds.size)
+        const reached = new Set([methodIds.get(sig)])
+        for (const {callee,node} of bodies.get(sig)?.calls || []) {
+          const proof = node?.proofs?.[0]
+          if (!ops.has(callee) || !proof?.given) continue
+          const child = givenEntry(proof,dependencies)
+          for (const id of child?.targets?.get(callee) || []) reached.add(id)
+        }
+        targets.set(op,[...reached].sort((a,b)=>a-b))
+      }
+      return targets
+    }
+
     // Each export has its own table. A proof site can be instantiated
     // many times, including with arguments absent from its prerequisites.
     function bind(proof,given,vars) {
@@ -43,8 +66,11 @@ export function inferNeeds(bodies,algebra,bounds) {
         const instances = entries.get(site)
         const type = resolution && typeKey(resolution.t,vars,memo)
         const key = JSON.stringify([type?.id,ids(dependencies)])
-        if (!instances.has(key))
-          instances.set(key,{id:next++,site,type,dependencies,impl:resolution?.impl,rule:resolution?.rule})
+        if (!instances.has(key)) {
+          const targets = dispatch(resolution?.impl,dependencies)
+          instances.set(key,{id:next++,site,type,dependencies,impl:resolution?.impl,rule:resolution?.rule,
+            targets,profile:targets && JSON.stringify([...targets])})
+        }
         return instances.get(key)
       })
     }
@@ -70,7 +96,7 @@ export function inferNeeds(bodies,algebra,bounds) {
 
     function extendsEntry(entry,prior) {
       return entry === prior || (entry?.type && prior?.type && entry.site === prior.site &&
-        entry.type !== prior.type && evaluateGoals(embeds,entry.type,prior.type))
+        entry.profile === prior.profile && entry.type !== prior.type && evaluateGoals(embeds,entry.type,prior.type))
     }
 
     // Only close a polymorphically recursive call when the entire argument

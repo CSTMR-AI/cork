@@ -28,7 +28,8 @@ export async function cli(argv,output = console) {
     return watch(argv.slice(1),output,cli)
   }
   if (argv[0]==='feedback') return (await import('../feedback/cli.mjs')).feedbackCli(argv.slice(1),output)
-  if (process.env.CORK_FEEDBACK_SESSION) {
+  // Card promises a read-only snapshot even when a local observer is active.
+  if (argv[0] !== 'card' && process.env.CORK_FEEDBACK_SESSION) {
     const observer = await import('../feedback/observe.mjs').catch(()=>null)
     if (observer) return observer.observe(argv,output,dispatch)
   }

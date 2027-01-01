@@ -16,7 +16,7 @@
     "rejects_previously_accepted_programs": false,
     "changes_runtime_behaviour_of_accepted_programs": false,
     "impact": "The home page uses the same milestone availability for the preview and milestone badges.",
-    "evidence": "The preview previously showed both Available today and Planned. It now shows Available today alongside M0 through M4, while M5 stays Planned.",
+    "evidence": "The preview previously showed both Available today and Planned. It now shows only Available today, consistent with M0 through M5 in the development roadmap.",
     "migration": "Rebuild the documentation site. No application changes are needed.",
     "rollback": "Restore the previous documentation bundle.",
     "regression": "site/test.mjs"

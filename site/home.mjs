@@ -3,11 +3,11 @@ import { codeBox, escape, icon, highlight, copyButton } from './markup.mjs'
 import { previewLesson } from '../lang/playground/build.mjs'
 import { guideStart, libraryStart } from './pages.mjs'
 
-const availableThrough = 4
+const availableThrough = 5
 
-function statusBadge(milestone) {
+function statusBadge(milestone, label='Available today') {
   return milestone<=availableThrough
-    ? '<span class="status available">Available today</span>'
+    ? `<span class="status available">${escape(label)}</span>`
     : '<span class="status planned">Planned</span>'
 }
 
@@ -21,7 +21,7 @@ const questions = [
   ['I already use TypeScript. Why add Cork?',
     'TypeScript teams can use branded types and lint rules to enforce boundaries. Cork lets you declare module dependencies and table ownership in the program so the compiler can check them. Try one rule first and compare. <a href="docs/why-cork.html">Compare the trade-offs</a>.'],
   ['When are module ownership and architecture diffs shipping?',
-    'The <code>develop</code> branch includes nested and private modules, declared dependencies, <code>cork arch diff</code>, owned tables, narrow capabilities and currency-typed money. Try the <a href="docs/examples.html">to-do proof app</a> and check the <a href="docs/modules.html#what-to-review-by-hand">limits of architecture diffs</a>. These features are unreleased. Module cards are planned.'],
+    'The <code>develop</code> branch includes nested and private modules, declared dependencies, <code>cork arch diff</code>, owned tables, narrow capabilities and currency-typed money. Try the <a href="docs/examples.html">to-do proof app</a> and check the <a href="docs/modules.html#what-to-review-by-hand">limits of architecture diffs</a>. Read a <a href="docs/modules.html#read-a-module-card">module card</a> before editing a caller. These features are unreleased.'],
   ['Will my team need to rewrite the app?',
     'Keep the UI, framework, SDKs and deployment. Import one generated module and compare its output with the existing implementation. <a href="docs/adoption.html">Try a reversible adoption</a>.'],
   ['Can I use this with a coding agent?',
@@ -87,7 +87,7 @@ export function home(version,total) {
       </div>
       <div class="status-card">
         ${milestoneHeading(5,'Module cards')}
-        <p>The proposed <code>cork card</code> would summarise a module’s interface, owned data, dependencies and capabilities.</p>
+        <p>Use <code>cork card</code> to read a module’s public interface, owned data, dependencies and capabilities alongside declared checks and comments.</p>
       </div>
     </div>
     <a id="cta-docs" class="under" href="docs/roadmap.html">See the full roadmap</a>
@@ -131,7 +131,7 @@ export function home(version,total) {
     <div class="explain">
       <div><h3>Boundaries ${statusBadge(1)}</h3><p>Explicit exports, private inner modules and declared dependencies limit imports. The checker rejects cycles across nested modules.</p></div>
       <div><h3>Ownership ${statusBadge(2)}</h3><p>One module owns each table. Other modules can read through views the owner publishes. A rejected write names the owner.</p></div>
-      <div><h3>Protected decisions <span class="status available">Opaque types today</span></h3><p>Direct record construction outside billing fails. A caller can still construct an opaque record by <a class="under" href="https://github.com/CSTMR-AI/cork/issues/9">decoding an error payload</a>.</p></div>
+      <div><h3>Protected decisions ${statusBadge(availableThrough,'Opaque types today')}</h3><p>Direct record construction outside billing fails. A caller can still construct an opaque record by <a class="under" href="https://github.com/CSTMR-AI/cork/issues/9">decoding an error payload</a>.</p></div>
     </div>
     <a class="under" href="docs/why-cork.html">Read the full argument</a>
   </section>
