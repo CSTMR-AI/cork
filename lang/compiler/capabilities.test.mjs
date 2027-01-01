@@ -317,3 +317,88 @@ import ${from} (main)`
   assert.equal(await cli(['run',filename],{log:s=>output.push(s),error:assert.fail}),0)
   assert.deepEqual(output,['42'])
 })
+
+const viaInterface = `module App export (pay needs ())
+owns table refunds
+interface Lookup(a) do
+  find : a -> Maybe(Int)
+end
+implement Lookup(Int) do
+  find(id) = lookup(id)
+end
+lookup : Int -> Maybe(Int)
+lookup(id) = refunds.read(id)
+pay : Int -> Maybe(Int)
+pay(id) = find(id)`
+
+function omittedLookup(source) {
+  for (const grant of ['', ' needs Database'])
+    assert.throws(()=>check(source.replace(' needs ()',grant)),e=>
+      e.details?.code === 'MISSING_EFFECT' && /lookup omits needs Database/.test(e.message))
+  exceeded(source,/pay requires Database, .*\(none\)/)
+  check(source.replace('refunds.read(id)','Some(id)'))
+}
+
+test('selected interface implementations propagate direct and transitive needs',()=>{
+  omittedLookup(viaInterface)
+  const direct = viaInterface.replace('find(id) = lookup(id)','find(id) = refunds.read(id)')
+    .replace('lookup(id) = refunds.read(id)','lookup(id) = Some(id)')
+  exceeded(direct,/pay requires Database, .*\(none\)/)
+  const other = viaInterface.replace('pay(id) = find(id)','pay(id) = find("ok")')+`
+implement Lookup(Text) do
+  find(text) = None
+end`
+  assert.throws(()=>check(other),e=>e.details?.code === 'MISSING_EFFECT')
+})
+
+test('provider equations propagate through helpers and selected interface methods',()=>{
+  const provider = viaInterface.replace('pay(id) = find(id)',`pay(id) = with Store = disk do Store.read(id) end
+service Store do read : Int -> Maybe(Int) end
+provider disk : Store do read(id) = find(id) end`)
+  omittedLookup(provider.replace('read(id) = find(id)','read(id) = lookup(id)'))
+  omittedLookup(provider)
+})
+
+test('interface dispatch follows inferred types through aliases and constraints',()=>{
+  omittedLookup(viaInterface.replace('pay(id) = find(id)',`pay(id) = do
+  alias: Int -> Maybe(Int) = find
+  alias(id)
+end`))
+  omittedLookup(viaInterface.replace('pay(id) = find(id)',`pay(id) = fetch(id)
+fetch : a -> Maybe(Int) given Lookup(a)
+fetch(id) = find(id)`))
+})
+
+test('a different operation on the same implementation does not use the omitted service',()=>{
+  const source = viaInterface.replace('find :','empty_result : a -> Maybe(Int)\n  find :')
+    .replace('find(id) =','empty_result(id) = None\n  find(id) =')
+    .replace('pay(id) = find(id)','pay(id) = empty_result(id)')
+  assert.throws(()=>check(source),e=>e.details?.code === 'MISSING_EFFECT')
+})
+
+test('an unused constraint does not call an implementation',()=>{
+  const source = viaInterface.replace('pay(id) = find(id)',`pay(id) = fetch(id)
+fetch : a -> Maybe(Int) given Lookup(a)
+fetch(id) = None`)
+  assert.throws(()=>check(source),e=>e.details?.code === 'MISSING_EFFECT')
+})
+
+test('local supplies discharge inferred implementation needs inside a generic helper',()=>{
+  const source = viaInterface.replace('owns table refunds',`service Store do read : Int -> Maybe(Int) end
+provider disk : Store do read(id) = Some(id) end`)
+    .replace('refunds.read(id)','Store.read(id)')
+    .replace('pay(id) = find(id)',`pay(id) = fetch(id)
+fetch : a -> Maybe(Int) given Lookup(a)
+fetch(id) = with Store = disk do find(id) end`)
+  assert.throws(()=>check(source),e=>e.details?.code === 'MISSING_EFFECT')
+  exceeded(source.replace('with Store = disk do find(id) end','find(id)'),/pay requires Store, .*\(none\)/)
+})
+
+test('an implementation can forward a constraint on its type argument',()=>{
+  const source = viaInterface.replace('pay(id) = find(id)',`pay(id) = find(Wrapped(id))
+type Wrapper(a) do Wrapped(a) end
+implement Lookup(Wrapper(a)) given Lookup(a) do
+  find(Wrapped(id)) = find(id)
+end`)
+  omittedLookup(source)
+})

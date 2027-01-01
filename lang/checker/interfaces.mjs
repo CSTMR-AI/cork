@@ -98,16 +98,20 @@ export function instances(items, arities, data, errors) {
     }
     explicit.set(key,{...d,slots})
   }
-  for (const d of explicit.values()) {
+  const dispatch = new Map()
+  for (const [key,d] of explicit) {
     const iface = get(d.id,d)
     for (const p of iface.parents) {
       if (!explicit.has(keyOf(p.id,d.head)) && !builtin(p.id,d.head)) error(d,'missing parent ' + p.id)
     }
     const ops = signatures(iface)
+    const targets = new Map()
+    dispatch.set(key,targets)
     for (const eq of d.methods) if (!ops.some(m => m.id === eq.id)) error(eq,'unexpected operation')
     for (const op of ops) {
       const sig = { ...op, type:specialize(op.type,iface.variable,d.head),
         requirements:[...d.requirements,...op.requirements], implementation:true, line:d.line }
+      targets.set(op.id,sig)
       methods.push([sig,d.methods.filter(eq => eq.id === op.id)])
     }
   }
@@ -186,8 +190,48 @@ export function instances(items, arities, data, errors) {
     for (const p of get(id,pos).parents) need(p.id,t)
     return { key, arguments:t.args.map(show), dependencies }
   }
-  function request(node,ctx,id,t,operation) {
-    requests.push({ node, assumptions:ctx.given || [], id,t,operation })
+  function request(node,ctx,id,t,operation,parameter) {
+    requests.push({ node, assumptions:ctx.given || [], id,t,operation,parameter, caller:ctx.owner, supplies:ctx.supplies })
+  }
+  // Resolve operation uses after inference. Follow a generic parameter
+  // through forwarded constraints at this instantiation only, so neither
+  // unused methods nor other instances acquire the caller's bound.
+  function implementationCalls(recordCall) {
+    const uses = new Map()
+    for (const r of requests) {
+      if (!uses.has(r.caller)) uses.set(r.caller,[])
+      uses.get(r.caller).push(r)
+    }
+    const nodes = new Map(), work = []
+    function connect(r,t,caller) {
+      t = resolve(t)
+      if (value(t)) return
+      // Keep supplies on their original edges. Recursive forwarding
+      // revisits the same request with the same inferred type.
+      if (!nodes.has(t)) nodes.set(t,new Map())
+      const byRequest = nodes.get(t)
+      if (!byRequest.has(r)) {
+        const node = {r,t}
+        byRequest.set(r,node)
+        work.push(node)
+      }
+      recordCall(byRequest.get(r),r.supplies,caller)
+    }
+    for (const r of requests) if (r.caller) connect(r,r.t,r.caller)
+    for (const node of work) {
+      const {r,t} = node
+      const key = keyOf(r.id,t)
+      const sig = dispatch.get(key)?.get(r.operation)
+      if (sig) recordCall(sig,null,node)
+      for (const use of uses.get(sig || r.operation) || []) {
+        const param = resolve(use.t).name
+        if (sig) {
+          // Implementation constraints refer to smaller head arguments.
+          const i = explicit.get(key).slots.findIndex(s=>s.name === param)
+          if (i >= 0 && t.args[i]) connect(use,t.args[i],node)
+        } else if (param === r.parameter && implies(r.id,use.id)) connect(use,t,node)
+      }
+    }
   }
   function descriptor(t) {
     t = resolve(t)
@@ -201,5 +245,5 @@ export function instances(items, arities, data, errors) {
       evidence.push({ line:r.node.line, operation:r.operation, ...proof })
     }
   }
-  return { methods, operations, request, finish, evidence, validate }
+  return { methods, operations, request, implementationCalls, finish, evidence, validate }
 }
