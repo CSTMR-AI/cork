@@ -625,9 +625,9 @@ At the preview 3 pin, a flat module exporting `Secret, Tag(..)` with
 `opaque type Secret = { amount: Int }` and `type Tag do Secret end` let a
 caller return `{ amount: 42 }` as `Billing.Secret`. Enforcing §3.2 rejects
 this previously accepted program. The affected project count is unknown.
-Keep this correction on the M1 development branch pending maintainer
-review of migration and support. Do not release it as a compatible update
-to preview 3. Existing pins remain available while users
+The architecture owner approved this rejection for the breaking preview
+in the [hidden record decision](../scripts/stability/decisions/hidden-records.json).
+Keep the previous pin while callers
 [move access into the owner](../docs/migration.md#move-hidden-record-access-into-the-defining-module)
 and verify both versions. Restore the prior source, pin and output together
 for rollback.
@@ -668,3 +668,23 @@ Views follow the existing rule for functions. An export does not bring a
 name into the child’s scope or permit an import cycle. The underlying table
 stays private to its owner (§6.4).
 See [issue #13](https://github.com/CSTMR-AI/cork/issues/13).
+
+## 60. Require unique short service keys at startup (class D)
+
+A full key for one provider used to leave the short key available to
+another provider with the same service name. Resolve uniqueness across
+the entire supply, including transitive dependencies (§9.3). Both mixed
+forms now reject at startup. The [service key decision](../scripts/stability/decisions/service-keys.json)
+covers this change for the breaking preview.
+[Qualify both keys](../docs/migration.md#qualify-colliding-service-keys)
+and test dispatch to each provider.
+
+## 61. Preserve falsy host defects (class E)
+
+A callback that threw null could let a call return success. Track the
+presence of a defect separately from its value (§7.1). Reject the call
+with CrkDefect and preserve the original cause. Keep typed failures on
+their existing Result channel. The [host defect decision](../scripts/stability/decisions/thrown-null.json)
+isolates the two runtime behaviours in separately pinned deployments.
+[Handle rejected application calls](../docs/migration.md#handle-rejected-application-calls)
+before upgrading.
