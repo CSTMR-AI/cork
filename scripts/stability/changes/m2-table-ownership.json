@@ -1,0 +1,18 @@
+[
+  {
+    "class": "C",
+    "impact": "Opt-in owned tables, read-only views, migrations and named transactions extend the checker and generated runtime. Previously owns table refunds failed to parse. It now grants only the declaring module access to refunds.write, and a foreign call identifies the owner and published view. Existing identifiers such as transaction and user-defined Database services retain their meanings.",
+    "evidence": "The unchanged m2-table-ownership probe now passes. Compiler tests cover same-spelling sibling tables, denied access, adapter failures, rollback, version replay, isolated simulations and existing identifiers. The compatibility suite compares pinned diagnostics, behaviour and host declarations.",
+    "migration": "No changes for existing programs. To opt in, declare tables in their owner, export views and owner functions, declare needs Database and supply a synchronous adapter to generated applications. Test migrations on a disposable store first.",
+    "rollback": "Keep the previous source, compiler and generated runtime together. Restore all three to remove the opt-in syntax. Discard the simulation or restore a pre-migration copy of any external store before reverting its client.",
+    "regression": "lang/compiler/tables.test.mjs"
+  },
+  {
+    "class": "B",
+    "impact": "Architecture diffs compare a published view's resolved table and row type.",
+    "evidence": "Changing refunds from Int to Text under the same refunds_view export now lists the view in exports.changed. Spelling out the default Int leaves the diff empty.",
+    "migration": "No edits required. Review changed views for changes to the source table and the result of read.",
+    "rollback": "Use the prior compiler with its matching source revision to reproduce the previous report.",
+    "regression": "lang/project/arch.test.mjs"
+  }
+]

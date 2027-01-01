@@ -116,7 +116,17 @@ export function emitDefinitions(items, library = false, verify = false, scope = 
         const inequality = x.value.op === '!=' ? x.value.left.inferred : null
         return '(yield* R.claim($env,'+q(mode)+','+thunk(expr(x.value,false,mode==='true'))+','+pattern+','+q(inequality)+'))'
       }
+      case 'transaction': {
+        const body = gen('return '+e(x.body),'$env')
+        return '(yield* R.transaction($env,'+q(x.keys)+','+body+'))'
+      }
       case 'call': {
+        if (x.storage) {
+          const {op,key,row} = x.storage
+          if (op === 'migrate') return '(yield* R.migrate($env,'+q(key)+',$g['+q('#migrations:'+key)+']))'
+          if (op === 'read') return 'R.readRow($env,'+q(key)+','+q(row)+','+e(x.args[0])+')'
+          return 'R.writeRow($env,'+q(key)+','+x.args.map(e).join(',')+')'
+        }
         if (verify && x.callee.id === 'snapshot') {
           const id = x.args[0].id
           return id === 'Console' ? '$env.report.console.slice()' :
@@ -181,6 +191,10 @@ export function emitDefinitions(items, library = false, verify = false, scope = 
       if (c.short && c.short !== c.id) lines.push('R.tagNames.set('+q(c.id)+','+q(c.short)+');')
       const code = c.args.length ? gen('return R.tag('+q(c.id)+',...args)','_,...args') : 'R.tag('+q(c.id)+')'
       lines.push(mark(c)+global+'['+q(c.id)+']='+code+';')
+    }
+    if (d.kind === 'migration') {
+      const name = q('#migrations:'+d.keys[0])
+      lines.push(mark(d)+'($g['+name+']??=[]).push('+gen('return '+expr(d.body),'$env')+');')
     }
     if (d.kind === 'impl') for (const [name,eqs] of group(d.methods))
       lines.push(global+'['+q(d.id+'/'+d.target+'/'+name)+']='+definition(eqs)+';')

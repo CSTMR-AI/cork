@@ -1,0 +1,10 @@
+[
+  {
+    "class": "C",
+    "impact": "Restore the documented defect channel for thrown JavaScript values. A commit that threw null after a Unit call could roll back the row and migration version while returning Ok. The call now rejects with CrkDefect and retains the thrown cause. Source, public declarations and typed failures are unchanged.",
+    "evidence": "The generated transaction and migration each missed five expected rejections before the fix. Error and successful commits passed as controls. Tests also cover other adapter operations, provider startup and a failing race with cleanup in lang/compiler/compiler.test.mjs.",
+    "migration": "Rebuild with the matching runtime. No source edits are required. Check persisted rows and migration versions before retrying an earlier operation whose adapter threw.",
+    "rollback": "Restore the previous compiler and generated output together. On that pin, have adapters throw Error objects to avoid false success.",
+    "regression": "lang/compiler/tables.test.mjs"
+  }
+]

@@ -71,7 +71,7 @@ export function application(functions,methods,declarations,limit,load,hostKeys =
       run(function* (env) {
         for (const b of bindings) if (b.install) yield* b.install(env)
       },[],settings)
-    } catch (cause) { throw new CrkDefect(cause.message,{cause}) }
+    } catch (cause) { throw new CrkDefect(cause?.message,{cause}) }
     let stopping
     const app = Object.create(null)
     app.stop = () => {
@@ -109,7 +109,7 @@ export function application(functions,methods,declarations,limit,load,hostKeys =
           if (hostCauses.has(cause.value)) hostCauses.set(value,hostCauses.get(cause.value))
           return tag('Err',value)
         }
-        throw new CrkDefect(cause.message,{cause})
+        throw new CrkDefect(cause?.message,{cause})
       } finally { active.delete(call) }
     }
     return expose(app,defaults)

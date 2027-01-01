@@ -639,3 +639,32 @@ Include the interface parameter and resolved parent constraints using the
 same representation as function requirements. Compare fields and
 constructors only when exposed in both revisions. A change in exposure
 has its own delta and can accompany a change to the declaration head.
+
+## 58. Keep table authority in the declaring module
+
+Resolve table operations against the same module records as ordinary names.
+The owner holds a lexical capability that cannot be exported or passed as a
+value. The Database effect makes storage observable to callers while a
+published view permits only reads. Full module paths keep identically named
+tables distinct across builds and nested scopes.
+
+Compare a published view by its resolved storage key and row type in
+architecture diffs. A different table changes which rows readers see even
+when both tables store the same type. An explicit default type or an
+equivalent `from` clause leaves the view unchanged.
+
+Require an explicit local table list for each transaction. Direct access
+makes the list checkable without inferring the behaviour of callbacks or
+service providers. Keep migration versions and rows in the same transaction
+so an interrupted upgrade can be retried. Use a synchronous adapter and a
+fresh simulation per example. Persistent storage requires an explicit host
+adapter. Contextual syntax preserves names in existing programs.
+
+## 59. Require exports for access to an enclosing module
+
+A nested module has no implicit access to an enclosing module’s internals,
+views or functions. Access goes only through the enclosing module’s exports.
+Views follow the existing rule for functions. An export does not bring a
+name into the child’s scope or permit an import cycle. The underlying table
+stays private to its owner (§6.4).
+See [issue #13](https://github.com/CSTMR-AI/cork/issues/13).

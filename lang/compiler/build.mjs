@@ -282,7 +282,7 @@ function emitModule(m,tree,items,imports,options,graph,mapping) {
 }
 
 export function runtimeFiles() {
-  const runtime = [read('scheduler.mjs'),read('values.mjs'),read('boundary.mjs'),read('application.mjs'),
+  const runtime = [read('scheduler.mjs'),read('values.mjs'),read('boundary.mjs'),read('application.mjs'),read('database.mjs'),
     read('foreign.mjs'),read('../verify/inputs.mjs'),librarySource()].join('\n')
   return new Map([['crk_runtime.js',runtime],['crk_runtime.d.ts',read('runtime.d.ts')]])
 }

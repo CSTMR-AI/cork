@@ -73,3 +73,46 @@ The second test protects the other side of the contract. When the order complete
 If your host calls an external service, pass cancellation through to it. An interrupted local task cannot undo a payment that an external system has already accepted. For that case you need a business-level cancellation or refund operation.
 
 See [the stock example](../lang/examples/stock.crk) and [JavaScript interop](javascript.md) for the two sides of this boundary.
+
+## Give one module permission to write
+
+In `Billing.crk`, only `Billing.Refunds` can write `refunds`. The parent calls
+`Refunds.save` and reads through a published view. Try replacing the call to
+`Refunds.save` with `Refunds.refunds.write(1, 100)`. The checker names the
+owner and the view.
+
+~~~crk
+module Billing export (Refunds, main)
+  module Refunds export (refunds_view, save)
+    owns table refunds
+    publishes view refunds_view
+    transaction record(refunds)
+
+    save : (Int, Int) -> Unit needs Database
+    save(id, amount) = transaction record do
+      refunds.write(id, amount)
+    end
+  end
+
+  main : () -> Maybe(Int) needs Database
+  main() = do
+    Refunds.save(1, 100)
+    Refunds.refunds_view.read(1)
+  end
+end
+~~~
+
+Run `cork run Billing.crk` to see `Some(100)`. A missing key gives `None`.
+Each run and each test starts with an empty simulated store. In another file,
+declare `uses Billing.Refunds` and call `Billing.Refunds.refunds_view.read(1)`
+with `needs Database`.
+
+`cork arch diff --base REF` lists `Billing.Refunds.refunds_view` in
+`exports.changed` if the view reads a different table or its row type changes.
+Writing `from refunds` explicitly keeps the same view.
+
+List every table touched by a transaction in its declaration. A failure
+escaping the block rolls back all its writes. A plain write outside the block
+takes effect immediately. See the [table rules](../lang/SPEC.md#64-owned-tables)
+for migrations and the [database adapter](../lang/compiler/README.md#database-adapter)
+for sharing a store across JavaScript calls.

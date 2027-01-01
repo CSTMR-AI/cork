@@ -259,6 +259,10 @@ function read(tokens, raw, parts) {
   function atom() {
     const pos = at()
     const node = (kind, fields) => ({ ...pos, kind, ...fields })
+    if (peek() === 'transaction' && /^[a-z]/.test(peek(1)) && !reserved.has(peek(1)) && peek(2) === 'do') {
+      take('transaction')
+      return node('transaction',{ transaction:lower(),body:body() })
+    }
     if (peek() === 'do') return body()
     if (eat('with')) return node('with', { bindings:supply(), body:body() })
     if (eat('attempt')) return node('attempt', { body:body() })
@@ -386,6 +390,7 @@ function read(tokens, raw, parts) {
       }
     }
   }
+  const tableName = () => qualified(lower)
   function declaration() {
     const pos = at()
     if (peek() === 'module') {
@@ -407,6 +412,31 @@ function read(tokens, raw, parts) {
     if (peek() === 'uses' && /^[A-Z]/.test(peek(1))) {
       take('uses')
       return { ...pos,kind:'uses',ids:commas(() => qualified()) }
+    }
+    // Contextual forms keep existing functions such as transaction(n) legal.
+    if (peek() === 'owns' && peek(1) === 'table') {
+      take('owns'); take('table')
+      const id = lower()
+      if (!eat(':')) return { ...pos,kind:'table',id }
+      tokens[i-1].signature = true
+      return { ...pos,kind:'table',id,row:upper() }
+    }
+    if (peek() === 'publishes' && peek(1) === 'view') {
+      take('publishes'); take('view')
+      return { ...pos,kind:'view',id:lower(),from:eat('from') ? tableName() : null }
+    }
+    if (peek() === 'migration' && /^[a-zA-Z]/.test(peek(1))) {
+      take('migration')
+      const table = tableName()
+      if (!/^[1-9]\d*$/.test(peek()) || !Number.isSafeInteger(Number(peek())))
+        error(at(),'expected positive migration version')
+      return { ...pos,kind:'migration',table,version:Number(tokens[i++].text),body:body() }
+    }
+    if (peek() === 'transaction' && /^[a-z]/.test(peek(1))) {
+      take('transaction')
+      const transaction = lower()
+      take('(')
+      return { ...pos,kind:'transactionDecl',transaction,tables:nonempty(tableName) }
     }
     if (eat('foreign')) {
       const path = name(/^"/)

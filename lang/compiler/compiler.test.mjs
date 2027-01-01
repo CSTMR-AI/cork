@@ -355,6 +355,46 @@ end`)
   assert.deepEqual(lines,['first','second','Crashed'])
 })
 
+test('a falsy child defect cancels the race and survives another throw during cleanup',async t => {
+  const {__crk:c} = await compiled(t,`main : () -> Unit needs Console, Clock
+main() = ensure do
+  race do
+    ensure do
+      Console.print("first")
+    cleanup status do
+      Clock.wait(milliseconds(1))
+      Console.print("cleanup " <> show(status))
+    end
+    Console.print("sibling")
+  end
+cleanup outer do
+  Console.print(show(outer))
+end`)
+  for (const cause of [undefined,null,false,0,'',0n,NaN]) {
+    const lines = []
+    const print = s => {
+      lines.push(s)
+      if (s === 'first') throw cause
+      if (s === 'cleanup Crashed') throw new Error('cleanup failed')
+    }
+    assert.throws(() => c.run('main',[],{print}),e => Object.is(e,cause))
+    assert.deepEqual(lines,['first','cleanup Crashed','Crashed'])
+  }
+})
+
+test('application setup and calls preserve nullish provider and console defects',async t => {
+  const {file,out} = fixture(t,`module App export (log)
+log : () -> Unit needs Console
+log() = Console.print("hello")`,'App')
+  const {start} = await import(pathToFileURL(build(file).path))
+  const r = await import(pathToFileURL(join(out,'crk_runtime.js')))
+  const broken = r.provider('Console',[],function* () { throw undefined })
+  await assert.rejects(start({Console:broken}),{name:'CrkDefect',cause:undefined})
+  const app = await start({Console:r.real_console},{print() { throw null }})
+  t.after(() => app.stop())
+  await assert.rejects(app.log(),{name:'CrkDefect',cause:null})
+})
+
 test('simulated timers distinguish adjacent instants beyond the safe number range',async t => {
   const {__crk:c} = await compiled(t,`main : () -> Int needs Clock
 main() = do
