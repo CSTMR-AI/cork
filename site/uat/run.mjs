@@ -28,11 +28,12 @@ function result(id) {
   if (!row) throw new Error('Undocumented UAT '+id)
   return row
 }
-function fail(id,page,message) {
-  message = stripVTControlCharacters(message)
+function fail(id,page,issue) {
+  const {message:detail,signature} = typeof issue==='string'?{message:issue}:issue
+  const message = stripVTControlCharacters(detail)
   const url = new URL(page.url())
   console.log(id,url.pathname,page.viewportSize().width,message.split('\n')[0].slice(0,150))
-  result(id).failures.push({page:url.pathname,width:page.viewportSize().width,message})
+  result(id).failures.push({page:url.pathname,width:page.viewportSize().width,message,signature})
 }
 function note(id,message) {
   const notes = result(id).notes
@@ -74,7 +75,7 @@ async function check(id,page,task,capture=true) {
   const before = row.failures.length
   try {
     const errors = await task()
-    for (const message of errors || []) fail(id,page,message)
+    for (const issue of errors || []) fail(id,page,issue)
   } catch (e) { fail(id,page,e.message) }
   if (capture) await shot(id,page,typeof capture==='string'?capture:'')
   else if (row.failures.length>before) await shot(id,page,'failure')
@@ -87,8 +88,9 @@ async function writeReport() {
     row.status = row.failures.length?'fail':'pass'
     const {policy,missing} = assess(row.id,row.failures)
     row.policy = policy
-    for (const {page,width,messages} of missing) {
-      const warning = `Review known-failures.json · ${page} · ${width}px · did not reproduce · ${messages[0]}`
+    for (const {page,width,signature} of missing) {
+      const symptom = typeof signature==='string'?signature:JSON.stringify(signature)
+      const warning = `Review known-failures.json · ${page} · ${width}px · did not reproduce · ${symptom}`
       console.warn(row.id,warning)
       note(row.id,warning)
     }

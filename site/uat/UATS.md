@@ -115,12 +115,21 @@ contradiction, stale milestone range and measured hero overflows on
 develop remain failures in Markdown and JSON. This keeps the PR check
 useful while those defects await separate fixes.
 
-Every failure must match an ID, pathname, viewport width and exact message
-in `known-failures.json`. Alternative messages for one symptom cover only
-measurements reproduced on local dist with Chromium 159 and the pinned
-161 headless shell. A different text, layout measurement, badge, page,
-width or additional error blocks even within a known journey. A missing
-symptom produces a cleanup warning per width, including partial fixes.
+Each entry in `known-failures.json` can match once per UAT ID, pathname
+and listed viewport width. Match the symptom as follows.
+
+- Hero checks require the exact observed headline and the complete set of
+  overflow kinds, including which edges cross the viewport or container.
+  Report the pixel measurements for review. Font metrics can change them
+  without changing the symptom. A zero-width h1 is a separate defect.
+- The preview contradiction requires both recorded badge labels and styles.
+  The milestone discrepancy requires the stated range and the exact set of
+  available roadmap milestones. Surrounding prose and link labels can vary.
+  Version checks run independently.
+- The Spanish lesson and recipes 404 require the exact diagnostic message.
+
+A changed or additional symptom blocks even within a known journey.
+A missing symptom produces a cleanup warning per width, including partial fixes.
 Check the target revision before removing a pin. A deployment can differ
 from develop. A fully fixed journey is marked “unexpected pass”.
 

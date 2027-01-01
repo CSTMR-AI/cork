@@ -73,28 +73,51 @@ test('reject document, viewport, container and intrinsic overflow independently'
     assert.ok(headlineIssue({...box,...change},viewport,'sample'))
 })
 
-test('a different headline, measurement, width or extra symptom still blocks',()=>{
-  const id = 'UAT-HERO-02'
+test('hero measurements are reported but only the same headline, location and overflow kinds are known',()=>{
   const box = {scrollWidth:490,clientWidth:486,left:56,right:542,top:144,bottom:363,
     parent:{left:56,right:542,top:144,bottom:819},documentWidth:1000}
   const issue = (change={},text='Architecture is part of the program.')=>({
-    page:'/',width:1000,message:headlineIssue({...box,...change},{width:1000,height:900},text)
+    page:'/',width:1000,...headlineIssue({...box,...change},{width:1000,height:900},text)
   })
-  assert.equal(classify(id,[issue()]),'known')
-  for (const error of [issue({scrollWidth:491}),issue({left:55}),issue({},'Other'),{...issue(),width:1024}])
-    assert.equal(classify(id,[issue(),error]),'blocking')
-  assert.equal(classify('UAT-HERO-03',[issue()]),'blocking')
+  const changed = issue({scrollWidth:507,clientWidth:484})
+  assert.match(changed.message,/scrollWidth 507px, clientWidth 484px/)
+  for (const id of ['UAT-HERO-01','UAT-HERO-02']) {
+    assert.deepEqual(assess(id,[changed]),{policy:'known',missing:[]})
+    for (const error of [issue({left:55}),issue({clientWidth:0}),issue({},'Other'),
+      {...issue(),width:1024},{...issue(),page:'/other/'},{page:'/',width:1000,message:changed.message}])
+      assert.equal(classify(id,[error]),'blocking')
+    assert.equal(classify(id,[issue(),changed]),'blocking')
+    assert.equal(classify(id,[issue(),{page:'/',width:1000,message:'Screenshot failed'}]),'blocking')
+    assert.equal(classify(id,[]),'unexpected pass')
+  }
+  assert.equal(classify('UAT-HERO-03',[changed]),'blocking')
 })
 
-test('the injected text, width and both overflow measurements must match together',()=>{
+test('forced headlines require the full set of overflow kinds regardless of metrics or order',()=>{
   const id = 'UAT-HERO-03'
   const box = {scrollWidth:899,clientWidth:379,left:38,right:417,top:144,bottom:200,
     parent:{left:38,right:417,top:144,bottom:679},documentWidth:937}
-  const failure = change=>({page:'/',width:768,message:headlineIssue({...box,...change},
+  const failure = change=>({page:'/',width:768,...headlineIssue({...box,...change},
     {width:768,height:900},'A strict language for cheeky agents')})
-  assert.equal(classify(id,[failure()]),'known')
-  for (const change of [{scrollWidth:900},{clientWidth:378},{documentWidth:938},{right:418}])
+  const changed = failure({scrollWidth:916,clientWidth:378,documentWidth:954})
+  assert.match(changed.message,/document scrollWidth 954px/)
+  assert.equal(classify(id,[changed]),'known')
+  changed.signature.overflow.reverse()
+  assert.equal(classify(id,[changed]),'known')
+  assert.equal(missingSymptoms(id,[changed]).length,17)
+  for (const change of [{documentWidth:768},{scrollWidth:379},{right:418}])
     assert.equal(classify(id,[failure(change)]),'blocking')
+})
+
+test('mobile overflow must cross the same viewport edges',()=>{
+  const id = 'UAT-HERO-03'
+  const box = {scrollWidth:740,clientWidth:740,left:-190,right:550,top:100,bottom:200,
+    parent:{left:-190,right:550,top:100,bottom:600},documentWidth:550}
+  const failure = change=>({page:'/',width:360,...headlineIssue({...box,...change},
+    {width:360,height:800},'A strict language for cheeky agents')})
+  assert.equal(classify(id,[failure()]),'known')
+  assert.equal(classify(id,[failure({left:0})]),'blocking')
+  assert.equal(classify(id,[failure({right:360})]),'blocking')
 })
 
 test('only the reproduced preview contradiction and stale range are exempt',()=>{
@@ -111,10 +134,34 @@ test('only the reproduced preview contradiction and stale range are exempt',()=>
     data.headings.push('M'+i+' — Available today')
     badges.push(['M'+i,'AVAILABLE TODAY','available'])
   }
-  const errors = change=>releaseIssues({...data,...change}).map(message=>({page:'/',width:360,message}))
+  const errors = change=>releaseIssues({...data,...change}).map(issue=>({page:'/',width:360,...issue}))
   assert.equal(errors().length,2)
   assert.equal(classify(id,errors()),'known')
+  const reworded = errors({preview:data.preview.replace(/see the status.*/,'release notes'),
+    summary:'M0 through M4 are available now.',headings:data.headings.toReversed()})
+  assert.equal(classify(id,reworded),'known')
+  assert.ok(reworded.some(e=>e.message.includes('release notes')))
+  const partial = errors({summary:'M0 through M5 are available'})
+  assert.equal(classify(id,partial),'known')
+  const missing = missingSymptoms(id,partial).filter(s=>s.width===360)
+  assert.equal(missing.length,1)
+  assert.deepEqual(missing[0].signature.summaryRange,['M0','M4'])
+  assert.equal(classify(id,[...reworded,...partial]),'blocking')
   for (const change of [{badges:badges.slice(2)},{badges:badges.slice(1)},{version:'0.3'},
-    {summary:data.summary.replace('M4','M3')},{badges:[...badges,['M1','PLANNED','planned']]}])
+    {badges:[...badges,badges[0]]},{badges:[['preview','AVAILABLE TODAY','planned'],...badges.slice(1)]},
+    {headings:data.headings.slice(0,4)},{summary:data.summary.replace('M4','M3')},
+    {badges:[...badges,['M1','PLANNED','planned']]}])
     assert.equal(classify(id,errors(change)),'blocking')
+})
+
+test('a different roadmap set blocks even with the same number of available milestones',()=>{
+  const available = ['M0','M1','M2','M3','M4','M6']
+  const issues = releaseIssues({
+    version:'1.2.3',build:'Cork 1.2.3 · commit abc',band:'Developer preview 1.2.3',
+    preview:'Developer preview 1.2.3 · AVAILABLE TODAY',summary:'M0 through M4 are available',
+    cards:available,headings:available.map(id=>id+' — Available today'),
+    badges:['preview',...available].map(id=>[id,'AVAILABLE TODAY','available'])
+  })
+  assert.equal(issues.length,1)
+  assert.equal(classify('UAT-STATUS-01',[{page:'/',width:1440,...issues[0]}]),'blocking')
 })

@@ -1,17 +1,28 @@
 import { readFileSync } from 'node:fs'
+import { isDeepStrictEqual } from 'node:util'
 import MarkdownIt from 'markdown-it'
 import { parseHTML } from 'linkedom'
 import known from './known-failures.json' with {type:'json'}
+
+// Compare unordered observations without losing duplicate badges or changing report order.
+function canonical(signature) {
+  if (signature.overflow) return {...signature,overflow:signature.overflow.toSorted()}
+  if (signature.available) return {...signature,available:signature.available.toSorted()}
+  if (signature.previewBadges) return {...signature,previewBadges:signature.previewBadges.toSorted()}
+  return signature
+}
 
 // Each listed symptom can account for one failure per width. A second
 // occurrence or another message in that journey needs its own review.
 export function assess(id,errors) {
   const remaining = (known[id] || []).flatMap(rule=>rule.widths.map(width=>({
-    page:rule.page,width,messages:rule.messages
+    page:rule.page,width,signature:rule.signature
   })))
   let policy = errors.length?'known':remaining.length?'unexpected pass':'pass'
-  for (const {page,width,message} of errors) {
-    const index = remaining.findIndex(r=>r.page===page && r.width===width && r.messages.includes(message))
+  for (const {page,width,message,signature} of errors) {
+    const symptom = canonical(signature ?? message)
+    const index = remaining.findIndex(r=>r.page===page && r.width===width &&
+      isDeepStrictEqual(canonical(r.signature),symptom))
     if (index===-1) policy = 'blocking'
     else remaining.splice(index,1)
   }
@@ -48,43 +59,46 @@ export function guideLessons(names) {
 
 export function releaseIssues({version,build,preview,band,summary,headings,cards,badges}) {
   const errors = []
+  const fail = (message,signature)=>errors.push({message,signature})
   if (!version || !build.startsWith('Cork '+version+' ·') ||
       !preview.startsWith('Developer preview '+version+' ·'))
-    errors.push(`Download ${version}, ${build}, status line “${preview}”`)
+    fail(`Download ${version}, ${build}, status line “${preview}”`)
 
-  if (band!=='Developer preview '+version) errors.push('Wrong status section version “'+band+'”')
+  if (band!=='Developer preview '+version) fail('Wrong status section version “'+band+'”')
   const states = new Map()
   for (const heading of headings) {
     const match = /^(M\d+)\b.*— (Available today|Planned)$/i.exec(heading)
-    if (!match || states.has(match[1])) errors.push('Unrecognised or duplicate milestone '+heading)
+    if (!match || states.has(match[1])) fail('Unrecognised or duplicate milestone '+heading)
     else states.set(match[1],match[2].toLowerCase())
   }
-  if (!states.size) errors.push('Missing roadmap milestones')
+  if (!states.size) fail('Missing roadmap milestones')
   for (const id of states.keys()) {
-    if (cards.filter(card=>card===id).length!==1) errors.push('Expected one card for '+id)
+    if (cards.filter(card=>card===id).length!==1) fail('Expected one card for '+id)
   }
   const range = /M(\d+) through M(\d+) are available/i.exec(summary)
   if (range) {
     const available = [...states].filter(([,state])=>state==='available today').map(([id])=>id)
     if (available.length!==Number(range[2])-Number(range[1])+1 ||
         available.some(id=>Number(id.slice(1))<Number(range[1]) || Number(id.slice(1))>Number(range[2])))
-      errors.push(`${summary} Roadmap availability: ${available.join(', ')}`)
+      fail(`${summary} Roadmap availability: ${available.join(', ')}`,
+        {summaryRange:['M'+range[1],'M'+range[2]],available})
   }
   const previewBadges = badges.filter(([owner])=>owner==='preview')
   if (/planned/i.test(preview) || previewBadges.length!==1 ||
       previewBadges[0][1].toLowerCase()!=='available today' || previewBadges[0][2]!=='available') {
     const labels = previewBadges.map(([,label,style])=>label+' ('+style+')')
-    errors.push('Expected one available preview badge on “'+preview+'”, found '+(labels.join(', ') || 'none'))
+    fail('Expected one available preview badge on “'+preview+'”, found '+(labels.join(', ') || 'none'),
+      {previewBadges:previewBadges.map(([,label,style])=>[label,style])})
   }
   for (const id of cards) {
-    if (badges.filter(([owner])=>owner===id).length!==1) errors.push('Expected one badge for '+id)
+    if (badges.filter(([owner])=>owner===id).length!==1) fail('Expected one badge for '+id)
   }
   for (const [owner,label,style] of badges) {
     if (owner==='preview') continue
     const expected = owner==='feature'?'available today':states.get(owner)
     const state = label.toLowerCase()==='opaque types today'?'available today':label.toLowerCase()
     if (state!==expected || style!==state.split(' ')[0])
-      errors.push(`${owner} says “${label}” (${style}), expected ${expected || 'a roadmap entry'}`)
+      fail(`${owner} says “${label}” (${style}), expected ${expected || 'a roadmap entry'}`)
   }
   return errors
 }
@@ -96,12 +110,16 @@ export function overflow(width,scrollWidth) {
 export function headlineIssue(box,{width,height},text) {
   const issues = []
   if (box.documentWidth>width) issues.push('document overflow')
-  if (!box.clientWidth || box.scrollWidth>box.clientWidth) issues.push('h1 overflow')
+  if (!box.clientWidth) issues.push('zero h1 width')
+  if (box.scrollWidth>box.clientWidth) issues.push('h1 overflow')
   function checkEdges(name,bounds) {
     for (const edge of ['left','top']) if (box[edge]<bounds[edge]) issues.push(name+' '+edge)
     for (const edge of ['right','bottom']) if (box[edge]>bounds[edge]) issues.push(name+' '+edge)
   }
   checkEdges('outside viewport',{left:0,top:0,right:width,bottom:height})
   checkEdges('outside container',box.parent)
-  if (issues.length) return `“${text}” ${issues.join(', ')} · document scrollWidth ${box.documentWidth}px · h1 scrollWidth ${box.scrollWidth}px, clientWidth ${box.clientWidth}px`
+  if (issues.length) return {
+    signature:{headline:text,overflow:issues},
+    message:`“${text}” ${issues.join(', ')} · document scrollWidth ${box.documentWidth}px · h1 scrollWidth ${box.scrollWidth}px, clientWidth ${box.clientWidth}px`
+  }
 }
