@@ -76,7 +76,8 @@ See [the stock example](../lang/examples/stock.crk) and [JavaScript interop](jav
 
 ## Give one module permission to write
 
-In `Billing.crk`, only `Billing.Refunds` can write `refunds`. The parent calls
+On `develop`, the checker restricts direct writes to `refunds` in `Billing.crk`
+to the owner, `Billing.Refunds`. The parent calls
 `Refunds.save` and reads through a published view. Try replacing the call to
 `Refunds.save` with `Refunds.refunds.write(1, 100)`. The checker names the
 owner and the view.
@@ -113,6 +114,7 @@ Writing `from refunds` explicitly keeps the same view.
 
 List every table touched by a transaction in its declaration. A failure
 escaping the block rolls back all its writes. A plain write outside the block
-takes effect immediately. See the [table rules](../lang/SPEC.md#64-owned-tables)
+takes effect immediately. Follow the [owned tables guide](tables.md) to run a migration and supply a
+store from JavaScript. See the [table rules](../lang/SPEC.md#64-owned-tables)
 for migrations and the [database adapter](../lang/compiler/README.md#database-adapter)
 for sharing a store across JavaScript calls.

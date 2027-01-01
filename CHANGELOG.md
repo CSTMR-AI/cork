@@ -4,17 +4,18 @@
 
 ### Breaking changes
 
-Preview 2 and `0.1.0-preview.3` accepted all three cases. Keep your pin until you have tested the migration.
+Preview 2 and `0.1.0-preview.3` accepted all three cases. Read [Upgrade Cork](docs/upgrading.md) and keep your pin until you have tested the migration.
 
 - [Move hidden record access into the defining module](docs/migration.md#move-hidden-record-access-into-the-defining-module). A constructor with the same name no longer exposes another type’s fields.
-- [Qualify colliding service keys](docs/migration.md#qualify-colliding-service-keys). JavaScript startup rejects a short key shared by two services even when the other key is fully qualified.
+- [Qualify colliding service keys](docs/migration.md#qualify-colliding-service-keys). JavaScript startup rejects a short key shared by two services even when the other key is fully qualified. [Check both keys on each pin](docs/upgrading.md#ambiguous-service-keys).
 - [Handle rejected application calls](docs/migration.md#handle-rejected-application-calls). A falsy value thrown by a console callback or database adapter now triggers `CrkDefect`. A rolled-back commit could previously return `Ok`.
 
 ### Other changes
 
+- The npm archive includes the [M3 to-do example and TypeScript comparison](docs/examples.md). The documentation site identifies the package version and build commit when available.
 - The [compatibility gate](docs/stability.md#review-a-breaking-change) checks impact flags, behavioural probes and decisions that name an assessment or are linked from its listed sections. Placeholder approvals fail review.
 - Private module diagnostics name the module and its owner for import lists, dotted imports and `uses`.
-- `cork arch diff` distinguishes built-in types from same-named user types and ignores equivalent spellings of the same resolved type.
+- `cork arch diff` distinguishes built-in types from same-named user types and recognises equivalent spellings in common cases. See [known exceptions](docs/modules.md#what-to-review-by-hand).
 - `cork arch diff` reports changes to exported type parameters, opacity and interface requirements, even when the public members stay the same.
 - A type and a nested module in the same scope must have different names. Rename one and update its references before rebuilding M1 projects.
 - Cork reserves `Prelude` for the implicit module. [Rename any preview module called Prelude](docs/migration.md#rename-a-preview-module-called-prelude) before upgrading.

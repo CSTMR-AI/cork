@@ -1,4 +1,8 @@
-# Move from Crk
+# Move from Crk (historical)
+
+For version changes, follow [Upgrade Cork](upgrading.md). This page preserves the original tooling and migration notes.
+
+## Move from Crk
 
 Cork now has its own distribution. The compiler still reads the same source files and manifests. Switch the toolchain separately from changes to application logic.
 
