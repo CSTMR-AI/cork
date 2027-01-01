@@ -13,6 +13,7 @@ Preview 2 and `0.1.0-preview.3` accepted all four cases. Read [Upgrade Cork](doc
 
 ### Other changes
 
+- `cork check` warns with [`TEXT_INTERPOLATION`](docs/diagnostics.md#text_interpolation) when a Text literal contains `${name}`, which Cork keeps as written. Exit status is unchanged.
 - Law checking and `cork roundtrip` handle deep record chains. Shared recursive derivations reuse proofs, and [oversized check reports](lang/checker/README.md#shared-evidence-in-check-reports) can refer to an earlier proof by ID ([#48](https://github.com/CSTMR-AI/cork/issues/48)).
 
 - `cork learn habits` lists [spellings from other languages](docs/idioms.md#habits-to-drop) and the Cork form of each. Agents can request the same topic through MCP.

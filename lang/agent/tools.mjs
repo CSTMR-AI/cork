@@ -111,7 +111,8 @@ function execute(root,command,args,buffers) {
   const installed = command === 'library' || args.library
   const planned = installed ? undefined : checked(root,command,args,buffers)
   if (command === 'check') return {revision:planned.revision,modules:planned.modules.size,entries:planned.roots.length,
-    sourceRevision:args.file ? revisionOf(args.source) : undefined,drafts:args.drafts ? planned.drafts : undefined,diagnostics:[]}
+    sourceRevision:args.file ? revisionOf(args.source) : undefined,drafts:args.drafts ? planned.drafts : undefined,diagnostics:[],
+    ...(planned.warnings.length ? {warnings:planned.warnings} : {})}
   if (command === 'interop') {
     const result = interopReport(planned.checked.map(c=>c.graph),planned.revision)
     if (args.module) result.modules = result.modules.filter(m=>m.name === args.module)

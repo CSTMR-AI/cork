@@ -14,6 +14,22 @@ function rejects(source, reason) {
   assert.throws(() => check(source), e => e instanceof SyntaxError && reason.test(e.message))
 }
 
+test('interpolation warnings use decoded Text and the opening quote location',()=>{
+  const source = 'xs : List(Text)\r\nxs = ["🌷", "\\u{24}{name}", "${name\\u{41}", "${  _x} ${y}"] # "${comment}"'
+  const {warnings} = check(source,{filename:'A.crk'})
+  assert.equal(warnings.length,2)
+  assert.match(warnings[0].message,/A\.crk:2:12:/)
+  assert.match(warnings[1].message,/A\.crk:2:44:/)
+})
+
+test('unclosed interpolation prefixes do not trigger a suffix scan per prefix',()=>{
+  const prefixes = '${x'.repeat(80000)
+  const start = performance.now()
+  assert.equal(check('x : Text\nx = "'+prefixes+'"').warnings,undefined)
+  assert.ok(performance.now()-start < 3000,'checking 240 KB of ordinary Text took over three seconds')
+  assert.equal(check('x : Text\nx = "'+prefixes+'}"').warnings.length,1)
+})
+
 test('check actual sample files without executing their claims', () => {
   assert.equal(check(sample(0)).definitions.length,2)
   assert.equal(check(sample(1)).tests.length,2)
