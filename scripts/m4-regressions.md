@@ -3,12 +3,12 @@
 Run both commands from the repository root with Node 24 after installing development dependencies.
 
 ```sh
-node --test --test-isolation=none lang/compiler/{capabilities,error-payloads,deep-structures}.test.mjs
+node --test --test-isolation=none lang/compiler/{capabilities,error-payloads,deep-structures,proof-memo}.test.mjs
 node scripts/check-m4-acceptance.mjs
 ```
 
-The first command runs the capability, payload and deep structure cases together, including the controls.
-The second compares the accepted corpus against develop at `3655ede`.
+The first command runs the capability, payload, deep structure and proof memoization cases together, including the controls.
+The second compares acceptance and rejection against develop at `3655ede`.
 Denied means `CAPABILITY_EXCEEDED` on the bounded export naming the service and grant.
 Missing means `MISSING_EFFECT` on the undeclared dependency. Granting Database leaves an
 omitted declaration missing. Replacing the read with a pure implementation must succeed.
@@ -68,3 +68,33 @@ pass together (89 of 89) with the default Node.js stack.
 | 7 | Unused slot alongside a demanded constraint with 2,200 List applications | Resolve only the used slot | Stack overflow | Pass |
 | 7 | Recursive dictionary comparison with 5,000 shared type wrappers | Terminate and retain Database | Stack overflow | Pass |
 | 7 | Inherited Eq through 5,000 interfaces | Accept and use the parent operation | Stack overflow | Pass |
+
+## Round 9 proof memoization
+
+Four of the eight new tests passed on an archive of `9f6359e` and
+eight of eight after the fix. The original 89 and the new cases pass
+together (97 of 97). Both pair orders use `same(x) = x == x` with
+`given Eq(Nest(List(List(a))))` and `More(Nest(List(a)))`.
+
+| Reproduction or control | Expected | Before (9f6359e) | After |
+| --- | --- | --- | --- |
+| `Pair(Nest(List(a)), Nest(a))` | Reject with `no evidence for Eq(a)` | Accepted | Pass |
+| `Pair(Nest(a), Nest(List(a)))` | Reject with `no evidence for Eq(a)` | Pass | Pass |
+| First pair with `Int` in place of `a` | Accept and retain the growing proof with evidence for `Int` | Reused ordinary proof | Pass |
+| First goal and recursive field wrapped in `Maybe` | Reject with `no evidence for Eq(a)` | Accepted | Pass |
+| Separate `Box(List(Int))` nodes and a changed inner argument | Share equal proofs and check the changed argument | Pass | Pass |
+| `Eq` and `Ord` prerequisites for `List(Int)` | Reject missing `Ord` | Pass | Pass |
+| `Pair(Tree, List(Tree))` with a recursive list field | Close each cycle at its own root | Pass | Pass |
+| Cached `Wrap` containing an active `Nest` through explicit `Eq(Box(a))` | Reject cyclic evidence | Accepted | Pass |
+| Develop rejection comparison | Reject all 512 inputs | One newly accepted pair | Pass |
+
+The differential check includes all 14 conformance inputs and 496 test
+literals rejected by the pinned develop checker, plus both pair orders.
+It checks rejection independently of diagnostic wording and fails on a
+crash. The accepted corpus, six controls and 135 bounded variants still run.
+
+Deep law checking and roundtrip comparison can overflow the stack, and
+branching recursive evidence can grow exponentially. These also occur on
+develop and are outside the pass count. The two diagnostic differences for
+`Lookup(Maybe(Errors(Bad)))` and polymorphic recursion through `loop`
+remain deferred to M5.

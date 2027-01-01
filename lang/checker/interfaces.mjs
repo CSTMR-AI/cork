@@ -179,7 +179,20 @@ export function instances(items, arities, data, errors) {
 
   const demanded = new WeakSet()
   function scope(assumptions,rules = new Map()) {
-    return {assumptions,rules,path:[],active:new Map(),memo:new Map(),cycles:0}
+    // Intern solved types bottom up. The printed type deliberately omits
+    // slot origins, but even a mark deep inside a container can change
+    // which recursive rule its proof must discharge. Keep those marks in
+    // the memo key, independent of node sharing and slot insertion order.
+    const types = new Map(), folded = new Map()
+    function memoKey(id,t) {
+      const index = foldType(t,(part,args)=>{
+        const shape = JSON.stringify([part.name,part.slots && [...part.slots].sort(),args])
+        if (!types.has(shape)) types.set(shape,types.size)
+        return types.get(shape)
+      },folded)
+      return id+'/'+index
+    }
+    return {assumptions,rules,path:[],active:new Map(),memo:new Map(),memoKey,cycles:0}
   }
 
   function prove(id,t,assumptions,pos) {
@@ -192,7 +205,6 @@ export function instances(items, arities, data, errors) {
     t = solve(t,pos)
     const key = keyOf(id,t)
     const goal = id + '(' + print(t) + ')'
-    if (memo.has(goal)) return memo.get(goal)
     for (const [index,a] of assumptions.entries()) {
       const parents = implication(a.id,id)
       if (!parents || print(a.type) !== print(t)) continue
@@ -210,14 +222,17 @@ export function instances(items, arities, data, errors) {
       context.cycles++
       return {key,recursive:true}
     }
+    // Check path-local assumptions first. Only a finished derivation
+    // without a back edge or growing rule can be shared in this scope.
+    const cacheKey = context.memoKey(id,t)
+    if (memo.has(cacheKey)) return memo.get(cacheKey)
     const cycles = context.cycles
     active.set(goal,path.length)
     path.push({key,structural:derived.has(id) && !explicit.has(key)})
     const proof = yield* prerequisites(id,t,key,goal,context,pos,print)
     path.pop()
     active.delete(goal)
-    // Back edges and growing rules depend on the current derivation path.
-    if (cycles === context.cycles) memo.set(goal,proof)
+    if (cycles === context.cycles) memo.set(cacheKey,proof)
     return proof
   }
 
@@ -266,7 +281,12 @@ export function instances(items, arities, data, errors) {
             for (const f of fields) rule.fields.push(yield [id,f,local])
             dependencies.push(...rule.fields)
           }
-          for (const a of t.args) dependencies.push(yield [id,a,context])
+          // Growth switches from deriving fields to proving arguments.
+          // An earlier field proof can contain this very goal as a child.
+          // Keep the active path for cycle checks, but share completed
+          // proofs only among the new argument obligations.
+          const actual = {...context,memo:new Map()}
+          for (const a of t.args) dependencies.push(yield [id,a,actual])
           const proof = {key,arguments:t.args.map(print),recursive:true,dependencies}
           resolutions.set(proof,{t,rule})
           return proof

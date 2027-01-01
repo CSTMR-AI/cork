@@ -12,7 +12,7 @@ import * as candidate from '../lang/checker/check.mjs'
 const base = '3655ede94a48070f1a0b892452686692792a9637'
 const root = fileURLToPath(new URL('../',import.meta.url))
 const dir = mkdtempSync(join(tmpdir(),'cork-m4-'))
-const counts = new Map()
+const counts = new Map(), rejected = new Map()
 const failures = []
 
 function outcome(compiler,source,filename) {
@@ -35,13 +35,20 @@ try {
     const filename = join(dir,name)
     let variant = 'unchanged'
     const before = outcome(develop,source,filename)
-    if (before instanceof SyntaxError) {
-      if (group === 'controls') throw before
-      return
+    const denied = before instanceof SyntaxError
+    if (group === 'controls' && denied) throw before
+    if (group === 'recursive') {
+      assert.ok(denied,'develop must reject '+name)
+      assert.match(before.message,/no evidence for Eq\(a\)/)
     }
-    counts.set(group,(counts.get(group) || 0)+1)
+    const totals = denied ? rejected : counts
+    totals.set(group,(totals.get(group) || 0)+1)
     try {
       const result = outcome(candidate,source,filename)
+      if (denied) {
+        if (!(result instanceof SyntaxError)) failures.push({name,variant,kind:'newly accepted',error:before.message})
+        return
+      }
       if (expected === 'opaque') {
         assert.ok(result instanceof SyntaxError)
         assert.match(result.message,/error payload requires transparent data/)
@@ -102,7 +109,7 @@ try {
   }
 
   // Read standalone Cork literals without evaluating JS test bodies or
-  // interpolations. Only actual programs accepted by the base count.
+  // interpolations. Compare rejections as well as successful checks.
   for (const name of files.filter(f=>f.endsWith('.test.mjs'))) {
     const js = ts.createSourceFile(name,readFileSync(join(dir,name),'utf8'),ts.ScriptTarget.Latest)
     function visit(node) {
@@ -146,12 +153,23 @@ pay(id) = send(Some("ok"), id)`,
   assert.throws(()=>candidate.check(clock.replace('(pay)','(pay needs ())')),e=>e.details?.code === 'CAPABILITY_EXCEEDED')
   compare('controls','App.crk','opaque type Secret = { x: Int }\nerror Bad(Secret)','opaque')
 
+  for (const pair of ['Nest(List(a)), Nest(a)','Nest(a), Nest(List(a))']) {
+    compare('recursive','Pair('+pair+').crk',`type Nest(a) do
+  End
+  More(Nest(List(a)))
+end
+same : Pair(${pair}) -> Bool given Eq(Nest(List(List(a))))
+same(x) = x == x`)
+  }
+
+  console.log('Develop rejected',Object.fromEntries(rejected))
   const {bounded,...accepted} = Object.fromEntries(counts)
   console.log('Develop accepted',accepted)
   console.log('Additional bounded variants accepted',bounded)
   console.log('Controls include one opt-in denial on edited source and one approved opaque payload rejection.')
   // A silently reduced corpus must not make the comparison pass.
   assert.deepEqual(accepted,{other:5,examples:37,stdlib:12,guides:16,conformance:38,tests:252,controls:6})
+  assert.deepEqual(Object.fromEntries(rejected),{conformance:14,tests:496,recursive:2})
   assert.deepEqual(failures,[])
   assert.equal(bounded,135)
 } finally {
