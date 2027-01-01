@@ -142,6 +142,8 @@ Put one signature immediately before all equations for a name. Constants have pu
 
 The checker rejects [constant initialization cycles](../lang/SPEC.md#31-checking-a-definition). It follows references through other constants, ordinary functions, imported modules, interface implementations and providers. For example, if `x = read(true)` selects `Read(Bool)` and its `read` equation reads `x`, both `check` and `build` report `x -> read -> x`. A separate implementation for `Int` can read `x` without creating this cycle.
 
+Passing a `given` constraint to a helper introduces a dependency only if the helper uses it to reach a constant. The checker follows inherited operations and field generators too. For example, generating a transparent box can call a custom generator for the value inside it.
+
 A `with` evaluates each supplied provider’s state initializer even if the body calls no methods. A service call follows the selected method with the dependencies bound when its provider was installed.
 
 ~~~crk

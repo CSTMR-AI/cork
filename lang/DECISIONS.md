@@ -748,6 +748,20 @@ A later supply cannot redirect calls made through an earlier installation.
 Counting all methods would reject unrelated implementations and unused
 operations. Check the entire import graph, including generic helpers.
 
+After evidence resolution, build a separate graph of constant reads.
+Keep a path for each edge with the type substitutions, ordered dictionaries
+and captured supplies used to select its calls. Include inherited methods
+and the generators selected for derived fields. A constant with constraints
+receives evidence at each read, so two callers can select different methods.
+
+Reject a self-edge or a strongly connected component with multiple constants.
+Report a closed path from the witnessed edges. For growing recursion, a
+finite grammar can establish that every possible read already has a witness.
+Keep jointly constructed dictionaries and supplies together in its rules.
+If the grammar admits an additional read, continue concrete traversal and
+refine the grammar. A matching type shape or dispatch profile alone cannot
+establish a cycle or justify stopping the traversal.
+
 The [constant initialization decision](../scripts/stability/decisions/constant-initialization.json)
 records the affected fixtures and requires approval before merge. [Break the
 cycle](../docs/upgrading.md#constant-initialization-cycles) on the previous pin.
