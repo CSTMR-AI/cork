@@ -134,7 +134,7 @@ export function home(version,total) {
     <div class="pitch">
       <div class="eyebrow"><i></i>Common questions</div>
       <h2>Before you commit.</h2>
-      <p>Developer preview ${escape(version)}<br>Node.js 24 · ISC license<br>Created by <a class="under" href="https://github.com/dgroch">Daniel Groch</a><br><a class="under" href="docs/roadmap.html">Roadmap and status</a></p>
+      <p>Developer preview ${escape(version)}<br>Node.js 24 · ISC license<br>Created by <a class="under" href="https://github.com/dgroch">Daniel Groch</a> · Backed by <a class="under" href="https://github.com/CSTMR-AI">CSTMR</a><br><a class="under" href="docs/roadmap.html">Roadmap and status</a></p>
       <a class="under" href="${libraryStart}">Browse all ${total} library examples</a>
     </div>
     <div class="answers">${questions.map(([q,a])=>'<details><summary>'+escape(q)+icon('plus')+'</summary><p>'+a+'</p></details>').join('')}</div>
