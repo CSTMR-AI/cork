@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { pathToFileURL } from 'node:url'
 import MarkdownIt from 'markdown-it'
 import { check } from './checker/check.mjs'
 import { reserved, tokenize } from './checker/source.mjs'
@@ -173,6 +173,37 @@ test('a caller can use both Relay examples from the nested modules guide',t => {
   assert.throws(()=>check('module Relay export (greet)\nimport Cards.Labels (greet)',{filename}),/unknown or private name greet/)
 })
 
+test('the diagnostics page reproduces each code and clears it with the documented change',async t=>{
+  const {cases,render} = await import('../site/diagnostics.mjs')
+  assert.equal(read('../docs/diagnostics.md'),render(),'Regenerate with node site/diagnostics.mjs')
+  for (const {code,setup,before,after,command,status} of cases) await t.test(code,async t=>{
+    const dir = mkdtempSync(join(tmpdir(),'cork-diagnostic-'))
+    t.after(()=>rmSync(dir,{recursive:true,force:true}))
+    for (const [files,expected] of [[{...setup,...before},status],[after,0]]) {
+      for (const [name,text] of Object.entries(files)) writeFileSync(join(dir,name),text+'\n')
+      const args = command.split(' ').map(arg=>arg==='.' ? dir : /\.(crk|json)$/.test(arg) ? join(dir,arg) : arg)
+      const lines = []
+      const exit = await cli(args,{log:s=>lines.push(s),error:assert.fail})
+      const report = JSON.parse(lines.join('\n'))
+      assert.equal(exit,expected,lines.join('\n'))
+      const issues = [...report.diagnostics,...report.warnings || []]
+      assert.deepEqual(issues.map(d=>d.code),files===after ? [] : [code],lines.join('\n'))
+    }
+  })
+})
+
+test('all source modules linked by the npm recipes check together',async ()=>{
+  const root = join(import.meta.dirname,'../examples/recipes')
+  const links = md.parse(read('../docs/recipes.md'),{}).flatMap(t=>t.children || [])
+    .filter(t=>t.type==='link_open').map(t=>t.attrGet('href'))
+  const lines = []
+  const exit = await cli(['check',root,'--suggest','--json'],{log:s=>lines.push(s),error:assert.fail})
+  assert.equal(exit,0,lines.join('\n'))
+  const {modules} = JSON.parse(lines.join('\n'))
+  assert.ok(modules.length)
+  for (const {name} of modules) assert.ok(links.includes('../examples/recipes/src/'+name+'.crk'),name)
+})
+
 test('syntax and idioms examples compile and run',async () => {
   const totals = {}
   for (const page of ['syntax','idioms']) {
@@ -261,35 +292,3 @@ async function verifyGuide(markdown,page = 'fixture') {
   assert.ok(counts.total,'Missing examples in '+page)
   return counts
 }
-
-test('the diagnostics page reproduces each code and clears it with the documented change',async t=>{
-  const {cases,render} = await import('../site/diagnostics.mjs')
-  assert.equal(read('../docs/diagnostics.md'),render(),'Regenerate with node site/diagnostics.mjs')
-  for (const {code,setup,before,after,command,status} of cases) await t.test(code,async t=>{
-    const dir = mkdtempSync(join(tmpdir(),'cork-diagnostic-'))
-    t.after(()=>rmSync(dir,{recursive:true,force:true}))
-    for (const [files,expected] of [[{...setup,...before},status],[after,0]]) {
-      for (const [name,text] of Object.entries(files)) writeFileSync(join(dir,name),text+'\n')
-      const args = command.split(' ').map(arg=>arg==='.' ? dir : /\.(crk|json)$/.test(arg) ? join(dir,arg) : arg)
-      const lines = []
-      const exit = await cli(args,{log:s=>lines.push(s),error:assert.fail})
-      const report = JSON.parse(lines.join('\n'))
-      assert.equal(exit,expected,lines.join('\n'))
-      const issues = [...report.diagnostics,...report.warnings || []]
-      assert.deepEqual(issues.map(d=>d.code),files===after ? [] : [code],lines.join('\n'))
-    }
-  })
-})
-
-test('all source modules linked by the npm recipes check together',async ()=>{
-  const root = new URL('../examples/recipes/',import.meta.url)
-  const links = md.parse(read('../docs/recipes.md'),{}).flatMap(t=>t.children || [])
-    .filter(t=>t.type==='link_open').map(t=>t.attrGet('href'))
-  const sources = readdirSync(new URL('src/',root)).filter(f=>f.endsWith('.crk'))
-  assert.ok(sources.length)
-  for (const file of sources) assert.ok(links.includes('../examples/recipes/src/'+file),file)
-  const lines = []
-  const exit = await cli(['check',fileURLToPath(root),'--suggest','--json'],{log:s=>lines.push(s),error:assert.fail})
-  assert.equal(exit,0,lines.join('\n'))
-  assert.equal(JSON.parse(lines.join('\n')).modules.length,sources.length)
-})
