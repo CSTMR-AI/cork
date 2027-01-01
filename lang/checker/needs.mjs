@@ -1,3 +1,4 @@
+import { error } from './source.mjs'
 import { appendAll } from './arrays.mjs'
 import { dictionary, givenEntry } from './interfaces.mjs'
 import { evaluateGoals, foldType } from './types.mjs'
@@ -5,6 +6,32 @@ import { evaluateGoals, foldType } from './types.mjs'
 // Follow the proofs attached to references and operators by instances.finish.
 // Passing a dictionary to a helper does not itself invoke any operation.
 export function inferNeeds(bodies,algebra,bounds) {
+  const collect = dependencies(bodies,algebra)
+  return new Map([...bounds.keys()].map(sig=>[sig.id,collect(sig)]))
+}
+
+export function checkInitializers(bodies,algebra,constants,prelude) {
+  const collect = dependencies(bodies,algebra,prelude)
+  for (const sig of constants) collect(sig,path=>{
+    const names = [sig.id]
+    let method = false
+    for (let p = path; p; p = p.path) {
+      const owner = p.body.owner
+      if (!owner) continue // Structural derivation.
+      if (typeof owner === 'string') names.push(owner)
+      else {
+        method = true
+        if (owner.kind === 'provider') names.push(owner.id+'.state')
+        else names.push(owner.provider ? owner.provider.id+'.'+owner.id : owner.id)
+      }
+    }
+    // Preserve the existing diagnostic for ordinary references.
+    const through = method ? names.reverse().join(' -> ') : names[1]
+    error(sig,'constant initialization cycle through '+through)
+  })
+}
+
+function dependencies(bodies,algebra,prelude) {
   const ops = new Set(algebra.operations.map(op=>op.id))
   const methods = new Map()
   for (const sig of bodies.keys()) if (sig.provider) {
@@ -12,7 +39,7 @@ export function inferNeeds(bodies,algebra,bounds) {
     methods.get(sig.provider).set(sig.provider.service+'.'+sig.id,sig)
   }
 
-  function collect(root) {
+  return function collect(root,onCycle) {
     const needs = new Set(), visited = new Map(), work = []
     const entries = new Map()
     let next = 0
@@ -57,7 +84,7 @@ export function inferNeeds(bodies,algebra,bounds) {
       return targets
     }
 
-    // Each export has its own table. A proof site can be instantiated
+    // Each root has its own table. A proof site can be instantiated
     // many times, including with arguments absent from its prerequisites.
     function bind(proof,given,vars) {
       const memo = new Map()
@@ -124,10 +151,33 @@ export function inferNeeds(bodies,algebra,bounds) {
       visited.get(target).add(key)
       return false
     }
-    const scopeOf = supplies=>JSON.stringify([...supplies.values()].map(p=>p.id).sort())
+    // Each provider closes over the simultaneous supply at installation.
+    // A helper may install another provider for one of its dependencies.
+    function install(supplies,local) {
+      if (!local) return supplies
+      const scope = new Map(supplies)
+      for (const [service,provider] of local) scope.set(service,{provider,scope})
+      return scope
+    }
+    function scopeOf(supplies) {
+      const active = [...supplies.values()].map(b=>b.provider.id).sort()
+      if (!onCycle || !active.length) return JSON.stringify(active)
+      // Include captured dependencies in the visit key. Track edges by
+      // declaration so recursive reinstalls cannot grow the key forever.
+      const bindings = new Set(supplies.values()), edges = new Set()
+      for (const {provider,scope} of bindings) for (const id of provider.needs) {
+        const binding = scope.get(id)
+        if (binding) {
+          edges.add(provider.id+'/'+binding.provider.id)
+          bindings.add(binding)
+        }
+      }
+      return JSON.stringify([active,[...edges].sort()])
+    }
 
     function visit(body,given,vars,supplies,path) {
       if (!body) return
+      if (onCycle && path && body === bodies.get(root.id)) onCycle(path)
       const scope = scopeOf(supplies)
       for (let p = path; p && given.length; p = p.path) {
         if (p.body === body && p.scope === scope && p.given.length === given.length &&
@@ -146,14 +196,24 @@ export function inferNeeds(bodies,algebra,bounds) {
         }
         for (const service of body.needs) if (!supplies.has(service)) needs.add(service)
         for (const {callee,node,service,supplies:local,vars:solved} of body.calls) {
-          const localScope = local ? new Map([...supplies,...local]) : supplies
+          // A capability bound covers every method of a supplied provider.
+          // Initialization enters its state immediately but only follows the
+          // methods selected by service references in the active supply.
+          if (onCycle && callee.provider) continue
+          const localScope = install(supplies,local)
           const proofs = (node?.proofs || []).map(p=>bind(p,given,vars))
           const actual = new Map()
           for (const [name,t] of solved || []) actual.set(name,typeKey(t,vars))
-          if (ops.has(callee)) invoke(callee,proofs[0],proofs.slice(1),actual,localScope,frame)
-          else {
-            const target = service ? methods.get(localScope.get(service))?.get(callee) : callee
-            visit(bodies.get(target),proofs,actual,localScope,frame)
+          // Prelude helpers keep their own lexical scope, even when an
+          // application declaration shadows a prelude function or operation.
+          const scopeBodies = body.library && prelude ? prelude : bodies
+          if (ops.has(callee) && (node?.kind === 'binary' || !scopeBodies.has(callee))) {
+            invoke(callee,proofs[0],proofs.slice(1),actual,localScope,frame)
+          } else {
+            const binding = service && localScope.get(service)
+            const target = service ? methods.get(binding?.provider)?.get(callee) : callee
+            const context = onCycle && binding ? binding.scope : localScope
+            visit(scopeBodies.get(target) || prelude?.get(target),proofs,actual,context,frame)
           }
         }
       })
@@ -186,5 +246,4 @@ export function inferNeeds(bodies,algebra,bounds) {
     for (const run of work) run()
     return needs
   }
-  return new Map([...bounds.keys()].map(sig=>[sig.id,collect(sig)]))
 }

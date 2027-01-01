@@ -75,6 +75,24 @@ function checkTodo(fault) {
   }
 }
 
+function initializationCycle(id, file, files, line, path) {
+  const message = 'constant initialization cycle through ' + path
+  return ['check', 'build'].map(command => ({
+    id: 'm6-init-' + id + '-' + command,
+    milestone: 'M6',
+    description: command + ' rejects a constant initialization cycle through ' + path,
+    expected: command === 'check'
+      ? { exitCode: 1, ok: false, diagnosticCodes: ['SOURCE_ERROR'], command, stderr: '',
+          diagnosticMessages: [message] }
+      : { exitCode: 2, ok: false, diagnosticCodes: ['COMMAND_ERROR'], command, stderr: '',
+          diagnosticMessages: [file + ': ' + line + ':1: ' + message] },
+    execute(ctx) {
+      ctx.writeFiles(files)
+      return ctx.runCork([command, '--json', file])
+    },
+  }))
+}
+
 export const cases = [
   {
     id: 'flat-import-cycle',
@@ -495,4 +513,48 @@ price = 100
       return ctx.runCork(['card', '--json'])
     },
   },
+  ...initializationCycle('implementation', 'Init.crk', {
+    'Init.crk': `interface Read(a) do
+  read : a -> Int
+end
+implement Read(Bool) do
+  read(_) = x
+end
+x : Int
+x = read(true)
+main : () -> Int
+main() = x
+`,
+  }, 7, 'x -> read -> x'),
+  ...initializationCycle('provider', 'Prov.crk', {
+    'Prov.crk': `service Read do read : () -> Int end
+provider local : Read do read() = x end
+x : Int
+x = with Read = local do Read.read() end
+main : () -> Int
+main() = x
+`,
+  }, 3, 'x -> local.read -> x'),
+  ...initializationCycle('modules', 'App.crk', {
+    'Reader.crk': `module Reader export (Read, fetch)
+interface Read(a) do
+  read : a -> Int
+end
+fetch : a -> Int given Read(a)
+fetch(v) = read(v)
+`,
+    'App.crk': `module App export (main)
+import Reader
+type Key do Key end
+implement Reader.Read(Key) do
+  read(_) = y
+end
+x : Int
+x = Reader.fetch(Key)
+y : Int
+y = x
+main : () -> Int
+main() = x
+`,
+  }, 7, 'App.x -> Reader.fetch -> Reader.read -> App.y -> App.x'),
 ]

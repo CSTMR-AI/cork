@@ -732,3 +732,20 @@ Json evidence.
 The [opaque error payload decision](../scripts/stability/decisions/opaque-error-payloads.json)
 covers the rejection of previously accepted declarations. Before upgrading,
 [project opaque values into transparent error data](../docs/migration.md#use-transparent-error-payloads).
+
+## 65. Follow selected methods during constant initialization (class D)
+
+Section 3.1 of the specification rejects possible initialization cycles.
+The old name-based walk stopped at interface operations and service calls.
+For example, `x = read(true)` could select `read(_) = x`, pass checking and
+building, then exhaust the language frame limit on first use.
+
+Use the resolved calls and evidence already collected for capability checks.
+A supply evaluates its state initializer immediately. Only follow a method
+when a reference selects it, using the provider bindings from installation.
+Counting all methods would reject unrelated implementations and unused
+operations. Check the entire import graph, including generic helpers.
+
+The [constant initialization decision](../scripts/stability/decisions/constant-initialization.json)
+records the affected fixtures and requires approval before merge. [Break the
+cycle](../docs/upgrading.md#constant-initialization-cycles) on the previous pin.

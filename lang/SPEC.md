@@ -271,7 +271,9 @@ Two mistakes are common enough that the parser must name them.
 
 ### 3.1 Checking a definition
 
-Each ordinary top-level function or constant has one signature immediately followed by all its equations. Implementations and providers inherit their method signatures. Signatures allow mutually recursive functions. Constants must have pure initializers, and the checker rejects possible initialization cycles even through calls.
+Each ordinary top-level function or constant has one signature immediately followed by all its equations. Implementations and providers inherit their method signatures. Signatures allow mutually recursive functions. Constants must have pure initializers.
+
+The checker rejects a possible initialization cycle when a reference from a constant’s initializer can lead back to that constant. Follow references in all equations and branches through constants and functions across the import graph. For an interface operation, including an operator or a call through a generic helper, follow the implementation selected by the call’s evidence (§4.1). For a service call, follow the selected provider method with its dependencies bound at installation (§6.2). Include the state initializer of each supplied provider even if no method is called. Unselected implementations and unused method bodies introduce no dependency.
 
 Lowercase type variables in a signature stand for all types of the appropriate kind. Each use gets a fresh instantiation. The checker infers local types by unifying them with their context, subject to the union constraints in §6.1. A local binding keeps one type throughout its scope.
 

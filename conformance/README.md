@@ -73,3 +73,11 @@ The active `m5-module-cards` case pins the full `cards` array and project
 `revision` in addition to the outcome tuple. Billing exports an Int constant
 and Money by name only. A leaked constructor or a missing section fails
 the comparison. There are no pending cases or known gaps.
+
+## M6 constant initialization
+
+Six active cases pin the cycle paths from both `check --json` and
+`build --json` for an interface implementation, a supplied provider and
+two constants linked by an imported generic helper. As for a direct cycle,
+a single-file check returns `SOURCE_ERROR` (exit 1) and a single-file build
+returns `COMMAND_ERROR` (exit 2) with the source location in the message.

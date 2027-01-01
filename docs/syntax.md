@@ -140,7 +140,9 @@ Parenthesize a lambda, `if` or `fail` used as an operand, receiver, callee or pi
 
 Put one signature immediately before all equations for a name. Constants have pure initializers and no parameter parentheses. Functions can be mutually recursive.
 
-The checker rejects direct constant initialization cycles and follows references through ordinary functions. Its check is narrower than [the rule in §3.1](../lang/SPEC.md#31-checking-a-definition). It skips interface implementation and provider equations, so a cycle through either can pass checking and fail when the constant is evaluated ([known limitation #36](https://github.com/CSTMR-AI/cork/issues/36)).
+The checker rejects [constant initialization cycles](../lang/SPEC.md#31-checking-a-definition). It follows references through other constants, ordinary functions, imported modules, interface implementations and providers. For example, if `x = read(true)` selects `Read(Bool)` and its `read` equation reads `x`, both `check` and `build` report `x -> read -> x`. A separate implementation for `Int` can read `x` without creating this cycle.
+
+A `with` evaluates each supplied provider’s state initializer even if the body calls no methods. A service call follows the selected method with the dependencies bound when its provider was installed.
 
 ~~~crk
 minimum_fee : Int

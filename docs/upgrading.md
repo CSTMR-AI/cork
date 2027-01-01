@@ -29,7 +29,7 @@ Try `cork verify --all --fresh --summary` separately. Preserve the ordinary outp
 
 ## The unreleased breaking preview on develop
 
-The [changelog](../CHANGELOG.md#breaking-changes) lists the breaking changes in **0.2.0-preview.3**. Check all four cases even when moving straight from preview 2.
+The [changelog](../CHANGELOG.md#breaking-changes) lists the breaking changes in **0.2.0-preview.3**. Check each case even when moving straight from preview 2.
 
 ### Hidden records
 
@@ -79,6 +79,12 @@ async function logOnce(app, consume, reportFailure) {
 **Class D · newly rejected source.** At `fc34e15`, the fix for [opaque error payloads, #9](https://github.com/CSTMR-AI/cork/issues/9) was pending in [PR #31](https://github.com/CSTMR-AI/cork/pull/31). This checkout rejects `error Bad(Secret)` when `Secret` is opaque, even inside a container or another error union.
 
 [Project the value into a transparent record](migration.md#use-transparent-error-payloads) in the owning module. Update handlers and adapters, then test JSON round trips and host responses on both pins. To roll back, restore the previous source, compiler, lockfile, generated files, adapters and matching data together.
+
+### Constant initialization cycles
+
+**Class D · newly rejected source.** A constant could pass checking and building on `9c77c01` and then exhaust the frame limit on first use. Follow the [cycle reported by the checker](syntax.md#constants-and-equations) to the method or state initializer that reads the unfinished value. For example, if `x = read(true)` calls `read(_) = x`, change the method to return an independent input such as `read(_) = seed` with `seed = 42`. Moving the same dependency into a helper still creates a cycle.
+
+Run `cork check --suggest --json`, `cork verify --all --fresh` and `cork build` on both pins. Exercise the first read and compare its value. To roll back, restore the previous compiler, lockfile and generated files together. Keep the acyclic source on the old compiler too.
 
 ## Projects using early M1 builds
 

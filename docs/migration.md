@@ -23,7 +23,7 @@ Both that pin and preview 2 accepted the four cases below. Check your
 [record access](#move-hidden-record-access-into-the-defining-module),
 [service keys](#qualify-colliding-service-keys),
 [handling of host defects](#handle-rejected-application-calls) and
-[error payloads](#use-transparent-error-payloads).
+[error payloads](#use-transparent-error-payloads). Also check for [constant initialization cycles](upgrading.md#constant-initialization-cycles) through methods or provider state.
 Keep the previous compiler, lockfile and output available while testing.
 
 ## Rename a preview module called Prelude
