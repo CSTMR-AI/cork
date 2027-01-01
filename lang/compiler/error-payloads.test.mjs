@@ -121,3 +121,65 @@ main() = f()`
   assert.deepEqual(evidence[0].dependencies[0].dependencies.map(p=>p.key),['Json/Text'])
   assert.throws(()=>check('type Box = { value: Errors(Int) }'),/expected a concrete error/)
 })
+
+test('transparent error payloads retain develop’s handling of free record variables',async t=>{
+  const source = `module App export (main)
+type Detail = { xs: List(a) }
+error Oops(Detail)
+main : () -> Text
+main() = encode(Oops({ xs: [] }))`
+  const {main} = await import(pathToFileURL(build(fixture(t,source)).path))
+  assert.equal(main(),'{"tag":"Oops","args":[{"xs":[]}]}')
+  check(source+`
+foreign "host:shop" do
+  read : Errors(Oops) -> Errors(Oops) needs Js fails JsError, BadData
+end`)
+  assert.throws(()=>check(secret+`
+type Detail = { xs: List(a), nested: Maybe(Box(Secret)) }
+error Oops(Detail)`),payload)
+})
+
+function chain(depth,last,branch = false) {
+  const lines = Array.from({length:depth},(_,i)=>{
+    const next = 'Errors(E'+(i+1)+')'
+    return 'error E'+i+'('+next+(branch ? ', '+next : '')+')'
+  })
+  return [...lines,'error E'+depth+'('+last+')'].join('\n')
+}
+
+const send = `
+send : Errors(E0) -> Text
+send(value) = encode(value)`
+
+test('deep error declarations stay stack safe through foreign and Json checks',()=>{
+  const source = chain(2200,'Int')
+  check(source)
+  const result = check(`foreign "host:shop" do
+  read : () -> Errors(E0) needs Js fails JsError, BadData
+end
+`+source+send,{tree:true})
+  assert.doesNotThrow(()=>JSON.stringify(result))
+})
+
+test('a deep cycle terminates and opaque exits from deep or shared cycles still reject',()=>{
+  check(chain(2200,'Errors(E0)')+send)
+  for (const source of [chain(2200,'Packet'),chain(6,'Errors(E0), Packet',true)])
+    assert.throws(()=>check(secret+source),e=>payload.test(e.message) && e.node.name === 'Errors')
+})
+
+test('shared error declarations contribute linear Json evidence',()=>{
+  const depth = 15
+  const {evidence} = check(chain(depth,'Int',true)+send)
+  const nodes = [...evidence]
+  for (const proof of nodes) nodes.push(...proof.dependencies || [])
+  assert.ok(nodes.length <= 2*depth+2,'expanded '+nodes.length+' evidence nodes')
+})
+
+test('free constructor arguments in record fields add only opacity checks',()=>{
+  const source = 'type Detail = { xs: f(Int -> Int) }\nerror Oops(Detail)'
+  check(source)
+  check(source+'\nforeign "host:shop" do read : () -> Errors(Oops) needs Js fails JsError, BadData end')
+  assert.throws(()=>check(secret+source.replace('Int -> Int','Secret')),payload)
+  assert.throws(()=>check(source+'\nforeign "host:shop" do read : () -> Detail needs Js fails JsError, BadData end'),
+    /foreign signature requires concrete transparent data/)
+})

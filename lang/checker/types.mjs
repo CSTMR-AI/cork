@@ -101,3 +101,37 @@ export function substitute(t, vars) {
   if (!t.args.length) return t
   return type(t.name,...t.args.map(x => substitute(x,vars)))
 }
+
+// Errors contain member names, not type arguments. Constraints can also
+// mention unresolved members, which are diagnosed by ordinary validation.
+export function errorFields(t,errors,seen) {
+  const fields = []
+  for (const member of t.args) {
+    const payload = errors.get(member.name)
+    if (!payload || member.args.length || seen.has(payload)) continue
+    seen.add(payload)
+    for (const field of payload) fields.push(field)
+  }
+  return fields
+}
+
+// Walk declaration bodies once, but inspect every occurrence's arguments:
+// Box(Int) and Box(Secret) have the same body and different transparency.
+export function* payloadTypes(root,data,errors,seen) {
+  const work = [root]
+  for (const t of work) {
+    if (t.name === 'Errors') {
+      const before = seen.size
+      for (const field of errorFields(t,errors,seen)) work.push(field)
+      yield {t,recursive:seen.size === before}
+      continue
+    }
+    for (const arg of t.args) work.push(arg)
+    const decl = data.get(t.name)
+    yield {t,recursive:seen.has(decl)}
+    if (!decl || seen.has(decl)) continue
+    seen.add(decl)
+    const fields = decl.fields?.map(f=>f.value) || decl.constructors.flatMap(c=>c.args)
+    for (const field of fields) work.push(field)
+  }
+}

@@ -3,7 +3,7 @@ import { load, lookupBinding } from './modules.mjs'
 import { baseArities, prelude } from './prelude.mjs'
 import { textValue } from './source.mjs'
 import { parse, error } from './parser.mjs'
-import { type, fn, fresh, union, resolve, solve, accept, instantiate, substitute, members, show } from './types.mjs'
+import { type, fn, fresh, union, resolve, solve, accept, instantiate, substitute, members, show, payloadTypes } from './types.mjs'
 import { resolved } from './resolved.mjs'
 import { instances } from './interfaces.mjs'
 import { coverage } from './patterns.mjs'
@@ -224,24 +224,31 @@ function checkFile(source,tree,library,runnable = false,graph) {
       error(d,'service methods require ordinary parameters and implicit needs')
     define(service ? service + '.' + d.id : d.id,d.type,service ? { ...d, service, needs:[service] } : d)
   }
-  // Error payloads and foreign signatures both require concrete transparent
-  // data. Structural Eq follows from the same rule. Follow error declarations
-  // by identity, since union arguments are names rather than payload types.
-  function transferable(t,seen = new Set(),field = false) {
-    if (t.name === 'Fn' || t.name === '?' || !field && /^[a-z]/.test(t.name)) return false
-    if (t.name === 'Errors') return t.args.every(({name})=>{
-      const payload = errors.get(name)
-      // validate() reports unknown members at their source location.
-      if (!payload || seen.has(payload)) return true
-      const path = new Set(seen).add(payload)
-      return payload.every(a=>transferable(a,path))
-    })
-    if (!t.args.every(a=>transferable(a,seen,field))) return false
-    const d = data.get(t.name)
-    if (!d || seen.has(t.name)) return true
-    if (d.opaque) return false
-    const parts = d.fields?.map(f=>f.value) || d.constructors.flatMap(c=>c.args)
-    return parts.every(a=>transferable(a,new Set(seen).add(t.name),true))
+  // Preserve the distinct structural rules for error fields and foreign
+  // signatures. Error unions are checked at their own declarations. Only
+  // opacity needs to be checked across those boundaries (§64).
+  const transparent = new Set(), comparable = new Set(), concrete = new Set()
+  function transferable(root,foreign = false) {
+    for (const {t} of payloadTypes(root,data,errors,transparent))
+      if (data.get(t.name)?.opaque) return false
+
+    const seen = foreign ? concrete : comparable
+    const work = [{t:root,field:false}]
+    for (const {t,field} of work) {
+      if (t.name === 'Fn' || t.name === '?') return false
+      if (/^[a-z]/.test(t.name)) {
+        if (!field) return false
+        if (!foreign) continue
+      }
+      if (t.name === 'Errors') continue
+      for (const arg of t.args) work.push({t:arg,field})
+      const decl = data.get(t.name)
+      if (!decl || seen.has(decl)) continue
+      seen.add(decl)
+      const parts = decl.fields?.map(f=>f.value) || decl.constructors.flatMap(c=>c.args)
+      for (const part of parts) work.push({t:part,field:true})
+    }
+    return true
   }
   for (const op of algebra.operations) if (!shadows.has(op.id)) signature(op)
   let current
@@ -275,7 +282,7 @@ function checkFile(source,tree,library,runnable = false,graph) {
     if (d.kind === 'foreign') for (const m of d.methods) {
       if (m.needs.join() !== 'Js' || m.fails.join() !== 'JsError,BadData' || m.type.params?.some(p => p.block))
         error(m,'foreign function requires needs Js fails JsError, BadData')
-      if (m.type.name !== 'Fn' || m.requirements.length || !m.type.args.every(a=>transferable(a)))
+      if (m.type.name !== 'Fn' || m.requirements.length || !m.type.args.every(a=>transferable(a,true)))
         error(m,'foreign signature requires concrete transparent data')
       signature(m)
     }

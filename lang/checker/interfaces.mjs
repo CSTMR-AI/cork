@@ -1,5 +1,5 @@
 import { error } from './source.mjs'
-import { type, resolve, show, substitute, solve } from './types.mjs'
+import { type, resolve, show, substitute, solve, errorFields, payloadTypes } from './types.mjs'
 
 const derived = new Set(['Eq','Show','Generate','Json'])
 const standard = ['List','Maybe','Result']
@@ -141,12 +141,20 @@ export function instances(items, arities, data, errors) {
       for (const r of impl.requirements) need(r.id,substitute(r.type,vars))
     } else if (!builtin(id,t)) error(pos,'no evidence for ' + goal)
     else if (t.name === 'Errors' && id === 'Json') {
-      // Constraints can reach evidence resolution without union validation.
-      // Leave invalid members to the normal type checks.
-      for (const member of t.args) {
-        const fields = errors.get(member.name)
-        if (!fields || member.args.length) continue
-        for (const field of fields) need(id,field)
+      // Error unions have built-in Json. Their declarations have already
+      // passed the opacity check. Describe each field and its reachable
+      // types without imposing new constraints on free record variables.
+      // Keep descendants flat so copying or serializing a proof is safe.
+      const seen = new Set()
+      for (const field of errorFields(t,errors,seen)) {
+        const parts = []
+        for (const {t:part,recursive} of payloadTypes(field,data,errors,seen)) {
+          if (value(part)) continue
+          const key = keyOf(id,part)
+          parts.push(recursive ? {key,recursive:true} : {key,arguments:part.args.map(show)})
+        }
+        const [root,...children] = parts
+        if (root) dependencies.push({...root,dependencies:children})
       }
     } else if (derived.has(id) && t.name !== 'Errors') {
       const d = data.get(t.name)
