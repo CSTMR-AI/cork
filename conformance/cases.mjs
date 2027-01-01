@@ -21,23 +21,53 @@ function structuredDiagnosticText(report) {
   }).join(' | ')
 }
 
+function uncaughtIn(stderr) {
+  const text = String(stderr ?? '')
+  return /\b(?:TypeError|ReferenceError|RangeError|SyntaxError|URIError|EvalError|AggregateError|Error)\b/.test(text) ||
+    /\bUncaught\b/.test(text) ||
+    /^\s*at\s+[^\n]*:\d+:\d+[^\n]*$/m.test(text)
+}
+
+function structuredWarnings(report) {
+  return Array.isArray(report?.warnings) ? report.warnings : []
+}
+
+function warningMatches(warning, codes) {
+  if (typeof warning === 'string') return codes.includes(warning)
+  return typeof warning?.code === 'string' && codes.includes(warning.code)
+}
+
+function structuredWarningText(report) {
+  return structuredWarnings(report).map(warning => {
+    if (typeof warning === 'string') return warning
+    const where = [warning.file, warning.line, warning.column].filter(value => value !== undefined && value !== null).join(':')
+    return (where ? where + ': ' : '') + (warning.message ?? warning.code ?? '')
+  }).join(' | ')
+}
+
 function missingRejection(result, expectation, definition) {
+  if (uncaughtIn(result.stderr))
+    throw new Error(expectation + ' failed with an uncaught exception on stderr: ' + result.stderr)
   const report = parseStructured(result)
   if (!report || typeof report !== 'object' || !Array.isArray(report.diagnostics))
     throw new Error(expectation + ' failed without a structured diagnostic: ' + result.output)
+  const warningCodes = definition.warningCodes ?? []
   const declaredCodes = definition.diagnosticCodes ?? []
-  const hasDeclaredCode = report.diagnostics.some(issue => declaredCodes.includes(issue.code))
   if (definition.exitCode === 0) {
+    if (warningCodes.length === 0)
+      throw new Error(expectation + ' declared an exit code of 0 without a declared warning code')
     if (result.status !== 0)
       throw new Error(expectation + ' failed with an unexpected exit code: ' + result.output)
-    return hasDeclaredCode
-      ? { pass: true, diagnostic: structuredDiagnosticText(report) }
-      : { pass: false, diagnostic: expectation + ' is not emitted' }
+    const hasDeclaredWarning = warningCodes.some(code => structuredWarnings(report).some(warning => warningMatches(warning, [code])))
+    if (!hasDeclaredWarning)
+      throw new Error(expectation + ' did not emit the declared warning code ' + warningCodes.join(', '))
+    return { pass: true, diagnostic: structuredWarningText(report) }
   }
   if (result.status === 0 || report.ok === true)
     return { pass: true, diagnostic: expectation + ' is now accepted' }
   if (definition.exitCode !== undefined && result.status !== definition.exitCode)
     throw new Error(expectation + ' failed with an unexpected exit code: ' + result.output)
+  const hasDeclaredCode = report.diagnostics.some(issue => declaredCodes.includes(issue.code))
   if (!hasDeclaredCode)
     throw new Error(expectation + ' failed with an undeclared diagnostic code: ' +
       report.diagnostics.map(issue => issue.code).join(', ') + ': ' + result.output)
@@ -208,7 +238,7 @@ end
     id: 'm1-catchall-warning',
     milestone: 'M1',
     expected: 'fail',
-    diagnosticCodes: ['CATCHALL_WARNING'],
+    warningCodes: ['CATCHALL_WARNING'],
     exitCode: 0,
     description: 'A high fan-in catch-all common/shared module emits a warning.',
     execute(ctx) {
