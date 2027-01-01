@@ -12,12 +12,20 @@ import { counterServer } from '../examples/recipes/browser.mjs'
 import { optimize } from './mida.mjs'
 import { guides } from './pages.mjs'
 
-const {download} = await buildSite()
+const {download,lessons} = await buildSite()
 const browser = await chromium.launch({executablePath:process.env.CHROMIUM})
 const host = server(out).listen(0,'127.0.0.1')
 await once(host,'listening')
 const address = 'http://127.0.0.1:'+host.address().port+'/'
 const errors = [], findings = new Set()
+
+async function checkGuideList(page,lang) {
+  const buttons = await page.locator('#choices button').evaluateAll(items=>items.map(b=>b.dataset.name))
+  const listed = buttons.filter(name=>lessons.some(row=>row.name===name))
+  assert.deepEqual(listed,lessons.filter(row=>row.lang===lang).map(row=>row.name))
+  assert.ok(listed.length)
+  assert.equal(await page.locator('#choices .group').nth(1).textContent(),lang==='es'?'De las guías':'From the guides')
+}
 
 async function checkInlinePolicy(context) {
   const probe = await context.newPage()
@@ -88,6 +96,10 @@ try {
       await page.goto(address+path)
       await page.evaluate(()=>document.fonts.ready)
       await size(page)
+    }
+    if (width===1360) {
+      await go('playground.html')
+      await checkGuideList(page,'en')
     }
     await go('')
     if (full) await inspect(page,'Home')
@@ -173,9 +185,32 @@ try {
     await page.waitForURL('**/docs/getting-started-es.html')
     assert.equal(await $('main [lang="es"] h1').textContent(),'Primeros pasos')
     assert.equal(await $('main .page-feedback a').count(),2)
-    assert.equal(await $('main .edit').first().getAttribute('href'),'../playground.html#Prueba%20un%20programa')
+    const spanish = await $('main [lang="es"] .edit').first().getAttribute('href')
+    assert.equal(spanish,'../playground.html#Prueba%20un%20programa')
+    assert.equal(await page.getByText('editor interactivo',{exact:true}).getAttribute('href'),spanish)
     await size(page)
     if (full) await inspect(page,'Guía')
+    const lesson = decodeURIComponent(spanish.split('#')[1])
+    const spanishSource = await $('main [lang="es"] .snippet code').first().textContent()
+    await $('main [lang="es"] .edit').first().click()
+    await page.waitForURL('**/playground.html#Prueba%20un%20programa')
+    assert.equal(await $('#title').textContent(),lesson)
+    assert.equal((await $('#code').inputValue()).trim(),spanishSource.trim())
+    assert.equal(await $('#category').textContent(),'De las guías')
+    assert.equal(await $('#intro').textContent(),'Primeros pasos · Haz un cambio y pulsa Run.')
+    assert.equal(await $('#intro').getAttribute('lang'),'es')
+    assert.match(await $('#results').textContent(),/^Ejecuta el código/)
+    await checkGuideList(page,'es')
+    await size(page)
+    if (await $('#browse').isVisible()) await $('#browse').click()
+    await $('#choices button').first().click()
+    await checkGuideList(page,'en')
+    assert.equal(await $('#intro').getAttribute('lang'),'en')
+    assert.equal(await $('#results').textContent(),'Run the code to see results here.')
+    await page.goBack()
+    await page.locator('#category',{hasText:'De las guías'}).waitFor()
+    await checkGuideList(page,'es')
+    await page.goBack()
     await $('main nav a[hreflang="en"]').click()
     await page.waitForURL('**/docs/getting-started.html')
     await $('.run').first().click()
@@ -185,6 +220,8 @@ try {
     await $('.edit').first().click()
     await page.waitForURL('**/playground.html#Try%20a%20program')
     assert.equal((await $('#code').inputValue()).trim(),example.trim())
+    assert.equal(await $('#choices').getByText(lesson,{exact:true}).count(),0)
+    await checkGuideList(page,'en')
     await $('#run').click()
     await $('#results .pass').first().waitFor()
     await size(page)

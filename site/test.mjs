@@ -8,7 +8,7 @@ import { parse } from 'parse5'
 import MarkdownIt from 'markdown-it'
 import { buildSite, out } from './build.mjs'
 import { baseline, cases } from '../conformance/cases.mjs'
-import { guides } from './pages.mjs'
+import { guides, startGuides } from './pages.mjs'
 import { relink } from './llm.mjs'
 import { slug } from './markup.mjs'
 import { server } from './server.mjs'
@@ -364,8 +364,9 @@ test('reference Run and Edit controls select only complete browser examples',()=
 test('each runnable guide fence opens the exact source in a fresh compiler and yields evidence',async ()=>{
   const programs = guides.filter(p=>p.guide || ['samples','agent','standard-library'].includes(p.key))
     .flatMap(p=>fences(p.file).filter(t=>t.info==='crk')
-      .filter((_,i)=>p.key!=='samples' || ![3,6].includes(i)).map(t=>t.content))
-  assert.deepEqual(data.lessons.map(r=>r.source),programs)
+      .filter((_,i)=>p.key!=='samples' || ![3,6].includes(i))
+      .map(t=>({source:t.content,lang:startGuides[p.key]?.lang ?? 'en'})))
+  assert.deepEqual(data.lessons.map(({source,lang})=>({source,lang})),programs)
   assert.deepEqual(data.lessons,state.lessons)
   const checks = []
   for (const {name,source} of data.lessons) {

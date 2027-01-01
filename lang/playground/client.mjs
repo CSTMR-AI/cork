@@ -16,11 +16,14 @@ const glyphs = ['mail','braces','clock','file']
 const byName = (a,b)=>a.name.localeCompare(b.name)
 const ordered = entries.slice().sort(byName)
 let current, active, timer, noticeTimer, cursor = -1
+const language = row=>row?.lang ?? 'en'
+const guideHeading = ()=>current.lang==='es' ? 'De las guías' : 'From the guides'
 
-function node(tag,text,kind) {
+function node(tag,text,kind,lang) {
   const el = document.createElement(tag)
   if (text!==undefined) el.textContent = text
   if (kind) el.className = kind
+  if (lang) el.lang = lang
   return el
 }
 function icon(name) {
@@ -83,9 +86,10 @@ function renderChoices() {
   const group = $('modules').value
   const rows = group ? ordered.filter(row=>owner(row)===group) : ordered
   const fragment = document.createDocumentFragment()
-  const heading = text=>fragment.append(node('p',text,'group'))
+  const heading = (text,lang)=>fragment.append(node('p',text,'group',lang))
   const append = row=>{
     const button = node('button')
+    if (row.lang) button.lang = row.lang
     button.dataset.name = row.name
     button.title = row.summary
     if (row.signature) {
@@ -100,7 +104,8 @@ function renderChoices() {
   if (!group && !query) {
     heading('Examples')
     samples.forEach(append)
-    if (lessons.length) { heading('From the guides'); lessons.forEach(append) }
+    const guides = lessons.filter(row=>row.lang===language(current))
+    if (guides.length) { heading(guideHeading(),current.lang); guides.forEach(append) }
   }
   const found = query ? findEntries(rows,query) : rows
   heading(query ? found.length+' match'+(found.length===1?'':'es') : 'Library · '+(group || 'All'))
@@ -130,7 +135,8 @@ choices.onkeydown = e=>{
 }
 function related(row) {
   const next = $('next')
-  next.replaceChildren(node('small',row.signature?'Related':'Try next'))
+  const label = row.lang==='es' ? 'Prueba también' : row.signature ? 'Related' : 'Try next'
+  next.replaceChildren(node('small',label,null,row.lang))
   const others = row.signature ? entries.filter(x=>owner(x)===owner(row)) : []
   const index = others.indexOf(row)
   const candidates = row.signature ? [...others.slice(index+1),...others.slice(0,index)] :
@@ -148,16 +154,18 @@ function select(row,refresh=false) {
   stop()
   const mobile = $('catalog').classList.contains('open')
   if (mobile) drawer(false)
+  const languageChanged = language(current)!==language(row)
   current = row
   const sample = !row.signature
   document.title = row.name+' · Cork Playground'
   $('title').textContent = row.name
   $('title').className = sample ? '' : 'api'
   $('intro').textContent = row.summary
-  $('category').textContent = lessons.includes(row) ? 'From the guides' : sample ? 'Example '+(samples.indexOf(row)+1)+' of '+samples.length : 'Library  /  '+owner(row)
+  $('category').textContent = lessons.includes(row) ? guideHeading() : sample ? 'Example '+(samples.indexOf(row)+1)+' of '+samples.length : 'Library  /  '+owner(row)
+  for (const id of ['category','title','intro']) $(id).lang = language(row)
   $('signature').hidden = sample
   $('signature').textContent = row.signature || ''
-  if (refresh) renderChoices()
+  if (refresh || languageChanged) renderChoices()
   markChoice(refresh)
   source.value = drafts.get(row.name) ?? row.source
   source.scrollTop = source.scrollLeft = 0
@@ -220,7 +228,8 @@ function renderCode() {
 }
 function ready() {
   $('timing').textContent = ''
-  results.replaceChildren(node('p','Run the code to see results here.'))
+  const prompt = current.lang==='es' ? 'Ejecuta el código para ver los resultados aquí.' : 'Run the code to see results here.'
+  results.replaceChildren(node('p',prompt,null,current.lang))
 }
 function change() {
   stop()
