@@ -6,6 +6,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs'
 import { catalog, commandInfo } from '../lang/project/help.mjs'
 import { escape, icon, slug, linkFrom, rootFor, codeBox, highlight, promptBox } from './markup.mjs'
 import { guides, playground, libraryStart, startGuides } from './pages.mjs'
+import { relink, markdownPath } from './llm.mjs'
 
 // An extracted archive may itself be inside an unrelated Git checkout.
 const root = new URL('../',import.meta.url)
@@ -103,23 +104,25 @@ md.renderer.rules.heading_close = (tokens,i,opts,env,self)=>{
     self.renderToken(tokens,i,opts)
 }
 
+const status = ({pending,gap})=>gap ? 'Known gap · '+gap : pending ? 'Pending' : 'Implemented'
+
 function architectureTable({cases},page,search) {
-  const rows = cases.map(({milestone,id,description,pending,gap})=>{
-    const status = gap ? 'Known gap · '+gap : pending ? 'Pending' : 'Implemented'
+  const rows = cases.map(item=>{
+    const {milestone,id,description} = item
     const anchor = 'case-'+slug(id)
-    search.push([id,page.label,page.path+'#'+anchor,[milestone,description,status].join(' ')])
+    search.push([id,page.label,page.path+'#'+anchor,[milestone,description,status(item)].join(' ')])
     return '<tr id="'+anchor+'"><td>'+escape(milestone)+'</td><td><code>'+escape(id)+'</code></td><td>'+
-      escape(description)+'</td><td>'+escape(status)+'</td></tr>'
+      escape(description)+'</td><td>'+escape(status(item))+'</td></tr>'
   })
   return md.renderer.rules.table_open()+
     '<thead><tr><th>Milestone</th><th>Case</th><th>Behaviour under test</th><th>Status</th></tr></thead>'+
     '<tbody>'+rows.join('')+'</tbody>'+md.renderer.rules.table_close()
 }
 
-export function fromMarkdown(page,{search,files,lessons,download,routes,report}) {
+export function fromMarkdown(page,{search,files,lessons,download,routes,report,twins}) {
   let raw = readFileSync(page.file,'utf8').replace(/^---\n[\s\S]*?\n---\n/,'')
   if (page.file==='LICENSE') raw = '# ISC license\n\n'+raw.replace(/^ISC License\n\n/,'')
-  const env = {page,lessons,sampleLinks:new Set()}, tokens = md.parse(raw,env), ids = new Set()
+  const env = {page,lessons,sampleLinks:new Set()}, tokens = md.parse(raw,env), ids = new Set(), links = new Map()
   let title = page.label, description = '', first = true
   const toc = []
   for (const [i,t] of tokens.entries()) {
@@ -151,12 +154,24 @@ export function fromMarkdown(page,{search,files,lessons,download,routes,report})
         env.sampleLinks.add(decodeURIComponent(hash))
         child.attrSet('href',linkFrom(page.path,playground)+'#'+hash)
       } else child.attrSet('href',destination(page,href,files,routes))
+      links.set(href,child.attrGet('href'))
     }
   }
   inventory.set(page.file,ids)
   search.push([title,page.group,page.path,description])
   let html = md.renderer.render(tokens,md.options,env)
-  if (page.key==='implementation') html += architectureTable(report,page,search)
+  // The Markdown edition keeps the source text and follows the site's links.
+  let markdown = relink(raw,href=>{
+    const target = links.get(href) ?? href
+    const [path,hash] = target.split('#')
+    const twin = path && !/^[a-z]+:/i.test(path) && twins.has(posix.join(posix.dirname(page.path),path))
+    return twin?markdownPath(path)+(hash===undefined?'':'#'+hash):target
+  })
+  if (page.key==='implementation') {
+    html += architectureTable(report,page,search)
+    markdown += '\n| Milestone | Case | Behaviour under test | Status |\n| --- | --- | --- | --- |\n'+
+      report.cases.map(c=>'| '+[c.milestone,'`'+c.id+'`',c.description,status(c)].join(' | ')+' |').join('\n')+'\n'
+  }
   const base = rootFor(page.path)
   if (page.key==='prompts' && download.source) {
     html = html.replace(/(<h2 id="build-your-first-cork-program">.*?<\/h2>)/,match=>match+
@@ -196,7 +211,7 @@ export function fromMarkdown(page,{search,files,lessons,download,routes,report})
     html = html.replace('</h1>','</h1><div class="download"><a class="button primary" href="'+base+playground+'">Open playground</a>'+
       '<a download href="'+base+'downloads/cork-playground.html">Save standalone HTML</a></div>')
   }
-  return {title,description,toc,html}
+  return {title,description,toc,html,markdown}
 }
 
 export function cliPage(page,search) {

@@ -9,6 +9,7 @@ import MarkdownIt from 'markdown-it'
 import { buildSite, out } from './build.mjs'
 import { baseline, cases } from '../conformance/cases.mjs'
 import { guides } from './pages.mjs'
+import { server } from './server.mjs'
 import { reserved } from '../lang/checker/source.mjs'
 import { catalog } from '../lang/project/help.mjs'
 import { reference } from '../lang/checker/find.mjs'
@@ -223,11 +224,42 @@ test('the README, editable agent prompts and first working answer agree',async (
   assert.ok(value('adopt').includes('\nnpx --no-install cork init trial --template library --agent\n'))
   assert.equal(page.filter(n=>attr(n,'class')==='prompt-copy').length,prompts.length)
   assert.ok(html('index.html').includes('href="docs/prompts.html">Start with an agent'))
-  assert.ok(html('llms.txt').includes('[Agent prompts](docs/prompts.html)'))
+  assert.ok(html('llms.txt').includes('[Agent prompts](docs/prompts.md)'))
   const answer = await run(doc.find(t=>t.info==='crk').content)
   assert.ok(answer.ok,answer.error)
   assert.match(String(answer.value),/Dear Ada/)
   assert.deepEqual(answer.checks.map(c=>c.status),['Passed','Passed','Passed'])
+})
+
+test('agents get a Markdown edition of each page with working links and unchanged code',async()=>{
+  const code = text=>md.parse(text,{}).filter(t=>t.type==='fence').map(t=>t.content)
+  for (const page of guides) {
+    const twin = page.path.replace(/html$/,'md')
+    assert(artifacts.has(twin),twin)
+    if (page.key!=='cli') assert.deepEqual(code(html(twin)),code(read(page.file)),twin)
+    const link = pages.get(page.path).all.find(n=>attr(n,'type')==='text/markdown')
+    assert.equal(attr(link,'href'),posix.basename(twin),page.path)
+  }
+  const texts = [...artifacts].filter(path=>path.endsWith('.md') || /^llms.*\.txt$/.test(path))
+  const missing = []
+  for (const from of texts) for (const t of md.parse(html(from),{})) for (const child of t.children || []) {
+    if (child.type!=='link_open') continue
+    const href = child.attrGet('href')
+    if (/^[a-z]+:/i.test(href) || href.startsWith('#')) continue
+    const target = posix.join(posix.dirname(from),decodeURIComponent(href.split('#')[0]))
+    if (!artifacts.has(target)) missing.push(from+' links to missing '+href)
+  }
+  assert.deepEqual(missing,[])
+  for (const name of ['library/Text.md','docs/agent.md','docs/cli.md']) assert(html('llms.txt').includes('('+name+')'),name)
+  const full = html('llms-full.txt')
+  for (const text of ['Source: docs/agent.md','Source: docs/spec.md','## cork check','## Text.trim']) assert(full.includes(text),text)
+  const app = server(out)
+  await new Promise(done=>app.listen(0,'127.0.0.1',done))
+  try {
+    const reply = await fetch('http://127.0.0.1:'+app.address().port+'/docs/spec.md')
+    assert.equal(reply.status,200)
+    assert.equal(reply.headers.get('content-type'),'text/markdown; charset=utf-8')
+  } finally { app.close() }
 })
 
 test('the reference distinguishes the development compiler from the historical architecture pin',()=>{
