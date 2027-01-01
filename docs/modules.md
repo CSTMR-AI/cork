@@ -82,7 +82,7 @@ Run `cork card` in a project or pass its directory. The listing covers public mo
 
 ### Change one module using a dependency card
 
-In a disposable copy of [the to-do project](../examples/m3-todo/cork/), the editing context was [TodoApp.crk](../examples/m3-todo/cork/src/TodoApp.crk) and the result of `cork card Todos.Store --json`. The compiler read the dependency to check the project. The edit used only its card. The task was to return false for a missing task while preserving the existing operation for callers that need the typed failure.
+In a disposable copy of [the to-do project](examples.md) at `examples/m3-todo/cork`, the editing context was `src/TodoApp.crk` and the result of `cork card Todos.Store --json`. The compiler read the dependency to check the project. The edit used only its card. The task was to return false for a missing task while preserving the existing operation for callers that need the typed failure.
 
 First insert this example before the final `end` of TodoApp. Checking the project reported `UNKNOWN_NAME` for `try_complete`.
 
