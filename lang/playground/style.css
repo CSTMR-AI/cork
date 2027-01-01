@@ -56,7 +56,7 @@ nav,main{overflow:auto;min-height:0;overscroll-behavior:contain;scrollbar-width:
 nav{flex:1;padding:0 11px 18px}
 .eyebrow,.group{text-transform:uppercase;font-weight:700;letter-spacing:1.4px;font-size:11px}
 .group{margin:20px 11px 8px;color:var(--muted)}
-.group:first-child{margin-top:7px}
+nav>.group:first-child{margin-top:7px}
 nav button{text-align:left;justify-content:flex-start;gap:10px;width:100%;padding:10px 11px;margin-bottom:2px;font-size:14px;overflow-wrap:anywhere;font-weight:500;color:var(--sub)}
 nav button svg{color:var(--muted)}
 nav button.current{background:var(--mint);color:var(--green);font-weight:650}
