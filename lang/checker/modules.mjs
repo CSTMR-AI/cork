@@ -190,7 +190,8 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
     }
     walk(start)
     const node = cycleNode(path) || start.header || start.items[0]
-    error(node || path[0], 'import cycle '+path.map(m => m.name).join(' -> '))
+    inModule(start.file,start.text,() =>
+      error(node || start, 'import cycle '+path.map(m => m.name).join(' -> ')))
   }
   function cycleNode(path) {
     for (let i = 0; i < path.length-1; i++) {
@@ -229,6 +230,11 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
   while (!projectSeparator && order.some(m => m.text.includes(sep))) sep += '_'
   const origins = new Map(), context = new WeakMap()
   for (const m of order) inModule(m.file,m.text,()=>declare(m))
+  function recordQualifier(m,dep,pos) {
+    if (dep === m) return
+    m.qualifiers.add(dep)
+    if (!m.qualifierAt.has(dep)) m.qualifierAt.set(dep,pos)
+  }
   function declare(m) {
     if (m.header) context.set(m.header,m)
     for (const {dep} of m.imports.values()) {
@@ -257,19 +263,21 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
     function listing(pos,entries,from,to) {
       for (const {id,expose} of entries || []) {
         const moduleEntry = from.get('module:'+id)
-        const typeEntry = from.get('type:'+id)
+        const type = from.get('type:'+id)
         let found = false
-        if (moduleEntry && !typeEntry) {
+        // A flat declaration takes precedence over a same-named qualifier.
+        if (moduleEntry && !type && !from.has('interface:'+id)) {
           if (expose) error(pos,'hidden or unavailable representation '+id)
           if (moduleEntry.owner && !moduleEntry.owner.visible && moduleEntry.owner.parent !== m)
             error(pos,'cannot re-export private module '+moduleEntry.owner.name)
           if (to.has('module:'+id)) error(pos,'name collision '+moduleEntry.id)
           to.set('module:'+id,{...moduleEntry,exposed:true})
           found = true
-        } else if (moduleEntry) {
-          found = true
+          // A sibling re-export must install its target even when no
+          // declaration in this module refers to it directly.
+          if (to === m.exports && m.parent && moduleEntry.owner.parent === m.parent)
+            recordQualifier(m,moduleEntry.owner,pos)
         }
-        const type = from.get('type:'+id)
         if (expose && (type?.d.kind !== 'data' || type.d.opaque || from !== m.scope && !type.exposed))
           error(pos,'hidden or unavailable representation '+id)
         for (const [key,item] of from) {
@@ -354,10 +362,7 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
       if (ref) {
         const resolved = resolveModule(ref,space)
         if (resolved.entry) {
-          if (ref.entry.owner !== m) {
-            m.qualifiers.add(ref.entry.owner)
-            if (!m.qualifierAt.has(ref.entry.owner)) m.qualifierAt.set(ref.entry.owner,pos)
-          }
+          recordQualifier(m,ref.entry.owner,pos)
           return resolved.entry
         }
         if (resolved.missing === 'child') error(pos,'unknown or private module '+resolved.prefix)
@@ -385,10 +390,7 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
       if (ref) {
         const resolved = resolveModule(ref,'value')
         if (resolved.entry) {
-          if (ref.entry.owner !== m) {
-            m.qualifiers.add(ref.entry.owner)
-            if (!m.qualifierAt.has(ref.entry.owner)) m.qualifierAt.set(ref.entry.owner,pos)
-          }
+          recordQualifier(m,ref.entry.owner,pos)
           return resolved.entry.key
         }
         if (resolved.missing === 'child') servicePath = true

@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { execFileSync } from 'node:child_process'
 import assert from 'node:assert/strict'
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -912,4 +913,59 @@ end
   check(billing,{filename:file,paths:[p.dir]})
   const api = await import(pathToFileURL(build(file).path).href)
   assert.equal(await api.main(),1n)
+})
+
+test('an exported interface keeps a same-named import local',t => {
+  const p = project(t,{
+    Flip:`module Flip export (value)
+value : Int
+value = 1
+`,
+    Ops:`module Ops export (Flip)
+import Flip
+interface Flip(a) do
+  flip : a -> a
+end
+`,
+  })
+  const consumer = `module Consumer export (value)
+import Flip
+import Ops (Flip)
+value : Int
+value = Flip.value
+`
+  check(consumer,{filename:p.write('Consumer',consumer)})
+})
+
+test('nested service supplies use the final service name in TypeScript and at runtime',async t => {
+  const p = project(t)
+  build(p.write('Billing',`module Billing export (Payments)
+  module Payments export (Charge, fixed, pay)
+    service Charge do
+      charge : Int -> Int
+    end
+    provider fixed : Charge do
+      charge(x) = x
+    end
+    pay : Int -> Int needs Charge
+    pay(x) = Charge.charge(x)
+  end
+end
+`))
+  const {start,fixed} = await import(pathToFileURL(join(p.dir,'out/Billing.Payments.js')))
+  for (const key of ['Charge','Billing.Payments.Charge']) {
+    const app = await start({[key]:fixed})
+    try { assert.deepEqual(await app.pay(2),{tag:'Ok',args:[2n]}) }
+    finally { await app.stop() }
+  }
+  await assert.rejects(start({'Payments.Charge':fixed}),/missing Billing.Payments.Charge, not needed Payments.Charge/)
+  if (process.env.CRK_TSC) {
+    writeFileSync(join(p.dir,'client.mts'),`import { start, fixed } from "./out/Billing.Payments.js"
+start({Charge: fixed})
+// @ts-expect-error The runtime rejects partial module paths.
+start({"Payments.Charge": fixed})
+`)
+    execFileSync(process.env.CRK_TSC,['--strict','--noEmit','--target','ES2022','--module','NodeNext','client.mts'],
+      {cwd:p.dir,stdio:'inherit'})
+  }
 })

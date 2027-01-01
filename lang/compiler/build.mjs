@@ -252,7 +252,14 @@ function emitModule(m,tree,items,imports,options,graph,mapping) {
   if (methods.length) {
     js.push('export const start=R.application($entry,'+q(methods)+',$types,'+(options.maxFrames ?? 1000000)+',__load,$hostKeys);')
     const required = [...new Set(methods.flatMap(m => m.needs))]
-    types.push('type $Supply<S extends string> = { [K in S as K extends `\${string}.\${infer N}` ? N : K]: '+runtimeType+'Provider<K, string> };',
+    // User providers can depend on services at any nesting depth. Preserve
+    // the existing declaration for applications using only built-ins.
+    let key = 'K extends `${string}.${infer N}` ? N : K'
+    if (required.some(name => name.includes('.'))) {
+      types.push('type $ServiceName<K extends string> = K extends `${string}.${infer N}` ? $ServiceName<N> : K;')
+      key = '$ServiceName<K>'
+    }
+    types.push('type $Supply<S extends string> = { [K in S as '+key+']: '+runtimeType+'Provider<K, string> };',
       'export interface $Methods {',...signatures,'}',
       'type $Hosts<T> = $Host & '+runtimeType+'HostOf<T>;',
       'export declare function start<T extends $Supply<'+union(required)+'>>(supply: T & $Supply<'+runtimeType+'Dependencies<T>>, options?: $Options & {readonly host?: $Hosts<T>}): Promise<$Methods & {',

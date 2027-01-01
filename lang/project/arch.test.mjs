@@ -301,3 +301,55 @@ end
   assert.deepEqual(modules.find(m=>m.name === 'Billing.Refunds').dependencies,['Billing.Invoices','Billing.Payments'])
   assert.deepEqual(modules.find(m=>m.name === 'Billing').dependencies,[])
 })
+
+test('selective imports resolve nested type and service dependencies only when referenced',()=>{
+  const snapshot = signature => extract({
+    'Billing.crk':`module Billing export (Invoices, Payments)
+  module Invoices export (T)
+    type T do
+      T(Int)
+    end
+  end
+  module Payments export (S)
+    service S do
+      charge : Int -> Unit
+    end
+  end
+end
+`,
+    'Shop.crk':`module Shop export (Refunds)
+  module Refunds export (identity)
+    import Billing (Invoices, Payments)
+    identity : ${signature}
+    identity(x) = x
+  end
+end
+`,
+  }).modules
+  const base = snapshot('Int -> Int')
+  for (const [signature,owner] of [['Invoices.T -> Invoices.T','Invoices'],['Int -> Int needs Payments.S','Payments']]) {
+    const current = snapshot(signature)
+    const edge = 'Shop.Refunds -> Billing.'+owner
+    assert.deepEqual(diff(base,current).dependencies,{added:[edge],removed:[]})
+    assert.deepEqual(diff(current,base).dependencies,{added:[],removed:[edge]})
+  }
+})
+
+test('selective imports through a sibling re-export track the declaring module',()=>{
+  const snapshot = type => extract({
+    'Shop.crk':`module Shop export (identity)
+import Billing.Public (Invoices)
+identity : ${type} -> ${type}
+identity(x) = x
+`,
+    'Billing.crk':`module Billing export (Invoices, Public)
+  module Public export (Invoices)
+  end
+  module Invoices export (T)
+    type T do T(Int) end
+  end
+end
+`,
+  }).modules
+  assert.deepEqual(diff(snapshot('Int'),snapshot('Invoices.T')).dependencies.added,['Shop -> Billing.Invoices'])
+})

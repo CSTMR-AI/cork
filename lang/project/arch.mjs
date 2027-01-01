@@ -62,9 +62,22 @@ export function extract(files = {}) {
   const aliases = new Map(modules.map(m => [m, new Map()]))
   for (const m of modules) {
     const map = aliases.get(m)
-    for (const child of children.get(m.name)) map.set(child.shortName, child.name)
     for (const sibling of children.get(m.parent) || []) if (sibling !== m) map.set(sibling.shortName, sibling.name)
+    for (const child of children.get(m.name)) map.set(child.shortName, child.name)
     for (const dep of m.dependencies) map.set(dep, dep)
+  }
+  // Resolve selective imports in the exporter's scope, including siblings
+  // it re-exports. Only a use of the short qualifier adds a dependency.
+  for (const m of modules) {
+    for (const decl of m.items) {
+      if (decl.kind !== 'import' || !decl.entries) continue
+      const exporter = byName.get(decl.id)
+      if (!exporter) continue
+      for (const {id} of decl.entries) {
+        const target = aliases.get(exporter).get(id)
+        if (target && exporter.exports.includes(id)) aliases.get(m).set(id,target)
+      }
+    }
   }
   function resolvePrefix(m,prefix) {
     const parts = prefix.split('.')

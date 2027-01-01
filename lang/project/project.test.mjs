@@ -433,6 +433,10 @@ main() = Billing.Refunds.total()
   const checks = result.results.flatMap(r=>r.checks)
   assert.deepEqual(checks.filter(c=>['parent','child'].includes(c.name)).map(c=>[c.name,c.status]),
     [['parent','Failed'],['child','Passed']])
+  const lines = []
+  const token = checks.find(c=>c.name === 'parent').replay
+  assert.equal(await cli(['replay',token,'--json'],{log:s=>lines.push(s),error:assert.fail}),1)
+  assert.deepEqual(JSON.parse(lines[0]).checks.map(c=>[c.name,c.status]),[['parent','Failed']])
 })
 
 test('project discovery and revision include nested module dependencies',async t=>{
@@ -453,4 +457,39 @@ end
   write('deps/Listed.crk','module Listed export (value)\nvalue : Int\nvalue = 2\n')
   const second = buildProject(root)
   assert.ok(second.written.includes('Listed.js'))
+})
+
+test('sibling re-exports participate in project cycles and install acyclic dependencies',async t=>{
+  const {root,write,file} = fixture(t)
+  write('crk.json',JSON.stringify({version:1,source:'src',out:'generated'}))
+  const billing = `module Billing export (A, B, C)
+  module A export (a)
+    a : () -> Int
+    a() = B.C.c()
+  end
+  module B export (C)
+  end
+  module C export (c)
+    c : () -> Int
+    c() = A.a()
+  end
+end
+`
+  write('src/Billing.crk',billing)
+  write('src/Main.crk',`import Billing.A
+main : () -> Int
+main() = Billing.A.a()
+`)
+  const cycle = /import cycle Billing\.A -> Billing\.B -> Billing\.C -> Billing\.A/
+  const report = await run('check',root)
+  assert.equal(report.status,1)
+  assert.match(report.diagnostics[0].message,cycle)
+  assert.equal(report.diagnostics[0].file,file('src/Billing.crk'))
+  assert.throws(()=>buildProject(root),cycle)
+  assert.throws(()=>build(file('src/Main.crk')),cycle)
+
+  write('src/Billing.crk',billing.replace('c() = A.a()','c() = 42'))
+  const {out} = buildProject(root)
+  const api = await import(pathToFileURL(join(out,'Main.js')))
+  assert.equal(api.main(),42n)
 })
