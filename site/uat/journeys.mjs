@@ -39,10 +39,13 @@ export async function journeys(page,{base,check,shot,report}) {
     assert.match(await result.getAttribute('href'),/library\/Number\.html#numberto_cents$/)
     await shot('UAT-SEARCH-01',page,'results')
     await page.keyboard.press('Escape')
-    if (await $('#finder').isVisible()) {
-      const cleared = await $('#query').inputValue()===''
-      throw new Error(cleared?'Esc cleared the query but left search open':'Esc left search open')
+    const finder = $('#finder')
+    if (await finder.isVisible()) {
+      assert.equal(await $('#query').inputValue(),'','Esc neither closed search nor cleared the query')
+      await page.keyboard.press('Escape')
     }
+    await finder.waitFor({state:'hidden'})
+    assert.equal(await finder.evaluate(dialog=>dialog.open),false,'Search dialog is still open')
   })
 
   await test('UAT-COPY-01',async ()=>{

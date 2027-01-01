@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { glob } from 'node:fs/promises'
-import { spanishInEnglish, overflow, headlineFits } from './rules.mjs'
+import { spanishInEnglish, overflow } from './rules.mjs'
 
 const desktop = 1440
 const mobile = 360
@@ -53,14 +53,6 @@ async function layout(page,width) {
   const scrollWidth = await page.evaluate(()=>document.documentElement.scrollWidth)
   const issue = overflow(width,scrollWidth)
   if (issue) return [issue]
-}
-async function hero(page) {
-  const measurements = await page.locator('#hero-headline').evaluate(el=>{
-    const {left,right,top,bottom} = el.getBoundingClientRect()
-    return {scrollWidth:el.scrollWidth,clientWidth:el.clientWidth,left,right,top,bottom}
-  })
-  if (!headlineFits(measurements,page.viewportSize()))
-    return ['Headline does not fit '+JSON.stringify(measurements)]
 }
 
 export async function sweep(page,{base,local,check,shot,report}) {
@@ -123,14 +115,13 @@ export async function sweep(page,{base,local,check,shot,report}) {
     if (!url.pathname.endsWith('/docs/getting-started-es.html'))
       await check('UAT-LANG-01',page,()=>english(page),home)
     if (home) await shot(linkId,page)
-    for (const width of home?[...widths,1000]:widths) {
+    for (const width of widths) {
       if (width!==desktop) await page.setViewportSize({width,height:width===mobile?800:900})
       await page.evaluate(async ()=>{
         document.documentElement.getBoundingClientRect()
         await document.fonts.ready
       })
-      if (width!==1000) await check('UAT-LAYOUT-01',page,()=>layout(page,width),home)
-      if (home) await check('UAT-HERO-01',page,()=>hero(page))
+      await check('UAT-LAYOUT-01',page,()=>layout(page,width),home)
       if (docs && (width===desktop || width===mobile))
         await check('UAT-NAV-01',page,()=>navigation(page,base,menus),sample)
     }

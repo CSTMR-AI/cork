@@ -6,8 +6,9 @@ import { stripVTControlCharacters } from 'node:util'
 import { chromium } from 'playwright-core'
 import { server } from '../server.mjs'
 import { optimize } from '../mida.mjs'
-import { classify } from './rules.mjs'
+import { assess, midaUnavailable } from './rules.mjs'
 import { journeys } from './journeys.mjs'
+import { heroes } from './heroes.mjs'
 import { sweep } from './sweep.mjs'
 
 const local = !process.env.BASE_URL
@@ -15,7 +16,7 @@ const output = 'uat-report'
 await mkdir(output+'/screenshots',{recursive:true})
 const spec = await readFile(new URL('UATS.md',import.meta.url),'utf8')
 const results = [...spec.matchAll(/^\| (UAT-[A-Z]+-\d+) \|/gm)].map(([,id])=>({
-  id,checks:0,failures:[],screenshots:[]
+  id,checks:0,failures:[],notes:[],screenshots:[]
 }))
 const report = {timestamp:new Date().toISOString(),results}
 try {
@@ -32,6 +33,31 @@ function fail(id,page,message) {
   const url = new URL(page.url())
   console.log(id,url.pathname,page.viewportSize().width,message.split('\n')[0].slice(0,150))
   result(id).failures.push({page:url.pathname,width:page.viewportSize().width,message})
+}
+function note(id,message) {
+  const notes = result(id).notes
+  const existing = notes.find(n=>n.message===message)
+  if (existing) existing.count++
+  else notes.push({message,count:1})
+}
+const consoleId = 'UAT-CONSOLE-01'
+async function monitoredPage(context) {
+  const page = await context.newPage()
+  page.setDefaultTimeout(8000)
+  page.setDefaultNavigationTimeout(25000)
+  result(consoleId).checks++
+  page.on('pageerror',e=>fail(consoleId,page,e.message))
+  page.on('console',m=>{
+    if (m.type()!=='error') return
+    const url = m.location().url
+    // Browser resource errors have no JS arguments. Never excuse console.error(...) or pageerror.
+    if (!m.args().length && midaUnavailable(url,m.text(),new URL(report.target).origin)) {
+      const {origin,pathname} = new URL(url)
+      const endpoint = pathname==='/init/uuid'?origin+pathname:origin
+      note(consoleId,'Mida unavailable · '+endpoint+' · '+m.text())
+    } else fail(consoleId,page,url.split('?')[0]+' '+m.text().slice(0,300))
+  })
+  return page
 }
 async function shot(id,page,label='') {
   const row = result(id)
@@ -50,7 +76,7 @@ async function check(id,page,task,capture=true) {
     const errors = await task()
     for (const message of errors || []) fail(id,page,message)
   } catch (e) { fail(id,page,e.message) }
-  if (capture) await shot(id,page)
+  if (capture) await shot(id,page,typeof capture==='string'?capture:'')
   else if (row.failures.length>before) await shot(id,page,'failure')
 }
 
@@ -59,8 +85,13 @@ async function writeReport() {
     if (!row.checks) row.failures.push({message:'Journey did not run'})
     if (!row.screenshots.length) row.failures.push({message:'Missing screenshot'})
     row.status = row.failures.length?'fail':'pass'
-    row.policy = classify(row.id,row.failures.map(f=>f.message))
-    if (row.policy==='unexpected pass') console.warn('Review known-failures.json for '+row.id)
+    const {policy,missing} = assess(row.id,row.failures)
+    row.policy = policy
+    for (const {page,width,messages} of missing) {
+      const warning = `Review known-failures.json · ${page} · ${width}px · did not reproduce · ${messages[0]}`
+      console.warn(row.id,warning)
+      note(row.id,warning)
+    }
   }
   const total = results.length
   const passed = results.filter(r=>r.status==='pass').length
@@ -76,8 +107,9 @@ async function writeReport() {
     const links = row.screenshots.map(s=>'['+s.slice(('screenshots/'+row.id+'-').length,-4)+']('+s+')')
     lines.push(`| ${row.id} | ${row.status} | ${row.policy} | ${links.join(' ')} |`)
   }
-  for (const row of results.filter(r=>r.failures.length)) {
+  for (const row of results.filter(r=>r.failures.length || r.notes.length)) {
     lines.push('','## '+row.id,'')
+    for (const n of row.notes) lines.push('- Note · '+n.message.replaceAll('<','&lt;')+(n.count>1?' × '+n.count:''))
     for (const f of row.failures) {
       const where = f.page?f.page+' · '+f.width+'px · ':''
       lines.push('- '+where+f.message.replace(/\s+/g,' ').replaceAll('<','&lt;'))
@@ -106,22 +138,15 @@ try {
   browser = await chromium.launch({executablePath:process.env.CHROMIUM})
   report.chromium = browser.version()
   console.log('Testing',base.href,'in Chromium',report.chromium)
-  const suite = {base,local,check,shot,report}
+  const suite = {base,local,check,shot,report,note,monitoredPage}
+  await heroes(browser,suite)
   for (const mobile of [false,true]) {
     const viewport = mobile?{width:360,height:800}:{width:1440,height:900}
     const context = await browser.newContext({viewport,isMobile:mobile,hasTouch:mobile,colorScheme:'light'})
     try {
       await context.grantPermissions(['clipboard-read','clipboard-write'],{origin:base.origin})
       if (local) await context.route(optimize,r=>r.fulfill({contentType:'text/javascript',body:''}))
-      const page = await context.newPage()
-      page.setDefaultTimeout(8000)
-      page.setDefaultNavigationTimeout(25000)
-      const consoleId = 'UAT-CONSOLE-01'
-      result(consoleId).checks++
-      page.on('pageerror',e=>fail(consoleId,page,e.message))
-      page.on('console',m=>{
-        if (m.type()==='error') fail(consoleId,page,m.location().url.split('?')[0]+' '+m.text().slice(0,300))
-      })
+      const page = await monitoredPage(context)
       await journeys(page,suite)
       await shot(consoleId,page)
       console.log('Completed interactions at '+viewport.width+'px')

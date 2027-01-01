@@ -3,9 +3,27 @@ import MarkdownIt from 'markdown-it'
 import { parseHTML } from 'linkedom'
 import known from './known-failures.json' with {type:'json'}
 
-export function classify(id,errors) {
-  if (!errors.length) return known[id]?'unexpected pass':'pass'
-  return errors.every(error=>error===known[id])?'known':'blocking'
+// Each listed symptom can account for one failure per width. A second
+// occurrence or another message in that journey needs its own review.
+export function assess(id,errors) {
+  const remaining = (known[id] || []).flatMap(rule=>rule.widths.map(width=>({
+    page:rule.page,width,messages:rule.messages
+  })))
+  let policy = errors.length?'known':remaining.length?'unexpected pass':'pass'
+  for (const {page,width,message} of errors) {
+    const index = remaining.findIndex(r=>r.page===page && r.width===width && r.messages.includes(message))
+    if (index===-1) policy = 'blocking'
+    else remaining.splice(index,1)
+  }
+  return {policy,missing:remaining}
+}
+
+export function midaUnavailable(url,text,siteOrigin) {
+  if (!URL.canParse(url)) return false
+  const {origin} = new URL(url)
+  if (origin===siteOrigin || !['https://api-us.mida.so','https://cdn.mida.so'].includes(origin)) return false
+  return /^Failed to load resource: the server responded with a status of (403|408|429|5\d\d)( \([^)]*\))?$/.test(text) ||
+    /^Failed to load resource: net::ERR_(BLOCKED_BY_CLIENT|CONNECTION_(CLOSED|REFUSED|RESET|TIMED_OUT)|NAME_NOT_RESOLVED|INTERNET_DISCONNECTED|TIMED_OUT|ADDRESS_UNREACHABLE|FAILED)$/.test(text)
 }
 
 // The hand-maintained translation is the reference, including lists and tables.
@@ -31,7 +49,7 @@ export function guideLessons(names) {
 export function releaseIssues({version,build,preview,band,summary,headings,cards,badges}) {
   const errors = []
   if (!version || !build.startsWith('Cork '+version+' ·') ||
-      !preview.startsWith('Developer preview '+version+' ·') || /planned/i.test(preview))
+      !preview.startsWith('Developer preview '+version+' ·'))
     errors.push(`Download ${version}, ${build}, status line “${preview}”`)
 
   if (band!=='Developer preview '+version) errors.push('Wrong status section version “'+band+'”')
@@ -52,11 +70,18 @@ export function releaseIssues({version,build,preview,band,summary,headings,cards
         available.some(id=>Number(id.slice(1))<Number(range[1]) || Number(id.slice(1))>Number(range[2])))
       errors.push(`${summary} Roadmap availability: ${available.join(', ')}`)
   }
-  for (const id of ['preview',...cards]) {
+  const previewBadges = badges.filter(([owner])=>owner==='preview')
+  if (/planned/i.test(preview) || previewBadges.length!==1 ||
+      previewBadges[0][1].toLowerCase()!=='available today' || previewBadges[0][2]!=='available') {
+    const labels = previewBadges.map(([,label,style])=>label+' ('+style+')')
+    errors.push('Expected one available preview badge on “'+preview+'”, found '+(labels.join(', ') || 'none'))
+  }
+  for (const id of cards) {
     if (badges.filter(([owner])=>owner===id).length!==1) errors.push('Expected one badge for '+id)
   }
   for (const [owner,label,style] of badges) {
-    const expected = ['preview','feature'].includes(owner)?'available today':states.get(owner)
+    if (owner==='preview') continue
+    const expected = owner==='feature'?'available today':states.get(owner)
     const state = label.toLowerCase()==='opaque types today'?'available today':label.toLowerCase()
     if (state!==expected || style!==state.split(' ')[0])
       errors.push(`${owner} says “${label}” (${style}), expected ${expected || 'a roadmap entry'}`)
@@ -68,7 +93,15 @@ export function overflow(width,scrollWidth) {
   if (scrollWidth>width) return `scrollWidth ${scrollWidth}px exceeds viewport ${width}px`
 }
 
-export function headlineFits(box,{width,height}) {
-  return box.clientWidth>0 && box.scrollWidth<=box.clientWidth &&
-    box.left>=0 && box.right<=width && box.top>=0 && box.bottom<=height
+export function headlineIssue(box,{width,height},text) {
+  const issues = []
+  if (box.documentWidth>width) issues.push('document overflow')
+  if (!box.clientWidth || box.scrollWidth>box.clientWidth) issues.push('h1 overflow')
+  function checkEdges(name,bounds) {
+    for (const edge of ['left','top']) if (box[edge]<bounds[edge]) issues.push(name+' '+edge)
+    for (const edge of ['right','bottom']) if (box[edge]>bounds[edge]) issues.push(name+' '+edge)
+  }
+  checkEdges('outside viewport',{left:0,top:0,right:width,bottom:height})
+  checkEdges('outside container',box.parent)
+  if (issues.length) return `“${text}” ${issues.join(', ')} · document scrollWidth ${box.documentWidth}px · h1 scrollWidth ${box.scrollWidth}px, clientWidth ${box.clientWidth}px`
 }
