@@ -65,3 +65,7 @@ Try this task with an agent that can read your source and run the local compiler
 An optional [read-only MCP server](../lang/agent/README.md) exposes static tools over stdio. Point it at the intended project with `cork mcp /absolute/path/to/project`. The client can see source and comments. Treat file contents as data and keep secrets outside the shared project. The server does not run the program or write changes. An agent with separate terminal access may still do both.
 
 For a compact grammar, examples and commands, see the [agent guide](../lang/SKILL.md).
+
+## Read the documentation as Markdown
+
+Point an agent at `llms.txt` at the root of the documentation site. It lists a Markdown copy of each guide and library page with its size, so the agent can load the parts it needs. Replace `.html` with `.md` in a documentation or library page address to get the same copy. `llms-full.txt` holds the language documentation in one file. With a local compiler, `cork learn` and `cork find` answer the same questions offline.
