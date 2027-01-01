@@ -261,3 +261,22 @@ async function verifyGuide(markdown,page = 'fixture') {
   assert.ok(counts.total,'Missing examples in '+page)
   return counts
 }
+
+test('the diagnostics page reproduces each code and clears it with the documented change',async t=>{
+  const {cases,render} = await import('../site/diagnostics.mjs')
+  assert.equal(read('../docs/diagnostics.md'),render(),'Regenerate with node site/diagnostics.mjs')
+  for (const {code,setup,before,after,command,status} of cases) await t.test(code,async t=>{
+    const dir = mkdtempSync(join(tmpdir(),'cork-diagnostic-'))
+    t.after(()=>rmSync(dir,{recursive:true,force:true}))
+    for (const [files,expected] of [[{...setup,...before},status],[after,0]]) {
+      for (const [name,text] of Object.entries(files)) writeFileSync(join(dir,name),text+'\n')
+      const args = command.split(' ').map(arg=>arg==='.' ? dir : /\.(crk|json)$/.test(arg) ? join(dir,arg) : arg)
+      const lines = []
+      const exit = await cli(args,{log:s=>lines.push(s),error:assert.fail})
+      const report = JSON.parse(lines.join('\n'))
+      assert.equal(exit,expected,lines.join('\n'))
+      const issues = [...report.diagnostics,...report.warnings || []]
+      assert.deepEqual(issues.map(d=>d.code),files===after ? [] : [code],lines.join('\n'))
+    }
+  })
+})

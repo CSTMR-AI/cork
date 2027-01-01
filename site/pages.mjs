@@ -31,6 +31,7 @@ const chapters = [
   ]],
   ['Reference', [
     ['syntax','Syntax reference'],
+    ['diagnostics','Diagnostic codes'],
     ['cli','CLI commands',null],
     ['compiler','Projects and builds','lang/README.md'],
     ['standard-library','Standard library','lang/stdlib/README.md'],

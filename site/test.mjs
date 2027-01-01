@@ -186,3 +186,17 @@ test('the homepage connects upgrade control to the charter and a local feedback 
   assert.match(content(cycle),/decode/)
   assert.match(content(cycle),/regression test/)
 })
+
+test('the searchable index matches diagnostic identifiers in the compiler sources',()=>{
+  // Include the hint table, fallback codes, default parameters and codes passed
+  // to helpers (e.g. reject). Do not rely on the spelling of a code property.
+  const other = new Set(['NFC','NFKD','ENOENT','SIGINT','SIGTERM','CI','WORDS','FILE','TOKEN'])
+  const codes = new Set()
+  for (const file of globSync('lang/{checker,compiler,project,verify}/**/*.{js,mjs,ts}')) {
+    if (file.endsWith('.test.mjs')) continue
+    for (const [,code] of read(file).matchAll(/['"`]([A-Z][A-Z_0-9]+)['"`]/g))
+      if (!other.has(code)) codes.add(code)
+  }
+  const headings = state.search.filter(([,,path])=>path.startsWith('docs/diagnostics.html#')).map(([title])=>title)
+  assert.deepEqual(headings.sort(),[...codes].sort())
+})
