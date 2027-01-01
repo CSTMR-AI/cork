@@ -937,9 +937,9 @@ value = Flip.value
   check(consumer,{filename:p.write('Consumer',consumer)})
 })
 
-test('nested service supplies use the final service name in TypeScript and at runtime',async t => {
+test('nested service supplies accept full names and only unambiguous short names',async t => {
   const p = project(t)
-  build(p.write('Billing',`module Billing export (Payments)
+  build(p.write('Billing',`module Billing export (Payments, Refunds, pay, refund)
   module Payments export (Charge, fixed, pay)
     service Charge do
       charge : Int -> Int
@@ -950,6 +950,18 @@ test('nested service supplies use the final service name in TypeScript and at ru
     pay : Int -> Int needs Charge
     pay(x) = Charge.charge(x)
   end
+  module Refunds export (Charge, fixed)
+    service Charge do
+      charge : Int -> Int
+    end
+    provider fixed : Charge do
+      charge(x) = 0 - x
+    end
+  end
+  pay : Int -> Int needs Payments.Charge
+  pay(x) = Payments.pay(x)
+  refund : Int -> Int needs Refunds.Charge
+  refund(x) = Refunds.Charge.charge(x)
 end
 `))
   const {start,fixed} = await import(pathToFileURL(join(p.dir,'out/Billing.Payments.js')))
@@ -959,13 +971,44 @@ end
     finally { await app.stop() }
   }
   await assert.rejects(start({'Payments.Charge':fixed}),/missing Billing.Payments.Charge, not needed Payments.Charge/)
+  const {start:both} = await import(pathToFileURL(join(p.dir,'out/Billing.js')))
+  const {fixed:refunds} = await import(pathToFileURL(join(p.dir,'out/Billing.Refunds.js')))
+  await assert.rejects(both({Charge:fixed}),/missing Billing.Refunds.Charge/)
+  const app = await both({'Billing.Payments.Charge':fixed,'Billing.Refunds.Charge':refunds})
+  try {
+    assert.deepEqual(await app.pay(2),{tag:'Ok',args:[2n]})
+    assert.deepEqual(await app.refund(2),{tag:'Ok',args:[-2n]})
+  } finally { await app.stop() }
   if (process.env.CRK_TSC) {
     writeFileSync(join(p.dir,'client.mts'),`import { start, fixed } from "./out/Billing.Payments.js"
+import { start as both } from "./out/Billing.js"
+import { fixed as refunds } from "./out/Billing.Refunds.js"
 start({Charge: fixed})
+// @ts-expect-error The required service cannot be omitted.
+start({})
+// @ts-expect-error A partial path is invalid even alongside a valid key.
+start({Charge: fixed, "Payments.Charge": fixed})
+start({"Billing.Payments.Charge": fixed})
+both({"Billing.Payments.Charge": fixed, "Billing.Refunds.Charge": refunds})
+// @ts-expect-error A shared short name cannot cover both services.
+both({Charge: fixed})
+// @ts-expect-error Both full keys are required.
+both({"Billing.Payments.Charge": fixed})
+// @ts-expect-error A shared short name cannot replace either full key.
+both({"Billing.Payments.Charge": fixed, Charge: refunds})
 // @ts-expect-error The runtime rejects partial module paths.
 start({"Payments.Charge": fixed})
 `)
     execFileSync(process.env.CRK_TSC,['--strict','--noEmit','--target','ES2022','--module','NodeNext','client.mts'],
       {cwd:p.dir,stdio:'inherit'})
+  }
+  const single = readFileSync(join(p.dir,'out/Billing.Payments.d.ts'),'utf8')
+  const pair = readFileSync(join(p.dir,'out/Billing.d.ts'),'utf8')
+  assert.ok(single.includes('$Supply<"Billing.Payments.Charge" | '))
+  assert.ok(pair.includes('$Supply<"Billing.Payments.Charge" | "Billing.Refunds.Charge" | '))
+  for (const types of [single,pair]) {
+    assert.ok(types.includes('K extends Keys ? K :'))
+    assert.ok(types.includes('$ServiceName<K> extends $ServiceName<Exclude<S, K>> ? K : $ServiceName<K>'))
+    assert.ok(types.includes('[K in S as $Key<S, K, Keys>]'))
   }
 })
