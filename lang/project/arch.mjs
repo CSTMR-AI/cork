@@ -40,6 +40,7 @@ function architecture(m,origins) {
     if (d.kind === 'sig') return [type(d.type),
       d.requirements.map(r => [name(r.id),type(r.type)]),unique(d.needs.map(name)),unique(d.fails.map(name))]
     if (d.kind === 'provider') return [name(d.service),unique(d.needs.map(name))]
+    if (d.kind === 'view') return [d.storage.key,d.storage.row]
     if (d.args) return d.args.map(type)
   }
   // Group exported members under their declaration.

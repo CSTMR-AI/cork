@@ -49,3 +49,20 @@ export declare function toSafeNumber(value: bigint): number;
 export type Decimal = { readonly units: bigint };
 export declare function decimalFromString(text: string): Decimal;
 export declare function decimalToString(value: Decimal): string;
+
+export type DatabaseValue = bigint | boolean | string;
+export interface DatabaseRows {
+  read(table: string, id: bigint): DatabaseValue | undefined;
+  write(table: string, id: bigint, value: DatabaseValue): void;
+}
+export interface DatabaseTransaction extends DatabaseRows {
+  version(table: string): number;
+  setVersion(table: string, version: number): void;
+  commit(): void;
+  rollback(): void;
+}
+export interface DatabaseAdapter extends DatabaseRows {
+  begin(tables: readonly string[]): DatabaseTransaction;
+}
+export declare function database(adapter?: DatabaseAdapter): Provider<"Database">;
+export declare function simulatedStore(): DatabaseAdapter;
