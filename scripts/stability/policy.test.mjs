@@ -616,14 +616,19 @@ test('unreferenced decisions also require a listed approver',t=>{
 
 for (const corrected of [false,true]) test('§62 rejects ./../ host alias, D correction='+corrected,t=>{
   const {folder,edit,check}=preview(t)
-  writeFileSync(join(folder,'changes/relabel.json'),JSON.stringify([relabelHost(62)]))
+  const ledger=join(folder,'../../lang/DECISIONS.md')
+  const source=readFileSync(ledger,'utf8')
+  // Reproduce §62 on this preview. Keep the fixture independent of later
+  // ledger additions (including M4's opaque error decision).
+  let section=62
+  while (source.includes('\n## '+section+'. ')) section++
+  writeFileSync(join(folder,'changes/relabel.json'),JSON.stringify([relabelHost(section)]))
   if (corrected) {
     const cover=row=>row.supersedes.push('relabel.json#1')
     edit('changes/breaking-preview-3.json',rows=>cover(rows[1]))
     edit('decisions/service-keys.json',cover)
   }
-  const ledger=join(folder,'../../lang/DECISIONS.md')
-  const trial=readFileSync(ledger,'utf8')+'\n## 62. Trial\n'
+  const trial=source+'\n## '+section+'. Trial\n'
   writeFileSync(ledger,trial+'[host](../scripts/stability/decisions/thrown-null.json)')
   assert.throws(check,/relabel.json#1.*class E/)
   writeFileSync(ledger,trial+'[host](./../scripts/stability/decisions/thrown-null.json)')
@@ -881,5 +886,21 @@ test('ambiguous target revisions and aliases in the guarded tree cannot supply h
   for (const path of ['scripts/stability/changes/Row.json','scripts/stability/decisions/row.JSON',
     'scripts/stability/baselines/ABC1234.json','scripts/stability/changes/sub/row.json']) {
     assert.throws(()=>reviewDiff([path],[]),undefined,path)
+  }
+})
+
+test('the frozen adapter and probe module must also be ordinary files',t=>{
+  const {folder,root,rows,check}=fixture(t)
+  rows('new',example)
+  for (const name of ['Adapter.crk','probes.mjs']) {
+    const file=join(folder,name)
+    const source=join(root,name)
+    writeFileSync(source,'fixture')
+    symlinkSync(source,file)
+    assert.throws(check,/compatibility record/)
+    rmSync(file)
+    linkSync(source,file)
+    assert.throws(check,/compatibility record/)
+    rmSync(file)
   }
 })

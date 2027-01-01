@@ -82,6 +82,10 @@ export function checkPath(path) {
 export function checkDirectories(root) {
   for (const parent of reserved.keys()) {
     const dir=parent ? recordPath(root,parent,true) : root
-    for (const name of readdirSync(dir)) checkName(parent,name)
+    for (const name of readdirSync(dir)) {
+      checkName(parent,name)
+      if (parent==='scripts/stability' && (name==='probes.mjs' || name==='Adapter.crk'))
+        recordPath(root,parent+'/'+name)
+    }
   }
 }

@@ -3,15 +3,17 @@
 import { mkdtempSync,copyFileSync,readFileSync,writeFileSync,rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath,pathToFileURL } from 'node:url'
 import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
 import { isDeepStrictEqual } from 'node:util'
-import { parseJSON,readRecord } from './records.mjs'
-import { previewProbes } from './probes.mjs'
+import { parseJSON,readRecord,recordPath } from './records.mjs'
 
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex')
 export async function capture(root) {
+  const harness=fileURLToPath(new URL('../../',import.meta.url))
+  const adapter=recordPath(harness,'scripts/stability/Adapter.crk')
+  const {previewProbes}=await import(pathToFileURL(recordPath(harness,'scripts/stability/probes.mjs')))
   const load=file=>import(pathToFileURL(join(root,file)))
   const {cli}=await load('lang/compiler/cli.mjs')
   const {tools}=await load('lang/agent/tools.mjs')
@@ -57,7 +59,7 @@ export async function capture(root) {
       const issue=(await run(['check',file,'--suggest'],1)).diagnostics[0]
       diagnostics[name]=[issue.code,issue.line,issue.column]
     }
-    copyFileSync(new URL('Adapter.crk',import.meta.url),file)
+    copyFileSync(adapter,file)
     await run(['check',file])
     const verified=await run(['verify',file,'--all','--fresh'])
     await run(['build',file,'--out',out])
