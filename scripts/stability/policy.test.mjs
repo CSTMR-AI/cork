@@ -52,19 +52,10 @@ function fixture(t) {
   mkdirSync(join(root,'lang'))
   copyFileSync(new URL('history.json',import.meta.url),join(folder,'history.json'))
   writeFileSync(join(folder,'approvers.json'),JSON.stringify([approved.approved_by],null,2)+'\n')
-  let custom=false
-  const ledger=text=>{
-    custom=true
-    writeFileSync(join(root,'lang/DECISIONS.md'),text)
-  }
-  const link='[approval](../scripts/stability/decisions/change.json)'
+  const ledger=text=>writeFileSync(join(root,'lang/DECISIONS.md'),text)
   ledger('## 55. Earlier\nNo change.\n## 56. Privacy\n## 57. Later')
-  custom=false
   const rows=(name,...rows)=>writeFileSync(join(folder,'changes',name+'.json'),JSON.stringify(rows))
-  const approve=data=>{
-    writeFileSync(join(folder,'decisions/change.json'),JSON.stringify(data))
-    if (!custom) ledger('## 55. Earlier\nNo change.\n## 56. Privacy\n### Impact (class D)\n'+link+'\n## 57. Later\nClass E\n'+link)
-  }
+  const approve=data=>writeFileSync(join(folder,'decisions/change.json'),JSON.stringify(data))
   return {root,folder,ledger,rows,approve,check:()=>policy(root)}
 }
 
@@ -174,25 +165,23 @@ for (const impact of [
   check()
 })
 
-test('check numbered entries and approval links independently of their wording',t=>{
+test('check every structured section even without any ledger references',t=>{
   const {rows,ledger,check,approve}=fixture(t)
-  const link='[approval](../scripts/stability/decisions/change.json)'
   rows('new',breaking)
   approve(approved)
-  ledger('## 56. Change\n~~~md\n## 56. Example\n~~~\n### Class E\n'+link)
+  ledger('## 56. Change\n### Class E')
   check()
-  ledger('## 56. Change\n'+link+'\n## 56. Other')
+  ledger('## 56. Change\n## 56. Other')
   assert.throws(check,/Duplicate decision §56/)
-  rows('new',example)
-  assert.throws(check,/Duplicate decision §56/)
-  ledger('## 55. Earlier\n'+link+'\n## 56. Change\n~~~md\n'+link+'\n~~~')
-  rows('new',breaking)
-  assert.throws(check,/does not match decision/)
-  ledger('## 55. Earlier\n'+link+'\n## 56. Change\n'+link)
+  ledger('## 55. Earlier\n## 56. Change')
   rows('new',{...breaking,decision_sections:[55]})
   assert.throws(check,/does not match decision/)
   rows('new',{...example,decision_sections:[55,56,99]})
   assert.throws(check,/Missing .*§99/)
+  // No row cites the missing section and no row selects this decision.
+  rows('new',example)
+  ledger('## 55. Earlier')
+  assert.throws(check,/Missing .*§56/)
 })
 
 test('old probe observations set D for rejected checks and starts, E for runtime changes',()=>{
@@ -496,6 +485,7 @@ function preview(t) {
   return {folder,edit,check}
 }
 
+const hostPath='../scripts/stability/decisions/thrown-null.json'
 function relabelHost(section) {
   const rows=JSON.parse(readFileSync(new URL('changes/breaking-preview-3.json',import.meta.url)))
   const row=rows[2]
@@ -514,20 +504,23 @@ test('a decision naming a C row requires E even without a ledger citation',t=>{
   const decision=JSON.parse(readFileSync(new URL('decisions/thrown-null.json',import.meta.url)))
   delete decision.supersedes
   writeFileSync(join(folder,'decisions/trial.json'),JSON.stringify({...decision,assessment:'trial.json#1',section:62}))
-  ledger('## 62. Trial\n[Trial](../scripts/stability/decisions/trial.json)\n')
+  ledger('## 62. Trial\n')
   assert.throws(check,/trial.json#1.*class E/)
   rows('trial',{...row,decision_sections:[]})
   assert.throws(check,/trial.json#1.*class E/)
 })
 
-test('a C row citing §61 inherits the linked host decision even with both flags false',t=>{
+test('a C row citing §61 inherits E with both flags false and no host link',t=>{
   const {folder,check}=preview(t)
+  const ledger=join(folder,'../../lang/DECISIONS.md')
+  writeFileSync(ledger,readFileSync(ledger,'utf8').replaceAll(hostPath,''))
+  check()
   writeFileSync(join(folder,'changes/relabel.json'),JSON.stringify([relabelHost(61)]))
   assert.throws(check,/relabel.json#1.*class E/)
 })
 
 for (const [index,name,level] of [[1,'service-keys','D'],[2,'thrown-null','E']]) {
-  test('class '+level+' correction for a row citing §61 must meet the linked E minimum',t=>{
+  test('class '+level+' correction for a row citing §61 must meet the E minimum',t=>{
     const {folder,edit,check}=preview(t)
     writeFileSync(join(folder,'changes/relabel.json'),JSON.stringify([relabelHost(61)]))
     const cover=row=>row.supersedes.push('relabel.json#1')
@@ -538,22 +531,36 @@ for (const [index,name,level] of [[1,'service-keys','D'],[2,'thrown-null','E']])
   })
 }
 
-test('a correction must also meet the highest class linked from its own sections',t=>{
+test('a correction must also meet the highest class for its own sections',t=>{
   const {edit,check}=preview(t)
   edit('changes/breaking-preview-3.json',rows=>{rows[1].decision_sections=[61,60]})
   assert.throws(check,/breaking-preview-3.json#2.*class E/)
 })
 
-test('only actual links in cited sections set a minimum, even outside the approval section',t=>{
-  const {rows,ledger,approve,check}=fixture(t)
-  const link='[context](../scripts/stability/decisions/change.json)'
-  approve(approved)
+test('a section alone sets the minimum, including for direct corrections',t=>{
+  const {rows,approve,check}=fixture(t)
   rows('new',breaking)
-  rows('other',{...example,class:'B',decision_sections:[55]})
-  ledger('## 55. Context\n~~~md\n'+link+'\n~~~\n## 56. Change\n'+link)
+  approve(approved)
+  rows('other',{...example,class:'C',decision_sections:[55]})
   check()
-  ledger('## 55. Context\n'+link+'\n## 56. Change\n'+link)
-  assert.throws(check,/other.json#1.*class D/)
+  rows('other',{...example,class:'C',decision_sections:[55,56]})
+  assert.throws(check,/other.json#1.*§56.*class D/)
+  const supersedes=['other.json#1']
+  rows('new',{...breaking,supersedes})
+  approve({...approved,supersedes})
+  check()
+})
+
+test('all decisions sharing a section contribute even when only one is mentioned',t=>{
+  const {folder,rows,ledger,approve,check}=fixture(t)
+  rows('new',breaking)
+  approve(approved)
+  rows('other',{...example,class:'E',decision:'second',decision_sections:[56]})
+  writeFileSync(join(folder,'decisions/second.json'),JSON.stringify({
+    ...approved,assessment:'other.json#1',class:'E',isolation:'Separate pins'
+  }))
+  ledger('## 56. Change\nchange.json')
+  assert.throws(check,/new.json#1.*§56.*class E/)
 })
 
 test('adding a history exemption cannot grandfather compatibility-markdown',t=>{
@@ -614,12 +621,20 @@ test('unreferenced decisions also require a listed approver',t=>{
   assert.throws(check,/approved_by/)
 })
 
-for (const corrected of [false,true]) test('§62 rejects ./../ host alias, D correction='+corrected,t=>{
+const shadowed='[host][x]\n\n[x]: data:text/plain,test\n\n[x]: '+hostPath
+const anchor=file=>'<div>\n<a href="'+file+'"\n>host</a>\n</div>'
+for (const [name,text,corrected=false] of [
+  ['shadowed definition',shadowed],
+  ['shadowed definition with D correction',shadowed,true],
+  ['multiline HTML',anchor(hostPath)],
+  ['multiline HTML with missing file',anchor(hostPath.replace('thrown-null','missing'))],
+  ['relative alias','[host](./'+hostPath+')'],
+  ['relative alias with D correction','[host](./'+hostPath+')',true]
+]) test('§62 relabel fails with '+name,t=>{
   const {folder,edit,check}=preview(t)
   const ledger=join(folder,'../../lang/DECISIONS.md')
   const source=readFileSync(ledger,'utf8')
-  // Reproduce §62 on this preview. Keep the fixture independent of later
-  // ledger additions (including M4's opaque error decision).
+  // Keep the fixture independent of later ledger additions, including M4.
   let section=62
   while (source.includes('\n## '+section+'. ')) section++
   writeFileSync(join(folder,'changes/relabel.json'),JSON.stringify([relabelHost(section)]))
@@ -628,63 +643,71 @@ for (const corrected of [false,true]) test('§62 rejects ./../ host alias, D cor
     edit('changes/breaking-preview-3.json',rows=>cover(rows[1]))
     edit('decisions/service-keys.json',cover)
   }
-  const trial=source+'\n## '+section+'. Trial\n'
-  writeFileSync(ledger,trial+'[host](../scripts/stability/decisions/thrown-null.json)')
-  assert.throws(check,/relabel.json#1.*class E/)
-  writeFileSync(ledger,trial+'[host](./../scripts/stability/decisions/thrown-null.json)')
-  assert.throws(check,/canonical/i)
+  writeFileSync(ledger,source+'\n## '+section+'. Trial\n'+text)
+  assert.throws(check,name.includes('missing') ? /Missing .*missing\.json/ : /thrown-null\.json.*§61/)
 })
 
 const destination='../scripts/stability/decisions/change.json'
 const github='https://github.com/CSTMR-AI/cork/blob/main/'+destination.slice(3)
-test('decision aliases and missing files fail even outside cited sections',t=>{
+test('raw decision references fail in an unrelated section regardless of spelling',t=>{
   const {rows,ledger,check,approve,root}=fixture(t)
   rows('new',breaking)
   approve(approved)
   const trial=link=>ledger('## 56. Change\n[valid]('+destination+')\n## 62. Trial\n'+link)
-  for (const href of [
-    './'+destination,'../lang/'+destination,destination.replace('scripts','scripts//./dir/..'),
-    destination.replaceAll('/','\\'),destination.replaceAll('/','%2f'),destination.replace('..','%2E%2e'),
-    destination.replace('..','%252e%252e'),destination.replace('s','%73'),destination+'?raw',destination+'#1',
-    destination.toUpperCase(),destination.replace('scripts','ѕcripts'),destination.replace('s','ｓ'),
-    destination.replace('s','s\u200b'),destination.replace('s','s\u0301'),destination.replace('/','∕'),
-    destination.replace('s','s%20'),destination.replace('s','s%00'),destination.replace('s','%zz'),
-    destination.replace('s','%c0%af'),destination.replace('s','&#115;'),destination.replace('.json','\\.json'),
-    destination.replace('decisions','.decisions.'),destination+'.',destination+'/',destination.replace('change','missing'),
-    destination.slice(2),'/'+destination.slice(2),destination.slice(3),join(root,'lang',destination),
-    'file://'+join(root,'lang',destination),'file:'+destination,github,github.replace('blob','raw'),
-    github.replace('github.com','raw.githubusercontent.com').replace('/blob',''),github.slice(6)
+  for (const text of [
+    './'+destination,join(root,'lang',destination),'file:'+destination,github,
+    destination.replaceAll('/','\\'),destination.replaceAll('/','%2f'),
+    destination.replace('..','%252e%252e'),destination+'?raw',destination+'#1',
+    '[host](<./'+destination+'> "trial")','[host][ref]\n\n[ref]: ./'+destination,
+    '<img src="'+destination+'">','![host]('+destination+')','<'+github+'>'
   ]) {
-    trial('[host]('+href+')')
-    assert.throws(check,/canonical|Missing or linked/i,href)
+    trial(text)
+    assert.throws(check,/change\.json.*§56/,text)
   }
-  for (const link of [
-    '[host](<./'+destination+'> "trial")','[host](< '+destination+'>)',
-    '[host]('+destination.replace('scripts','scrip ts')+')','[host]('+destination.replace('s','s\t')+')',
-    '[host][ref]\n\n[ref]: ./'+destination,'[ref]: <./'+destination+'> "title"',
-    '[ref]: '+destination+'\n[REF]: ./'+destination,
-    '<a href="./'+destination+'">host</a>','<div>\n<A\n HREF=./'+destination+'>host</a>\n</div>',
-    '<img src="./'+destination+'">','<a href="&#46;'+destination.slice(1)+'">host</a>',
-    '![host](./'+destination+')','<file:///scripts/stability/decisions/change.json>',
-    '<'+github+'>',github,'<./'+destination+'>'
-  ]) {
-    trial(link)
-    assert.throws(check,/canonical|Missing or linked/i,link)
-  }
-  trial('[guide](../docs/guide.md?x#part) [other](https://example.org/scripts/stability/decisions/change.json)\n'+
-    '~~~md\n[bad](./'+destination+')\n## 056. example\n<a href="./'+destination+'">\n~~~\n`[bad](./'+destination+')`')
-  check()
 })
 
-test('decision links bind at use, including references, titles, images and HTML',t=>{
-  const {rows,ledger,check,approve}=fixture(t)
+test('check each raw occurrence, including in another decision’s own section',t=>{
+  const {folder,rows,ledger,check,approve}=fixture(t)
   rows('new',breaking)
   approve(approved)
-  rows('trial',{...example,decision_sections:[62]})
-  for (const link of ['[host](<'+destination+'> "title")','[host][ref]','[ref][]','[ref]',
-    '![image]('+destination+')','<a href="'+destination+'">host</a>','<img src="'+destination+'">']) {
-    ledger('## 56. Change\n[valid]('+destination+')\n\n[ref]: <'+destination+'> "title"\n## 62. Trial\n'+link)
-    assert.throws(check,/trial.json#1.*class D/,link)
+  rows('other',{...breaking,decision:'second',decision_sections:[57]})
+  writeFileSync(join(folder,'decisions/second.json'),JSON.stringify({...approved,assessment:'other.json#1',section:57}))
+  const valid='## 56. Privacy\n[ref]: '+destination+'\n## 57. Another\n[host][ref]\nsecond.json\n'
+  ledger(valid)
+  check()
+  for (const text of [
+    destination,'change.json','~~~md\nchange.json\n~~~','<!-- change.json -->','`change.json`',
+    'cHaNgE.JsOn','ｃｈａｎｇｅ．ｊｓｏｎ','cha\u200bnge.json','cha\nnge.json',
+    'data:text/plain,change%2Ejson','data:text/plain;base64,'+Buffer.from('change.json').toString('base64'),
+    '%2563hange%252ejson','%63%68%61%6e%67%65%2e%6a%73%6f%6e',
+    'ch&#x61;nge&period;json','%26%2399%3Bhange.json','change\\.json','ch\\u0061nge\\x2ejson',
+    'decisions&sol;change.json','[ref]: data:text/plain,test\n[ref]: change.json'
+  ]) {
+    ledger(valid+text)
+    assert.throws(check,/change\.json.*§56/,text)
+  }
+  ledger('change.json\n'+valid)
+  assert.throws(check,/change\.json.*§56/)
+  for (const text of ['decisions/missing.json','stability%2fdecisions%2fmissing.json','decisions\\missing.json',
+    'decisions&sol;missing&period;json','decisions/../missing.json','decisions/missing','decisions/second.json.bak',
+    'decisions//missing.json','decisions/second.json/missing.json','decisions/%20missing.json']) {
+    ledger(valid+text)
+    assert.throws(check,/Missing or linked/,text)
+  }
+})
+
+test('reserve the directory as a path while allowing ordinary prose',t=>{
+  const {rows,ledger,check}=fixture(t)
+  rows('new',example)
+  const prose='# Design decisions · draft 3\n## 55. Defaults\nThey make their own decisions.\n'
+  ledger(prose)
+  check()
+  for (const text of ['stability/decisions','/decisions','decisions/','decisions%2Funknown.json',
+    'decisions\\unknown.json','DECISIONS&sol;unknown.json','`decisions`','[records](decisions)',
+    'data:text/plain,stability%252Fdecisions','[ref]: decisions','decisions directory',
+    'deci%0Asions%2Fmissing.json','decisions&bsol;missing.json','stability／ｄｅｃｉｓｉｏｎｓ／none.json']) {
+    ledger(prose+text)
+    assert.throws(check,undefined,text)
   }
 })
 
@@ -703,6 +726,11 @@ test('filesystem aliases cannot supply or hide decisions',t=>{
   }
   linkSync(file,alias)
   assert.throws(check)
+  rmSync(alias)
+  const path=join(root,'lang/DECISIONS.md')
+  renameSync(path,alias)
+  symlinkSync(alias,path)
+  assert.throws(check,/Missing or linked compatibility record lang\/DECISIONS.md/)
 })
 
 test('only canonical ledger headings identify sections',t=>{
@@ -846,31 +874,11 @@ test('record name and diff checks do not coerce input or accept shadow paths',t=
   assert.throws(check)
 })
 
-test('link resolution covers GitHub path normalization, HTML images and local aliases',t=>{
-  const {root,folder,rows,ledger,check,approve}=fixture(t)
-  rows('new',breaking)
-  approve(approved)
-  const alias=join(root,'lang/alias')
-  symlinkSync(join(folder,'decisions'),alias)
-  for (const link of [
-    '[host]('+github.replace('AI/cork','AI/./cork')+')','[host]('+github.replace('AI/cork','AI//cork')+')',
-    '[host]('+github.replace('cork','%2563ork')+')','[host]('+github.replace('cork','ｃork')+')',
-    '[host](https://api.github.com/repos/CSTMR-AI/cork/contents/'+destination.slice(3)+')',
-    '[host]('+alias+'/change.json)','[host](/lang/alias/change.json)',
-    '<img srcset="./'+destination+' 2x">','<picture><source srcset="./'+destination+'"></picture>',
-    '<h2>56. Trial</h2>','<span title="[host](./'+destination+')">site link</span>'
-  ]) {
-    ledger('## 56. Change\n[valid]('+destination+')\n## 62. Trial\n'+link)
-    assert.throws(check,undefined,link)
-  }
-})
-
 test('normal document links remain independent of classification',t=>{
   const {rows,ledger,check}=fixture(t)
   rows('new',example)
-  ledger('## 56. Change\n[other](https://github.com/other/project/blob/main/scripts/stability/decisions/demo.json)\n'+
-    '[spec](SPEC.md#part) [other](../docs/My%20Guide.md) [api](https://example.org/café)\n'+
-    '[context](../docs/stability.md "decision")\n\n~~~md\n## 056. Example\n[demo](file:///missing)\n~~~')
+  ledger('## 56. Change\n[spec](SPEC.md#part) [other](../docs/My%20Guide.md) [api](https://example.org/café)\n'+
+    '[context](../docs/stability.md "decision")')
   check()
 })
 

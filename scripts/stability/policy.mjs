@@ -1,5 +1,5 @@
 import { baseline,checkDirectories,checkPath,decisions,decode,parseJSON,readRecord,recordFiles,recordPath,records } from './records.mjs'
-import { ledgerEntries } from './ledger.mjs'
+import { ledgerSections } from './ledger.mjs'
 import { createHash } from 'node:crypto'
 import { assessRecord,checkDecision,recordName } from '../../lang/feedback/compatibility.mjs'
 import { execFileSync } from 'node:child_process'
@@ -50,16 +50,15 @@ function readDecisions(root) {
   return approvals
 }
 
-function checkApproval(approvals,id,row,section) {
+function checkApproval(approvals,id,row) {
   if (!row.decision) throw Error(id+' requires an approved compatibility decision')
   const file=row.decision+'.json'
   const approval=approvals.get(file)
   if (!approval) throw Error('Missing or linked compatibility record '+decisions+file)
   if (!isDeepStrictEqual(approval.supersedes?.toSorted(),row.supersedes?.toSorted()))
     throw Error(id+' supersedes list does not match decision '+row.decision)
-  const entry=section(approval.section)
   if (approval.class!==row.class || approval.assessment!==id ||
-      !row.decision_sections.includes(approval.section) || !entry.has(file))
+      !row.decision_sections.includes(approval.section))
     throw Error(id+' does not match decision '+row.decision)
 }
 
@@ -143,10 +142,9 @@ function legacyRows(root,commits,files) {
 function reviewFiles(files,root,{legacy=new Set(),probes=[],coverage={}}={}) {
   const approvals=readDecisions(root)
   const all=new Map(),corrections=new Map()
-  const ledger=ledgerEntries(root,approvals)
+  const ledger=ledgerSections(root,approvals)
   function section(number) {
     if (!ledger.has(number)) throw Error('Missing lang/DECISIONS.md §'+number)
-    return ledger.get(number)
   }
 
   // Validate every row before applying corrections, regardless of filename order.
@@ -166,7 +164,7 @@ function reviewFiles(files,root,{legacy=new Set(),probes=[],coverage={}}={}) {
         if (row.decision || row.supersedes) throw Error(id+' needs a D or E correction')
         continue
       }
-      checkApproval(approvals,id,row,section)
+      checkApproval(approvals,id,row)
       for (const prior of row.supersedes??[]) {
         if (prior.startsWith(file+'#') && !all.has(prior)) throw Error(id+' cannot supersede '+prior)
         if (corrections.has(prior)) throw Error('Already superseded: '+prior)
@@ -193,7 +191,8 @@ function reviewFiles(files,root,{legacy=new Set(),probes=[],coverage={}}={}) {
     if (!targets?.length) throw Error(probe+' requires class '+minimum+' coverage')
     for (const id of targets) requireClass(id,minimum,probe)
   }
-  // Decisions constrain rows in both directions, even without a row.decision.
+  // Index the validated JSON alone. Ledger text never supplies an association.
+  const bySection=new Map()
   for (const [file,approval] of approvals) {
     if (!all.has(approval.assessment)) throw Error(file+' missing assessment '+approval.assessment)
     section(approval.section)
@@ -201,11 +200,13 @@ function reviewFiles(files,root,{legacy=new Set(),probes=[],coverage={}}={}) {
       if (!all.has(prior)) throw Error(file+' cannot supersede '+prior)
     }
     requireClass(approval.assessment,approval.class,file)
+    if (!bySection.has(approval.section)) bySection.set(approval.section,[])
+    bySection.get(approval.section).push(file)
   }
   for (const [id,row] of all) {
     for (const number of row.decision_sections) {
-      for (const file of section(number)) {
-        requireClass(id,approvals.get(file).class,'§'+number+' links '+file)
+      for (const file of bySection.get(number)??[]) {
+        requireClass(id,approvals.get(file).class,'§'+number+' decision '+file)
       }
     }
   }

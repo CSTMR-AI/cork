@@ -48,9 +48,9 @@ The gate takes the highest minimum class from all of the following sources.
 
 - Both impact flags and any pinned behavioural probes covering the row.
 - Every decision in `scripts/stability/decisions/` whose `assessment` names the row, even if the row omits `decision`.
-- Every D or E decision linked from any entry listed in `decision_sections`, even when the decision names a different assessment. Use a Markdown link such as `[host defect](../scripts/stability/decisions/thrown-null.json)` in the ledger. For example, listing §61 requires E even with both flags false. Put references that provide context only in `notes`.
+- Every decision whose `section` appears in `decision_sections`, even when the decision names a different assessment. For example, the host defect decision declares section 61 and class E. Listing §61 requires E even with both flags false and no link in the ledger. Put references that provide context only in `notes`.
 
-A row below its minimum fails unless an approved correction directly supersedes it and reaches that minimum. Each correction must meet the minimum for every row it supersedes. The gate also derives the correction’s own minimum from the same sources, including its own decision links.
+A row below its minimum fails unless an approved correction directly supersedes it and reaches that minimum. Each correction must meet the minimum for every row it supersedes. The gate also derives the correction’s own minimum from the same sources, including every decision associated with its own sections.
 
 Include nonempty `impact`, `evidence`, `migration`, `rollback` and `regression` strings. Link a real test. Optional `notes`, these descriptions and ledger prose are documentation only. Wording and citations in prose never set a class or select a decision. Reviewers verify the classification, evidence and migration safety even when both flags are false.
 
@@ -58,15 +58,15 @@ Include nonempty `impact`, `evidence`, `migration`, `rollback` and `regression` 
 
 For D and E, a passing gate permits review on the breaking preview path only. It does not certify a compatible upgrade or authorize publication.
 
-1. Add a numbered entry to `lang/DECISIONS.md` and include its number in `decision_sections`. Use a unique top-level heading such as `## 62. Title`. Link the decision file from that entry. A link inside a code example does not count.
+1. Add a numbered entry to `lang/DECISIONS.md` and include its number in `decision_sections`. Use a unique top-level heading such as `## 62. Title`. The decision’s JSON fields establish the association. A link for readers is optional.
 2. Set `decision` to a lowercase file stem in `scripts/stability/decisions/`. Use letters, digits and hyphens. The separate JSON file must name the same `class`, the exact `assessment` as `file.json#1` (rows start at 1) and the numbered `section`. Include `affected_consumers`, `deprecation`, `migration` with before and after code, `verification`, `rollback`, `approved_by` and `approved_at` with a time zone. Class E also requires `isolation`.
 3. Correct an understatement by adding a higher D or E row. Keep the originals. Put the same set of prior row references in a `supersedes` array on both the correction and its decision. For example, the host defect decision covers only `m2-scheduler-defects.json#1`. Omit the array on both sides for a new change. The gate rejects duplicate or missing targets and forward references within a file.
 
-Use the exact heading form `## 62. Title` for every ledger entry. Write section numbers and row positions as positive decimal integers without leading zeros, fractions or exponents. Each assessment and decision filename must use a lowercase ASCII stem made of letters, digits and hyphens followed by `.json`. A row reference such as `breaking-preview-3.json#3` must identify an existing row. The gate checks even decisions that no row selects. Use UTF-8 JSON with unique keys, including after decoding escapes.
+Use the exact heading form `## 62. Title` for every ledger entry. Write section numbers and row positions as positive decimal integers without leading zeros, fractions or exponents. Each assessment and decision filename must use a lowercase ASCII stem made of letters, digits and hyphens followed by `.json`. A row reference such as `breaking-preview-3.json#3` must identify an existing row. Use UTF-8 JSON with unique keys, including after decoding escapes.
 
-Write the destination exactly as `../scripts/stability/decisions/thrown-null.json`, substituting the decision filename. The gate resolves it from the ledger directory and checks the actual file. A missing file, alternate path, escape, query, fragment, file URL or link to the decision on GitHub fails even in an uncited section. Keep local link paths in ASCII. Ordinary document links and external references remain available.
+The gate checks that every decision has a numbered heading, including decisions that no row selects. It scans raw lines for headings, so a heading in an example also counts. Markdown never sets a class.
 
-Markdown titles and angle brackets may surround the destination. Reference links count in the section where they are used. The gate also validates unused definitions, images, autolinks and HTML links. Put examples of invalid links or headings in code spans or fenced blocks.
+Mention a decision file only in its own section. For example, put `[host defect](../scripts/stability/decisions/thrown-null.json)` in §61. The gate checks the decision directory and filenames wherever they occur, including in unused reference definitions, HTML, data URIs, comments and code examples. It normalizes encoded text, case and path separators for this check. A missing decision file or a reference outside its declared section fails even if no assessment cites that section. Ordinary prose about decisions is fine.
 
 Keep assessments, decisions and policy files in the repository as ordinary files under ordinary directories. The gate rejects symbolic links and hard-linked input files. Every `approved_by` must exactly match an entry in `scripts/stability/approvers.json`, including case and spacing. The sole entry is `Daniel Groch (architecture owner)`. Reviewers still verify who approved the change and what the approval covers.
 
@@ -76,7 +76,7 @@ The breaking `0.2.0-preview.3` line separates these decisions from the `0.1.0-pr
 
 ## Executable gates
 
-Install the pinned development tools once with `npm ci --ignore-scripts`. The offline gate uses the same Markdown parser as the documentation site.
+Install the pinned development tools once with `npm ci --ignore-scripts`.
 
 ~~~sh
 npm run test:compat

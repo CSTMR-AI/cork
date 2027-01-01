@@ -1,156 +1,76 @@
-import MarkdownIt from 'markdown-it'
-import { parseFragment } from 'parse5'
-import { lstatSync,readFileSync,realpathSync } from 'node:fs'
-import { dirname,posix,resolve,sep } from 'node:path'
+import { decodeHTML } from 'entities'
+import { readdirSync,readFileSync } from 'node:fs'
+import { dirname } from 'node:path'
+import { unescape as unescapePercent } from 'node:querystring'
 import { decisions,decode,recordPath } from './records.mjs'
 
-function invalid() {
-  throw Error('Expected canonical ledger heading or link in lang/DECISIONS.md. Use ## N. Title and ../'+decisions+'<name>.json')
-}
-
-// Resolve from the ledger, never from the process cwd. Keep the written form
-// separate from the decoded destination: neither Markdown escapes nor URL
-// normalisation may manufacture a canonical spelling.
-function resolver(root,ledger,approvals) {
-  const base=realpathSync(root)
-  const directory=resolve(base,decisions)
-  const files=new Map()
-  for (const file of approvals.keys()) files.set(realpathSync(recordPath(root,decisions+file)),file)
-  return function decision(href,written=href) {
-    const path=href.split(/[?#]/,1)[0]
-    if (!path) return
-    let local=path
-    if (/^https?:\/\//i.test(path)) {
-      let url
-      try { url=new URL(href) } catch { invalid() }
-      if (!/(^|\.)(github\.com|githubusercontent\.com)\.?$/i.test(url.hostname)) return
-      local=url.pathname
-    }
-    let decoded
-    try { decoded=decodeURIComponent(local).replaceAll('\\','/') }
-    catch { invalid() }
-    // Local policy paths are ASCII. Reject ambiguous second decodes, control
-    // characters and lookalikes instead of trying to enumerate confusables.
-    if (/[^ -~]|[%?#]/.test(decoded) || /^file:/i.test(decoded)) invalid()
-    const portable=posix.normalize('/'+decoded.replaceAll(' ','')).split('/')
-      .map(p=>p.replace(/^\.+|\.+$/g,'').toLowerCase()).filter(Boolean)
-    const reserved=portable.includes('decisions') && portable.includes('stability')
-    if (local!==path) {
-      // Blob, raw, API and branch URLs can have different prefixes.
-      if (reserved && /\/cstmr-ai\/cork(?:\.git)?\//.test('/'+portable.join('/')+'/')) invalid()
-      return
-    }
-
-    // A leading slash can denote a repository path or the absolute path of
-    // this checkout. Reject symlinks before ".." or a missing final component.
-    const relative=decoded.startsWith(base+'/') ? decoded.slice(base.length) : decoded
-    let current=relative.startsWith('/') ? base : dirname(ledger)
-    for (const part of relative.split('/')) {
-      if (!part || part==='.') continue
-      current=resolve(current,part)
-      if (current!==base && !current.startsWith(base+sep)) invalid()
-      if (lstatSync(current,{throwIfNoEntry:false})?.isSymbolicLink()) invalid()
-    }
-    const real=lstatSync(current,{throwIfNoEntry:false}) ? realpathSync(current) : current
-    const file=files.get(real)
-    if (file) {
-      if (written!=='../'+decisions+file || href!==written) invalid()
-      return file
-    }
-    if (real===directory || real.startsWith(directory+sep))
-      throw Error('Missing or linked compatibility record in '+decisions)
-    // Also reserve the directory spelling on case-sensitive checkouts and
-    // under other roots (including absolute checkout paths and GitHub URLs).
-    if (reserved) invalid()
+// Decode text, never links. Repeat for nested encodings, failing closed if
+// the input doesn't settle. Preserve case until after entity and data decoding.
+function normalize(source) {
+  for (let pass=0;pass<16;pass++) {
+    const text=decodeHTML(unescapePercent(source.normalize('NFKC')))
+      .replace(/\\(?:u\{([a-f\d]{1,6})\}|u([a-f\d]{4})|x([a-f\d]{2}))/gi,
+        (_,point,unit,byte)=>String.fromCodePoint(parseInt(point??unit??byte,16)))
+      .replace(/\\([./%&#_-])/g,'$1')
+      .replace(/\s/g,' ').replace(/[\p{C}\p{Default_Ignorable_Code_Point}]/gu,'')
+    if (text===source) return text.replace(/[\\∕⁄]/g,'/')
+    source=text
   }
+  throw Error('Too many nested encodings in lang/DECISIONS.md')
 }
 
-function htmlLinks(source,visit) {
-  const fragment=parseFragment(source,{sourceCodeLocationInfo:true,onParseError:error=>{
-    if (error.code==='duplicate-attribute') invalid()
-  }})
-  for (const node of fragment.childNodes) {
-    if (node.tagName==='h2' || node.tagName==='base') invalid()
-    for (const {name,value} of node.attrs??[]) {
-      if (name==='srcset') {
-        for (const item of value.split(',')) visit(item.trim().split(/\s+/)[0],value)
-      }
-      if (name!=='href' && name!=='src') continue
-      const location=node.sourceCodeLocation.attrs[name]
-      const raw=source.slice(location.startOffset,location.endOffset).replace(/^[^=]+=\s*/,'').replace(/^(['"])(.*)\1$/s,'$2')
-      visit(value,raw)
-    }
+function checkReferences(source,section,approvals,aliases,depth=0) {
+  if (depth>8) throw Error('Too many nested data URIs in lang/DECISIONS.md')
+  const normalized=normalize(source)
+  for (const [,data] of normalized.matchAll(/data:[^\s,]*;base64,([a-z0-9+/_=-]+)/gi))
+    checkReferences(Buffer.from(data,'base64').toString(),section,approvals,aliases,depth+1)
+
+  const text=normalized.toLowerCase()
+  function check(file) {
+    const decision=approvals.get(file)
+    if (!decision) throw Error('Missing or linked compatibility record '+decisions+file)
+    if (decision.section!==section)
+      throw Error(file+' belongs in lang/DECISIONS.md §'+decision.section)
   }
+  // Check basenames even outside a path, including examples and unused definitions.
+  const compact=text.replaceAll(' ','')
+  for (const file of approvals.keys()) if (compact.includes(file)) check(file)
+  for (const alias of aliases) if (text.includes(alias)) throw Error('Linked ledger input '+alias)
+
+  // Check paths independently of known basenames so a missing file cannot
+  // hide beside a valid one. Keep the ledger's own filename and prose ordinary.
+  const paths=text.replace(/d *e *c *i *s *i *o *n *s/g,'decisions')
+  for (const [,file] of paths.matchAll(/decisions *\/([^ <>"'`?#)\]]*)/g)) check(file)
+  const directory=/stability\/decisions|[/("'`=<:,] *decisions\b(?!\.md\b)|\bdecisions (directory|folder)\b/
+  if (directory.test(paths) &&
+      ![...approvals.values()].some(decision=>decision.section===section))
+    throw Error('Unexpected decisions directory reference in lang/DECISIONS.md')
 }
 
-export function ledgerEntries(root,approvals) {
+export function ledgerSections(root,approvals) {
   const ledger=recordPath(root,'lang/DECISIONS.md')
-  const source=decode(readFileSync(ledger)).replace(/\r\n?/g,'\n')
-  const lines=source.split('\n')
-  const decision=resolver(root,ledger,approvals)
-  // Parse only. Never render. Inspect even file: links normally filtered by
-  // markdown-it, and keep Markdown inside HTML blocks visible to the gate.
-  const md=new MarkdownIt({html:true,linkify:true}).disable('html_block')
-  md.validateLink=()=>true
-  md.normalizeLink=href=>href
-  const parse=md.helpers.parseLinkDestination
-  md.helpers={...md.helpers,parseLinkDestination(source,start,end) {
-    const result=parse(source,start,end)
-    if (result.ok) {
-      const raw=source.slice(start,result.pos)
-      // Includes unused and shadowed reference definitions. Only the actual
-      // link token below attaches a definition to a section.
-      decision(result.str,raw.startsWith('<') ? raw.slice(1,-1) : raw)
+  const source=decode(readFileSync(ledger))
+  // Reject local symlink aliases without resolving or following ledger URLs.
+  const aliases=readdirSync(dirname(ledger),{withFileTypes:true})
+    .filter(entry=>entry.isSymbolicLink()).map(entry=>normalize(entry.name).toLowerCase())
+  const sections=new Set()
+  let section
+  let lines=[]
+  for (const line of source.split(/\r\n?|\n/)) {
+    const heading=/^## ([1-9][0-9]*)\. \S/.exec(line)
+    if (heading) {
+      checkReferences(lines.join('\n'),section,approvals,aliases)
+      lines=[]
+      section=Number(heading[1])
+      if (!Number.isSafeInteger(section)) throw Error('Invalid decision section '+heading[1])
+      if (sections.has(section)) throw Error('Duplicate decision §'+section)
+      sections.add(section)
+    } else if (/^[\s>]*##(?!#)|^[\s>]*#+\s*\d+[.)]/.test(line) ||
+        /^---+\s*$/.test(line) && /^\d+\. /.test(lines.at(-1))) {
+      throw Error('Expected canonical ledger heading in lang/DECISIONS.md. Use ## N. Title')
     }
-    return result
-  }}
-
-  const entries=new Map()
-  let links
-  function visit(href,raw) {
-    const file=decision(href,raw)
-    if (file) {
-      if (!links) invalid()
-      links.add(file)
-    }
+    lines.push(line)
   }
-  // The site treats HTML as text. Also inspect Markdown it can see inside
-  // a raw tag or comment, without applying the HTML pass's text checks twice.
-  function inspect(html) {
-    md.set({html,linkify:html})
-    links=undefined
-    const tokens=md.parse(source,{})
-    for (const [index,token] of tokens.entries()) {
-      if (token.type==='heading_open') {
-        const line=lines[token.map[0]]
-        if (token.tag==='h2') {
-          const match=/^## ([1-9][0-9]*)\. \S/.exec(line)
-          if (!match || token.level!==0 || token.markup!=='##') invalid()
-          const number=Number(match[1])
-          if (!Number.isSafeInteger(number)) invalid()
-          if (!html && entries.has(number)) throw Error('Duplicate decision §'+number)
-          if (html && !entries.has(number)) invalid()
-          links=entries.get(number)??new Set()
-          entries.set(number,links)
-        } else if (/^\d+[.)]/.test(tokens[index+1].content.normalize('NFKC'))) invalid()
-      }
-      // A numeric Setext lookalike parses as a list followed by a rule.
-      if (token.type==='hr' && /^\d+\. /.test(lines[token.map[0]-1])) invalid()
-      if (token.type!=='inline') continue
-      for (const child of token.children) {
-        if (child.type==='link_open') visit(child.attrGet('href'))
-        if (child.type==='image') visit(child.attrGet('src'))
-        if (child.type==='html_inline') htmlLinks(child.content,visit)
-        if (html && child.type==='text') {
-          // Broken inline destinations (notably embedded spaces and controls)
-          // must not silently become prose. Code spans and fences are separate.
-          if (/\]\(|^##|^\[[^\]]+\]:/m.test(child.content)) invalid()
-          for (const match of child.content.matchAll(/<([^<>]*\/[^<>]*)>/g)) visit(match[1])
-        }
-      }
-    }
-  }
-  inspect(false)
-  inspect(true)
-  return entries
+  checkReferences(lines.join('\n'),section,approvals,aliases)
+  return sections
 }
