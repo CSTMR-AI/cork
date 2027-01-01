@@ -5,6 +5,7 @@ import { project, init, plan, summary, moduleCount, checkedText } from './projec
 import { buildProject } from './build.mjs'
 import { doctor } from './doctor.mjs'
 import { fanInWarnings } from './arch.mjs'
+import { textWarnings } from '../checker/source.mjs'
 
 const commands = new Set(['build','check','roundtrip','run','verify'])
 const valueFlags = new Set(['--project','--template','--out','--path','--max-frames','--cases','--draws','--shrinks','--seed','--timeout-ms'])
@@ -97,7 +98,9 @@ export async function projectCli(argv,output,execute) {
       }
     }
     const result = summary(data)
-    const warnings = command === 'check' ? fanInWarnings(data.moduleGraph || []) : []
+    // Entries share modules, so scan each source file once.
+    const sources = new Map(data.checked.flatMap(c=>c.graph.order.map(m=>[m.file,m])))
+    const warnings = command === 'check' ? [...fanInWarnings(data.moduleGraph || []),...textWarnings([...sources.values()])] : []
     if (command === 'check') result.warnings = warnings
     if (command === 'roundtrip') {
       const status = frontend(['roundtrip',...p.files,...paths],{log(){},error:msg=>output.error(msg)})

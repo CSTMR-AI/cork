@@ -1,0 +1,13 @@
+[
+  {
+    "class": "B",
+    "decision_sections": [],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "cork check and crk_check warn when a Text literal contains ${name}. Exit status and generated code are unchanged.",
+    "evidence": "\"hi ${name}\" compiled without a message and produced the literal characters.",
+    "migration": "No action. To keep the characters without a warning, write \"$\" <> \"{name}\".",
+    "rollback": "Restore the previous compiler pin.",
+    "regression": "lang/project/help.test.mjs"
+  }
+]

@@ -13,6 +13,7 @@ Preview 2 and `0.1.0-preview.3` accepted all four cases. Read [Upgrade Cork](doc
 
 ### Other changes
 
+- `cork check` warns with [`TEXT_INTERPOLATION`](docs/diagnostics.md#text_interpolation) when a Text literal contains `${name}`, which Cork keeps as written. Exit status is unchanged.
 - `cork learn habits` lists [spellings from other languages](docs/idioms.md#habits-to-drop) and the Cork form of each. Agents can request the same topic through MCP.
 - [Export bounds](docs/services.md#limit-the-services-an-export-can-use) check the services a function may require. Architecture diffs report changes to those bounds.
 - Bounds include provider state initializers and the interface methods selected through generic wrappers, callbacks, derived generators and prelude helpers. Checking a bounded higher-kinded call no longer crashes. A service outside the grant reports `CAPABILITY_EXCEEDED` on the export even when a callee omits it. Running a forwarded `main` checks `Show` on its result just as running it directly does.

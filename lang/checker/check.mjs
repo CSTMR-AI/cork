@@ -1,3 +1,4 @@
+import { textWarnings } from './source.mjs'
 import { checkLaws } from './law-check.mjs'
 import { load, lookupBinding } from './modules.mjs'
 import { baseArities, prelude } from './prelude.mjs'
@@ -52,6 +53,8 @@ export function check(source, options = {}) {
     d.needs = d.needs.map(graph.display)
     d.fails = d.fails.map(graph.display)
   }
+  const warnings = textWarnings(graph.order)
+  if (warnings.length) report.warnings = warnings
   if (options.graph) report.graph = graph
   else if (options.tree && graph.linked) report.tree = resolved(graph.entry,graph)
   return report

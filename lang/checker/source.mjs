@@ -36,6 +36,13 @@ function validateText(t) {
   }
 }
 
+// ${name} is ordinary text in Cork. It compiles, so warn instead of rejecting.
+export function textWarnings(modules) {
+  return modules.flatMap(({file,text})=>tokenize(text)
+    .filter(t=>t.text.startsWith('"') && /\$\{\s*[A-Za-z_][^}]*\}/.test(t.text))
+    .map(t=>({code:'TEXT_INTERPOLATION',message:`warning: ${file}:${t.line}:${t.column}: Text has no interpolation, so \${…} stays as written. Join with <> and show(value).`})))
+}
+
 // Store every token including trivia, indexed by half-open UTF-8 byte span.
 export function tokenize(source) {
   const all = []
