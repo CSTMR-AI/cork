@@ -10,6 +10,7 @@ These guides describe the **0.1.0-preview.3** package on `develop`, including un
 
 [Get started](getting-started.md) runs a first program and breaks it twice. Then [read a program](language.md), [model its data](types.md) and [declare effects and failures](effects.md). Follow the [card order lessons](#learn-by-changing-a-card-order) or pick a project in the [examples gallery](examples.md).
 
+- [Ship a card receipt](tutorial.md) takes you from an empty directory to a tested two-module program with a TypeScript host.
 - [Syntax reference](syntax.md) shows how to write each form, from literals to service contracts.
 - [How do I write this in Cork?](idioms.md) covers everyday idioms with starting points for TypeScript and Python developers.
 
@@ -34,6 +35,8 @@ These guides describe the **0.1.0-preview.3** package on `develop`, including un
 ## Work on a real project
 
 - [Nested modules and architecture diffs](modules.md) covers exports, dependencies and comparing a Git revision.
+- [Share code](sharing.md) explains vendoring and import search order.
+- [Deploy a Cork build](deployment.md) covers Vite, React, Node, CommonJS and npm libraries.
 - [Owned tables](tables.md) covers read-only views, transactions, migrations and a JavaScript adapter.
 - [Editors and coding agents](tooling.md) covers completions, structured diagnostics and draft checks.
 - [Development evidence](feedback.md) covers opt-in research, privacy, proposals and trials.

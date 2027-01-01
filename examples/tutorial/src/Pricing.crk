@@ -1,0 +1,14 @@
+module Pricing export (charge)
+
+charge : Int -> Int
+charge(n) = if n <= 1 then 0 else (n - 1) * 250
+
+test "the first card is free" do
+  expect charge(0) == 0
+  expect charge(1) == 0
+  expect charge(2) == 250
+end
+
+law "one more paid card costs 250 cents" for n: Int when n >= 1 do
+  expect charge(n + 1) == charge(n) + 250
+end
