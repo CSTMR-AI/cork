@@ -24,7 +24,7 @@ La firma indica qué recibe y qué devuelve la función. La ecuación de la lín
 
 ## Desde una copia local
 
-Empieza con la rama publicada del repositorio público, **main** (0.1.0-preview.2). Esta guía también sirve para **develop**, que incluye cambios aún sin publicar bajo la versión 0.1.0-preview.3 del paquete. Para probar [las funciones de develop](roadmap.md), usa una copia de esa rama. Cuando compares compilaciones, anota tanto el identificador del commit como la versión.
+Empieza con la rama publicada del repositorio público, **main** (0.1.0-preview.2). Esta guía también sirve para la versión 0.2.0-preview.3, aún sin publicar. Para probar [las funciones de develop](roadmap.md), usa una copia de esa rama. Cuando compares compilaciones, anota tanto el identificador del commit como la versión.
 
 **Sin comprobar en las pruebas sin conexión de la documentación.** Estos comandos descargan el repositorio de GitHub.
 
@@ -63,6 +63,8 @@ Si no tienes Git, extrae el código fuente de un ZIP de confianza y abre el dire
 
 ## Instala Cork en una aplicación
 
+Si ya usas Cork, [revisa los tres cambios incompatibles](migration.md#upgrade-to-020-preview3) antes de sustituir la versión que tienes fijada.
+
 El paquete de npm llamado `cork` pertenece a otro proyecto. Esta versión preliminar se distribuye como un archivo de `@cstmr-ai/cork` que incluye la versión en el nombre. Usa una copia de confianza o crea el archivo desde la raíz de tu copia local.
 
 ~~~sh
@@ -71,10 +73,10 @@ npm pack --ignore-scripts
 
 ### Guarda el paquete en tu proyecto
 
-Copia el archivo que acabas de crear o uno de confianza al directorio `vendor/` de tu aplicación. Desde el directorio que contiene el archivo `package.json` de la aplicación, usa el nombre exacto del archivo que copiaste. Estos comandos corresponden a `main`. Para esta versión de `develop`, sustituye el nombre por `cstmr-ai-cork-0.1.0-preview.3.tgz`.
+Copia el archivo que acabas de crear o uno de confianza al directorio `vendor/` de tu aplicación. El kit completo incluye una copia en `cork-docs/dist/downloads`. Desde el directorio que contiene el archivo `package.json` de la aplicación, usa el nombre exacto del archivo que copiaste. El ejemplo usa la versión preliminar con los cambios incompatibles. Si clonaste `main`, sustituye el nombre del archivo por el que muestra `npm pack` para la versión publicada.
 
 ~~~sh
-npm install --save-dev ./vendor/cstmr-ai-cork-0.1.0-preview.2.tgz
+npm install --save-dev ./vendor/cstmr-ai-cork-0.2.0-preview.3.tgz
 npx --no-install cork --version
 npx --no-install cork init rules --template library
 npx --no-install cork build rules

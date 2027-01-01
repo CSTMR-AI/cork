@@ -329,13 +329,16 @@ test('deployment previews Vite and React, serves Node and ships a typed npm libr
 test('the A–Z index has no unchecked examples',t=>{ guide(t,'az') })
 
 test('both starting guides use the same examples and run the local steps offline',async t=>{
-  const blocks = page=>{
+  const examples = page=>{
     const source = read(join(root,'docs',page+'.md'))
     assert.match(source,/(?:Not checked|Sin comprobar)[^\n]*\n\n~~~sh\ngit clone /)
-    return md.parse(source,{}).filter(b=>['fence','code_block'].includes(b.type))
+    const blocks = md.parse(source,{}).filter(b=>['fence','code_block'].includes(b.type))
       .map(({type,info,content})=>({type,info,content}))
+    const versions = source.match(/\d+\.\d+\.\d+-preview\.\d+/g)
+    const upgrades = source.match(/migration\.md#upgrade-to-[\w-]+/g)
+    return {versions,upgrades,blocks}
   }
-  assert.deepEqual(blocks('getting-started-es'),blocks('getting-started'))
+  assert.deepEqual(examples('getting-started-es'),examples('getting-started'))
   const {path,env,take,sh,write,run} = guide(t,'getting-started')
   const program = take('crk')
   assert.equal(take('sh'),'git clone --branch main https://github.com/CSTMR-AI/cork.git\ncd cork\ngit rev-parse HEAD\n')
@@ -355,17 +358,17 @@ test('both starting guides use the same examples and run the local steps offline
   assert.match((await run('node lang/cork check hello --suggest --json',1)).out,/TYPE_MISMATCH/)
   write(file,main)
   await run('node lang/cork build hello')
-  assert.ok(readdirSync(path('hello/generated')).includes('Main.js'))
+  const generated = readdirSync(path('hello/generated'))
+  for (const file of ['Main.js','Main.d.ts','crk_runtime.js','crk_runtime.d.ts'])
+    assert.ok(generated.includes(file),file)
 
   mkdirSync(path('vendor'))
   const pack = take('sh')
   assert.equal(pack,'npm pack --ignore-scripts\n')
   const archive = await exec('sh',['-ec',pack],{cwd:root,env:{...env,npm_config_pack_destination:path('vendor')}})
   write('package.json','{"private":true}')
-  // Follow the documented filename substitution for the checkout under test.
-  const filename = archive.stdout.trim()
-  assert.ok(read(join(root,'docs/getting-started-es.md')).includes(filename))
-  const install = take('sh').replace('cstmr-ai-cork-0.1.0-preview.2.tgz',filename)
+  const install = take('sh')
+  assert.equal(install.split('\n')[0],'npm install --save-dev ./vendor/'+archive.stdout.trim())
   assert.match((await run(install)).out,/pie 1\ntea 2$/)
 })
 

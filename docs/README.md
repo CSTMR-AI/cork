@@ -2,7 +2,7 @@
 
 Cork is a typed language for JavaScript applications. You can read a function’s signature to find its inputs, output, service dependencies and possible failures. The compiler checks that the implementation keeps those promises.
 
-These guides describe the **0.1.0-preview.3** package on `develop`, including unreleased changes since the preview 3 baseline. The released line on `main` is **0.1.0-preview.2**. In a checkout, use `git rev-parse HEAD` and `node lang/cork version --json` to identify the revision and compiler. Offline website pages show the build version and commit when available.
+These guides describe the **0.2.0-preview.3** development package, including unreleased changes since the preview 3 baseline. The released line on `main` is **0.1.0-preview.2**. In a checkout, use `git rev-parse HEAD` and `node lang/cork version --json` to identify the revision and compiler. Offline website pages show the build version and commit when available.
 
 ## Start here
 

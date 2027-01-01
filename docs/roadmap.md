@@ -12,7 +12,7 @@ The released line is **0.1.0-preview.2**. It compiles typed Cork to ES modules, 
 
 ## On develop, unreleased
 
-The package still says **0.1.0-preview.3**. Changes since the pinned preview include [breaking changes](upgrading.md). Development builds also include opt-in [feedback](feedback.md), verification summaries and the compatibility checks described in the [Stability Charter](stability.md).
+This checkout targets **0.2.0-preview.3**. Changes since the pinned preview include [breaking changes](upgrading.md). Development builds also include opt-in [feedback](feedback.md), verification summaries and the compatibility checks described in the [Stability Charter](stability.md).
 
 ### M1 · Nested modules and architecture diffs
 

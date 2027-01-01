@@ -1,0 +1,13 @@
+{
+  "class": "D",
+  "assessment": "breaking-preview-3.json#2",
+  "supersedes": ["m1-visibility-and-dependencies.json#1", "m1-supply-keys.json#1"],
+  "section": 60,
+  "approved_by": "Daniel Groch (architecture owner)",
+  "approved_at": "2027-01-01T18:44+11:00",
+  "affected_consumers": "JavaScript hosts supplying services with the same final name, including flat modules and transitive provider dependencies. Unique short keys still work. The number of affected hosts is unknown.",
+  "deprecation": "Mixed supplies fail at startup on the breaking preview. Use full keys on the old pin before upgrading.",
+  "migration": "Before, await start({'A.Charge': a, Charge: b}) or await start({Charge: a, 'B.Charge': b}) could start the application. After, use const app = await start({'A.Charge': a, 'B.Charge': b}). Keep each provider paired with its declaring service. Rebuild modules and TypeScript declarations together.",
+  "verification": "On each pin start the fully qualified host, exercise both methods and verify which provider received each call. Await app.stop(). On the new pin both mixed forms must reject with TypeError and the two suggested keys. Type-check the rebuilt client.",
+  "rollback": "Restore the previous compiler, lockfile, host and generated runtime and declarations together. Repeat both dispatch tests. The fully qualified JavaScript supply also works on the previous pin."
+}
