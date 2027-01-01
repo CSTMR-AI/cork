@@ -1,0 +1,13 @@
+[
+  {
+    "class": "B",
+    "decision_sections": [],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "Extend the website acceptance tests to measure rendered headline text and check English instructions after playground selections. Compiler and application contracts stay unchanged.",
+    "evidence": "A fixed-height wrapper could hide several lines and an English lesson could show Haz un cambio y pulsa Run. Both now block the website gate. Ordinary below-fold wrapping and the Spanish language switch still pass.",
+    "migration": "Keep existing project pins. Run the website checks with the pinned Chromium and inspect the reports.",
+    "rollback": "Revert the rendered checks, fixtures and shared copy extraction together. No project changes are needed.",
+    "regression": "site/uat/rendered.test.mjs exercises Chromium layout and client-rendered copy. site/uat/rules.test.mjs checks the language and geometry rules."
+  }
+]

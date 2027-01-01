@@ -10,31 +10,113 @@ const variants = {
   word:'SupercalifragilisticexpialidociousSupercalifragilisticexpialidocious'
 }
 
+export async function headlineBox(el) {
+  el.getBoundingClientRect()
+  await document.fonts.ready
+  const edges = node=>{
+    const {left,right,top,bottom} = node.getBoundingClientRect()
+    return {left,right,top,bottom}
+  }
+  const root = document.documentElement
+  const parent = edges(el.parentElement)
+  const ancestors = []
+  const clips = new Set()
+  const bounds = {left:Math.max(0,parent.left),right:Math.min(innerWidth,parent.right),
+    top:-scrollY,bottom:Infinity}
+  let shaped = false
+  for (let node=el;node;node=node.parentElement) {
+    const {overflowX,overflowY,clip,clipPath,position} = getComputedStyle(node)
+    const name = node.localName
+    if (clipPath!=='none' || (clip!=='auto' && ['absolute','fixed'].includes(position))) {
+      shaped = true
+      clips.add(name+' ('+(clipPath!=='none'?'clip-path':'clip')+')')
+    }
+    // Root and propagated body overflow govern page scrolling. Only a
+    // locked viewport cuts off text that continues below the fold.
+    const viewport = node===root || (node===document.body && getComputedStyle(root).overflow==='visible')
+    if (viewport && !['hidden','clip'].includes(overflowY)) continue
+    if (overflowX==='visible' && overflowY==='visible') continue
+    const rect = node.getBoundingClientRect()
+    const sx = rect.width/node.offsetWidth || 1, sy = rect.height/node.offsetHeight || 1
+    const left = viewport?0:rect.left+node.clientLeft*sx
+    const top = viewport?0:rect.top+node.clientTop*sy
+    const right = viewport?innerWidth:left+node.clientWidth*sx
+    const bottom = viewport?innerHeight:top+node.clientHeight*sy
+    if (node!==el) ancestors.push({name,overflowY,top,bottom})
+    if (overflowX!=='visible') {
+      bounds.left = Math.max(bounds.left,left)
+      bounds.right = Math.min(bounds.right,right)
+    }
+    if (overflowY!=='visible') {
+      bounds.top = Math.max(bounds.top,top)
+      bounds.bottom = Math.min(bounds.bottom,bottom)
+    }
+    clips.add(name+' (overflow: '+overflowX+' '+overflowY+')')
+  }
+
+  // Let Chromium apply the combined CSS shapes (including non-rectangular
+  // paths). Sample only when needed and bring below-fold rows into view.
+  const start = scrollY
+  function coverage(left,top,width,height) {
+    if (!shaped) return 1
+    const steps = 20
+    let hits = 0
+    for (let row=0;row<steps;row++) {
+      const y = top+height*(row+.5)/steps+start
+      if (y<scrollY || y>=scrollY+innerHeight) scrollTo({top:y-innerHeight/2,behavior:'instant'})
+      for (let col=0;col<steps;col++) {
+        const x = left+width*(col+.5)/steps
+        if (document.elementsFromPoint(x,y-scrollY).some(hit=>el.contains(hit))) hits++
+      }
+    }
+    return hits/(steps*steps)
+  }
+
+  // A range per text node avoids counting nested markup (and the decorative
+  // SVG) twice. Do not constrain overflowing lines to the h1's layout box.
+  const ranges = []
+  const walker = document.createTreeWalker(el,NodeFilter.SHOW_TEXT)
+  for (let node=walker.nextNode();node;node=walker.nextNode()) {
+    if (!node.data.trim()) continue
+    const range = document.createRange()
+    range.selectNodeContents(node)
+    ranges.push(range)
+  }
+  const lines = ()=>ranges.flatMap(range=>[...range.getClientRects()])
+  const area = rects=>rects.reduce((sum,r)=>sum+r.width*r.height,0)
+  const rendered = lines()
+  let visible = 0
+  try {
+    for (const rect of rendered) {
+      const left = Math.max(rect.left,bounds.left), top = Math.max(rect.top,bounds.top)
+      const width = Math.min(rect.right,bounds.right)-left
+      const height = Math.min(rect.bottom,bounds.bottom)-top
+      if (width>0 && height>0) visible += width*height*coverage(left,top,width,height)
+    }
+  } finally {
+    if (scrollY!==start) scrollTo({top:start,behavior:'instant'})
+  }
+
+  // Measure the same wrapped text without transforms, including transforms
+  // on individual spans. Restore styles synchronously before the next paint.
+  const unscaled = new CSSStyleSheet()
+  unscaled.replaceSync('h1, h1 *, :has(h1) { transform:none !important; scale:none !important }')
+  let intrinsicArea
+  document.adoptedStyleSheets.push(unscaled)
+  try {
+    intrinsicArea = area(lines())
+  } finally {
+    document.adoptedStyleSheets.pop()
+  }
+  return {...edges(el),parent,text:el.innerText,ancestors,scrollY,
+    area:area(rendered),visible,clips:[...clips],intrinsicArea,intrinsicWidth:el.offsetWidth,
+    documentWidth:root.scrollWidth,scrollWidth:el.scrollWidth,clientWidth:el.clientWidth,
+    overflowY:getComputedStyle(el).overflowY,scrollHeight:el.scrollHeight,clientHeight:el.clientHeight}
+}
+
 async function measure(page,headline,label,record) {
   await headline.waitFor()
-  const box = await headline.evaluate(async el=>{
-    el.getBoundingClientRect()
-    await document.fonts.ready
-    const edges = node=>{
-      const {left,right,top,bottom} = node.getBoundingClientRect()
-      return {left,right,top,bottom}
-    }
-    const root = document.documentElement
-    const ancestors = []
-    for (let node=el.parentElement;node;node=node.parentElement) {
-      const style = getComputedStyle(node)
-      const {top,bottom} = edges(node)
-      // Root overflow (or body overflow propagated to the viewport) clips at
-      // the viewport. Other elements clip at the inside of their borders.
-      const viewport = node===root || (node===document.body && getComputedStyle(root).overflow==='visible')
-      ancestors.push({name:node.localName,overflowY:style.overflowY,
-        top:viewport?0:top+parseFloat(style.borderTopWidth),
-        bottom:viewport?innerHeight:bottom-parseFloat(style.borderBottomWidth)})
-    }
-    return {...edges(el),parent:edges(el.parentElement),text:el.innerText,ancestors,scrollY,
-      documentWidth:root.scrollWidth,scrollWidth:el.scrollWidth,clientWidth:el.clientWidth,
-      overflowY:getComputedStyle(el).overflowY,scrollHeight:el.scrollHeight,clientHeight:el.clientHeight}
-  })
+  const box = await headline.evaluate(headlineBox)
   const text = normalize(box.text)
   assert.ok(text,'Empty hero headline')
   if (label) assert.equal(text,variants[label],'Injected headline changed before measurement')

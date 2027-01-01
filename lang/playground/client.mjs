@@ -1,3 +1,4 @@
+import { spanishPlayground } from './spanish.mjs'
 import { findEntries } from '../checker/keywords.mjs'
 
 const $ = id=>document.getElementById(id)
@@ -19,7 +20,7 @@ const byName = (a,b)=>a.name.localeCompare(b.name)
 const ordered = entries.slice().sort(byName)
 let current, active, timer, noticeTimer, cursor = -1
 const language = row=>row?.lang ?? 'en'
-const guideHeading = ()=>current.lang==='es' ? 'De las guías' : 'From the guides'
+const guideHeading = ()=>current.lang==='es' ? spanishPlayground.guides : 'From the guides'
 
 function node(tag,text,kind,lang) {
   const el = document.createElement(tag)
@@ -144,7 +145,7 @@ choices.onkeydown = e=>{
 }
 function related(row) {
   const next = $('next')
-  const label = row.lang==='es' ? 'Prueba también' : row.signature ? 'Related' : 'Try next'
+  const label = row.lang==='es' ? spanishPlayground.next : row.signature ? 'Related' : 'Try next'
   next.replaceChildren(node('small',label,null,row.lang))
   const others = row.signature ? entries.filter(x=>owner(x)===owner(row)) : []
   const index = others.indexOf(row)
@@ -235,7 +236,7 @@ function renderCode() {
 }
 function ready() {
   $('timing').textContent = ''
-  const prompt = current.lang==='es' ? 'Ejecuta el código para ver los resultados aquí.' : 'Run the code to see results here.'
+  const prompt = current.lang==='es' ? spanishPlayground.ready : 'Run the code to see results here.'
   results.replaceChildren(node('p',prompt,null,current.lang))
 }
 function change() {

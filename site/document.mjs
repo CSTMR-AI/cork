@@ -5,7 +5,8 @@ import { posix } from 'node:path'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { catalog, commandInfo } from '../lang/project/help.mjs'
 import { escape, icon, slug, linkFrom, rootFor, codeBox, highlight, promptBox } from './markup.mjs'
-import { guides, playground, libraryStart, startGuides } from './pages.mjs'
+import { spanishPlayground } from '../lang/playground/spanish.mjs'
+import { guides, playground, libraryStart, startGuides, spanishDownloads } from './pages.mjs'
 import { relink, markdownPath } from './llm.mjs'
 
 // An extracted archive may itself be inside an unrelated Git checkout.
@@ -90,7 +91,7 @@ md.renderer.rules.fence = (tokens,i,opts,env)=>{
     while (env.lessons.some(row=>row.name===name)) name = base+' '+(++n)
     const legacy = base===heading ? {} : {legacyName:heading}
     const language = startGuides[env.page.key]?.lang ?? 'en'
-    const prompt = language==='es' ? 'Haz un cambio y pulsa Run.' : 'Try a change, then choose Run.'
+    const prompt = language==='es' ? spanishPlayground.lesson : 'Try a change, then choose Run.'
     env.lessons.push({name,...legacy,lang:language,source:token.content,summary:env.page.label+' · '+prompt})
     options.run = true
     options.edit = linkFrom(env.page.path,playground)+'#'+encodeURIComponent(name)
@@ -199,12 +200,12 @@ export function fromMarkdown(page,{search,files,lessons,download,routes,report,t
     }
     if (download.source) afterHeading(start.checkout,
       '<div class="download"><a class="button plain" download href="'+base+'downloads/'+download.source+'">'+icon('download')+
-      (es?'Descargar ZIP del código fuente':'Download source ZIP')+'</a>'+
-      '<a href="'+base+'downloads.html">'+(es?'Otras descargas':'Other downloads')+'</a></div><p>'+
-      (es?'Descomprime el archivo y abre la carpeta <code>cork</code>.':'Unzip the archive and open the <code>cork</code> folder.')+'</p>')
+      (es?spanishDownloads.archive:'Download source ZIP')+'</a>'+
+      '<a href="'+base+'downloads.html">'+(es?spanishDownloads.other:'Other downloads')+'</a></div><p>'+
+      (es?spanishDownloads.unzip:'Unzip the archive and open the <code>cork</code> folder.')+'</p>')
     afterHeading(start.install,
       '<div class="download"><a class="button primary" download href="'+base+'downloads/'+download.filename+'">'+icon('download')+
-      (es?'Descargar':'Download')+' Cork '+escape(download.version)+'</a>'+
+      (es?spanishDownloads.compiler:'Download')+' Cork '+escape(download.version)+'</a>'+
       '<a href="'+base+'downloads/SHA256SUMS.txt">SHA-256</a></div>')
     const languages = guides.filter(g=>startGuides[g.key]).map(g=>{
       const {lang,name} = startGuides[g.key]

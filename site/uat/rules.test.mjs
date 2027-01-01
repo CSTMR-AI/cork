@@ -58,6 +58,16 @@ test('the article comparison retains instructions beside validated download link
   assert.equal(prose.trim(),'Download the compiler here.')
 })
 
+test('Spanish playground and generated download copy on English pages blocks',()=>{
+  for (const text of ['Haz un cambio y pulsa Run.', 'Get started · HAZ UN CAMBIO Y PULSA RUN.',
+    'De las guías','Prueba también','Ejecuta el código para ver los resultados aquí.',
+    'Otras descargas','Descomprime el archivo y abre la carpeta cork.','Descargar ZIP del código fuente'])
+    assert.ok(spanishInEnglish(text),text)
+  for (const text of ['Try a change, then choose Run.', 'Try next', 'Run the code to see results here.',
+    'From the guides', 'Use Node.js 24', 'Other downloads'])
+    assert.equal(spanishInEnglish(text),undefined)
+})
+
 test('English prose and actual guide choices are checked independently',()=>{
   assert.ok(spanishInEnglish('Desde una copia local'))
   assert.ok(spanishInEnglish('Puedes ejecutar este programa en una aplicación.'))
@@ -129,9 +139,9 @@ test('a wrapped headline may continue below the fold at either desktop width',()
   assert.equal(classify('UAT-HERO-03',[]),'pass')
 })
 
-test('vertical clipping by any hidden or clip ancestor blocks the headline',()=>{
+test('vertical clipping by an overflow ancestor blocks the headline',()=>{
   const outer = {name:'section',top:0,bottom:1200}
-  for (const overflowY of ['hidden','clip']) {
+  for (const overflowY of ['hidden','clip','scroll','auto']) {
     const inner = {...outer,overflowY}
     assert.equal(heroIssue({ancestors:[inner]}),undefined)
     for (const change of [{top:167},{bottom:962}]) {
@@ -140,8 +150,7 @@ test('vertical clipping by any hidden or clip ancestor blocks the headline',()=>
       assert.equal(classify('UAT-HERO-03',[{page:'/',width:1280,...issue}]),'blocking')
     }
   }
-  for (const overflowY of ['visible','auto','scroll'])
-    assert.equal(heroIssue({ancestors:[{...outer,overflowY,bottom:900}]}),undefined)
+  assert.equal(heroIssue({ancestors:[{...outer,overflowY:'visible',bottom:900}]}),undefined)
 })
 
 test('measure the top against the document even after scrolling',()=>{
@@ -153,12 +162,12 @@ test('measure the top against the document even after scrolling',()=>{
 test('a fixed-height headline must not hide its own wrapped lines',()=>{
   const lines = {scrollHeight:1000,clientHeight:797}
   assert.equal(heroIssue({...lines,overflowY:'visible'}),undefined)
-  for (const overflowY of ['hidden','clip'])
+  for (const overflowY of ['hidden','clip','scroll','auto'])
     assert.match(heroIssue({...lines,overflowY}).message,/clipped by h1/)
 })
 
 test('collapsed and horizontally overflowing substitutions block even below the fold',()=>{
-  for (const change of [{clientWidth:1,scrollWidth:1,right:51},{bottom:wrapped.top},
+  for (const change of [{right:50.61},{right:56},{clientWidth:1,scrollWidth:1,right:51},{bottom:wrapped.top},
     {scrollWidth:615},{documentWidth:1281},
     {left:-1,parent:{...wrapped.parent,left:-1}},{right:1281,parent:{...wrapped.parent,right:1281}}]) {
     const issue = heroIssue(change)

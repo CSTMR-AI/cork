@@ -39,11 +39,24 @@ async function navigation(page,base,menus) {
   assert.deepEqual(paths,menus.get(section),'Chapter links differ from the '+section+' menu')
 }
 
-async function english(page) {
-  const {lang,text} = await page.evaluate(()=>{
-    const body = document.body.cloneNode(true)
-    body.querySelectorAll('pre,code,script,style,template,textarea,a[href$="getting-started-es.html"],#choices button[data-name="Prueba un programa"]').forEach(e=>e.remove())
-    return {lang:document.documentElement.lang,text:body.textContent}
+export async function english(page) {
+  await page.waitForLoadState('load')
+  if (new URL(page.url()).pathname.endsWith('playground.html'))
+    await page.locator('main:has(#intro:not(:empty)):has(#results:not(:empty)):has(#next button)').waitFor()
+  const {lang,text} = await page.evaluate(async ()=>{
+    await document.fonts.ready
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+    // innerText needs the connected, styled document. Mask code and the
+    // translation links just for this read, preserving the page layout.
+    const mask = new CSSStyleSheet()
+    mask.replaceSync(`pre,code,textarea,a[hreflang="es"],a[href$="getting-started-es.html"],
+      #choices button[data-name="Prueba un programa"] { visibility:hidden !important }`)
+    document.adoptedStyleSheets.push(mask)
+    try {
+      return {lang:document.documentElement.lang,text:document.body.innerText}
+    } finally {
+      document.adoptedStyleSheets.pop()
+    }
   })
   assert.equal(lang,'en')
   const phrase = spanishInEnglish(text)

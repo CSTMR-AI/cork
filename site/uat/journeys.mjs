@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { english } from './sweep.mjs'
 import { articleContent, guideLessons, normalize, releaseIssues, translation } from './rules.mjs'
 
 export async function journeys(page,{base,check,shot,report}) {
@@ -63,13 +64,16 @@ export async function journeys(page,{base,check,shot,report}) {
   })
 
   const choice = name=>$('#choices button[data-name="'+name+'"]')
-  const title = async name=>assert.equal(await $('#title').textContent(),name)
+  const selectedLesson = async name=>{
+    assert.equal(await $('#title').textContent(),name)
+    await english(page)
+  }
   const source = ()=>$('#code').inputValue()
   await test('UAT-PLAY-01',async ()=>{
     await go('playground.html')
     await catalog()
     await choice('First program').click()
-    await title('First program')
+    await selectedLesson('First program')
     assert.match(await source(),/double\(21\)/)
     await $('#checkCode').click()
     await $('#results .pass').filter({hasText:'Type-check passed'}).waitFor()
@@ -109,12 +113,12 @@ export async function journeys(page,{base,check,shot,report}) {
     assert.ok(await chips.count()>1)
     const name = await chips.first().textContent()
     await chips.first().click()
-    await title(name)
+    await selectedLesson(name)
     const changed = await source()
     assert.notEqual(changed,original)
     assert.ok((await guideList()).includes('Try a program'))
     await choice('Try a program').click()
-    await title('Try a program')
+    await selectedLesson('Try a program')
     assert.notEqual(await source(),changed)
     assert.equal(await $('#category').textContent(),'From the guides')
     await $('#run').click()

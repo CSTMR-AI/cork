@@ -28,6 +28,7 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: node --test site/uat/rules.test.mjs
       - run: npx playwright-core install --with-deps --only-shell chromium
+      - run: node --test site/uat/rendered.test.mjs
       - name: Build candidate site
         if: github.event_name == 'pull_request'
         run: node site/build.mjs

@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs'
 import { isDeepStrictEqual } from 'node:util'
 import MarkdownIt from 'markdown-it'
 import { parseHTML } from 'linkedom'
+import { spanishPlayground } from '../../lang/playground/spanish.mjs'
+import { spanishDownloads } from '../pages.mjs'
 import known from './known-failures.json' with {type:'json'}
 
 // Each listed symptom can account for one failure per width. A second
@@ -52,22 +54,30 @@ const {document} = parseHTML('<article>'+new MarkdownIt().render(spanish)+'</art
 for (const pre of document.querySelectorAll('pre')) pre.remove()
 export const normalize = text=>text.replace(/\s+/g,' ').trim()
 export const translation = normalize(document.querySelector('article').textContent)
-const headings = [...document.querySelectorAll('h1,h2,h3')].map(h=>h.textContent.toLowerCase())
-// Match runs of prose, without treating shared commands and filenames as Spanish.
+// Include generated instructions even when they never occur in Markdown.
+// Keep short UI labels whole. Match longer passages by consecutive words
+// so a single translated sentence inside an English summary is enough.
+for (const html of [...Object.values(spanishPlayground),...Object.values(spanishDownloads)])
+  document.querySelector('article').insertAdjacentHTML('beforeend','<p>'+html+'</p>')
 for (const code of document.querySelectorAll('code')) code.replaceWith(' ')
-function* phrases(text) {
-  const words = text.toLowerCase().match(/\p{L}+/gu) || []
-  for (let i=2;i<words.length;i++) yield words.slice(i-2,i+1).join(' ')
+const words = text=>text.normalize('NFC').toLowerCase().match(/\p{L}+/gu) || []
+const phrases = new Set()
+for (const el of document.querySelectorAll('h1,h2,h3,p,li,th,td')) {
+  const tokens = words(el.textContent)
+  if (!tokens.length) continue
+  const size = Math.min(3,tokens.length)
+  for (let i=size;i<=tokens.length;i++) phrases.add(tokens.slice(i-size,i).join(' '))
 }
-const guidePhrases = new Set()
-for (const el of document.querySelectorAll('p,li,th,td'))
-  for (const phrase of phrases(el.textContent)) guidePhrases.add(phrase)
 
 export function spanishInEnglish(text) {
-  const prose = normalize(text).toLowerCase()
-  for (const phrase of phrases(prose)) if (guidePhrases.has(phrase)) return phrase
-  return headings.find(h=>prose.includes(h)) ||
-    prose.match(/[¿¡]|\b(?:hola|gracias|bienvenidos?|puedes|deberías|ejecuta|ejecutar|comprueba|siguiente|código|ejemplo|descargar|programa|español)\b|(?:aplicación|versión preliminar)/u)?.[0]
+  const tokens = words(text)
+  for (let i=0;i<tokens.length;i++) {
+    for (let size=3;size>0;size--) {
+      const phrase = tokens.slice(i,i+size).join(' ')
+      if (phrases.has(phrase)) return phrase
+    }
+  }
+  return text.toLowerCase().match(/[¿¡]|\b(?:hola|gracias|bienvenidos?|puedes|deberías|ejecuta|ejecutar|comprueba|siguiente|código|ejemplo|descargar|programa|español)\b|(?:aplicación|versión preliminar)/u)?.[0]
 }
 
 export function guideLessons(names) {
@@ -130,7 +140,10 @@ export function overflow(width,scrollWidth) {
 export function headlineIssue(box,{width},text) {
   const issues = []
   if (box.documentWidth>width) issues.push('document overflow')
-  if (box.clientWidth<=1) issues.push('collapsed h1 width')
+  const rendered = box.right-box.left
+  const intrinsic = box.intrinsicWidth ?? box.clientWidth
+  if (box.clientWidth<=1 || rendered<=1 || rendered<intrinsic*.1)
+    issues.push(`collapsed h1 width (${rendered.toFixed(2)}px rendered, ${intrinsic}px intrinsic)`)
   if (box.bottom-box.top<=1) issues.push('collapsed h1 height')
   if (box.scrollWidth>box.clientWidth) issues.push('h1 overflow')
   if (box.left<0) issues.push('outside viewport left')
@@ -138,7 +151,15 @@ export function headlineIssue(box,{width},text) {
   if (box.top+(box.scrollY ?? 0)<0) issues.push('above document top')
   for (const edge of ['left','top']) if (box[edge]<box.parent[edge]) issues.push('outside container '+edge)
   for (const edge of ['right','bottom']) if (box[edge]>box.parent[edge]) issues.push('outside container '+edge)
-  const clips = overflowY=>overflowY==='hidden' || overflowY==='clip'
+  // Allow 5% for font leading and fractional edge rounding. Compare with
+  // both areas so scaling up cannot disguise a missing line.
+  if (box.area===0) issues.push('no rendered text')
+  else if (box.visible<box.area*.95) {
+    const by = box.clips.join(', ') || 'container or viewport'
+    issues.push(`clipped by ${by} (${Math.round(100*box.visible/box.area)}% of text visible)`)
+  } else if (box.visible<box.intrinsicArea*.95)
+    issues.push(`${Math.round(100*box.visible/box.intrinsicArea)}% of intrinsic text area visible`)
+  const clips = overflowY=>['hidden','clip','auto','scroll'].includes(overflowY)
   if (clips(box.overflowY) && box.scrollHeight>box.clientHeight) issues.push('clipped by h1')
   for (const {name,overflowY,top,bottom} of box.ancestors ?? []) {
     if (clips(overflowY) && (box.top<top || box.bottom>bottom))

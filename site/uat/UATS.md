@@ -39,11 +39,11 @@ fonts load. Keep collecting failures after an individual check fails.
 | UAT-NAV-01 | As a reader, inspect the top nav and sidebar on every docs and library page. On mobile open the main menu, dismiss it with Esc and expand the chapter menu. | Docs, Prompts, Library, Playground and Downloads lead to their sections. Both chapter menus contain the section’s chapters and mark the current page. The standalone starter instructions have no chapter entry. Only the Spanish guide replaces the English chapter with its translation. |
 | UAT-SEARCH-01 | Open search, enter “round money”, inspect results and press Esc. If the field clears and search remains open, press Esc once more. | Number.to_cents appears first with its library link. The dialog closes in at most two presses. |
 | UAT-COPY-01 | Copy the home example, an editable agent prompt and playground code. Read the clipboard after each click. | Each copy exactly matches the corresponding code or field value. |
-| UAT-PLAY-01 | Load First program from Examples, click Check and then Run. | The editor shows the selected sample. Check passes and Output shows 42. |
+| UAT-PLAY-01 | Load First program from Examples, click Check and then Run. | The editor shows the selected sample with English instructions. Check passes and Output shows 42. |
 | UAT-PLAY-02 | Replace the example with a compact main returning 42, click Format, then Reset. | Format rewrites the code and reports success. Reset restores the original source and clears the edited state. |
-| UAT-PLAY-03 | Follow a Try next chip, then choose Try a program from From the guides. | Each selection changes the title and source. The guide lesson has the right category and runs to 42 with a passing test. |
+| UAT-PLAY-03 | Follow a Try next chip, then choose Try a program from From the guides. | Each selection changes the title and source. The displayed instructions, summary and chips stay in English. The guide lesson has the right category and runs to 42 with a passing test. |
 | UAT-MOBILE-01 | On mobile open the playground drawer. Close via the shade, Esc, close button and sample selection, reopening between attempts. Click in the editor. | The drawer and shade open together. Both disappear each time, the toggle collapses, header and main are no longer inert and the editor receives focus. |
-| UAT-LANG-01 | As an English reader, inspect pages for Spanish instructions, including the playground catalog. | English pages declare English and contain no Spanish guide headings or prose. Explicit links to the translation, source code and the separate lesson check below are excluded. |
+| UAT-LANG-01 | As an English reader, inspect the rendered text after scripts load, including the playground catalog, instructions, summaries and chips. | English pages declare English and contain no Spanish guide headings or prose. Explicit links to the translation, source code and the separate lesson check below are excluded. |
 | UAT-LANG-02 | In the English playground inspect the actual From the guides buttons up to the Library heading. | The English lesson is present. “Prueba un programa” must be absent even when the Spanish deep link still works. |
 | UAT-LANG-03 | Switch Get started to Español and read from Primeros pasos to Para continuar, including the download instructions, lists and table. | The whole article is marked Spanish and its prose matches the hand-maintained Spanish guide. Generated download text is Spanish. Shared site chrome, code and literal control names such as Run keep their original labels. |
 | UAT-LINKS-01 | Follow every same-origin anchor and Markdown alternate, including downloads. Resolve relative URLs, drop fragments and deduplicate destinations. | Each URL returns HTTP 200 directly. Log the referring page and bad destination. The recipes route has its own check even if unlinked. |
@@ -64,13 +64,18 @@ to the original, published and substituted headlines.
 
 - The document scrollWidth must fit the viewport width. The h1 scrollWidth
   must fit its clientWidth. A headline collapsed to 1px or less in either
-  dimension fails.
+  dimension fails, as does a rendered width below 10% of the layout width.
 - Both horizontal edges of the h1 must stay inside the viewport. All four
   edges must stay inside its parent.
 - The h1 must start at or below the top of the document. Wrapped lines may
-  extend below the fold when readers can scroll to them. Fail if the h1
-  or any ancestor cuts off the headline with `overflow-y: hidden` or
-  `overflow-y: clip`.
+  extend below the fold when readers can scroll to them normally.
+- Measure each rendered text fragment, including lines outside the h1 box.
+  Intersect it with the horizontal viewport and container and each clipping
+  edge from hidden, clip, scroll or auto overflow. For CSS clip and clip-path,
+  sample a 20 × 20 grid per fragment using Chromium hit testing. Scroll to
+  below-fold samples and restore the page position before the screenshot.
+  Require at least 95% of both the rendered and untransformed text area
+  to remain visible, allowing for font leading and rounding.
 
 Save one screenshot per width for the baseline, the published experiment
 and each individual substitution.
@@ -132,9 +137,13 @@ A missing symptom produces a cleanup warning per width, including partial fixes.
 Check the target revision before removing a pin. A deployment can differ
 from develop. A fully fixed journey is marked “unexpected pass”.
 
-The English scan uses Spanish guide headings, consecutive three-word
-phrases from the translation and common Spanish words. Review new prose
+The English scan reads body innerText after load, playground rendering
+and two animation frames. Repeat it after each lesson selection in
+UAT-PLAY-01 and UAT-PLAY-03. Match consecutive three-word phrases and
+short labels from the maintained Spanish guide, the generated downloads
+and the playground's Spanish copy, plus common Spanish words. Review new prose
 and translations by hand, especially when testing a deployment with
 different guide revisions.
 Run `node --test site/uat/rules.test.mjs` to exercise the failure policy
-and detection rules without a browser.
+and detection rules without a browser. Run
+`node --test site/uat/rendered.test.mjs` for the Chromium fixtures.
