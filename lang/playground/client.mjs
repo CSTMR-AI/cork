@@ -9,6 +9,8 @@ const compact = matchMedia('(max-width:800px)')
 const theme = matchMedia('(prefers-color-scheme:dark)')
 const work = URL.createObjectURL(new Blob([data.worker],{type:'text/javascript'}))
 const programs = new Map([...samples,...entries,...lessons].map(row=>[row.name,row]))
+// Old bookmarks select the same lesson without adding a history entry.
+for (const row of lessons) if (row.legacyName) programs.set(row.legacyName,row)
 const drafts = new Map()
 const owner = row=>row.name.split('.')[0]
 const modules = [...new Set(entries.map(owner))].sort()
@@ -182,7 +184,7 @@ function select(row,button) {
   ready()
   related(row)
   main.scrollTop = 0
-  if (decodeHash()!==row.name) location.hash = encodeURIComponent(row.name)
+  if (programs.get(decodeHash())!==row) location.hash = encodeURIComponent(row.name)
 }
 function decodeHash() {
   try { return decodeURIComponent(location.hash.slice(1)) } catch { return '' }
