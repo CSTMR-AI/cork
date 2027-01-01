@@ -84,7 +84,13 @@ test('Markdown links and docs coverage work independently of the web renderer',(
       }
     }
   }
-  assert(read('docs/getting-started.md').includes(state.download.filename))
+  for (const file of ['docs/getting-started.md','lang/README.md','RELEASING.md']) {
+    const archives=read(file).match(/cstmr-ai-cork-\d[\w.-]+\.tgz/g)
+    assert.deepEqual([...new Set(archives)],[state.download.filename],file)
+  }
+  assert(read('RELEASING.md').includes('release/cork-'+pkg.version+'/'+state.download.filename))
+  assert(read('CHANGELOG.md').includes('## '+pkg.version))
+  assert(html('downloads.html').includes(state.download.filename))
   assert.equal(state.download.version,pkg.version)
 })
 

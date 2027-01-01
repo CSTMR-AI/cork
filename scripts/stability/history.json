@@ -1,0 +1,48 @@
+{
+  "pins": {
+    "5750611.json": "6b032b1bcf413c269fa87b2156b1e74806630110ffaa4344775afcb9f69048d0",
+    "ce0e59f.json": "6f488668f3fcb736cf2b8d200a51f12c04fb0461e0ab0b54c91fe7bc1fc10df4"
+  },
+  "observations": {
+    "diagnostics": {
+      "hiddenLiteral": {
+        "status": 0,
+        "issues": []
+      },
+      "hiddenRead": {
+        "status": 0,
+        "issues": []
+      }
+    },
+    "behaviour": {
+      "shortA": "started",
+      "shortB": "started",
+      "throwNull": [
+        "returned",
+        "Ok",
+        [
+          "42"
+        ]
+      ]
+    }
+  },
+  "coverage": {
+    "diagnostics.hiddenLiteral": [
+      "m1-record-privacy-and-export-heads.json#1"
+    ],
+    "diagnostics.hiddenRead": [
+      "m1-record-privacy-and-export-heads.json#1"
+    ],
+    "behaviour.shortA": [
+      "m1-visibility-and-dependencies.json#1",
+      "m1-supply-keys.json#1"
+    ],
+    "behaviour.shortB": [
+      "m1-visibility-and-dependencies.json#1",
+      "m1-supply-keys.json#1"
+    ],
+    "behaviour.throwNull": [
+      "m2-scheduler-defects.json#1"
+    ]
+  }
+}

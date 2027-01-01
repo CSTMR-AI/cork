@@ -24,7 +24,7 @@ A signature describes the input and result. The equation below it says how to ge
 
 ## From a checkout
 
-Start with the public repository’s released line, **main** (0.1.0-preview.2). This guide also covers **develop**, which contains newer, unreleased changes under package version 0.1.0-preview.3. Use a matching checkout for the [features on develop](roadmap.md). Record the commit as well as the version when comparing builds.
+Start with the public repository’s released line, **main** (0.1.0-preview.2). This guide also covers the unreleased 0.2.0-preview.3 build. Use a matching checkout for the [features on develop](roadmap.md). Record the commit as well as the version when comparing builds.
 
 ~~~sh
 git clone --branch main https://github.com/CSTMR-AI/cork.git
@@ -61,6 +61,8 @@ Without Git, extract a trusted source ZIP and open the directory containing `lan
 
 ## Install in an application
 
+If you already use Cork, [review the three breaking changes](migration.md#upgrade-to-020-preview3) before replacing your pin.
+
 The npm package named `cork` belongs to an unrelated project. This preview ships as a versioned `@cstmr-ai/cork` archive. Use a trusted copy of the archive or create it from the root of this checkout.
 
 ~~~sh
@@ -69,10 +71,10 @@ npm pack --ignore-scripts
 
 ### Vendor the archive
 
-Copy the resulting file or a trusted prebuilt archive into your application’s `vendor/` directory. From the directory containing the application’s `package.json`, use the exact filename you copied. The commands below use `main`. For this `develop` build substitute `cstmr-ai-cork-0.1.0-preview.3.tgz`.
+Copy the resulting file or a trusted prebuilt archive into your application’s `vendor/` directory. The complete kit includes an archive in `cork-docs/dist/downloads`. From the directory containing the application’s `package.json`, use the exact filename you copied. The example uses this breaking preview. If you cloned `main`, substitute the filename printed by `npm pack` for the released version.
 
 ~~~sh
-npm install --save-dev ./vendor/cstmr-ai-cork-0.1.0-preview.2.tgz
+npm install --save-dev ./vendor/cstmr-ai-cork-0.2.0-preview.3.tgz
 npx --no-install cork --version
 npx --no-install cork init rules --template library
 npx --no-install cork build rules

@@ -8,16 +8,16 @@ Times are medians. Parentheses give the smallest and largest samples in the same
 
 | Measurement | Cork | TypeScript |
 | --- | --- | --- |
-| Fresh CLI build, ms | 79.38 (76.46–85.37) | 238.30 (224.18–249.47) |
-| Sum positives, ms per 100 calls | 38.49 (35.91–48.56) | 0.64 (0.60–0.76) |
-| Sort, ms per 100 calls | 176.76 (157.55–195.97) | 7.58 (7.27–8.18) |
+| Fresh CLI build, ms | 79.42 (73.00–88.35) | 245.18 (236.73–249.16) |
+| Sum positives, ms per 100 calls | 34.46 (33.23–43.92) | 0.63 (0.59–0.67) |
+| Sort, ms per 100 calls | 150.22 (141.79–176.32) | 7.73 (7.39–8.04) |
 | Minified ES module, bytes | 42,853 | 143 |
 | Same module with gzip, bytes | 14,994 | 130 |
 
 On this machine the Cork CLI finished this small build sooner. Both TypeScript functions ran faster and the TypeScript bundle was smaller. CLI startup matters for one file. Cork ships a runtime and validates and copies data at the JavaScript boundary. The TypeScript functions trust the caller's types and use native array methods. Sorting also compares different implementations, Cork's merge sort and the engine's array sort. This experiment measures the combined costs. It cannot attribute a time difference to any one of them.
 
 - **Machine** — AMD Ryzen 9 7950X3D, 16 cores, 32 logical CPUs available, 125.3 GiB RAM reported. Ubuntu 24.04.5 LTS, Linux 6.8.0-155-generic x64.
-- **Tools** — Node.js 24.24.0, Cork 0.1.0-preview.3 from revision `6400877225d63d3948faa716054d46e4fe25d15f`, TypeScript 5.9.3 and esbuild 0.28.1. The benchmark files accompany this guide.
+- **Tools** — Node.js 24.24.0, Cork 0.2.0-preview.3 from revision `cb1844a160651e6c81941b3096a4982dd7db01e1`, TypeScript 5.9.3 and esbuild 0.28.1. The benchmark files accompany this guide.
 - **Cork compiler digest** — `37932f2015b324176161b20f47e125bde8c5a9b2aa30c8b5b55605b5879ef554`. Use `node lang/cork version --json` to compare checkouts.
 
 ## Reproduce the measurement

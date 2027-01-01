@@ -83,7 +83,7 @@ Look for `"Dear Ada"` and three passing examples. [Compare a working answer](doc
 
 **Developer preview** · Node.js 24 · ISC · Zero npm dependencies to run the compiler
 
-[Clone the released line](docs/getting-started.md#from-a-checkout) (`main`, 0.1.0-preview.2). This `develop` checkout includes unreleased changes under 0.1.0-preview.3. The compiler runs directly from source.
+[Clone the released line](docs/getting-started.md#from-a-checkout) (`main`, 0.1.0-preview.2). This checkout includes unreleased changes for 0.2.0-preview.3. The compiler runs directly from source.
 
 ~~~sh
 node lang/cork init hello

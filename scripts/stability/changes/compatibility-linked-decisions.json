@@ -1,0 +1,13 @@
+[
+  {
+    "class": "B",
+    "decision_sections": [],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "The compatibility gate counts decisions naming an assessment and decisions linked from its listed ledger sections when checking the assessment and its correction.",
+    "evidence": "A class C copy of the host defect assessment citing §61 previously passed with both flags false. It now requires E even when a D correction names it.",
+    "migration": "Check the decisions linked from each listed section. Use notes for background references. Add an approved correction for any understated historical row.",
+    "rollback": "Preserve the assessments and decisions. On the previous checkout, review decision links and correction classes manually.",
+    "regression": "scripts/stability/policy.test.mjs"
+  }
+]

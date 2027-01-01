@@ -4,7 +4,7 @@ Pick a task, edit the prompt and paste it into your coding agent. Start with [a 
 
 ## Build your first Cork program
 
-The prompts clone `main`, the released line (0.1.0-preview.2). Use this local checkout for unreleased `develop` features (package 0.1.0-preview.3).
+The prompts clone `main`, the released line (0.1.0-preview.2). Use this local checkout for unreleased `develop` features (package 0.2.0-preview.3).
 
 Open a fresh workspace in your agent. Give it Node.js 24 and access to [the source](getting-started.md#from-a-checkout) or attach the ZIP.
 

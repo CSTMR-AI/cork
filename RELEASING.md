@@ -52,7 +52,7 @@ From the root of the checkout, inspect the exact archive built above. These comm
 
 ~~~sh
 npm whoami --registry=https://registry.npmjs.org
-npm publish ./release/cork-0.1.0-preview.3/cstmr-ai-cork-0.1.0-preview.3.tgz --dry-run --ignore-scripts --access public --tag next --registry=https://registry.npmjs.org
+npm publish ./release/cork-0.2.0-preview.3/cstmr-ai-cork-0.2.0-preview.3.tgz --dry-run --ignore-scripts --access public --tag next --registry=https://registry.npmjs.org
 ~~~
 
 A dry run checks the package contents and metadata. It cannot establish scope ownership or reserve a name. The first successful publish registers the package. Use the `next` tag for previews and verify the exact version from a clean install before documenting any registry install command. Keep using the archive instructions until that succeeds. VS Code Marketplace publisher access is separate.

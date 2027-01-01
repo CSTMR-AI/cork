@@ -1,19 +1,24 @@
 # Changelog
 
-## Unreleased
+## 0.2.0-preview.3 (unreleased)
 
-Read [Upgrade Cork](docs/upgrading.md) before changing a pin. The development package still shares its version with the preview 3 baseline.
+### Breaking changes
+
+Preview 2 and `0.1.0-preview.3` accepted all three cases. Read [Upgrade Cork](docs/upgrading.md) and keep your pin until you have tested the migration.
+
+- [Move hidden record access into the defining module](docs/migration.md#move-hidden-record-access-into-the-defining-module). A constructor with the same name no longer exposes another type’s fields.
+- [Qualify colliding service keys](docs/migration.md#qualify-colliding-service-keys). JavaScript startup rejects a short key shared by two services even when the other key is fully qualified. [Check both keys on each pin](docs/upgrading.md#ambiguous-service-keys).
+- [Handle rejected application calls](docs/migration.md#handle-rejected-application-calls). A falsy value thrown by a console callback or database adapter now triggers `CrkDefect`. A rolled-back commit could previously return `Ok`.
+
+### Other changes
 
 - New guides cover [Cork for TypeScript developers](docs/typescript.md), [internationalization](docs/internationalization.md) and [performance tuning](docs/performance.md). The [glossary](docs/glossary.md) explains language terms and the [benchmark](docs/benchmarks.md) compares two small library operations.
 - Look up [diagnostic codes](docs/diagnostics.md) with checked reproductions and fixes.
 - Run [npm recipes](docs/recipes.md) against generated modules and use the page links to suggest edits or report documentation problems.
 - The npm archive includes the [M3 to-do example and TypeScript comparison](docs/examples.md). The documentation site identifies the package version and build commit when available.
-- Generated applications reject ambiguous short service keys at startup. [Qualify both keys](docs/upgrading.md#ambiguous-service-keys).
-
-- Generated applications now reject with `CrkDefect` when a database adapter or console callback throws a falsy value. A rolled-back commit could previously return `Ok`.
+- The [compatibility gate](docs/stability.md#review-a-breaking-change) checks impact flags, behavioural probes and decisions that name an assessment or declare one of its listed sections. Ledger links are optional. The gate rejects misplaced decision references, placeholder approvals, duplicate JSON keys and references to missing decisions or assessments.
 - Private module diagnostics name the module and its owner for import lists, dotted imports and `uses`.
 - `cork arch diff` distinguishes built-in types from same-named user types and recognises equivalent spellings in common cases. See [known exceptions](docs/modules.md#what-to-review-by-hand).
-- An exported constructor no longer exposes the fields of a separate record with the same name. [Move direct field access into the defining module](docs/migration.md#move-hidden-record-access-into-the-defining-module) before upgrading.
 - `cork arch diff` reports changes to exported type parameters, opacity and interface requirements, even when the public members stay the same.
 - A type and a nested module in the same scope must have different names. Rename one and update its references before rebuilding M1 projects.
 - Cork reserves `Prelude` for the implicit module. [Rename any preview module called Prelude](docs/migration.md#rename-a-preview-module-called-prelude) before upgrading.
@@ -23,6 +28,7 @@ Read [Upgrade Cork](docs/upgrading.md) before changing a pin. The development pa
 - `cork interop` and `cork explore` respect nested module privacy when listing exports. `cork interop FILE --stub` uses the file’s root module.
 - `cork arch diff` reports dependencies introduced by qualified types and services in nested module signatures. It also tracks sibling re-exports and distinguishes local service calls from module references.
 - [Owned tables](docs/services.md#give-one-module-permission-to-write) support read-only views, owner migrations, declared transactions and a simulated database adapter.
+- The M3 to-do app in `examples/m3-todo` demonstrates nested modules and owned tables in a source checkout. Four active conformance cases check the working app and three rejected edits involving a direct table write, a dependency cycle and a private import.
 
 ## 0.1.0-preview.3
 

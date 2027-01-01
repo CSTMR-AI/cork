@@ -33,9 +33,50 @@ Development snapshots are for isolated experiments. Preview candidates require t
 | D | Previously accepted programs become invalid | Stop the compatible release path. Document affected consumers, deprecation, migration, verification and rollback. |
 | E | Previously accepted programs change meaning | Stop the compatible release path. Require an explicit support decision and isolation of old and new semantics. |
 
-Use the highest applicable class for each change. For mixed work, record each decision separately. A change affecting users needs a new JSON file under `scripts/stability/changes/` on the pull request. Use the array in `cycle-01.json` as the format. Include class, impact, evidence, migration, rollback and regression. Link a real test. Prior assessments and frozen fixtures are append-only. Maintain a separate compatibility decision for a proposed D or E change. Neither a new baseline nor a passing benchmark waives a failure. Human review must verify the class, the supporting evidence and migration safety.
+Use the highest applicable class for each change. For mixed work, record each decision separately. A change affecting users needs a new JSON file under `scripts/stability/changes/` on the pull request. Use an array of assessments as in `breaking-preview-3.json`. Prior assessments and frozen fixtures are append-only.
+
+Every new row requires these fields.
+
+| Field | Value |
+| --- | --- |
+| `class` | One letter from A through E |
+| `decision_sections` | An array of distinct positive integers identifying entries in `lang/DECISIONS.md`. Use `[]` when none apply. |
+| `rejects_previously_accepted_programs` | Boolean. Set to `true` for newly invalid programs, including rejected host startup. Minimum D. |
+| `changes_runtime_behaviour_of_accepted_programs` | Boolean. Set to `true` for a changed result of an accepted program, including a rejected call after startup. Minimum E. |
+
+The gate takes the highest minimum class from all of the following sources.
+
+- Both impact flags and any pinned behavioural probes covering the row.
+- Every decision in `scripts/stability/decisions/` whose `assessment` names the row, even if the row omits `decision`.
+- Every decision whose `section` appears in `decision_sections`, even when the decision names a different assessment. For example, the host defect decision declares section 61 and class E. Listing §61 requires E even with both flags false and no link in the ledger. Put references that provide context only in `notes`.
+
+A row below its minimum fails unless an approved correction directly supersedes it and reaches that minimum. Each correction must meet the minimum for every row it supersedes. The gate also derives the correction’s own minimum from the same sources, including every decision associated with its own sections.
+
+Include nonempty `impact`, `evidence`, `migration`, `rollback` and `regression` strings. Link a real test. Optional `notes`, these descriptions and ledger prose are documentation only. Wording and citations in prose never set a class or select a decision. Reviewers verify the classification, evidence and migration safety even when both flags are false.
+
+## Review a breaking change
+
+For D and E, a passing gate permits review on the breaking preview path only. It does not certify a compatible upgrade or authorize publication.
+
+1. Add a numbered entry to `lang/DECISIONS.md` and include its number in `decision_sections`. Use a unique top-level heading such as `## 62. Title`. The decision’s JSON fields establish the association. A link for readers is optional.
+2. Set `decision` to a lowercase file stem in `scripts/stability/decisions/`. Use letters, digits and hyphens. The separate JSON file must name the same `class`, the exact `assessment` as `file.json#1` (rows start at 1) and the numbered `section`. Include `affected_consumers`, `deprecation`, `migration` with before and after code, `verification`, `rollback`, `approved_by` and `approved_at` with a time zone. Class E also requires `isolation`.
+3. Correct an understatement by adding a higher D or E row. Keep the originals. Put the same set of prior row references in a `supersedes` array on both the correction and its decision. For example, the host defect decision covers only `m2-scheduler-defects.json#1`. Omit the array on both sides for a new change. The gate rejects duplicate or missing targets and forward references within a file.
+
+Use the exact heading form `## 62. Title` for every ledger entry. Write section numbers and row positions as positive decimal integers without leading zeros, fractions or exponents. Each assessment and decision filename must use a lowercase ASCII stem made of letters, digits and hyphens followed by `.json`. A row reference such as `breaking-preview-3.json#3` must identify an existing row. Use UTF-8 JSON with unique keys, including after decoding escapes.
+
+The gate checks that every decision has a numbered heading, including decisions that no row selects. It scans raw lines for headings, so a heading in an example also counts. Markdown never sets a class.
+
+Mention a decision file only in its own section. For example, put `[host defect](../scripts/stability/decisions/thrown-null.json)` in §61. The gate checks the decision directory and filenames wherever they occur, including in unused reference definitions, HTML, data URIs, comments and code examples. It normalizes encoded text, case and path separators for this check. A missing decision file or a reference outside its declared section fails even if no assessment cites that section. Ordinary prose about decisions is fine.
+
+Keep assessments, decisions and policy files in the repository as ordinary files under ordinary directories. The gate rejects symbolic links and hard-linked input files. Every `approved_by` must exactly match an entry in `scripts/stability/approvers.json`, including case and spacing. The sole entry is `Daniel Groch (architecture owner)`. Reviewers still verify who approved the change and what the approval covers.
+
+The gate pins the initial allowlist and the complete `scripts/stability/history.json` supplement, including the observations and coverage below. These pins apply even on the pull request that introduces the files. Once present at the base, both files are also protected against edits and deletion. A decision cannot add its own approver or redirect a probe. Changing these inputs requires a separate review of the gate itself.
+
+The breaking `0.2.0-preview.3` line separates these decisions from the `0.1.0-preview.3` pin. See the [hidden record](../scripts/stability/decisions/hidden-records.json), [service key](../scripts/stability/decisions/service-keys.json) and [host defect](../scripts/stability/decisions/thrown-null.json) decisions and the [upgrade guide](migration.md#upgrade-to-020-preview3).
 
 ## Executable gates
+
+Install the pinned development tools once with `npm ci --ignore-scripts`.
 
 ~~~sh
 npm run test:compat
@@ -44,13 +85,25 @@ node scripts/stability/check.mjs --base "$(git rev-parse origin/main)"
 node lang/evaluation/trials/run.mjs controls
 ~~~
 
-Use the actual target branch for the base check. It compares committed history up to HEAD. The ordinary gate works offline without Git history. It emits a JSON report with the candidate digest, changed entries, additions and a verdict for each baseline. A difference or missing contract fails the command. Additions are visible for review. Pull request CI also rejects edits to history or missing change records. Local release packaging runs the contract gate before building archives. Browser and package tests, independent application parity and maintainer review remain separate release requirements.
+Use the actual target branch for the base check. It compares committed history up to HEAD. Both gate modes work offline with the target history available locally. The gate emits a JSON report with the candidate digest, changed entries, additions and a verdict for each baseline. A difference or missing contract fails the command. Additions are visible for review. Pull request CI also rejects edits to history or missing change records. Local release packaging runs the contract gate before building archives. Browser and package tests, independent application parity and maintainer review remain separate release requirements.
 
 The gate checks the preview 2 main branch at `5750611dc2ed12ca9f59369f0f12f3f5ff4c7529` and the research pilot separately. The pilot adds the feedback command and its flags. Most entries overlap, so report each baseline separately.
 
 The pilot baseline comes from commit `ce0e59fdd12217c04ad5ebb3ae8be426b6ce1a9e`. It covers the CLI inventory and flags, aliases, library signatures and type visibility, MCP input schemas, six diagnostic probes, generated exports and declaration digest, verification outcomes, host calls, tags and exact integers. Entry counts measure contracts, not application tests. The harness runs a fixed, trusted program in a disposable directory. It does not execute application code, contact providers or fetch old compilers. The declaration digest is intentionally conservative. Formatting-only changes may require review. No finite corpus proves full compatibility.
 
-To add a supported reference, first audit the source checkout. The capture command executes that checkout's code. Generate a new file outside the repository, repeat and compare the outputs, review the contracts, then add the snapshot under a new revision name in `scripts/stability/baselines/`. Retain previous files. Do not capture a failing candidate as a replacement for the expected result.
+The additional snapshot at `bcf8df0de2e8af029149b6d3a68e39b5b92ca461` freezes the M1 and M2 behaviour before the version bump. Its flat programs cover hidden record construction and field reads, both mixed service supplies and a Console callback throwing null. Approved decisions never suppress contract differences.
+
+Only an unchanged assessment that already lacked all three structured fields on the target branch can omit them. The gate compares the working row with the same filename, array position and JSON value in Git. Its flags default to false and the gate preserves its historical ledger references. Adding an exemption to the probe supplement cannot change the result.
+
+With `--base`, the gate checks the supplied commit and its merge base with HEAD. If the target has advanced from that commit, it also checks the latest target history shared with HEAD. This keeps files inherited after the recorded base append-only. On GitHub's pull request merge checkout the first parent is the target tip. Elsewhere the gate uses the remote-tracking branch for the pull request target, defaulting to `origin/develop`. Parent order alone cannot identify the target in a local merge.
+
+Without `--base`, the gate uses the merge base of HEAD and that target tip, which is the tip itself when already merged. A source archive or checkout without verifiable target history gets no defaults, so any unstructured row fails. To check a tree containing historical assessments, fetch the target history in a Git checkout or supply its full commit with `--base`.
+
+The two earlier snapshots predate the five probes. The supplement records the identical observations from running the probes on both old revisions and identifies those pins by compiler digest. Its coverage comes from the original assessments at `fc34e15`. Both hidden accesses cover the record privacy assessment, both mixed supplies cover the visibility and supply key assessments, and the thrown callback covers the scheduler defect assessment. The gate pins this mapping because the original rows have no structured probe identifiers. A later correction must name the original rows in both the assessment and its decision.
+
+For each baseline, the report lists minimum classes under `probes`. An accepted check or successful startup that now fails requires D. A changed runtime observation, including host calls, returned values or verification results, requires E. For example, both pins returned `Ok(42)` when the Console callback threw null. The candidate rejects the call with `CrkDefect`, so the approved correction for the original scheduler assessment must be E. The gate checks every affected row or its approved correction against the highest applicable minimum. Uncovered changes fail. The supplement is used only for classification. Each frozen snapshot still has to pass its independent contract comparison.
+
+To add a supported reference, first audit the source checkout. The capture command executes that checkout's code. Generate a new file outside the repository, repeat and compare the outputs, review the contracts, then add the snapshot under a new revision name (7 to 40 lowercase hexadecimal digits and `.json`) in `scripts/stability/baselines/`. Retain previous files. Do not capture a failing candidate as a replacement for the expected result.
 
 ~~~sh
 node scripts/stability/check.mjs --capture /trusted/checkout /private/new-baseline.json
