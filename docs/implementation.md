@@ -4,7 +4,9 @@ Which parts of the [specification](../lang/SPEC.md) does this build demonstrate?
 
 ## Reproduce the results
 
-From the repository root with Node.js 24 and Git, run `node conformance/run.mjs --json`. Each case compares the compiler's outcome with a saved expectation, called a pin. A mismatch or runner error stops the website build. Run `node conformance/run.mjs --strict` to fail on pending cases and known gaps too.
+From the repository root with Node.js 24 and Git, run `node conformance/run.mjs --json`. The report names the historical architecture baseline. The suite runs the compiler in your checkout. Use `node lang/cork version --json` to identify it.
+
+Each case compares the compiler's outcome with a saved expectation, called a pin. A mismatch or runner error stops the website build. Run `node conformance/run.mjs --strict` to fail on pending cases and known gaps too.
 
 - **Implemented** means the case passed, including cases where the compiler must reject a program.
 - **Pending** means the proposed guarantee is still missing. The pin records today's behaviour so that a change is visible.

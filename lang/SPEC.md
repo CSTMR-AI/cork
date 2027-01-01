@@ -1,6 +1,6 @@
 # Cork language specification · draft 3
 
-Compiler **0.1.0-preview.3** on `develop` includes changes since the preview 3 baseline. See [implementation status](../docs/implementation.md) for the behaviours checked by the architecture suite and [Upgrade Cork](../docs/upgrading.md) to compare revisions. Section 12 preserves the historical plan.
+Compiler **0.2.0-preview.3** on `develop` is an unreleased breaking preview. See [Upgrade Cork](../docs/upgrading.md#the-unreleased-breaking-preview-on-develop) for changes to hidden records, service keys and host exceptions. [Implementation status](../docs/implementation.md) lists the behaviours checked by the architecture suite. Section 12 preserves the historical plan.
 
 This is the design for a public, general-purpose, statically typed language that compiles to JavaScript. The [front end](checker/README.md) parses and formats source and checks source modules. The [compiler](compiler/README.md) emits ES modules and runs Sample 0. The [verification runner](verify/README.md) runs tests and laws across imports, including Samples 3 and 7. The compiler command is `cork`. Source files use `.crk` and the manifest is `crk.json`. Start with the [programs](SAMPLES.md) or see the [review decisions](DECISIONS.md). Draft 3 answers the review of draft 2 in [PR 2](https://github.com/dgroch/crocks/pull/2). Section 6 of the decisions covers that review. Section 9 records the subsequent review of blocks and error unions.
 

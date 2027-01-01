@@ -369,7 +369,7 @@ test('reference commands run in a disposable workspace',async t=>{
 })
 
 test('the ten numbered Cork fixtures and the Sample 8 page script are accounted for',async t=>{
-  const {take,write,run} = guide(t,'../lang/SAMPLES')
+  const {take,write,run,path} = guide(t,'../lang/SAMPLES')
   // lang/validate.mjs executes all ten ~~~crk fences, including both CLI projects.
   const text = read(join(root,'lang/SAMPLES.md'))
   const samples = [...text.matchAll(/^~~~crk\n([\s\S]*?)^~~~$/gm)]
@@ -380,6 +380,12 @@ test('the ten numbered Cork fixtures and the Sample 8 page script are accounted 
     write('Todos.crk',source)
     write('page.mjs',take('js'))
     await run('cork build Todos.crk')
+    const licence = read(join(root,'docs/licence.md'))
+    for (const file of ['crk_runtime.js','crk_runtime.d.ts']) {
+      assert(licence.includes('`'+file+'`'))
+      assert(read(path('out/'+file)).length > 0)
+    }
+    assert.equal(read(path('out/crk_runtime.d.ts')),read(join(root,'lang/compiler/runtime.d.ts')))
     write('check.mjs',`const status = {}
 globalThis.document = { querySelector: id => id === '#status' ? status : null }
 await import('./page.mjs')

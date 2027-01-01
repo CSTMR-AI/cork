@@ -33,7 +33,7 @@ The first run prints `42`. A JavaScript client can import `main` from `generated
 Use the [packaged compiler](../docs/getting-started.md#install-in-an-application). From the root of a trusted Cork checkout run `npm pack --ignore-scripts`. Copy the resulting archive into `vendor` in your application and run these commands from the application root.
 
 ```sh
-npm install --save-dev ./vendor/cstmr-ai-cork-0.1.0-preview.3.tgz
+npm install --save-dev ./vendor/cstmr-ai-cork-0.2.0-preview.3.tgz
 npx --no-install cork --version
 npx --no-install cork init demo --template host --agent
 npx --no-install cork build demo

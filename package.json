@@ -1,6 +1,6 @@
 {
   "name": "@cstmr-ai/cork",
-  "version": "0.1.0-preview.3",
+  "version": "0.2.0-preview.3",
   "description": "A typed language for JavaScript applications with checked effects, typed failures and executable laws.",
   "license": "ISC",
   "author": "Daniel Groch",
@@ -76,6 +76,7 @@
     "@fontsource-variable/dm-sans": "6.0.1",
     "@fontsource-variable/jetbrains-mono": "6.0.1",
     "axe-core": "4.11.1",
+    "entities": "4.5.0",
     "esbuild": "0.28.1",
     "fflate": "0.8.2",
     "jose": "6.3.1",

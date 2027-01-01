@@ -2,6 +2,8 @@
 
 **Historical record.** Sections 1–9 cover draft reviews, design choices and proposed defaults. Sections 10–20 follow the early compiler one step at a time. Later entries record decisions as they were made, including changes that supersede earlier ones. Check the [implementation status](../docs/implementation.md) and [upgrade guide](../docs/upgrading.md) for current behaviour.
 
+**Current development build.** The breaking changes in **0.2.0-preview.3** are recorded in [§56](#56-grant-record-access-through-the-resolved-type-export) for hidden records, [§60](#60-require-unique-short-service-keys-at-startup-class-d) for service keys and [§61](#61-preserve-falsy-host-defects-class-e) for host exceptions.
+
 This ledger covers the reviews of `8e0e645a` in [PR 1](https://github.com/dgroch/crocks/pull/1). Section numbers refer to [SPEC.md](SPEC.md), and Sample numbers to [SAMPLES.md](SAMPLES.md). **fixed** means the draft now specifies a resolution. **kept** identifies a deliberate choice. **deferred** places work outside the initial design or release. **changed** marks a draft 2 default that draft 3 replaces. None implies an implemented compiler or a reproduced experiment.
 
 Sections 1 to 5 were written for draft 2. Draft 3 corrects the rows that the review of draft 2 in [PR 2](https://github.com/dgroch/crocks/pull/2#pullrequestreview-6523976884) found overstated. Section 6 answers that review finding by finding. Section 9 records the follow-up review of §6.1.
@@ -637,9 +639,9 @@ At the preview 3 pin, a flat module exporting `Secret, Tag(..)` with
 `opaque type Secret = { amount: Int }` and `type Tag do Secret end` let a
 caller return `{ amount: 42 }` as `Billing.Secret`. Enforcing §3.2 rejects
 this previously accepted program. The affected project count is unknown.
-Keep this correction on the M1 development branch pending maintainer
-review of migration and support. Do not release it as a compatible update
-to preview 3. Existing pins remain available while users
+The architecture owner approved this rejection for the breaking preview
+in the [hidden record decision](../scripts/stability/decisions/hidden-records.json).
+Keep the previous pin while callers
 [move access into the owner](../docs/migration.md#move-hidden-record-access-into-the-defining-module)
 and verify both versions. Restore the prior source, pin and output together
 for rollback.
@@ -680,3 +682,23 @@ Views follow the existing rule for functions. An export does not bring a
 name into the child’s scope or permit an import cycle. The underlying table
 stays private to its owner (§6.4).
 See [issue #13](https://github.com/CSTMR-AI/cork/issues/13).
+
+## 60. Require unique short service keys at startup (class D)
+
+A full key for one provider used to leave the short key available to
+another provider with the same service name. Resolve uniqueness across
+the entire supply, including transitive dependencies (§9.3). Both mixed
+forms now reject at startup. The [service key decision](../scripts/stability/decisions/service-keys.json)
+covers this change for the breaking preview.
+[Qualify both keys](../docs/migration.md#qualify-colliding-service-keys)
+and test dispatch to each provider.
+
+## 61. Preserve falsy host defects (class E)
+
+A callback that threw null could let a call return success. Track the
+presence of a defect separately from its value (§7.1). Reject the call
+with CrkDefect and preserve the original cause. Keep typed failures on
+their existing Result channel. The [host defect decision](../scripts/stability/decisions/thrown-null.json)
+isolates the two runtime behaviours in separately pinned deployments.
+[Handle rejected application calls](../docs/migration.md#handle-rejected-application-calls)
+before upgrading.

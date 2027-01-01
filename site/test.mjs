@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto'
 import { parse } from 'parse5'
 import MarkdownIt from 'markdown-it'
 import { buildSite, out } from './build.mjs'
-import { cases } from '../conformance/cases.mjs'
+import { baseline, cases } from '../conformance/cases.mjs'
 import { guides } from './pages.mjs'
 import { catalog } from '../lang/project/help.mjs'
 import { reference } from '../lang/checker/find.mjs'
@@ -84,7 +84,13 @@ test('Markdown links and docs coverage work independently of the web renderer',(
       }
     }
   }
-  assert(read('docs/getting-started.md').includes(state.download.filename))
+  for (const file of ['docs/getting-started.md','docs/licence.md','lang/README.md','RELEASING.md']) {
+    const archives=read(file).match(/cstmr-ai-cork-\d[\w.-]+\.tgz/g)
+    assert.deepEqual([...new Set(archives)],[state.download.filename],file)
+  }
+  assert(read('RELEASING.md').includes('release/cork-'+pkg.version+'/'+state.download.filename))
+  assert(read('CHANGELOG.md').includes('## '+pkg.version))
+  assert(html('downloads.html').includes(state.download.filename))
   assert.equal(state.download.version,pkg.version)
 })
 
@@ -144,8 +150,15 @@ test('the README, editable agent prompts and first working answer agree',async (
   assert.deepEqual(answer.checks.map(c=>c.status),['Passed','Passed','Passed'])
 })
 
-test('the spec and historical review link to current architecture results',()=>{
+test('the reference distinguishes the development compiler from the historical architecture pin',()=>{
   assert(read('lang/SPEC.md').includes('Compiler **'+pkg.version+'**'))
+  assert(read('lang/DECISIONS.md').includes('**'+pkg.version+'**'))
+  const licence = read('docs/licence.md')
+  assert(licence.includes('**'+pkg.version+'**'))
+  assert(licence.includes('['+baseline.baseline.version+' baseline source ZIP](https://github.com/CSTMR-AI/cork/archive/'+baseline.baseline.commit+'.zip)'))
+})
+
+test('the spec and historical review link to current architecture results',()=>{
   for (const [page,id] of [['spec','12-delivery-and-evaluation'],['decisions','1-blockers-and-replies']]) {
     const {all} = pages.get('docs/'+page+'.html')
     assert(fragments.get('docs/'+page+'.html').has(id))

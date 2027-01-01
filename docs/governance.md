@@ -8,7 +8,7 @@ Search [GitHub Issues](https://github.com/CSTMR-AI/cork/issues) or [ask a questi
 
 ## Propose a change
 
-Discuss major syntax or compatibility changes in an issue first. Show a program that would change, the alternatives and how you would test the result. For a user-facing change, include a compatibility assessment with migration and rollback steps. A change that rejects working code or changes its meaning needs a separate decision.
+Discuss major syntax or compatibility changes in an issue first. Show a program that would change, the alternatives and how you would test the result. For a user-facing change, include a [compatibility assessment](stability.md#change-classes) with migration and rollback steps. A change that rejects working code, prevents host startup or changes runtime behaviour needs a [separate approved decision](stability.md#review-a-breaking-change).
 
 [Open a pull request against `develop`](../CONTRIBUTING.md#branches) for ordinary contributions. The architecture rules call for one module per packet of work and tests first. If an acceptance criterion is wrong, stop and refer it to the architecture owner.
 

@@ -1,0 +1,13 @@
+[
+  {
+    "class": "B",
+    "decision_sections": [],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "The offline gate uses each decision's assessment and section to set minimum classes. Ledger references are optional and checked separately. Cork programs and runtime behaviour are unchanged.",
+    "evidence": "A class C copy of the host defect assessment citing a new section passed with a shadowed reference definition or a multiline HTML anchor. The gate now rejects misplaced and missing decision references and enforces E for rows citing section 61 without a ledger link.",
+    "migration": "List the applicable decision sections on each assessment. Keep references in the declared section and add an approved correction for any understated historical row.",
+    "rollback": "Keep all decisions and assessments. On the prior checkout, compare row and correction classes with decision records manually.",
+    "regression": "scripts/stability/policy.test.mjs"
+  }
+]

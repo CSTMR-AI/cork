@@ -1,0 +1,13 @@
+[
+  {
+    "class": "B",
+    "decision_sections": [],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "Use shared target history to recognise unchanged assessments after the target branch advances. Compiler behaviour and consumer pins stay unchanged.",
+    "evidence": "A stale pull request base and the fixed assessment digest both rejected a documentation row inherited from develop. Merge fixtures now accept that row and reject new, moved or edited unstructured rows in either merge order.",
+    "migration": "Fetch the target history or supply its full commit with --base in a Git checkout. Source archives cannot establish exemptions for historical assessments.",
+    "rollback": "Keep all assessments and pins. Use the previous gate with the current target commit for comparison.",
+    "regression": "scripts/stability/policy.test.mjs"
+  }
+]

@@ -1,6 +1,6 @@
 # Upgrade Cork
 
-Choose a compiler by revision as well as package version. The released line on `main` is **0.1.0-preview.2**. The baseline at `223fb7614328e1ce99e6d8a29f020f234e606652` and this newer development build both report **0.1.0-preview.3**. They differ in what they accept and how generated applications behave.
+Choose a compiler by revision as well as package version. The released line on `main` is **0.1.0-preview.2**. The baseline at `223fb7614328e1ce99e6d8a29f020f234e606652` reports **0.1.0-preview.3**. This development build reports **0.2.0-preview.3**. They differ in what they accept and how generated applications behave.
 
 ## Compare two pins
 
@@ -29,7 +29,7 @@ Try `cork verify --all --fresh --summary` separately. Preserve the ordinary outp
 
 ## The unreleased breaking preview on develop
 
-The [changelog](../CHANGELOG.md#unreleased) lists changes beyond the baseline as **Unreleased**. [PR #29](https://github.com/CSTMR-AI/cork/pull/29) proposes **0.2.0-preview.3** for this breaking preview. The package here still says **0.1.0-preview.3**. Check these three cases even when moving straight from preview 2.
+The [changelog](../CHANGELOG.md#breaking-changes) lists the breaking changes in **0.2.0-preview.3**. Check these three cases even when moving straight from preview 2.
 
 ### Hidden records
 
