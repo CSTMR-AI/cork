@@ -1,3 +1,4 @@
+import { summarize,printSummary } from './summary.mjs'
 import { resolve } from 'node:path'
 import { fileSettings } from '../project/project.mjs'
 import { changed } from './selection.mjs'
@@ -43,11 +44,12 @@ function print(report,output) {
 
 export async function verificationCli([command,...argv],output = console,internal = {}) {
   try {
-    let file, json = false, select = false, all = false
+    let file, summary=false, json = false, select = false, all = false
     const config = {...internal}
     while (argv.length) {
       const arg = argv.shift()
       if (arg === '--path' && argv.length) (config.paths ??= []).push(resolve(argv.shift()))
+      else if (arg === '--summary' && command==='verify') summary = true
       else if (arg === '--json') json = true
       else if (arg === '--integration') config.integration = true
       else if (arg === '--fresh') config.fresh = true
@@ -69,7 +71,11 @@ export async function verificationCli([command,...argv],output = console,interna
       throw new Error('use --changed only with ordinary verify, separately from --all and --integration')
     if (!config.replay && !config.snapshot) config.paths = fileSettings(file,config.paths).paths
     const report = await (select ? changed : command === 'mutate' ? mutate : audited)(file,config)
+    if (command === 'verify') output.feedback?.verify(report,summary)
+    if (summary) report.summary=summarize([report])
+    else if (command!=='mutate') for (const check of report.checks) delete check.origin
     if (json) output.log(JSON.stringify(report,null,2))
+    else if (summary) printSummary(report,output)
     else print(report,output)
     return report.ok ? 0 : 1
   } catch (e) { output.error(e.message); return 2 }

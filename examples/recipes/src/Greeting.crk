@@ -1,0 +1,12 @@
+module Greeting export (Request(..), BlankName, greet)
+import Text
+
+type Request = { name: Text }
+
+error BlankName
+
+greet : Request -> Text fails BlankName
+greet(request) = do
+  name = Text.trim(request.name)
+  if name == "" then fail BlankName else "Hello, " <> name
+end

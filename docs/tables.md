@@ -1,0 +1,96 @@
+# Owned tables and transactions
+
+On `develop`, give a single Cork module authority to change a table. Publish a view for reads and a function for each allowed change. The checker enforces ownership in Cork source. Host code with direct adapter access must enforce its own access rules.
+
+## Count cards in two steps
+
+Save this example as `Counter.crk`. A migration seeds the counter. Each call then increments it and records that the new number has been issued.
+
+~~~crk
+module Counter export (counts_view, next, main)
+  owns table counts : Int
+  owns table issued : Bool
+  publishes view counts_view from counts
+
+  migration counts 1 do
+    counts.write(0, 0)
+  end
+
+  transaction assign(counts, issued)
+
+  next : () -> Int needs Database
+  next() = do
+    counts.migrate()
+    transaction assign do
+      n = match counts.read(0) do
+        None -> 1
+        Some(last) -> last + 1
+      end
+      counts.write(0, n)
+      issued.write(n, true)
+      n
+    end
+  end
+
+  main : () -> Int needs Database
+  main() = next()
+
+  test "a second call keeps the counter" do
+    expect next() == 1
+    expect next() == 2
+    expect counts_view.read(0) == Some(2)
+    expect issued.read(2) == Some(true)
+  end
+end
+~~~
+
+Run `cork run Counter.crk` twice. Both runs print `1`. Each CLI run and each verification example gets a fresh in-memory simulated store. In `cork verify Counter.crk --all --fresh`, both calls **inside the same test** share state, so the second returns `2`.
+
+## Give readers a view
+
+Keys are `Int`. Each key holds a single `Int` (the default), `Bool` or `Text`. Model a multi-field item using separate tables as in the [to-do app](examples.md). A write inserts or replaces one value and returns `Unit`. A read returns `Some(value)` or `None` if absent. Reads, writes, migrations and transactions require `needs Database`.
+
+Only the declaring module gets direct table access in checked code. This includes reads. A parent or sibling must also go through an exported API. Tables and views occur as receivers of direct operations. You cannot pass the table itself to a helper.
+
+Declare the view **and** list it in the module header. With `import Counter`, a client can call `Counter.counts_view.read(0)`. The checker rejects writes through the view. Omitting `from counts` here selects the same table by removing `_view`. Without a name match the checker can infer a target if the module owns just one table. Use `from` to make the choice explicit.
+
+## Choose a transaction boundary
+
+Declare a nonempty list of distinct local tables. The block sees its staged writes and returns its final value. A normal return commits the changes together. An escaping typed failure, cancellation or defect calls for rollback. Handling an error inside the block can still allow a commit. A write outside a transaction takes effect immediately.
+
+A transaction cannot span different owners. The block may access only the listed tables. Keep helpers free of service requirements and block parameters. Keep other services, provider state, outer blocks, provider bindings, parallel work, deadlines, delayed retries, nested transactions and migration calls outside. Test rollback as well as success. See [#23](https://github.com/CSTMR-AI/cork/issues/23) for cancellation and cleanup after an inline transaction defect.
+
+## Apply migrations deliberately
+
+Number migrations separately for each table, starting at 1 and increasing by one in source order. The same block restrictions apply, with access to the migrated table alone. Return `Unit` and handle all typed failures.
+
+The owner calls `counts.migrate()` explicitly. Checking and building leave the store untouched. The call applies pending versions and their writes in one transaction. A stored version newer than the declarations raises a defect. The second call to `next` skips the seed. The migration and the subsequent `assign` transaction commit separately.
+
+## Supply a database from JavaScript
+
+Use a fresh directory for `Counter.crk`. Put this `package.json` beside it so Node treats the generated `.js` files as ES modules even inside a CommonJS project.
+
+~~~json
+{"type":"module"}
+~~~
+
+Run `cork build Counter.crk` there. Save this client as `count.mjs` alongside the source and run `node count.mjs`.
+
+~~~js
+import { start } from './out/Counter.js'
+import { database, simulatedStore, unwrap } from './out/crk_runtime.js'
+
+const store = simulatedStore()
+const app = await start({ Database: database(store) })
+try {
+  console.log(unwrap(await app.next()), unwrap(await app.next()))
+} finally {
+  await app.stop()
+}
+~~~
+
+Expect `1n 2n`. Cork integers arrive as JavaScript bigint values. Pass the same store to another application to continue counting. For a fresh store per start use `database()`. Neither option persists data across processes.
+
+A persistent adapter must implement the [synchronous database contract](../lang/compiler/README.md#database-adapter), including atomic commit of rows and versions, and rollback after a failed commit. Storage keys include the full module name, such as `Counter.counts`. Plan a data move before renaming an owner. Test against the real adapter with isolated data.
+
+See [§6.4](../lang/SPEC.md#64-owned-tables) and the [known limitations](guarantees.md).

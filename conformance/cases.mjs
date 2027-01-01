@@ -1,0 +1,484 @@
+import { projectFiles } from '../examples/m3-todo/project.mjs'
+import pending from './pending.json' with { type: 'json' }
+
+export { default as baseline } from './baseline.json' with { type: 'json' }
+
+function pendingCase(id) {
+  return { id, pending: true, expected: pending[id] }
+}
+
+function checkM4(source) {
+  return ctx => {
+    ctx.writeFiles({ 'Wallet.crk': source })
+    return ctx.runCork(['check', '--json', 'Wallet.crk'])
+  }
+}
+
+function requireSuccess(result, label) {
+  if (result.status !== 0) throw new Error(label + ' failed: ' + result.output)
+  return result
+}
+
+function commitBase(ctx) {
+  requireSuccess(ctx.runGit(['init', '-q']), 'git init')
+  requireSuccess(ctx.runGit(['config', 'user.name', 'Cork Conformance']), 'git config user.name')
+  requireSuccess(ctx.runGit(['config', 'user.email', 'conformance@example.invalid']), 'git config user.email')
+  requireSuccess(ctx.runGit(['config', 'commit.gpgsign', 'false']), 'git config commit.gpgsign')
+  requireSuccess(ctx.runGit(['add', '-A']), 'git add base')
+  requireSuccess(ctx.runGit(['commit', '-q', '-m', 'base']), 'git commit base')
+  return requireSuccess(ctx.runGit(['rev-parse', 'HEAD']), 'git rev-parse base').stdout.trim()
+}
+
+const billing = `module Billing export (Refunds)
+  module Internal export (rate, Price(..), Detail)
+    rate : Int
+    rate = 10
+    type Price = { cents: Int }
+    module Detail export (amount)
+      amount : () -> Int
+      amount() = 1
+    end
+  end
+  module Refunds export (total)
+    total : () -> Int
+    total() = Internal.rate
+  end
+end
+`
+
+function nestedSignatureDiff(ctx, signature) {
+  const source = type => `module Billing export (Invoices, Payments, Refunds)
+  module Invoices export (T(..))
+    type T = { cents: Int }
+  end
+  module Payments export (S)
+    service S do
+      charge : Int -> Int
+    end
+  end
+  module Refunds export (refund)
+    refund : ${type}
+    refund(x) = x
+  end
+end
+`
+  ctx.writeFiles({
+    'crk.json': '{"version":1,"source":"src","out":"generated"}\n',
+    'src/Billing.crk': source('Int -> Int'),
+  })
+  requireSuccess(ctx.runCork(['check', 'src/Billing.crk']), 'check base')
+  const base = commitBase(ctx)
+  ctx.writeFiles({ 'src/Billing.crk': source(signature) })
+  requireSuccess(ctx.runCork(['check', 'src/Billing.crk']), 'check changed signature')
+  return ctx.runCork(['arch', 'diff', '--base', base, '--json'])
+}
+
+function checkTodo(fault) {
+  return ctx => {
+    ctx.writeFiles(projectFiles(fault))
+    return ctx.runCork(['check', '--json'])
+  }
+}
+
+export const cases = [
+  {
+    id: 'flat-import-cycle',
+    milestone: 'M0',
+    expected: { exitCode: 1, ok: false, diagnosticCodes: ['SOURCE_ERROR'], command: 'check', stderr: '' },
+    description: 'Two file modules importing each other are rejected with an import cycle error.',
+    execute(ctx) {
+      ctx.writeFiles({
+        'A.crk': 'module A export ()\nimport B\n',
+        'B.crk': 'module B export ()\nimport A\n',
+      })
+      return ctx.runCork(['check', '--json', 'A.crk'])
+    },
+  },
+  {
+    id: 'opaque-type-protection',
+    milestone: 'M0',
+    expected: { exitCode: 1, ok: false, diagnosticCodes: ['SOURCE_ERROR'], command: 'check', stderr: '' },
+    description: 'Another module cannot construct the opaque type ApprovedRefund.',
+    execute(ctx) {
+      ctx.writeFiles({
+        'Refunds.crk': `module Refunds export (ApprovedRefund, approve)
+opaque type ApprovedRefund = { refund_id: Int }
+approve : Int -> ApprovedRefund
+approve(refund_id) = { refund_id: refund_id }
+`,
+        'Client.crk': `module Client export (forged)
+import Refunds (ApprovedRefund)
+forged : ApprovedRefund
+forged = { refund_id: 1 }
+`,
+      })
+      return ctx.runCork(['check', '--json', 'Client.crk'])
+    },
+  },
+  {
+    id: 'explicit-exports',
+    milestone: 'M0',
+    expected: { exitCode: 1, ok: false, diagnosticCodes: ['PRIVATE_NAME'], command: 'check', stderr: '' },
+    description: 'Importing an unexported value from another module is rejected.',
+    execute(ctx) {
+      ctx.writeFiles({
+        'Ledger.crk': `module Ledger export (visible)
+hidden : Int
+hidden = 42
+visible : Int
+visible = hidden
+`,
+        'Client.crk': `module Client export (read)
+import Ledger (hidden)
+read : Int
+read = hidden
+`,
+      })
+      return ctx.runCork(['check', '--json', 'Client.crk'])
+    },
+  },
+  {
+    id: 'm1-nested-modules',
+    milestone: 'M1',
+    expected: { exitCode: 0, ok: true, diagnosticCodes: [], command: 'check', stderr: '' },
+    description: 'Nested module syntax inside a module file parses and checks.',
+    execute(ctx) {
+      ctx.writeFiles({
+        'Billing.crk': `module Billing export (Refunds)
+  module Refunds export (total)
+    total : () -> Int
+    total() = 42
+  end
+end
+`,
+      })
+      return ctx.runCork(['check', '--json', 'Billing.crk'])
+    },
+  },
+  {
+    id: 'm1-private-internals',
+    milestone: 'M1',
+    expected: { exitCode: 1, ok: false, diagnosticCodes: ['SOURCE_ERROR'], command: 'check', stderr: '' },
+    description: 'A private inner module cannot be imported from outside its parent module.',
+    execute(ctx) {
+      ctx.writeFiles({
+        'Billing.crk': `module Billing export (total)
+  module Internal export (rate)
+    rate : Int
+    rate = 10
+  end
+  total : () -> Int
+  total() = Internal.rate
+end
+`,
+        'Consumer.crk': `module Consumer export (leak)
+import Billing.Internal
+leak : Int
+leak = Billing.Internal.rate
+`,
+      })
+      return ctx.runCork(['check', '--json', 'Consumer.crk'])
+    },
+  },
+  {
+    id: 'm1-nested-cycle',
+    milestone: 'M1',
+    expected: { exitCode: 1, ok: false, diagnosticCodes: ['SOURCE_ERROR'], command: 'check', stderr: '' },
+    description: 'A cycle involving nested modules is rejected.',
+    execute(ctx) {
+      ctx.writeFiles({
+        'Billing.crk': `module Billing export (Refunds)
+  module Refunds export (check)
+    import Orders
+    check : () -> Bool
+    check() = Orders.ready()
+  end
+end
+`,
+        'Orders.crk': `module Orders export (ready)
+  uses Billing.Refunds
+  ready : () -> Bool
+  ready() = Billing.Refunds.check()
+end
+`,
+      })
+      return ctx.runCork(['check', '--json', 'Billing.crk'])
+    },
+  },
+  {
+    id: 'm1-declared-dependencies',
+    milestone: 'M1',
+    expected: { exitCode: 1, ok: false, diagnosticCodes: ['SOURCE_ERROR'], command: 'check', stderr: '' },
+    description: 'An undeclared cross-module import is rejected when allowed dependencies are declared.',
+    execute(ctx) {
+      ctx.writeFiles({
+        'Listed.crk': 'module Listed export (value)\nvalue : Int\nvalue = 1\n',
+        'Unlisted.crk': 'module Unlisted export (answer)\nanswer : Int\nanswer = 42\n',
+        'Consumer.crk': `module Consumer export (answer)
+  uses Listed
+  import Unlisted
+  answer : Int
+  answer = Unlisted.answer
+end
+`,
+      })
+      return ctx.runCork(['check', '--json', 'Consumer.crk'])
+    },
+  },
+  {
+    id: 'm1-catchall-warning',
+    milestone: 'M1',
+    expected: { exitCode: 0, ok: true, diagnosticCodes: ['CATCHALL_WARNING'], command: 'check', stderr: '' },
+    description: 'A high fan-in catch-all common/shared module emits a warning.',
+    execute(ctx) {
+      const files = {
+        'Shared.crk': 'module Shared export (value)\nvalue : Int\nvalue = 7\n',
+      }
+      const imports = [], values = []
+      for (let index = 1; index <= 12; index++) {
+        files['Consumer' + index + '.crk'] = `module Consumer${index} export (value)
+import Shared
+value : Int
+value = Shared.value
+`
+        imports.push('import Consumer' + index)
+        values.push('Consumer' + index + '.value')
+      }
+      files['Main.crk'] = `module Main export (total)
+${imports.join('\n')}
+total : () -> Int
+total() = ${values.join(' + ')}
+`
+      ctx.writeFiles(files)
+      return ctx.runCork(['check', '--json', '.'])
+    },
+  },
+  {
+    id: 'm1-arch-diff',
+    milestone: 'M1',
+    expected: { exitCode: 0, ok: true, diagnosticCodes: [], command: 'arch', stderr: '' },
+    description: 'cork arch diff produces an architecture diff against a base ref.',
+    execute(ctx) {
+      ctx.writeFiles({
+        'crk.json': '{"version":1,"source":"src","out":"generated"}\n',
+        'src/Shared.crk': 'module Shared export (answer)\nanswer : Int\nanswer = 40\n',
+        'src/App.crk': 'module App export (answer)\nanswer : Int\nanswer = 2\n',
+      })
+      const base = commitBase(ctx)
+      ctx.writeFiles({
+        'src/App.crk': 'module App export (answer)\nimport Shared\nanswer : Int\nanswer = Shared.answer + 2\n',
+      })
+      requireSuccess(ctx.runGit(['add', '-A']), 'git add change')
+      requireSuccess(ctx.runGit(['commit', '-q', '-m', 'add dependency']), 'git commit change')
+      return ctx.runCork(['arch', 'diff', '--base', base, '--json'])
+    },
+  },
+  {
+    id: 'm1-private-interop',
+    milestone: 'M1',
+    expected: { exitCode: 0, ok: true, diagnosticCodes: [], command: 'interop', stderr: '' },
+    description: 'cork interop excludes private nested modules and their descendants from JavaScript exports.',
+    execute(ctx) {
+      ctx.writeFiles({ 'Billing.crk': billing })
+      return ctx.runCork(['interop', 'Billing.crk', '--json'])
+    },
+  },
+  {
+    id: 'm1-private-explore',
+    milestone: 'M1',
+    expected: { exitCode: 0, ok: true, diagnosticCodes: [], command: 'explore', stderr: '' },
+    description: 'cork explore excludes private nested signatures and types from public exports.',
+    execute(ctx) {
+      ctx.writeFiles({ 'Billing.crk': billing })
+      return ctx.runCork(['explore', 'Billing.crk', '--json'])
+    },
+  },
+  {
+    id: 'm1-interop-root-stub',
+    milestone: 'M1',
+    expected: { exitCode: 1, ok: false, diagnosticCodes: ['COMMAND_ERROR'], command: 'interop', stderr: '' },
+    description: 'cork interop FILE --stub selects the root foreign declaration and rejects private child adapters.',
+    execute(ctx) {
+      ctx.writeFiles({
+        'Ledger.crk': 'module Ledger export ()\n',
+        'Billing.crk': `module Billing export (Refunds)
+  import Ledger
+  foreign "host:billing" do
+    lookup : Int -> Int needs Js fails JsError, BadData
+  end
+  module Refunds export ()
+  end
+  module Internal export ()
+    foreign "host:internal" do
+      secret : Int -> Int needs Js fails JsError, BadData
+    end
+  end
+end
+`,
+      })
+      requireSuccess(ctx.runCork(['interop', 'Billing.crk', '--stub', 'host:billing']), 'root adapter stub')
+      return ctx.runCork(['interop', 'Billing.crk', '--stub', 'host:internal', '--json'])
+    },
+  },
+  {
+    id: 'm1-arch-nested-type',
+    milestone: 'M1',
+    expected: { exitCode: 0, ok: true, diagnosticCodes: [], command: 'arch', stderr: '' },
+    description: 'cork arch diff reports a new nested type dependency from a signature alone.',
+    execute: ctx => nestedSignatureDiff(ctx, 'Invoices.T -> Invoices.T'),
+  },
+  {
+    id: 'm1-arch-nested-service',
+    milestone: 'M1',
+    expected: { exitCode: 0, ok: true, diagnosticCodes: [], command: 'arch', stderr: '' },
+    description: 'cork arch diff reports a new nested service dependency from a needs clause alone.',
+    execute: ctx => nestedSignatureDiff(ctx, 'Int -> Int needs Payments.S'),
+  },
+  {
+    id: 'm2-table-ownership',
+    milestone: 'M2',
+    expected: {
+      exitCode: 1, ok: false, diagnosticCodes: ['TABLE_OWNERSHIP'], command: 'check', stderr: '',
+      diagnosticMessages: ['Billing.Refunds owns table refunds. Only the owner may access it directly. Read through view Billing.Refunds.refunds_view'],
+    },
+    description: 'A cross-module write to an owned table fails to compile and names the owner and published view.',
+    execute(ctx) {
+      ctx.writeFiles({
+        'Billing.crk': `module Billing export (Refunds)
+  module Refunds export (refunds_view)
+    owns table refunds
+    publishes view refunds_view
+  end
+end
+`,
+        'Orders.crk': `module Orders export (tamper)
+  uses Billing.Refunds
+  tamper : () -> Unit
+  tamper() = Billing.Refunds.refunds.write(1, 100)
+end
+`,
+      })
+      return ctx.runCork(['check', '--json', 'Orders.crk'])
+    },
+  },
+  {
+    id: 'm3-todo-clean',
+    milestone: 'M3',
+    description: 'The unchanged to-do project checks without warnings.',
+    expected: { exitCode: 0, ok: true, diagnosticCodes: [], command: 'check', stderr: '' },
+    execute: checkTodo(),
+  },
+  {
+    id: 'm3-todo-proof',
+    milestone: 'M3',
+    description: 'TodoApp cannot overwrite a title directly, even with a correctly typed value.',
+    expected: {
+      exitCode: 1, ok: false, diagnosticCodes: ['TABLE_OWNERSHIP'], command: 'check', stderr: '',
+      diagnosticMessages: ['Todos.Store owns table todos. Only the owner may access it directly. Read through view Todos.Store.todos_view'],
+    },
+    execute: checkTodo('write'),
+  },
+  {
+    id: 'm3-todo-cycle',
+    milestone: 'M3',
+    description: 'Importing TodoApp from its nested store closes an import cycle.',
+    expected: {
+      exitCode: 1, ok: false, diagnosticCodes: ['SOURCE_ERROR'], command: 'check', stderr: '',
+      diagnosticMessages: ['import cycle TodoApp -> Todos.Store -> TodoApp'],
+    },
+    execute: checkTodo('cycle'),
+  },
+  {
+    id: 'm3-todo-internals',
+    milestone: 'M3',
+    description: 'TodoApp cannot import the private title helpers.',
+    expected: {
+      exitCode: 1, ok: false, diagnosticCodes: ['SOURCE_ERROR'], command: 'check', stderr: '',
+      diagnosticMessages: ['cannot import private module Todos.Internal (owner Todos exports (Store))'],
+    },
+    execute: checkTodo('internals'),
+  },
+  {
+    id: 'm4-currency-money',
+    milestone: 'M4',
+    expected: { exitCode: 1, ok: false, diagnosticCodes: ['TYPE_MISMATCH'], command: 'check', stderr: '',
+      diagnosticMessages: ['expected Money.AUD, found Money.NZD'] },
+    description: 'Adding AUD to NZD requires explicit conversion.',
+    execute: checkM4(`module Wallet export (combined)
+import Money
+combined : Money.Money(Money.AUD)
+combined = Money.add(Money.of(Money.AUD, 500), Money.of(Money.NZD, 800))
+`),
+  },
+  {
+    id: 'm4-narrow-capabilities',
+    milestone: 'M4',
+    description: 'An export restricted to RefundWriter cannot access Database.',
+    expected: { exitCode: 1, ok: false, diagnosticCodes: ['CAPABILITY_EXCEEDED'], command: 'check', stderr: '',
+      diagnosticMessages: ['Export pay requires Database, which is outside its declared capabilities (RefundWriter)'] },
+    execute: checkM4(`module Wallet export (pay needs RefundWriter)
+service RefundWriter do
+  write_refund : Int -> Unit
+end
+service Database do
+  write : Int -> Unit
+end
+pay : Int -> Unit needs Database, RefundWriter
+pay(id) = do
+  RefundWriter.write_refund(id)
+  Database.write(id)
+end
+`),
+  },
+  {
+    id: 'm4-valid-capabilities',
+    milestone: 'M4',
+    description: 'A writer can use its granted service.',
+    expected: { exitCode: 0, ok: true, diagnosticCodes: [], command: 'check', stderr: '' },
+    execute: checkM4(`module Wallet export (pay needs RefundWriter)
+service RefundWriter do write : Int -> Unit end
+pay : Int -> Unit needs RefundWriter
+pay(id) = RefundWriter.write(id)
+`),
+  },
+  {
+    id: 'm4-pure-export',
+    milestone: 'M4',
+    description: 'An empty capability bound forbids a service call.',
+    expected: { exitCode: 1, ok: false, diagnosticCodes: ['CAPABILITY_EXCEEDED'], command: 'check', stderr: '',
+      diagnosticMessages: ['Export pure_fn requires Clock, which is outside its declared capabilities (none)'] },
+    execute: checkM4(`module Wallet export (pure_fn needs ())
+pure_fn : () -> Unit needs Clock
+pure_fn() = Clock.wait(seconds(1))
+`),
+  },
+  {
+    id: 'm4-convert-money',
+    milestone: 'M4',
+    description: 'An explicit directional rate converts AUD to NZD.',
+    expected: { exitCode: 0, ok: true, diagnosticCodes: [], command: 'check', stderr: '' },
+    execute: checkM4(`module Wallet export (converted)
+import Money
+converted : () -> Money.Money(Money.NZD) fails Money.InvalidRate
+converted() = Money.convert(Money.of(Money.AUD, 500), Money.rate(Money.AUD, Money.NZD, 108, 100))
+`),
+  },
+  {
+    ...pendingCase('m5-module-cards'),
+    milestone: 'M5',
+    description: 'cork card generates a module card.',
+    execute(ctx) {
+      ctx.writeFiles({
+        'crk.json': '{"version":1,"source":"src","out":"generated"}\n',
+        'src/Billing.crk': `module Billing export (Money, price)
+type Money do
+  Money(Int)
+end
+price : Int
+price = 100
+`,
+      })
+      return ctx.runCork(['card', '--json'])
+    },
+  },
+]

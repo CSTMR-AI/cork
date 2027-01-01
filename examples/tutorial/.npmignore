@@ -1,0 +1,4 @@
+/generated/
+/ship/
+.crk-cache/
+node_modules/

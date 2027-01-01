@@ -1,0 +1,21 @@
+module Counter export (CounterState, memory, current, increment)
+
+service CounterState do
+  read : () -> Int
+  bump : () -> Unit
+end
+
+provider memory : CounterState do
+  state : Int = 0
+  read() = state.get()
+  bump() = state.put(state.get() + 1)
+end
+
+current : () -> Int needs CounterState
+current() = CounterState.read()
+
+increment : () -> Int needs CounterState
+increment() = do
+  CounterState.bump()
+  current()
+end

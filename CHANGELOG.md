@@ -1,5 +1,55 @@
 # Changelog
 
+## 0.2.0-preview.3 (unreleased)
+
+### Breaking changes
+
+Preview 2 and `0.1.0-preview.3` accepted all four cases. Read [Upgrade Cork](docs/upgrading.md) and keep your pin until you have tested the migration.
+
+- [Move hidden record access into the defining module](docs/migration.md#move-hidden-record-access-into-the-defining-module). A constructor with the same name no longer exposes another type’s fields.
+- [Qualify colliding service keys](docs/migration.md#qualify-colliding-service-keys). JavaScript startup rejects a short key shared by two services even when the other key is fully qualified. [Check both keys on each pin](docs/upgrading.md#ambiguous-service-keys).
+- [Handle rejected application calls](docs/migration.md#handle-rejected-application-calls). A falsy value thrown by a console callback or database adapter now triggers `CrkDefect`. A rolled-back commit could previously return `Ok`.
+- Error payloads containing opaque values now fail to compile, including values nested in records, containers or error unions. [Use transparent data or a safe projection from the owner](docs/migration.md#use-transparent-error-payloads).
+
+### Other changes
+
+- [Export bounds](docs/services.md#limit-the-services-an-export-can-use) check the services a function may require. Architecture diffs report changes to those bounds.
+- Bounds include provider state initializers and the interface methods selected through generic wrappers, callbacks, derived generators and prelude helpers. Checking a bounded higher-kinded call no longer crashes. A service outside the grant reports `CAPABILITY_EXCEEDED` on the export even when a callee omits it. Running a forwarded `main` checks `Show` on its result just as running it directly does.
+- Export diagnostics follow concrete `given` constraints and distinguish nested calls at different types. Recursive generators count dependencies only for fields they can generate.
+- Transparent error payloads keep their previous JSON behaviour. Deep or shared error declarations no longer overflow the checker or expand once per path.
+- Checking a `Json` constraint containing a non-error union member no longer crashes the compiler.
+- [Money](docs/services.md#convert-currencies-explicitly) adds currency-indexed minor units, same-currency arithmetic and explicit conversion with ties to even.
+- The homepage and [roadmap](docs/roadmap.md) now show M0–M4 as available in the development build. The web build retains Mida analytics and A/B testing on the same pages as main. The portable documentation ZIP excludes Mida.
+- Browse the [A–Z index](docs/az.md), follow [Primeros pasos](docs/getting-started-es.md) in Spanish and explore the [design thesis](docs/design.md) and [case studies](docs/case-studies.md).
+- The website shows [implementation status](docs/implementation.md) from the architecture suite and runs [standalone samples](lang/SAMPLES.md) in the playground. Building the site now requires Git for the test fixtures. The package includes the conformance runner and its inputs.
+- See [governance](docs/governance.md) for questions and contributions and [licence and versions](docs/licence.md) for redistribution and exact source revisions.
+- New guides cover [Cork for TypeScript developers](docs/typescript.md), [internationalization](docs/internationalization.md) and [performance tuning](docs/performance.md). The [glossary](docs/glossary.md) explains language terms and the [benchmark](docs/benchmarks.md) compares two small library operations.
+- Look up [diagnostic codes](docs/diagnostics.md) with checked reproductions and fixes.
+- Run [npm recipes](docs/recipes.md) against generated modules and use the page links to suggest edits or report documentation problems.
+- The npm archive includes the [M3 to-do example and TypeScript comparison](docs/examples.md). The documentation site identifies the package version and build commit when available.
+- The [compatibility gate](docs/stability.md#review-a-breaking-change) checks impact flags, behavioural probes and decisions that name an assessment or declare one of its listed sections. Ledger links are optional. The gate rejects misplaced decision references, placeholder approvals, duplicate JSON keys and references to missing decisions or assessments.
+- Private module diagnostics name the module and its owner for import lists, dotted imports and `uses`.
+- `cork arch diff` distinguishes built-in types from same-named user types and recognises equivalent spellings in common cases. See [known exceptions](docs/modules.md#what-to-review-by-hand).
+- `cork arch diff` reports changes to exported type parameters, opacity and parent interface constraints, even when the public members stay the same. Changes to [public implementations can go unreported](https://github.com/CSTMR-AI/cork/issues/10).
+- A type and a nested module in the same scope must have different names. Rename one and update its references before rebuilding M1 projects.
+- Cork reserves `Prelude` for the implicit module. [Rename any preview module called Prelude](docs/migration.md#rename-a-preview-module-called-prelude) before upgrading.
+- Provider bindings accept dotted module paths on both sides.
+- `cork arch diff` reports visibility changes and changes to an export's kind or signature, including a function replaced by a constant of the same name.
+- The checker reports `ambiguous qualifier` when an import and a nested module bind the same qualifier to different modules.
+- `cork interop` and `cork explore` respect nested module privacy when listing exports. `cork interop FILE --stub` uses the file’s root module.
+- `cork arch diff` reports dependencies introduced by qualified types and services in nested module signatures. It also tracks sibling re-exports and distinguishes local service calls from module references.
+- [Owned tables](docs/services.md#give-one-module-permission-to-write) support read-only views, owner migrations, declared transactions and a simulated database adapter.
+- The M3 to-do app in `examples/m3-todo` demonstrates nested modules and owned tables in a source checkout. Four active conformance cases check the working app and three rejected edits involving a direct table write, a dependency cycle and a private import.
+
+## 0.1.0-preview.3
+
+- The homepage shows how a callback report led to a regression test. Review [upgrade and rollback steps](docs/migration.md#evaluate-preview-3) before changing a pin.
+- Optional [local feedback sessions](docs/feedback.md) for developers and coding agents. Collection is disabled by default. Review exports before sharing.
+
+- [Stability Charter](docs/stability.md) and offline compatibility gate for preview changes.
+- Standalone foreign callbacks named like prelude methods now keep their wire names during verification.
+- Optional verification summaries, detailed feedback and [ordered effect checks](lang/verify/README.md#test-consequential-effects).
+
 ## 0.1.0-preview.2
 
 - Cork now lives in [CSTMR-AI/cork](https://github.com/CSTMR-AI/cork). The local npm archive is `@cstmr-ai/cork`. [Switch from the first preview](docs/migration.md#move-from-the-first-standalone-preview) without changing your `.crk` files.

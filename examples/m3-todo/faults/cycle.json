@@ -1,0 +1,5 @@
+{
+  "file": "src/Todos.crk",
+  "match": "    owns table todos : Text",
+  "replace": "    import TodoApp\n    owns table todos : Text"
+}

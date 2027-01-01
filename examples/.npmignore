@@ -1,0 +1,4 @@
+# Ship example sources, not local builds or verification caches.
+**/build/
+**/.crk-cache/
+**/node_modules/

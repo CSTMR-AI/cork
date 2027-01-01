@@ -1,3 +1,4 @@
+import { interaction } from '../feedback/observe.mjs'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { basename, dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -83,7 +84,9 @@ export class Workspace {
     }
     for (const [file,source] of this.open) {
       if (this.analyses.has(file)) continue
+      const started=performance.now()
       const {problems} = this.analyze(file)
+      interaction('lsp','publishDiagnostics',source.uri,problems.length?1:0,problems,performance.now()-started)
       const diagnostics = problems.map(({code,message,suggestion,range,relatedInformation})=>({
         range,code,source:'crk',severity:1,message:message+(suggestion ? '\n'+suggestion : ''),
         data:{revision:source.revision},relatedInformation}))

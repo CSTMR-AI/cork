@@ -1,0 +1,100 @@
+module Todos export (Store)
+  module Internal export (normalize)
+    normalize : Text -> Maybe(Text)
+    normalize(raw) = do
+      title = trim(raw)
+      size = text_length(title)
+      if size == 0 or size > 80 then None else Some(title)
+    end
+  end
+  module Store export (
+    todos_view,
+    done_view,
+    removed_view,
+    meta_view,
+    InvalidTitle,
+    NotFound,
+    setup,
+    add,
+    complete,
+    remove
+  )
+    owns table todos : Text
+
+    owns table done : Bool
+
+    owns table removed : Bool
+
+    owns table meta : Int
+
+    publishes view todos_view
+
+    publishes view done_view
+
+    publishes view removed_view
+
+    publishes view meta_view
+
+    # Key zero holds the last assigned ID, including removed items.
+    migration meta 1 do
+      meta.write(0, 0)
+    end
+
+    transaction insert(meta, todos, done, removed)
+
+    transaction finish(removed, done)
+
+    transaction hide(removed)
+
+    error InvalidTitle
+
+    error NotFound(Int)
+
+    setup : () -> Unit needs Database
+    setup() = meta.migrate()
+
+    add : Text -> Int needs Database fails InvalidTitle
+    add(raw) = match Internal.normalize(raw) do
+      None -> fail InvalidTitle
+      Some(title) -> do
+        setup()
+        transaction insert do
+          id = match meta.read(0) do
+            None -> 1
+            Some(last_id) -> last_id + 1
+          end
+          meta.write(0, id)
+          todos.write(id, title)
+          done.write(id, false)
+          removed.write(id, false)
+          id
+        end
+      end
+    end
+
+    complete : Int -> Unit needs Database fails NotFound
+    complete(id) = transaction finish do
+      if removed.read(id) == Some(false) then done.write(id, true) else fail NotFound(id)
+    end
+
+    remove : Int -> Unit needs Database fails NotFound
+    remove(id) = transaction hide do
+      if removed.read(id) == Some(false) then removed.write(id, true) else fail NotFound(id)
+    end
+
+    test "a typed failure restores all four tables" do
+      setup()
+      expect transaction insert do
+        meta.write(0, 1)
+        todos.write(1, "Read")
+        done.write(1, false)
+        removed.write(1, false)
+        fail NotFound(2)
+      end fails NotFound(2)
+      expect meta.read(0) == Some(0)
+      expect todos.read(1) == None
+      expect done.read(1) == None
+      expect removed.read(1) == None
+    end
+  end
+end

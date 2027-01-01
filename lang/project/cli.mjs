@@ -4,10 +4,11 @@ import { main as frontend } from '../checker/cli.mjs'
 import { project, init, plan, summary, moduleCount, checkedText } from './project.mjs'
 import { buildProject } from './build.mjs'
 import { doctor } from './doctor.mjs'
+import { fanInWarnings } from './arch.mjs'
 
 const commands = new Set(['build','check','roundtrip','run','verify'])
 const valueFlags = new Set(['--project','--template','--out','--path','--max-frames','--cases','--draws','--shrinks','--seed','--timeout-ms'])
-const verification = new Set(['--changed','--all','--fresh','--integration','--cases','--draws','--shrinks','--seed','--timeout-ms'])
+const verification = new Set(['--summary','--changed','--all','--fresh','--integration','--cases','--draws','--shrinks','--seed','--timeout-ms'])
 
 function parseArgs([command,...args]) {
   const options = {paths:[]}, forwarded = [], positional = []
@@ -88,7 +89,16 @@ export async function projectCli(argv,output,execute) {
       return execute(['run',p.main,...paths,...forwarded,...(options.out ? ['--out',options.out] : [])],output)
     }
     const data = plan(p)
+    if (output.feedback && command==='check') {
+      const seen=new Set()
+      for (const {graph} of data.checked) for (const m of graph.order) {
+        if (!seen.has(m.file)) output.feedback.source(m.text)
+        seen.add(m.file)
+      }
+    }
     const result = summary(data)
+    const warnings = command === 'check' ? fanInWarnings(data.moduleGraph || []) : []
+    if (command === 'check') result.warnings = warnings
     if (command === 'roundtrip') {
       const status = frontend(['roundtrip',...p.files,...paths],{log(){},error:msg=>output.error(msg)})
       if (status) return status
@@ -100,7 +110,7 @@ export async function projectCli(argv,output,execute) {
       const integrations = forwarded.includes('--integration'), seen = new Set()
       for (const {file:entry,graph} of data.checked) {
         const snapshot = graph.order.map(m=>[m.file,m.text])
-        const internal = {snapshot}
+        const internal = {snapshot,allChecks:true}
         if (integrations) {
           // A shared dependency can have several importers. Real service
           // checks must be selected only once per declaring module.
@@ -110,17 +120,25 @@ export async function projectCli(argv,output,execute) {
         }
         if (!json) output.log('Verifying '+entry)
         const run = await verificationCli(['verify',entry,...paths,...forwarded,...(json ? ['--json'] : [])],
-          json ? {log:s=>result.results.push(JSON.parse(s)),error:s=>output.error(s)} : output,internal)
+          json ? {feedback:output.feedback,log:s=>result.results.push(JSON.parse(s)),error:s=>output.error(s)} : output,internal)
         status = Math.max(status,run)
       }
       if (integrations && !seen.size) {
         status = 1
         output.error('No integration checks selected')
       }
+      if (json && forwarded.includes('--summary')) {
+        const {summarize}=await import('../verify/summary.mjs')
+        result.summary=summarize(result.results)
+      }
       if (json) output.log(JSON.stringify(result))
       return status
     }
-    output.log(json ? JSON.stringify(result) : checkedText(data))
+    if (json) output.log(JSON.stringify(result))
+    else {
+      output.log(checkedText(data))
+      for (const warning of warnings) output.error(typeof warning === 'string' ? warning : warning.message)
+    }
     return 0
   } catch (error) {
     output.error((error.file ? error.file+':' : '')+error.message,error)

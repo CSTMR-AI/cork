@@ -1,3 +1,4 @@
+import '../lang/docs-applications.test.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { existsSync, globSync, readFileSync } from 'node:fs'
@@ -6,7 +7,9 @@ import { createHash } from 'node:crypto'
 import { parse } from 'parse5'
 import MarkdownIt from 'markdown-it'
 import { buildSite, out } from './build.mjs'
+import { baseline, cases } from '../conformance/cases.mjs'
 import { guides } from './pages.mjs'
+import { reserved } from '../lang/checker/source.mjs'
 import { catalog } from '../lang/project/help.mjs'
 import { reference } from '../lang/checker/find.mjs'
 import { workerRunner } from '../lang/playground/test-worker.mjs'
@@ -22,6 +25,7 @@ const state = await buildSite({portablePages})
 const optimize = 'https://cdn.mida.so/js/optimize.js?key=1rZ95mgaRyQ6eReyvJKlzx'
 const api = 'https://api-us.mida.so'
 const artifacts = new Set(globSync('**/*',{cwd:out}).map(s=>s.replaceAll('\\','/')))
+const experimentPages = new Set(read('site/mida-pages.txt').trim().split(/\r?\n/))
 const pages = new Map()
 const fragments = new Map()
 function* nodes(el) {
@@ -43,6 +47,8 @@ for (const path of artifacts) if (path.endsWith('.html')) {
 }
 
 test('portable HTML, unique anchors, fragment destinations, navigation and offline assets',()=>{
+  assert.equal(experimentPages.size,94)
+  for (const path of experimentPages) assert(pages.has(path),path)
   const failures = []
   function validLink(from,href,tag) {
     if (/^https?:\/\//.test(href)) return
@@ -58,7 +64,7 @@ test('portable HTML, unique anchors, fragment destinations, navigation and offli
     assert.equal(all.filter(n=>n.tagName==='h1').length,1,path)
     assert.equal(all.filter(n=>n.tagName==='title' && n.parentNode?.tagName==='head').length,1,path)
     assert.equal(all.filter(n=>attr(n,'id')).length,fragments.get(path).size,'Duplicate id in '+path)
-    const published = !path.startsWith('downloads/')
+    const published = experimentPages.has(path)
     const scripts = all.filter(n=>n.tagName==='script' && attr(n,'src')===optimize)
     const links = all.filter(n=>n.tagName==='link' && attr(n,'rel')==='preconnect' && attr(n,'href')===api)
     assert.equal(scripts.length,Number(published),path)
@@ -91,7 +97,10 @@ test('home experiment targets and anti-flicker policy',()=>{
   const {all} = pages.get('index.html')
   const byId = id=>all.find(n=>attr(n,'id')===id)
   assert.equal(byId('hero-headline').tagName,'h1')
+  const headline = byId('hero-headline').childNodes.map(n=>n.tagName==='br'?' ':content(n)).join('')
+  assert.equal(headline,'Architecture is part of the program.')
   assert.equal(byId('hero-sub').tagName,'p')
+  assert.equal(content(byId('hero-sub')),'Cork is a typed language that compiles to JavaScript. It is being built so that module boundaries, data ownership and protected decisions are part of what a program means, checked by the compiler, so AI coding agents and humans cannot quietly turn an application into a kluge.')
   assert.equal(attr(byId('cta-primary'),'href'),'docs/prompts.html')
   assert.equal(attr(byId('cta-docs'),'href'),'docs/roadmap.html')
   const github = byId('cta-github')
@@ -99,6 +108,14 @@ test('home experiment targets and anti-flicker policy',()=>{
     assert.equal(attr(github,'href'),new URL(process.env.CORK_REPOSITORY_URL).href.replace(/\/$/,''))
     assert.equal(github.parentNode.parentNode.parentNode.tagName,'header')
   } else assert.equal(github,undefined)
+  assert.equal(content(byId('cta-primary')),'Start with an agent')
+  assert.equal(content(byId('cta-docs')),'See the full roadmap')
+  const credit = all.find(n=>n.tagName==='p' && content(n).includes('Created by'))
+  assert.match(content(credit),/Created by Daniel Groch · Backed by CSTMR/)
+  assert.deepEqual([...nodes(credit)].filter(n=>n.tagName==='a').map(n=>[content(n),attr(n,'href')]),[
+    ['Daniel Groch','https://github.com/dgroch'],['CSTMR','https://github.com/CSTMR-AI'],
+    ['Roadmap and status','docs/roadmap.html']
+  ])
   const script = content(all.find(n=>n.tagName==='script'))
   assert.match(script,/var timeout = 1000;/)
   assert.match(script,/innerHTML='body.*body::after.*z-index:2147483647}'/)
@@ -124,6 +141,10 @@ test('only the published home page gains inline permissions for Mida',()=>{
     const home = path==='index.html'
     const portable = parse(portablePages.get(path).toString())
     check([...nodes(portable)],editor?playground+sandbox:standard+restrictions,'portable '+path)
+    if (!experimentPages.has(path)) {
+      assert.equal(html(path),portablePages.get(path).toString(),path)
+      continue
+    }
     if (editor) check(all,playground+remote+sandbox+'; connect-src '+api,path)
     else check(all,standard+remote+(home?" 'unsafe-inline'":'')+restrictions+
       "; connect-src 'self' "+api+(home?"; style-src 'self' 'unsafe-inline'":''),path)
@@ -143,7 +164,13 @@ test('Markdown links and docs coverage work independently of the web renderer',(
       }
     }
   }
-  assert(read('docs/getting-started.md').includes(state.download.filename))
+  for (const file of ['docs/getting-started.md','docs/getting-started-es.md','docs/licence.md','lang/README.md','RELEASING.md']) {
+    const archives=read(file).match(/cstmr-ai-cork-\d[\w.-]+\.tgz/g)
+    assert.deepEqual([...new Set(archives)],[state.download.filename],file)
+  }
+  assert(read('RELEASING.md').includes('release/cork-'+pkg.version+'/'+state.download.filename))
+  assert(read('CHANGELOG.md').includes('## '+pkg.version))
+  assert(html('downloads.html').includes(state.download.filename))
   assert.equal(state.download.version,pkg.version)
 })
 
@@ -203,8 +230,65 @@ test('the README, editable agent prompts and first working answer agree',async (
   assert.deepEqual(answer.checks.map(c=>c.status),['Passed','Passed','Passed'])
 })
 
+test('the reference distinguishes the development compiler from the historical architecture pin',()=>{
+  assert(read('lang/SPEC.md').includes('Compiler **'+pkg.version+'**'))
+  assert(read('lang/DECISIONS.md').includes('**'+pkg.version+'**'))
+  const licence = read('docs/licence.md')
+  assert(licence.includes('**'+pkg.version+'**'))
+  assert(licence.includes('['+baseline.baseline.version+' baseline source ZIP](https://github.com/CSTMR-AI/cork/archive/'+baseline.baseline.commit+'.zip)'))
+})
+
+test('the spec and historical review link to current architecture results',()=>{
+  for (const [page,id] of [['spec','12-delivery-and-evaluation'],['decisions','1-blockers-and-replies']]) {
+    const {all} = pages.get('docs/'+page+'.html')
+    assert(fragments.get('docs/'+page+'.html').has(id))
+    assert(all.some(n=>attr(n,'href')==='implementation.html'))
+    assert.match(html('docs/'+page+'.html'),/Historical/)
+  }
+  const rows = pages.get('docs/implementation.html').all.filter(n=>n.tagName==='tr').slice(1)
+  assert.equal(rows.length,cases.length)
+  for (const [i,{id,milestone,description,pending,gap}] of cases.entries()) {
+    const cells = rows[i].childNodes.filter(n=>n.tagName==='td').map(content)
+    assert.deepEqual(cells,[milestone,id,description,gap?'Known gap · '+gap:pending?'Pending':'Implemented'])
+    assert(state.search.some(([name,,path])=>name===id && path==='docs/implementation.html#'+attr(rows[i],'id')))
+  }
+})
+
+test('reference Run and Edit controls select only complete browser examples',()=>{
+  for (const [key,count] of [['samples',8],['agent',6],['standard-library',1],['spec',0]]) {
+    const page = guides.find(g=>g.key===key)
+    const {all} = pages.get(page.path)
+    const snippets = all.filter(n=>attr(n,'class')==='snippet')
+    const blocks = fences(page.file)
+    assert.equal(snippets.length,blocks.length)
+    assert.equal(all.filter(n=>attr(n,'class')==='run').length,count)
+    let sample = -1
+    for (const [i,{info,content:source}] of blocks.entries()) {
+      const items = [...nodes(snippets[i])]
+      const edit = items.find(n=>attr(n,'class')==='edit')
+      const run = items.some(n=>attr(n,'class')==='run')
+      if (info==='crk') sample++
+      const runnable = info==='crk' && key!=='spec' && !(key==='samples' && [3,6].includes(sample))
+      assert.equal(run,runnable,key+' fence '+i)
+      assert.equal(!!edit,runnable)
+      if (!edit) continue
+      const href = attr(edit,'href')
+      const name = decodeURIComponent(href.split('#')[1])
+      assert.equal(data.lessons.find(row=>row.name===name)?.source,source)
+      assert.equal(content(items.find(n=>n.tagName==='code')),source.trimEnd())
+      if (key==='samples') {
+        assert.equal(name,'Sample '+sample)
+        assert(read(page.file).includes('http://127.0.0.1:4173/playground.html#'+encodeURIComponent(name)))
+        assert.equal(all.filter(n=>attr(n,'href')===href).length,2)
+      }
+    }
+  }
+})
+
 test('each runnable guide fence opens the exact source in a fresh compiler and yields evidence',async ()=>{
-  const programs = guides.filter(p=>p.guide).flatMap(p=>fences(p.file).filter(t=>t.info==='crk').map(t=>t.content))
+  const programs = guides.filter(p=>p.guide || ['samples','agent','standard-library'].includes(p.key))
+    .flatMap(p=>fences(p.file).filter(t=>t.info==='crk')
+      .filter((_,i)=>p.key!=='samples' || ![3,6].includes(i)).map(t=>t.content))
   assert.deepEqual(data.lessons.map(r=>r.source),programs)
   assert.deepEqual(data.lessons,state.lessons)
   const checks = []
@@ -231,4 +315,109 @@ test('standalone downloads are checksummed and the offline compiler is the same 
   assert(!/<script[^>]*\bsrc=|<link[^>]*href="https?:/i.test(standalone))
   assert.equal(JSON.parse(standalone.match(/<script id="data" type="application\/json">([\s\S]*?)<\/script>/)[1]).worker,data.worker)
   assert.equal(JSON.parse(html('assets/compiler.js').slice('globalThis.CORK_WORKER='.length,-1)),data.worker)
+})
+
+test('the homepage connects upgrade control to the charter and a local feedback example',()=>{
+  const {all} = pages.get('index.html')
+  const hero = all.find(n=>attr(n,'class')==='frame hero')
+  const cycle = all.find(n=>attr(n,'id')==='evolution')
+  const links = section=>[...nodes(section)].map(n=>attr(n,'href'))
+  assert.ok(links(hero).includes('docs/stability.html'))
+  assert.ok(links(hero).includes('#evolution'))
+  assert.match(content(hero),/Developer preview/)
+  assert.ok(links(cycle).includes('docs/feedback.html'))
+  assert.match(content(cycle),/opt-in and local/)
+  assert.match(content(cycle),/decode/)
+  assert.match(content(cycle),/regression test/)
+})
+
+test('the searchable index matches diagnostic identifiers in the compiler sources',()=>{
+  // Include the hint table, fallback codes, default parameters and codes passed
+  // to helpers (e.g. reject). Do not rely on the spelling of a code property.
+  const other = new Set(['NFC','NFKD','ENOENT','SIGINT','SIGTERM','CI','WORDS','FILE','TOKEN'])
+  const codes = new Set()
+  for (const file of globSync('lang/{checker,compiler,project,verify}/**/*.{js,mjs,ts}')) {
+    if (file.endsWith('.test.mjs')) continue
+    for (const [,code] of read(file).matchAll(/['"`]([A-Z][A-Z_0-9]+)['"`]/g))
+      if (!other.has(code)) codes.add(code)
+  }
+  const headings = state.search.filter(([,,path])=>path.startsWith('docs/diagnostics.html#')).map(([title])=>title)
+  assert.deepEqual(headings.sort(),[...codes].sort())
+})
+
+test('A–Z links cover every inventory, including words that are also operators',()=>{
+  const path = 'docs/az.html'
+  const items = pages.get(path).all.filter(n=>n.tagName==='li')
+  const links = items.map(item=>{
+    const a = [...nodes(item)].find(n=>n.tagName==='a')
+    return [content(a),attr(a,'href')]
+  })
+  const expected = [
+    ...state.search.filter(([,,url])=>url.startsWith('library/') && url.includes('#'))
+      .map(([name,,url])=>[name,'../'+url]),
+    ...catalog.map(({name})=>['cork '+name,'cli.html#'+name]),
+    ...[...reserved].map(word=>[word,'syntax.html#reserved-words']),
+    ...state.search.filter(([,,url])=>url.startsWith('docs/diagnostics.html#'))
+      .map(([code,,url])=>[code,url.slice(5)])
+  ]
+  const table = read('docs/syntax.md').split('### Operator precedence\n')[1].split('\n#')[0]
+  const rows = table.split('\n').filter(line=>line.startsWith('| ')).slice(2)
+  const operators = new Set(rows.flatMap(row=>Array.from(row.matchAll(/`([^`]+)`/g),m=>m[1].replace('\\|','|'))))
+  for (const op of operators) expected.push([op,'syntax.html#operator-precedence'])
+  assert.deepEqual(links.sort(),expected.sort())
+})
+
+test('each article and source viewer links to its editable source and identifies its build on GitHub',()=>{
+  const repo = pkg.repository.url.replace(/^git\+/,'').replace(/\.git$/,'')
+  const sources = new Map(guides.map(g=>[g.path,g.file]))
+  sources.set('docs/az.html','site/az.mjs')
+  sources.set('docs/cli.html','lang/project/help.mjs')
+  sources.set('docs/diagnostics.html','site/diagnostics.mjs')
+  sources.set('docs/starter-guide.html','lang/project/agent.md')
+  sources.set('library/index.html','site/pages.mjs')
+  for (const {path,key} of state.modules.slice(1)) sources.set(path,'lang/examples/reference/'+key+'Examples.crk')
+  for (const [source,path] of state.files) sources.set(path,path.endsWith('/index.html')?'site/build.mjs':source)
+  for (const [path,{all}] of pages) {
+    if (!/^(docs|library|source)\//.test(path)) continue
+    const source = sources.get(path)
+    assert(source && existsSync(source),path)
+    const main = all.find(n=>n.tagName==='main')
+    const links = [...nodes(main)].filter(n=>n.tagName==='a')
+    const href = label=>attr(links.find(n=>content(n)===label),'href')
+    assert.equal(href('Edit this page'),repo+'/edit/develop/'+source,path)
+    const url = new URL(href('Report a documentation problem'))
+    assert.equal(url.origin+url.pathname,repo+'/issues/new')
+    const edition = [...nodes(main)].filter(n=>attr(n,'class')==='crumb').map(content).find(s=>s.startsWith('Cork '))
+    assert.match(edition,/ · commit (?:unavailable|[0-9a-f]{12,})$/)
+    assert(edition?.includes(pkg.version),path)
+    for (const key of ['title','body']) {
+      assert(url.searchParams.get(key).includes(path),path)
+      assert(url.searchParams.get(key).includes(edition),path)
+    }
+  }
+})
+
+test('the npm recipes link offline source views and show the tested Vitest example',()=>{
+  const path = 'docs/recipes.html'
+  const links = pages.get(path).all.filter(n=>n.tagName==='a').map(n=>attr(n,'href'))
+  assert.ok(links.includes('deployment.html#render-the-same-page-with-react'))
+  for (const name of globSync('examples/recipes/{*.mjs,*.html,crk.json,src/*.crk}')) {
+    const file = name.replaceAll('\\','/')
+    assert.ok(links.includes('../source/'+file+'.html'),file)
+  }
+  const sample = fences('docs/recipes.md').find(t=>t.info==='js')
+  assert.ok(read('examples/recipes/recipes.test.mjs').includes(sample.content))
+})
+
+test('home and roadmap distinguish this build from proposals and explain website testing',()=>{
+  const {all} = pages.get('index.html')
+  const cards = all.filter(n=>attr(n,'class')==='status-card')
+  const roadmap = content(pages.get('docs/roadmap.html').all.find(n=>n.tagName==='main'))
+  const status = ['Available today','Available today','Available today','Available today','Available today','Planned']
+  assert.deepEqual(cards.map(card=>content([...nodes(card)].find(n=>n.tagName==='span'))),status)
+  for (const [i,feature] of ['conformance','nested modules','owned tables','to-do','currency-typed money','module cards'].entries()) {
+    assert.match(content(cards[i]),new RegExp('M'+i+'.*'+feature,'is'))
+    assert.match(roadmap,new RegExp('M'+i+'[^\\n]*'+status[i]))
+  }
+  assert.match(content(all.find(n=>attr(n,'class')==='answers')),/cork feedback.*off by default.*locally.*Mida/s)
 })

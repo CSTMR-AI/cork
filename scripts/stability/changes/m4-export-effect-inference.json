@@ -1,0 +1,13 @@
+[
+  {
+    "class": "C",
+    "decision_sections": [62],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "Check the combined service requirements of each bounded export after instantiating its callees. A denied service takes precedence over an omitted declaration on these already invalid programs.",
+    "evidence": "On f48857e, pay needs () calling find(Some(id)) through fetch, or min or sort with a table-reading Ord, reported MISSING_EFFECT inside the implementation. Each now reports CAPABILITY_EXCEEDED on pay for Database. Granting Database preserves MISSING_EFFECT. Tests also distinguish pure instantiations, unused constraints, local supplies and recursive calls.",
+    "migration": "Accepted programs require no edits. Keep interface methods pure. For effectful helpers declare the service and supply it locally or review the export grant.",
+    "rollback": "Restore the previous compiler pin and matching generated files to recover the previous diagnostic order.",
+    "regression": "lang/compiler/capabilities.test.mjs"
+  }
+]

@@ -1,10 +1,16 @@
 # Design decisions · draft 3
 
+**Historical record.** Sections 1–9 cover draft reviews, design choices and proposed defaults. Sections 10–20 follow the early compiler one step at a time. Later entries record decisions as they were made, including changes that supersede earlier ones. Check the [implementation status](../docs/implementation.md) and [upgrade guide](../docs/upgrading.md) for current behaviour.
+
+**Current development build.** The breaking changes in **0.2.0-preview.3** are recorded in [§56](#56-grant-record-access-through-the-resolved-type-export) for hidden records, [§60](#60-require-unique-short-service-keys-at-startup-class-d) for service keys and [§61](#61-preserve-falsy-host-defects-class-e) for host exceptions.
+
 This ledger covers the reviews of `8e0e645a` in [PR 1](https://github.com/dgroch/crocks/pull/1). Section numbers refer to [SPEC.md](SPEC.md), and Sample numbers to [SAMPLES.md](SAMPLES.md). **fixed** means the draft now specifies a resolution. **kept** identifies a deliberate choice. **deferred** places work outside the initial design or release. **changed** marks a draft 2 default that draft 3 replaces. None implies an implemented compiler or a reproduced experiment.
 
 Sections 1 to 5 were written for draft 2. Draft 3 corrects the rows that the review of draft 2 in [PR 2](https://github.com/dgroch/crocks/pull/2#pullrequestreview-6523976884) found overstated. Section 6 answers that review finding by finding. Section 9 records the follow-up review of §6.1.
 
 ## 1. Blockers and replies
+
+**Historical.** Sections 1–4 cover the reviews that shaped draft 2. Section 5 lists proposed defaults.
 
 | Finding | Disposition | Resolution and location |
 |---|---|---|
@@ -53,7 +59,7 @@ Sections 1 to 5 were written for draft 2. Draft 3 corrects the rows that the rev
 | S2 · state, cancellation and resource release | fixed | §§6.2–6.3, 7.1, 11.2 cover fresh shared cells, the two-key counterexample, release on cancellation and deterministic reuse. Samples 3–4 use both mechanisms. Draft 3 adds the acquiring form of `ensure` for cancellation during acquisition, and the application scope of §9.3 for state that lasts across calls from JavaScript. |
 | S3 · runtime cost, tail copies and missing effect operations | fixed | §§7.2, 9.1, 12.2 replace crocks with plain data, array views, explicit execution and the runtime's own scheduler. Benchmark allocation, list walks and exact arithmetic. |
 | S4 · weak claims, no claims and misleading sample counts | fixed | §§8.1–8.3 require claims, counts and mutation checks. Samples 1 and 5 catch wrong operators, swapped bounds and negative savings. Include a nonempty median control. |
-| S5 · fifteen handwritten pilot submissions | fixed | §§2.1–2.3, 3.3, 5–8, 9.3 settle Bool, Maybe, Unit, comments, operators, helpers, discards, provider state, iteration, retry, date interop and verdicts. The repeat on PR 2 still found 15 to 19 guesses per model. Section 6 lists the rules added in response, and §12.3 repeats the trial against draft 3. |
+| S5 · fifteen handwritten pilot submissions | fixed | §§2.1–2.3, 3.3, 5–8, 9.3 settle Bool, Maybe, Unit, comments, operators, helpers, discards, provider state, iteration, retry, date interop and verdicts. The repeat on PR 2 still found 15 to 19 guesses per model. Section 6 lists the rules added in response, and §12.3 proposes repeating the trial against draft 3. |
 | S6 · argument swaps | fixed | §§2.3, 3.3, 5, 8.3 let any signature declare labels, which a direct call must then give. They use value-first order and separate Money from Quantity. Same-type positional swaps such as reversed concat still need examples and mutations. |
 | S7 · hidden foreign effects and Promise encoding | fixed | §§9.2–9.3 and Sample 6 show both clauses, exact export name, tagged payloads and settlement before checking. |
 | S8 · alignment churn | fixed | §2.2 and all samples use single spaces and no column alignment. |
@@ -112,6 +118,8 @@ These are proposed defaults introduced to make this draft checkable. They can be
 | Compare against the strongest baseline on defects with completion and productivity guardrails | kept | §§12.2–12.3 |
 
 ## 6. Review of draft 2
+
+**Historical.** Draft 3 responses and design choices, continued through §9.
 
 This section answers the review of `5318247` in [PR 2](https://github.com/dgroch/crocks/pull/2#pullrequestreview-6523976884). Numbers are the review's own. The owner approved the two language additions, errors with data and block parameters, before this draft was written.
 
@@ -239,6 +247,8 @@ Step 2 can check the static cases and preserve the distinctions in the resolved 
 
 ## 10. Initial checker
 
+**Historical.** Initial implementation, superseded by §11.
+
 The [single-file checker](checker/README.md) started step 2 with a subset parser before the step 1 front end was available. It reads the examples from SAMPLES.md directly. The regression suite checks Samples 0, 1, 4, 7 and 9 and rejection cases. Keep union bounds open across nested generic calls and validate outstanding bounds before reporting success. Otherwise reversing two arguments can change acceptance or a return can bypass the declared union.
 
 Section 11 supersedes this initial implementation. At that point no language program had run.
@@ -354,6 +364,8 @@ Generated calls carry the concrete type arguments selected by the checker throug
 Mutation now swaps complete expression spans inside argument lists and records passes and failures by claim number on the original draws. A regression kills a same-type swap on the second claim while retaining the first as passing. Selection is still the requested source file. This intentionally includes unchanged definitions and makes no changed-line optimization claim.
 
 ## 20. Release check and first-use guide
+
+**Historical.** This section records the first release check with version 1 of the guide.
 
 Run `node lang/validate.mjs` from the repository root with Node.js 24. The check runs the checker, compiler and verifier suites and extracts programs directly from [the samples](SAMPLES.md) and [guide version 1](SKILL.md). It checks both round trips, executes Sample 0 expecting 42, verifies Sample 6 against a local JavaScript adapter that requires 12n and an AbortSignal, and runs the other samples and stock example fresh with default budgets. The six guide examples use 20 cases and up to 300 draws for quick feedback. A verification with only prelude checks cannot satisfy a fixture.
 
@@ -517,6 +529,8 @@ A clean installation also exposed a missing ignore entry for node_modules in a n
 
 ## 45. Cork has its own distribution
 
+**Historical.** Repository split. See §49 for the subsequent move.
+
 Cork is the language name. The project started under `lang/` in a fork of crocks. Extract the commits affecting that directory into an independent repository, retaining the directory so existing source-checkout paths continue to work. Preserve the original ISC notice and document the split in [the attribution notes](../NOTICE.md). Leave the library fork and applications pinned to it intact. Historical entries here retain their original names.
 
 Use `cork` as the primary executable in the package, CLI output, examples and editor. Keep `crk` as a compatible launcher. Preserve `.crk`, `crk.json`, runtime filenames, error classes, language ID, configuration keys and protocol tool names. A new spelling for each of these would require application migrations unrelated to the language design. There is no grammar change. Print the preview package version separately from the draft number and compiler digest.
@@ -546,3 +560,175 @@ Check that the first prompt in the README stays aligned with the guide. Exercise
 Use the [CSTMR-AI/cork](https://github.com/CSTMR-AI/cork) repository for the source and the `@cstmr-ai/cork` package name for the preview archive. Keep the original ISC notice and history. Continue to support earlier compiler locations in the editor. The executable is `cork`. The unscoped npm package named `cork` is unrelated.
 
 Publishing rights for the npm scope and VS Code Marketplace publisher are independent of GitHub. Distribute local archives until a release is published and verified. Keep previews on the `next` npm tag.
+
+## 50. Preserve supported programs while iterating
+
+Adopt the [Stability Charter](../docs/stability.md). Keep the draft and manifest
+unchanged. Protect historical source and observable results with frozen contracts,
+negative controls and consumer tests. Assess public changes before release.
+Separate agent and tooling experiments from mandatory source migrations.
+
+## 51. Verify consequences with explicit evidence
+
+A service requirement permits an operation. A test must assert the required
+sequence and prohibited calls. Use simulated providers and Trace before adding
+syntax. The optional summary classifies jobs at the verifier, before formatting.
+Keep ordinary CLI output compatible and avoid inferring independent behavioural
+coverage from successful properties. Qualify colliding foreign methods with the
+existing linker so standalone and project verification retain the same wire names.
+
+## 52. Resolve each M1 qualifier in the checker
+
+A listed import such as `import Charge (rate)` binds both `Charge` and `rate`.
+The M1 development build allowed a nested `Charge` to take over the qualifier
+while the short call still used the imported function. Reject the conflicting
+binding at the import. The checker records the resolved call target and whether
+it uses a provider. Code generation consumes that decision. Architecture diffs
+use the linked dependencies and exports.
+
+This corrects unreleased nested module behaviour. The pinned preview has no
+nested modules. For an affected M1 project, rename the nested module and update
+its callers, or remove the unused import. Check and rebuild before upgrading.
+Keep the previous compiler and generated files together for rollback.
+
+## 53. Share type and module names in M1
+
+Adding a type named `Charge` beside a nested module named `Charge` used to
+redirect the export and make `Billing.Charge` private. Reject the collision
+at binding time, including names brought into scope by a list. A flat
+`import T` still supplies the path in `T.x` beside a local `type T`, as in
+the pinned preview. Derive visibility from the resolved parent export and
+compare export owners, kinds and public members in architecture diffs.
+
+Use the same qualified lookup for types, values, services and providers.
+For a collision, rename one declaration and update its exports, imports and
+references. Check, review the architecture diff between valid revisions and
+rebuild. Keep the prior M1 compiler and generated files together for rollback.
+
+## 54. Reserve the module name Prelude at every level
+
+The earlier M1 rule tried a nested `Prelude` first and fell back to the
+implicit prelude for missing members. An empty nested module could still
+break `Prelude.Clock.now()`. Reject the declaration before binding any names.
+The shared resolver still handles qualified types, values, services and
+providers. Local declarations can still shadow individual prelude members.
+
+Preview 3 already rejected a top-level `Prelude` and had no nested modules.
+For M1 sources that used this name, [rename the module](../docs/migration.md#rename-a-preview-module-called-prelude)
+and its references before upgrading. Keep the old source and compiler pin
+together until the rebuilt project passes its tests.
+
+## 55. Compare exported signatures in architecture diffs
+
+A function and a constant both have a signature declaration. Determine the
+kind from the equation because a constant can hold a function. Compare the
+linked types using their resolved names so an unrelated change to internal
+linker keys leaves the diff unchanged. Report a changed kind or signature
+under `exports.changed` even when the owner and spelling stay the same.
+
+## 56. Grant record access through the resolved type export
+
+Use the same traversal of resolved module exports for direct imports and
+re-exports. Only an exposed data type grants access to its representation.
+An exported constructor belongs to the value namespace and can share a
+linker key with a different type. The owner retains its local access (§3.2).
+
+### Separate migration decision for flat imports (class D)
+
+At the preview 3 pin, a flat module exporting `Secret, Tag(..)` with
+`opaque type Secret = { amount: Int }` and `type Tag do Secret end` let a
+caller return `{ amount: 42 }` as `Billing.Secret`. Enforcing §3.2 rejects
+this previously accepted program. The affected project count is unknown.
+The architecture owner approved this rejection for the breaking preview
+in the [hidden record decision](../scripts/stability/decisions/hidden-records.json).
+Keep the previous pin while callers
+[move access into the owner](../docs/migration.md#move-hidden-record-access-into-the-defining-module)
+and verify both versions. Restore the prior source, pin and output together
+for rollback.
+
+## 57. Compare public declaration heads independently of representation
+
+Record ordered type parameters and opacity even for a bare type export.
+Include the interface parameter and resolved parent constraints using the
+same representation as function requirements. Compare fields and
+constructors only when exposed in both revisions. A change in exposure
+has its own delta and can accompany a change to the declaration head.
+
+## 58. Keep table authority in the declaring module
+
+Resolve table operations against the same module records as ordinary names.
+The owner holds a lexical capability that cannot be exported or passed as a
+value. The Database effect makes storage observable to callers while a
+published view permits only reads. Full module paths keep identically named
+tables distinct across builds and nested scopes.
+
+Compare a published view by its resolved storage key and row type in
+architecture diffs. A different table changes which rows readers see even
+when both tables store the same type. An explicit default type or an
+equivalent `from` clause leaves the view unchanged.
+
+Require an explicit local table list for each transaction. Direct access
+makes the list checkable without inferring the behaviour of callbacks or
+service providers. Keep migration versions and rows in the same transaction
+so an interrupted upgrade can be retried. Use a synchronous adapter and a
+fresh simulation per example. Persistent storage requires an explicit host
+adapter. Contextual syntax preserves names in existing programs.
+
+## 59. Require exports for access to an enclosing module
+
+A nested module has no implicit access to an enclosing module’s internals,
+views or functions. Access goes only through the enclosing module’s exports.
+Views follow the existing rule for functions. An export does not bring a
+name into the child’s scope or permit an import cycle. The underlying table
+stays private to its owner (§6.4).
+See [issue #13](https://github.com/CSTMR-AI/cork/issues/13).
+
+## 60. Require unique short service keys at startup (class D)
+
+A full key for one provider used to leave the short key available to
+another provider with the same service name. Resolve uniqueness across
+the entire supply, including transitive dependencies (§9.3). Both mixed
+forms now reject at startup. The [service key decision](../scripts/stability/decisions/service-keys.json)
+covers this change for the breaking preview.
+[Qualify both keys](../docs/migration.md#qualify-colliding-service-keys)
+and test dispatch to each provider.
+
+## 61. Preserve falsy host defects (class E)
+
+A callback that threw null could let a call return success. Track the
+presence of a defect separately from its value (§7.1). Reject the call
+with CrkDefect and preserve the original cause. Keep typed failures on
+their existing Result channel. The [host defect decision](../scripts/stability/decisions/thrown-null.json)
+isolates the two runtime behaviours in separately pinned deployments.
+[Handle rejected application calls](../docs/migration.md#handle-rejected-application-calls)
+before upgrading.
+
+## 62. Bound service requirements at the export
+
+An optional export bound gives reviewers a separate limit that survives
+changes to the function signature. Check the resolved declaration and its
+body, including calls and provider dependencies. Compare service identities
+as sets in architecture diffs. Keep actual adapter requirements in the
+signature so unused grants cost callers nothing.
+
+## 63. Represent currencies in an ordinary library module
+
+A type parameter distinguishes currencies without reserving any names.
+Opaque amounts and directional rates make mixed arithmetic and unchecked
+rates unrepresentable through the public constructors. Integer products and
+floor division permit one rounding step with symmetric ties to even. Local
+modules retain the usual search priority.
+
+## 64. Require transparent error payloads at every depth (class D)
+
+Error unions carry their members' data across JSON and JavaScript boundaries.
+Encoding a hidden representation could erase a type parameter, and decoding
+could bypass the checks in an opaque type's constructor. Reject opaque values
+in error fields, including inside containers, records and other error unions.
+An explicit Eq implementation cannot make the representation transparent.
+Follow every member's payload when checking foreign signatures and deriving
+Json evidence.
+
+The [opaque error payload decision](../scripts/stability/decisions/opaque-error-payloads.json)
+covers the rejection of previously accepted declarations. Before upgrading,
+[project opaque values into transparent error data](../docs/migration.md#use-transparent-error-payloads).

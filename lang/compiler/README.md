@@ -62,7 +62,7 @@ A supply installs its providers together. Their methods retain the provider map 
 python3 -m http.server 8000 --bind 127.0.0.1 --directory lang/examples/todos
 ```
 
-Visit http://127.0.0.1:8000/ to see `1 of 2 done`. The page creates a Store application, adds two items, toggles the first, reads the status and stops the application. Each start creates fresh state. Pass host service tokens from the runtime beside the generated module. Use the service name as a supply key or the module-qualified name for ambiguous services.
+Visit http://127.0.0.1:8000/ to see `1 of 2 done`. The page creates a Store application, adds two items, toggles the first, reads the status and stops the application. Each start creates fresh state. Pass host service tokens from the runtime beside the generated module. Use the full service name as the supply key, such as `Billing.Payments.Charge`. TypeScript also accepts `Charge` when only one required service has that name. If the application needs both `Billing.Payments.Charge` and `Billing.Refunds.Charge`, supply both full keys. Partial paths such as `Payments.Charge` are invalid.
 
 Effectful wrappers resolve to Ok or Err. Invalid inputs reject with TypeError. Stop cancels active calls and waits for cleanup. Calls reject with CrkCancelled on cancellation, CrkDefect on a runtime fault and CrkStopped after shutdown. For exported concrete transparent data, encodeTodo and decodeTodo illustrate the JSON helpers. The encoder returns text and the decoder returns a copied value or throws on invalid input.
 
@@ -136,8 +136,47 @@ const checked = Line.tryFrom({ id: 'seven', price: { units: 0n } })
 
 ## Inspect exports and scaffold adapters
 
-`cork interop [FILE | DIR] [--json]` lists direct exports, fallible wrappers, application methods, providers, codecs, data helpers, constructor names and callback signatures. It explains restrictions such as generic parameters, function arguments and hidden representations. Wrap these in a concrete Cork function over transparent data when exposing them to JS.
+`cork interop [FILE | DIR] [--json]` lists direct exports, fallible wrappers, application methods, providers, codecs, data helpers, constructor names and callback signatures. Both `cork interop` and `cork explore` report exports from a nested module only when every parent lists its child. The interop report explains restrictions such as generic parameters, function arguments and hidden representations. Wrap these in a concrete Cork function over transparent data when exposing them to JS.
 
-`cork interop lang/examples/shop/StripeAdapter.crk --stub ./stripe.js` prints an ESM starter with JSDoc references to the generated module's `$Adapters` type. It works before the adapter exists and writes nothing. Review the template and replace throwing bodies with implementations. For a relative adapter, the imports assume the declared file location. For host or package templates, place the output beside the declaring source. Pass `--out DIR` to match a nondefault build directory. Generated `$Host` includes host groups across the current module's imports. Generated `$Adapters` includes only declarations in the current file.
+`cork interop lang/examples/shop/StripeAdapter.crk --stub ./stripe.js` prints an ESM starter with JSDoc references to the generated module's `$Adapters` type. The command looks up the foreign declaration in the root module of the specified file. It works before the adapter exists and writes nothing. Review the template and replace throwing bodies with implementations. For a relative adapter, the imports assume the declared file location. For host or package templates, place the output beside the declaring source. Pass `--out DIR` to match a nondefault build directory. Generated `$Host` includes host groups across the current module's imports. Generated `$Adapters` includes only declarations in the current module.
 
 Run `CRK_TSC="$(command -v tsc)" node lang/validate.mjs` with TypeScript installed to include strict checks of the example client, rejected calls and provider inference. The ordinary Node-only release suite still runs the example and its runtime assertions.
+
+## Database adapter
+
+Use the runtime generated with your modules. An application with `needs Database`
+accepts a provider made by `database()`. Each start gets a fresh in-memory store.
+Pass an explicit adapter to share the same store across applications.
+
+~~~js
+import { database, simulatedStore, unwrap } from './crk_runtime.js'
+import { start } from './Billing.js'
+
+const store = simulatedStore()
+const app = await start({ Database: database(store) })
+try {
+  console.log(unwrap(await app.main()))
+} finally {
+  await app.stop()
+}
+~~~
+
+The generated `DatabaseAdapter` and `DatabaseTransaction` types describe a
+synchronous contract. Supply only trusted adapters. Table names are fully
+qualified, such as `Billing.Refunds.refunds`. Keys are bigint. Values are
+bigint, boolean or string according to the table declaration.
+
+- `read(table, id)` returns a value or `undefined` for a missing key.
+- `write(table, id, value)` inserts or replaces one entry.
+- `begin(tables)` returns a transaction with its own reads and writes on the
+  listed tables. Reads see staged writes. `version(table)` starts at zero and
+  `setVersion(table, n)` stages an integer migration version.
+- `commit()` publishes all staged rows and versions atomically. If it throws,
+  the adapter must still allow `rollback()` to discard the changes. Writes,
+  version updates, commit and rollback return `undefined`. Adapter errors
+  propagate as defects.
+
+The simulation rejects a commit when a listed table has changed since
+`begin`. Data lasts only as long as the in-memory store. The compiler checks
+ownership in Cork source. Host code with direct access to an adapter is
+responsible for its own access controls.

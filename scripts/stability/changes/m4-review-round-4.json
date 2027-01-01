@@ -1,0 +1,24 @@
+[
+  {
+    "class": "C",
+    "decision_sections": [],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "Restore develop's acceptance and JSON encoding of transparent error payloads. The checker visits shared and cyclic declarations once and retains the existing opaque payload rejection.",
+    "evidence": "At 94a5473 encoding Oops with an empty List(a) field failed for missing Json(a), a 2,200-link error chain overflowed the stack and a 15-level shared graph produced 98,303 proof nodes. The encoding matches a1d3cc9 again. Deep chains check successfully and the shared proof has 32 nodes. Opaque exits still fail.",
+    "migration": "No source edits are required for transparent payloads. Continue projecting opaque values into transparent fields as described in section 64.",
+    "rollback": "Restore the prior compiler and matching generated files together. The previous M4 checker can fail on transparent or deeply nested payloads.",
+    "regression": "lang/compiler/error-payloads.test.mjs"
+  },
+  {
+    "class": "C",
+    "decision_sections": [62],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "An export bound includes omitted services reached through selected interface methods and providers. The bound diagnostic takes precedence on already invalid programs.",
+    "evidence": "At 94a5473 pay with an empty grant calling find through Lookup(Int) reported only MISSING_EFFECT on lookup. The checker now reports CAPABILITY_EXCEEDED on pay for Database. Granting Database or removing the bound retains MISSING_EFFECT. Pure implementations still pass.",
+    "migration": "No change is required for accepted programs. Keep interface equations pure and declare service needs on effectful helpers and providers.",
+    "rollback": "Restore the prior compiler and matching generated files to recover the previous diagnostic order.",
+    "regression": "lang/compiler/capabilities.test.mjs"
+  }
+]

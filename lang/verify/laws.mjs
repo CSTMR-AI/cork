@@ -79,7 +79,7 @@ export function plan(bundle,options,gen) {
     if (!rows?.length) throw new SyntaxError('no suite substitution for '+d.id+'('+d.target+')')
     return rows.map(row => T(d.target,...row))
   }
-  let checkIndex = 0
+  const checksByKey = new Map(checks.map((check,index) => [check.key,index]))
   const covered = new Set()
   for (const d of tree) {
     const owner = tree.find(o => o.id === d.id && o.kind === (d.kind === 'impl' ? 'interface' : 'service'))
@@ -87,8 +87,11 @@ export function plan(bundle,options,gen) {
       ['contract','impl'].includes(d.kind) ? (owner?.methods || []).filter(m => m.kind === 'law') : []
     if (d.kind === 'contract') for (const b of d.bindings) covered.add(b.provider)
     for (const law of laws) {
-      const check = checks[checkIndex++]
       if (!options.validate && !!d.integration !== options.integration) continue
+      const key = ['test','law'].includes(d.kind) ? String(d.checkIndex) :
+        String(d.checkIndex)+':'+owner.methods.indexOf(law)
+      const check = options.validate ? null : checks[checksByKey.get(key)]
+      if (!options.validate && check == null) continue
       for (const target of d.kind === 'impl' ? substitutions(d) : [null]) {
         const vars = new Map()
         if (target) vars.set(owner.variable,target)

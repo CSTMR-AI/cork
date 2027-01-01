@@ -1,0 +1,124 @@
+module Money export (
+  Money,
+  AUD(..),
+  NZD(..),
+  USD(..),
+  EUR(..),
+  GBP(..),
+  of,
+  zero,
+  amount,
+  add,
+  sub,
+  negate,
+  scale,
+  sum,
+  InvalidRate,
+  Rate,
+  rate,
+  convert
+)
+
+# The currency is a type parameter. The amount counts exact minor units.
+opaque type Money(c) = { minor: Int }
+
+type AUD do
+  AUD
+end
+
+type NZD do
+  NZD
+end
+
+type USD do
+  USD
+end
+
+type EUR do
+  EUR
+end
+
+type GBP do
+  GBP
+end
+
+of : (c, Int) -> Money(c)
+of(_, n) = { minor: n }
+
+zero : c -> Money(c)
+zero(currency) = of(currency, 0)
+
+amount : Money(c) -> Int
+amount(value) = value.minor
+
+add : (Money(c), Money(c)) -> Money(c)
+add(x, y) = { minor: x.minor + y.minor }
+
+sub : (Money(c), Money(c)) -> Money(c)
+sub(x, y) = { minor: x.minor - y.minor }
+
+negate : Money(c) -> Money(c)
+negate(x) = { minor: -x.minor }
+
+scale : (Money(c), Int) -> Money(c)
+scale(x, factor) = { minor: x.minor * factor }
+
+sum : (c, List(Money(c))) -> Money(c)
+sum(currency, values) = fold(values, zero(currency), add)
+
+implement Generate(Money(c)) do
+  generate(seed, size) = { minor: generate(seed: seed, size: size) }
+end
+
+implement Eq(Money(c)) do
+  equal(x, y) = x.minor == y.minor
+end
+
+implement Ord(Money(c)) do
+  lte(x, y) = x.minor <= y.minor
+end
+
+error InvalidRate(Int, Int)
+
+# Target minor units per source minor unit.
+opaque type Rate(a, b) = { num: Int, den: Int }
+
+rate : (a, b, Int, Int) -> Rate(a, b) fails InvalidRate
+rate(_, _, n, d) = if n > 0 and d > 0 then { num: n, den: d } else fail InvalidRate(n, d)
+
+convert : (Money(a), Rate(a, b)) -> Money(b)
+convert(value, fx) = do
+  product = value.minor * fx.num
+  # A positive divisor gives a nonnegative remainder for either sign.
+  lower = default_to(div(product, fx.den), 0)
+  twice = 2 * (product - lower * fx.den)
+  up = twice > fx.den or (twice == fx.den and lower % 2 == 1)
+  { minor: if up then lower + 1 else lower }
+end
+
+test "sum and compare minor units" do
+  x = of(USD, 30)
+  y = of(USD, 70)
+  expect x < y and x <= x and y > x and y >= x
+  expect x != y
+  expect sum(USD, [x, y, negate(x)]) == y
+  expect sum(GBP, []) == zero(GBP)
+  expect sub(scale(x, 3), y) == of(USD, 20)
+end
+
+test "rates must be positive" do
+  expect rate(EUR, GBP, 0, 1) fails InvalidRate(0, 1)
+  expect rate(EUR, GBP, 1, -1) fails InvalidRate(1, -1)
+end
+
+test "convert both signs and break ties toward the even minor unit" do
+  half = rate(AUD, NZD, 1, 2)
+  expect convert(of(AUD, 5), half) == of(NZD, 2)
+  expect convert(of(AUD, 7), half) == of(NZD, 4)
+  expect convert(of(AUD, -5), half) == of(NZD, -2)
+  expect convert(of(AUD, -7), half) == of(NZD, -4)
+end
+
+law "subtracting the second amount recovers the first" for x: Int, y: Int do
+  expect amount(sub(add(of(EUR, x), of(EUR, y)), of(EUR, y))) == x
+end

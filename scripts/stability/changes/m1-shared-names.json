@@ -1,0 +1,18 @@
+[
+  {
+    "class": "C",
+    "impact": "The pinned preview retains flat imports beside local types. Unreleased M1 rejects a nested module and type with the same name. Nested Prelude types and dotted providers resolve through the same module bindings as values.",
+    "evidence": "Adding type Charge used to hide Billing.Charge and now reports a name collision. Prelude.Int used to accept a built-in integer and now requires the nested type. A dotted supply that failed to parse returns 42.",
+    "migration": "No edits for the pinned preview. For M1, rename a conflicting declaration, update references and check uses of Prelude.Int before rebuilding. See decision 53.",
+    "rollback": "Restore the prior compiler and its generated files together.",
+    "regression": "lang/compiler/modules.test.mjs, lang/checker/queries.test.mjs"
+  },
+  {
+    "class": "B",
+    "impact": "Architecture diffs report changes to module visibility and resolved export bindings.",
+    "evidence": "Hiding Charge previously left its descendants unreported. The diff now lists every module that becomes private and detects a type replaced by a service under the same name.",
+    "migration": "Existing diff fields remain available. Consumers can inspect visibility and exports.changed when present.",
+    "rollback": "Run the previous compiler on its matching source revision to restore the earlier report.",
+    "regression": "lang/project/arch.test.mjs"
+  }
+]

@@ -1,5 +1,7 @@
 # Cork language specification · draft 3
 
+Compiler **0.2.0-preview.3** on `develop` is an unreleased breaking preview. See [Upgrade Cork](../docs/upgrading.md#the-unreleased-breaking-preview-on-develop) for changes to hidden records, service keys and host exceptions. [Implementation status](../docs/implementation.md) lists the behaviours checked by the architecture suite. Section 12 preserves the historical plan.
+
 This is the design for a public, general-purpose, statically typed language that compiles to JavaScript. The [front end](checker/README.md) parses and formats source and checks source modules. The [compiler](compiler/README.md) emits ES modules and runs Sample 0. The [verification runner](verify/README.md) runs tests and laws across imports, including Samples 3 and 7. The compiler command is `cork`. Source files use `.crk` and the manifest is `crk.json`. Start with the [programs](SAMPLES.md) or see the [review decisions](DECISIONS.md). Draft 3 answers the review of draft 2 in [PR 2](https://github.com/dgroch/crocks/pull/2). Section 6 of the decisions covers that review. Section 9 records the subsequent review of blocks and error unions.
 
 For a first program, follow the [versioned guide](SKILL.md). From the repository root, run `node lang/validate.mjs` with Node.js 24 to check the implementation, numbered samples and guide examples. See [decision 20](DECISIONS.md#20-release-check-and-first-use-guide) for coverage.
@@ -13,7 +15,7 @@ Folktale showed how to compose a JavaScript application using Fantasy Land inter
 3. **Testable.** Isolate pure rules, make interactions visible and check examples alongside general properties.
 4. **Learnable by LLMs.** A model with no prior training on the language should discover, write, understand, modify and verify correct programs using only the supplied documentation and tools.
 
-The main empirical question is whether agents introduce fewer defects. Faster verification is a useful consequence. Section 12 describes how to measure both during the build.
+The main empirical question is whether agents introduce fewer defects. Faster verification is a useful consequence. Section 12 records the original proposal for measuring both.
 
 ## 2. Reading and writing programs
 
@@ -49,6 +51,8 @@ Source uses UTF-8 with LF or CRLF line endings. The scanner matches the longest 
 
 Names start with a lowercase (`n`) or uppercase (`U`) ASCII letter. Subsequent characters can be ASCII letters, digits or underscores. The following words are reserved.
 
+**Fragment · not checked as a standalone program.** Reserved words.
+
 ~~~
 and attempt attempts cleanup contract do else end ensure error expect
 export fail fails false for foreign given if implement import integration
@@ -57,6 +61,8 @@ retry service state succeeds test then true type when with
 ~~~
 
 A reserved word cannot be a name, with one exception. A record field may be spelled like a reserved word, so that data from JavaScript with a field such as `type` or `state` can be described. The scanner reads a reserved word as a field name directly after the selection dot, and directly before a colon inside braces. Labels, binders and all other names stay restricted.
+
+`uses` is contextual, not reserved. In declaration position it is read as a dependency declaration when the next token is an uppercase name; elsewhere `uses` is an ordinary lowercase name.
 
 Built-in names such as `Clock`, `each`, `snapshot` and `of` are ordinary names that the prelude defines (§3.2). Test-only names remain restricted to tests.
 
@@ -96,6 +102,8 @@ Apart from the breaks above, an item stays on one line when that line has at mos
 
 A line with nothing left to break, such as a long Text literal or a long chain of operators, stays long. The layout of a file therefore depends only on its tokens and comments.
 
+**Fragment · not checked as a standalone program.** Layout with application types.
+
 ~~~crk
 charge_all : (List(Cart), do Cart -> Receipt) -> List(Text)
 charge_all(carts, charge) = each(carts, cart -> do
@@ -116,19 +124,26 @@ The first definition shows a block opened inside an argument list, and the secon
 
 In this EBNF, quoted tokens are literal, brackets mean optional, braces repeat, `sep` is the newline boundary above, and `list(X)` means one or more comma-separated X. `lines(X)` means one or more X separated by sep. Allow blank lines at file boundaries. `str` is Text syntax.
 
+**Fragment · not checked as a standalone program.** Grammar notation.
+
 ~~~text
 file      = lines(item)
 item      = header | import | data | error | sig | eq | interface | impl
           | service | provider | foreign | test | law | contract
+          | table | view | migration | transaction
+table     = "owns" "table" n [":" ("Int" | "Bool" | "Text")]
+view      = "publishes" "view" n ["from" n]
+migration = "migration" n digits body
+transaction = "transaction" n "(" list(n) ")"
 header    = "module" U "export" "(" [list(export)] ")"
-export    = n | U ["(..)"]
-import    = "import" U ["(" list(n | U ["(..)"]) ")"]
+export    = n ["needs" (Q | "(" [list(Q)] ")")] | U ["(..)"]
+import    = "import" Q ["(" list(n | U ["(..)"]) ")"]
 data      = ["opaque"] "type" head ("=" "{" list(field) "}" | "do" lines(ctor) "end")
 head      = U ["(" list(n) ")"]
 field     = n ":" T
 ctor      = U ["(" list(T) ")"]
 error     = "error" ctor
-Q         = [U "."] U
+Q         = {U "."} U
 T         = atomT ["->" T]
 atomT     = Q ["(" ("_" | T) ["," list(T)] ")"] | n ["(" list(T) ")"]
           | "(" T ")" | "(" T "," T ")"
@@ -150,13 +165,13 @@ test      = ["integration"] "test" str [supply] "do" lines(check) "end"
 contract  = ["integration"] "contract" Q supply
 law       = "law" str "for" list(field) ["when" E] "do" lines(check) "end"
 check     = step | "expect" E ["fails" P | "succeeds"]
-supply    = "with" list(Q "=" [U "."] n)
+supply    = "with" list(Q "=" {U "."} n)
 step      = [P "=" | n ":" T "="] E
 body      = "do" lines(step) "end"
 E         = lambda | "if" E "then" E "else" E | "fail" E | pipeline
 lambda    = (lp | "(" [list(lp)] ")") "->" E
 lp        = n | "_"
-pipeline  = disj { "|>" [U "."] (n | U) args }
+pipeline  = disj { "|>" {U "."} (n | U) args }
 disj      = conj { "or" conj }
 conj      = neg { "and" neg }
 neg       = "not" neg | compare
@@ -171,7 +186,7 @@ primary   = n | U | "state" | "?" n | lit | "(" E ")" | "(" E "," E ")"
           | "[" [list(E) ["," ".." E]] "]"
           | "{" [n "|"] list(n ":" E) "}"
           | "match" E "do" lines(P "->" E) "end"
-          | body | "attempt" body | supply body
+          | body | "attempt" body | supply body | "transaction" n body
           | "ensure" [n "=" E] "do" lines(step) "cleanup" n "do" lines(step) "end"
           | ("race" | "parallel") "do" lines(E) "end"
           | "retry" "(" "attempts" "(" digits ")" ["," "delay" ":" E] ")" body
@@ -280,30 +295,66 @@ The checker requires equations and match arms to cover every input. It considers
 
 A named module occupies one file whose stem is the module name with the same letter case, so `Shopping` lives in `Shopping.crk`. The header comes first, followed by imports. A standalone file without a header forms a private module called Main. Module names are unique within a build.
 
+A module may contain private or exported inner modules. An inner module header is indented inside its parent and its body ends with `end`. A top-level `end` is optional. `module Billing export (Refunds)` may contain `module Refunds export (total) ... end`, and other files address it as `Billing.Refunds`. An inner module is public only when its parent lists it in the header. A parent may re-export an inner module name. A private ancestor makes all of its descendants private outside that branch.
+
+The header group may include `uses A, B.C` to declare allowed dependencies. When a module has at least one `uses`, every `import` must name a declared dependency, and a dependency may be imported only behind a qualifier. Privacy and cycle checks apply to `uses` exactly as they apply to imports. Nested modules are not flattened into their parent's declarations.
+
 The compiler looks for an imported module in the directory of the importing file, then in each directory given by `--path`, in order. The CLI then searches the project source directory and manifest `paths` in order, followed by the bundled library. A command on a single source file takes its project paths from the nearest enclosing `crk.json`. It follows the imports of the entry without requiring other project files to check. A dependency is a directory of source files added the same way.
 
 The run command calls a nullary `main` in the selected file. Its result type must have Show (§4.3). A named module must export this entry point.
 
 **Visibility**
 
-Exports are explicit. An import makes every public name of a module available behind its qualifier, as in `Shopping.total(cart)`, the type `Shopping.Money` and the clause `needs Orders.Payments`. An import with a list also brings the listed names into scope unqualified. `import Shopping` alone gives qualified access only. The checker rejects import cycles.
+Exports are explicit. An import makes every public name of a module available behind its qualifier, as in `Shopping.total(cart)`, the type `Shopping.Money` and the clause `needs Orders.Payments`. An import with a list also brings the listed names into scope unqualified. `import Shopping` alone gives qualified access only. The checker rejects import cycles, including cycles through nested module names such as `Billing.Refunds`.
 
-Types, values (including constructors), services and modules have separate namespaces. A module and a service in scope may not share a spelling, because both qualify a name with a dot.
+A child module is in scope by its short name and takes precedence over a sibling of the same name. An `import`, a `uses` declaration or a module named in an import list cannot bind that qualifier to a different module. Reject the ambiguity even if the qualifier is unused. For a qualified reference, start with the longest module prefix bound in scope, then follow exported modules. A service can qualify its own methods.
+
+Types and modules share one name table per scope. Reject a type and an inner module with the same name even if neither is exported. This rule also covers names introduced by import lists. A flat file import still permits a local type of the same name because it only supplies a qualified path. An interface keeps its own namespace. When an interface and a module share a name, listing it exports the interface. Values (including constructors) and services have separate namespaces. A module and a service in scope may not share a spelling, because both qualify a name with a dot.
 
 * An export or import entry `U` covers every public item with that spelling: a type, a service, an interface, or an error with its constructor. `T(..)` also exposes or imports a type's constructors or record fields. Bare `T` hides the representation. A constructor with the same spelling as its type occupies the value namespace.
 * A service carries its methods and contracts. Call a method as `Service.method`.
 * An interface carries its operations and laws. Listing it brings its operations into the value namespace. A method equation implements the existing operation without introducing a new name.
 * Public signatures may mention only public types and requirements. Public implementations become available automatically under §4.1.
 
+**Service bounds on exports**
+
+A lowercase function or value export may specify a set of permitted services.
+`export (pay needs Billing.Writer, total)` bounds only `pay`. Use
+`needs (Billing.Writer, Clock)` for several services and `needs ()` for
+none. Omitting the bound preserves the ordinary signature rules. Applying a
+bound to an uppercase name, provider or view is an error.
+
+Resolve each name as a service in the exporting module. Repeated references
+to one service grant it once. A bound may name a local service without
+exporting its methods. Built-in service names include Clock, Database and
+Random. A same-named local service has a distinct identity.
+
+Both the signature needs and the body's remaining service needs (§6.1) must
+be subsets of the grant. Include transitive requirements after instantiating
+generic calls, including operations used by callbacks and prelude helpers.
+A constraint alone does not invoke an operation. Owned table
+operations, view reads and transactions require Database (§6.4). A local
+supply discharges a need and contributes its provider dependencies. A bound
+neither changes the signature nor handles failures. A violation reports
+`CAPABILITY_EXCEEDED` at the export, even if a callee omitted the service.
+If all requirements fit the grant, an omitted service still reports
+`MISSING_EFFECT` at the incomplete declaration. A listed import, including a function
+from a nested module, can be re-exported with a bound. Check each such
+export against the original declaration. Check public visibility of the
+signature and grants from the exporting module. A private nested service
+cannot appear in a grant, even if the function never uses it. Provider
+requirements include needs inferred from all methods and their callees,
+including needs omitted from the provider declaration.
+
 **Collisions and the prelude**
 
 Two unqualified names with one spelling in one namespace collide when both come from import lists, or one comes from an import list and the other from the file's own declarations. Remove one entry from its list and qualify its uses.
 
-The prelude is a module named Prelude that every file imports implicitly with all its names unqualified. It supplies the built-in types, the interfaces of §4 and the operations of §5. Its names never collide. A declaration, listed import or local with the same spelling takes precedence throughout its scope, and `Prelude.count` reaches the prelude's version.
+Every file implicitly imports `Prelude` with all its names unqualified. The module name `Prelude` is reserved. A top-level or nested module declaration with that name is a compile error. The prelude supplies the built-in types, the interfaces of §4 and the operations of §5. A declaration, listed import or local with the same spelling as a prelude member takes precedence throughout its scope, and `Prelude.count` reaches the prelude's version.
 
 **Opaque types**
 
-Hidden constructors cannot be used for pattern coverage. An opaque declaration can export only the type name. Tools cannot derive anything from hidden data, so only the defining module can implement the following prelude interfaces for it (§4.3). The compiler derives all but Observe for transparent types.
+Hidden constructors cannot be used for pattern coverage. An opaque declaration can export only the type name. Error payloads must be transparent at every depth (§6.1). Tools cannot derive anything from hidden data, so only the defining module can implement the following prelude interfaces for it (§4.3). The compiler derives all but Observe for transparent types.
 
 | Facility | Interface and operations |
 |---|---|
@@ -317,7 +368,20 @@ An implementation for a type with parameters states what it needs of them, as in
 
 ### 3.3 Numbers
 
-Addition, subtraction, negation and multiplication preserve the operand type. Both operands must have the same numeric type. Use distinct nominal wrappers such as `Money(Int)` for minor units and `Quantity(Int)` for counts. Unwrap them explicitly to multiply. Applications enforce currency and range checks.
+Addition, subtraction, negation and multiplication preserve the operand type. Both operands must have the same numeric type. Use distinct nominal wrappers such as `Money(Int)` for minor units and `Quantity(Int)` for counts. Unwrap them explicitly to multiply. Applications choose any range limits.
+
+The optional `Money` module represents `Money.Money(c)` as an opaque amount
+in integer minor units. `Money.of(marker, n)` fixes the currency type from
+the marker. AUD, NZD, USD, EUR and GBP are distinct marker types. Applications
+can supply their own. Addition, subtraction, summation, equality and ordering
+require the same currency type. Integer scaling and negation preserve it.
+
+`Money.rate(source, target, num, den)` produces an opaque directional
+`Money.Rate(a, b)` or fails with `Money.InvalidRate(num, den)` if either
+integer is nonpositive. `Money.convert` accepts an amount in currency
+`a` and that rate, returning currency `b`. Multiply by the exact ratio of
+target to source minor units and round once to the nearest integer. On a tie
+choose the even integer, including for negative values.
 
 **Int** represents unbounded integers using BigInt. The divisor in `a // b` and `a % b` must be a nonzero Int literal with an optional minus sign. Division rounds toward negative infinity, so `-7 // 3 == -3` and `7 // -3 == -3`. The remainder takes the sign of the divisor, so `-7 % 3 == 2` and `a == (a // b) * b + a % b` always holds. For a computed divisor use `div` and `mod`, which round the same way and return None for zero.
 
@@ -344,6 +408,8 @@ An error union is a complete type, with no open position (§6.1). It can fill a 
 Matching `f(a)` against a type `C(t1, t2, …, tn)` therefore has one answer. `f` is `C(_, t2, …, tn)` and `a` is `t1`, and first-order unification is enough. For the prelude's `length : f(a) -> Int given Foldable(f)` applied to a `Result(Int, Text)`, `f` is `Result(_, Text)` and `a` is Int. A type that needs another position open is wrapped in a new type with its parameters reordered. A constructor that still needs two or more arguments cannot be an interface argument in this release, so an interface such as Bifunctor cannot be declared yet.
 
 An interface has one parameter. The checker infers kinds from applications and requires consistent arity. Ordinary functions can quantify over constructors too. Here is the prelude definition of Functor.
+
+**Fragment · not checked as a standalone program.** Prelude interface without an implementation.
 
 ~~~crk
 interface Functor(f) do
@@ -454,6 +520,8 @@ Four more prelude interfaces serve printing, interchange and law checking. Each 
 
 A parser is the usual example of a type that holds a function.
 
+**Fragment · not checked as a standalone program.** Parser without its generator.
+
 ~~~crk
 opaque type Parser(a) do
   Parser(Text -> Maybe((a, Text)))
@@ -477,6 +545,8 @@ Once Parser also has a hand-written Generate, `implement Functor(Parser)` is acc
 The prelude supplies these names alongside the interfaces of §4. Signatures show argument order. The prefix in `Clock.wait` identifies the service at the call site. Inside the service the signature starts with `wait`.
 
 Labels follow §2.3. A parameter marked `do` accepts a block, which may need services and may fail (§6.1). Every other callback is pure.
+
+**Fragment · not checked as a standalone program.** Prelude signatures.
 
 ~~~text
 length : f(a) -> Int given Foldable(f)
@@ -616,7 +686,7 @@ The checker tracks two sets for each expression. `needs` lists the services the 
 
 **Errors with data**
 
-`error EmptyCart` declares an error without data. `error NotFound(Int)` declares one that carries data and is written like a constructor. Each field must be transparent data with Eq and no functions, so that errors can be compared, printed and passed to JavaScript. The built-in errors are `Timeout`, `JsError(Text)` and `BadData(Text)`.
+`error EmptyCart` declares an error without data. `error NotFound(Int)` declares one that carries data and is written like a constructor. Each field must be transparent data with Eq and no functions, so that errors can be compared, printed and passed to JavaScript. This rule applies recursively through type arguments, fields, constructors and the payloads of all members of an error union. An opaque type remains invalid even with explicit Eq. The built-in errors are `Timeout`, `JsError(Text)` and `BadData(Text)`.
 
 At any expected result type, `fail NotFound(id)` evaluates its operand and exits immediately, skipping the remaining steps.
 
@@ -647,6 +717,8 @@ For `choose : (Bool, a, a) -> a`, `choose(flag, A, B)` infers `Errors(A, B)` in 
 
 `attempt do … end` catches the typed failures that escape its body and preserves service requirements. It returns `Result(a, Errors(S))`, where S is the `fails` set of the body. The checker rejects an `attempt` whose body cannot fail, so an empty union is never written.
 
+**Fragment · not checked as a standalone program.** Receipt handling with application types.
+
 ~~~crk
 receipt_or_none : Cart -> Receipt needs Payments fails CardDeclined, PaymentsUnavailable
 receipt_or_none(cart) = do
@@ -670,6 +742,8 @@ With Sample 3's `checkout`, `result` has type `Result(Receipt, Errors(CardDeclin
 Only a direct call to a resolved declaration uses its `do` markers, including after pipeline expansion. When a function with empty declared sets is used as an ordinary value, drop the markers and labels. Its callbacks must then be pure. For example, `f = each` permits `f(xs, x -> x)` but rejects `f(xs, Payments.charge)`. When a named function itself fills a block position, charge its declared sets to that call and likewise require pure callbacks for its own function arguments.
 
 A function that needs services or can fail can be passed in one way: as a **block**, to a parameter that the callee marks with `do`.
+
+**Fragment · not checked as a standalone program.** Transaction helper without a provider or caller.
 
 ~~~crk
 service Db do
@@ -746,6 +820,8 @@ In a test, `snapshot(S)` takes a literal service name and reads the state value 
 
 An ordinary law uses typed binders. A service law is an effectful contract test using its qualified methods. For example, put this law inside a Store service with methods `put : (Text, Int) -> Unit` and `get : Text -> Maybe(Int)`.
 
+**Fragment · not checked as a standalone program.** Law inside a service.
+
 ~~~crk
 law "writes preserve other keys" for k: Text, j: Text, a: Int, b: Int when k != j and a != b do
   Store.put(k, a)
@@ -759,6 +835,8 @@ end
 
 A `contract` item runs the laws of one service against one supply. Its header is that of a test.
 
+**Fragment · not checked as a standalone program.** Contract with an external supply.
+
 ~~~crk
 contract Store with Store = in_memory
 ~~~
@@ -768,6 +846,47 @@ The runner enters the `with` afresh for every generated input. Each case therefo
 A contract whose supply reaches a real service must be marked `integration`, as in `integration contract Payments with Payments = stripe`. It runs only under `cork verify --integration`, against whatever account or database the host configured for integration tests.
 
 A provider of a service with laws that no contract names is reported as **not covered**. That is a warning and does not block verification. A provider that keeps only the last write must fail the first claim above. Test promised failure behaviour and concurrent access separately. Passing contracts cannot establish provider equivalence or justify rewriting a program.
+
+### 6.4 Owned tables
+
+`owns table refunds` introduces a private, non-transferable capability in the
+declaring module. Its storage key is the full module path followed by the
+table name. A parent, sibling or child has no implicit access. Tables and
+views occupy the value namespace and can appear only as receivers of direct
+operations. The declaration words are contextual.
+
+Keys are Int. Values default to Int and may be declared as Int, Bool or Text.
+For value type T, `refunds.write(id, value)` inserts or replaces an entry and
+returns Unit. `refunds.read(id)` returns Maybe(T). These operations and
+transactions require `needs Database`. This built-in effect is available in
+graphs with owned tables. Ordinary service name resolution still applies.
+
+`publishes view refunds_view` must appear with a matching export. A view
+permits only `.read(id)`. An explicit `from refunds` selects a local table.
+Otherwise remove a matching `_view` suffix to find the table, falling back to
+the sole owned table. Ambiguous or unknown targets are errors.
+
+`transaction record(refunds, audit)` declares a local name and a nonempty
+list of distinct owned tables. `transaction record do … end` evaluates the
+block once and returns its result. The block sees its own writes. Normal
+return commits all changes together. An escaping failure, cancellation or
+defect discards them. An error handled inside the block allows normal return.
+A write outside a transaction takes effect immediately.
+
+`migration refunds 1 do … end` declares a Unit block that must handle all
+typed failures. Versions per table start at one and increase by one in
+source order. The owner calls `refunds.migrate()` with `needs Database` to
+apply pending versions in one transaction and return Unit. A stored version
+ahead of the declarations is a defect. Checking and building never run
+migrations.
+
+Transaction and migration bodies may access only their declared tables.
+They may call ordinary helpers without service needs or block parameters.
+They cannot directly use other services, provider state, outer blocks,
+supplies, parallel work, deadlines, delayed retry, nested transactions or
+migration calls. The [adapter contract](compiler/README.md#database-adapter)
+defines the host operations. Each CLI run and verification example uses a
+fresh simulated store.
 
 ## 7. Time and child lifetimes
 
@@ -790,6 +909,8 @@ The runtime masks cancellation during cleanup, joins any children created there 
 **Acquiring a resource**
 
 `ensure name = acquire do … cleanup status do … end` evaluates the acquiring expression first and binds its result for both the body and the cleanup. The example assumes a Files service with `open`, `count_lines` and `close`.
+
+**Fragment · not checked as a standalone program.** Cleanup using a Files service.
 
 ~~~crk
 count_lines : Text -> Int needs Files fails FileMissing
@@ -1005,6 +1126,8 @@ A `foreign` block names a JavaScript module or a host callback group and declare
 
 For example, suppose an installed package provides a named function that parses text into milliseconds as a JavaScript number.
 
+**Fragment · not checked as a standalone program.** Foreign declaration requiring an installed adapter.
+
 ~~~crk
 foreign "@shop/dates/parse" do
   parseDate : Text -> Float needs Js fails JsError, BadData
@@ -1050,6 +1173,8 @@ Invalid arguments throw TypeError from a synchronous wrapper and reject the Prom
 
 A function that needs services is called through an application scope. The scope supplies the services once and keeps provider state between calls, which a `with` inside each exported function could not do. A module with at least one wrapper that needs a service also exports `start`.
 
+**Fragment · not checked as a standalone program.** JavaScript client requiring the compiled Todos module.
+
 ~~~js
 import { start, in_memory } from "./Todos.js";
 
@@ -1058,7 +1183,7 @@ const added = await app.add("Buy tea");   // { tag: "Ok", args: [ ... ] }
 await app.stop();
 ~~~
 
-1. **Supply.** `start(supply, options)` takes exactly one entry for each service the application needs. Those are the services in the `needs` of the wrapped functions, then those in the `needs` of each provider supplied, until nothing new is added. An entry is a provider exported by a language module, or one of the host services `real_clock`, `real_console` and `real_js` exported by `crk_runtime.js`. For example, `checkout` in Sample 3 needs Payments and the `stripe` provider in Sample 6 needs Js, so the `start` of `Orders.js` takes `{ Payments: stripe, Js: real_js }`.
+1. **Supply.** `start(supply, options)` takes exactly one entry for each service the application needs. Those are the services in the `needs` of the wrapped functions, then those in the `needs` of each provider supplied, until nothing new is added. The canonical key is the fully qualified service name. A short key is valid only when unique across the application and its provider dependencies. An entry is a provider exported by a language module, or one of the host services `real_clock`, `real_console` and `real_js` exported by `crk_runtime.js`. For example, `checkout` in Sample 3 needs Payments and the `stripe` provider in Sample 6 needs Js, so the `start` of `Orders.js` takes `{ Payments: stripe, Js: real_js }`.
 2. **Starting.** `start` checks the supply as a `with` does (§6.2) and is stricter in one way. A `with` accepts a binding that its body does not use. `start` rejects an entry that the application does not need, because at run time it looks the same as a misspelt one. The Promise rejects with a TypeError naming every service that is missing, not needed or part of a cycle. Otherwise `start` loads the foreign modules, evaluates each provider's initial state once and resolves to the application object.
 3. **Calls.** The object has a `stop` and one wrapper per exported function that needs a service. Functions that need none are exported directly from the module. Each call runs as a child task of the scope and returns a Promise of a tagged Result. A declared failure becomes `Err` holding the error's tagged object. Cancellation and defects reject the Promise with the host error kinds `CrkCancelled` and `CrkDefect`.
 4. **Sharing.** Calls in flight are siblings under one scope, so §6.2 and §7 apply unchanged. They share provider state, do not interleave between waits, and each owns its own children. A defect ends only the call it arose in.
@@ -1176,6 +1301,7 @@ One-shot commands offer `--json` with revision, locations, diagnostic codes, exp
 | `cork build --check` | compare managed project outputs without writing files |
 | `cork learn [TOPIC]`, `cork examples [TERM]` | read the guide and search numbered examples |
 | `cork explore [DIR]` | inspect modules, services, imports, exports and declared checks |
+| `cork arch diff --base REF [DIR]` | compare modules, visibility, export names, kinds and signatures, and dependencies with a git ref ([known limits](../docs/modules.md#what-to-review-by-hand)) |
 | `cork check --suggest` | check without loading foreign code and explain common repairs |
 | `cork format`, `cork build`, `cork run FILE` | format, compile, execute main() and print its result with `show` |
 | `cork verify` | check affected definitions, laws and ordinary tests |
@@ -1195,11 +1321,15 @@ One-shot commands offer `--json` with revision, locations, diagnostic codes, exp
 
 `cork build`, `cork run` and `cork verify` accept `--path DIR` for module lookup (§3.2) and `--max-frames N` (§9.1). `cork build` accepts `--out DIR`. When `main` ends in a typed failure, `cork run` prints the error with `show` on the error stream and exits with status 1. A defect or startup failure exits with status 2.
 
+`cork check` on a project emits a non-fatal warning when a module reaches high fan-in: eight or more distinct importers, or five or more for a short name in `Common`, `Shared`, `Core` or `Utils`. The warning names the module and the exit status stays zero.
+
 For `map(cart.items, ?calculate)` expected to produce List(Int), suggest the pure `cost : Item -> Int` in Sample 2 with its definition location.
 
 On edits run affected ordinary checks. Before merge add mutations and affected integration checks. Run external contracts on an independent schedule even without edits. Background sampling uses new seeds. A widely used definition can invalidate everything. Existing JS tests and live interactions receive no automatic speedup.
 
 ## 12. Delivery and evaluation
+
+**Historical plan.** Sections 12.1–12.3 record the proposed build order and evaluations. Section 12.3 cites results from the completed draft 2 to-do list trial and proposes repeating it for draft 3. This plan does not define current release requirements. See the [roadmap](../docs/roadmap.md), [development evidence](../docs/feedback.md) and [contributor checks](../CONTRIBUTING.md).
 
 ### 12.1 Build order
 

@@ -1,0 +1,17 @@
+module TraceExamples export ()
+import Trace
+
+# Check provider snapshot events for required operations in order, allowing intervening calls.
+test "Trace.in_order" do
+  expect Trace.in_order(["reserve", "log", "commit"], ["reserve", "commit"])
+end
+
+# Forbid calls in a recorded effect trace, including after cancellation.
+test "Trace.excludes" do
+  expect Trace.excludes(["cancel", "release"], ["send", "charge"])
+end
+
+# Check a required write occurs exactly once, including across retries.
+test "Trace.exactly_once" do
+  expect Trace.exactly_once(["claim", "write", "read"], "write")
+end

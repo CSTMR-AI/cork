@@ -2,6 +2,8 @@
 
 A customer has pasted a name with spaces around it. We want a tidy salutation and we need to keep the space inside “Sam Lee”.
 
+As you read, look up individual forms in the [syntax reference](syntax.md) or find a familiar task in [Cork idioms](idioms.md).
+
 ~~~crk
 import Text
 
@@ -85,3 +87,5 @@ end
 ~~~
 
 A file without a header acts as `Main`. Give other files unique module names. Use `cork format FILE` to preview formatting or `cork format --write` to apply it. Now [choose data types for a card order](types.md).
+
+On `develop`, a file can also contain nested modules. Export a child to make it visible to outside Cork callers. See [nested modules and architecture diffs](modules.md) for private helpers, qualified imports, `uses` and reviewing changes against Git. See [guarantees and limits](guarantees.md#opaque-records) before relying on a hidden representation.

@@ -25,6 +25,13 @@ function define(name,summary,usage,examples = [],options = {},notes = [],executi
 }
 
 define('help','Discover commands and flags','[COMMAND]',['help build','verify --help --json'])
+define('feedback','Collect and review local development evidence','ACTION [ARGS]',
+  ['feedback start PROJECT TASK AGENT medium 30','feedback record docs','feedback report','feedback export bundle.json'],
+  {'--synthetic':'Label a new session as synthetic.','--reviewed':'Include manually sanitised finding text in export.'},
+  ['Set CORK_FEEDBACK_SESSION to the returned session ID in this agent only. Use anonymous labels.',
+   'Use status, inspect, stop, delete SESSION, prune, schema or record --json (stdin).',
+   'Use import markdown|log|tests|session FILE, combine OUT FILE..., report [FILE...]. No network access.',
+   'Use propose DIR SPEC BUNDLE..., backlog DIR [KEY], advance DIR KEY STATE REASON.'])
 define('version','Identify the compiler, runtime and platform','',['--version','version --json'])
 define('init','Create a working project','[DIR]',['init demo --agent','init shop --template host'],{
   '--template NAME':'Choose main (default), library with a JS client or host with a TypeScript client.',
@@ -43,7 +50,16 @@ define('find','Search library operations by task and get runnable tests','WORDS'
     '--limit N':'Return 1 to 50 matches, default 5.',
     '--offset N':'Skip this many matches, default 0.'
   })
-define('explore','Map imports, exports, services and declared checks','[FILE | DIR]',['explore --json'],paths)
+define('arch','Compare architecture snapshots','diff --base REF [DIR]',
+  ['arch diff --base main~1','arch diff --base HEAD src'],
+  {'--base REF':'Compare against this git ref.'},
+  ['Compares modules, visibility, exports and dependencies between the working tree and the base ref.',
+   'Reports changes to export kinds, parameter types and return types even when names stay the same.',
+   'Type comparisons distinguish built-in types from user types with the same name.',
+   'Dependencies include qualified types and services in nested module signatures.',
+   'Check interface implementations and manifest source changes separately. Equivalent built-in spellings and error unions can appear changed.'])
+define('explore','Map imports, exports, services and declared checks','[FILE | DIR]',['explore --json'],paths,
+  ['Private nested modules remain visible for inspection. Only public signatures count as exports.'])
 define('context','Get focused source, types, callers, checks and edit paths','[NAME] [FILE | DIR]',
   ['context Main.twice --max-bytes 4096','context Text.words --library'],{
     ...paths,...lib,'--max-bytes N':'Limit the UTF-8 content excerpt, minimum 256 and default 8192. JSON metadata is extra.'
@@ -78,7 +94,7 @@ define('parse','Inspect the lossless source tree','FILE ...',['parse src/Main.cr
 define('prelude','Inspect the checked prelude','',['prelude --json'])
 define('interop','Inspect JavaScript exports, data types and required adapters','[FILE | DIR]',
   ['interop','interop src/Prices.crk --stub host:shop'],{...paths,...out,
-    '--stub SPECIFIER':'Print a JS adapter template for a declaration in a specified Cork file.'
+    '--stub SPECIFIER':'Print a JS adapter template for a declaration in the root module of the specified Cork file.'
   },['--out selects the location for generated type references. The template is printed without writing a file.'])
 define('build','Compile ES modules and TypeScript declarations','[FILE | DIR]',
   ['build','build --check','build --source-map','build src/Main.crk --out scratch'],{...paths,...out,...frames,
@@ -90,6 +106,7 @@ define('run','Execute a zero-argument main with real services','[FILE | DIR]',
   ['Set main in crk.json or name the entry file. A named module must export main.','Without --out the build is temporary. An uncaught typed failure exits 1.'],'program')
 define('verify','Run tests, laws and service contracts','[FILE | DIR]',
   ['verify --changed --cases 20','verify --all --fresh','verify --json --seed 7'],{...paths,...frames,...budgets,
+    '--summary':'Group checks by origin, show problems first and count skipped checks separately.',
     '--changed':'Select affected checks for local feedback. Unchanged checks are listed as skipped.',
     '--fresh':'Bypass local caches and selection shortcuts.',
     '--all':'Run the full plan. Incompatible with --changed.',

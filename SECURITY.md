@@ -12,6 +12,8 @@ Please keep vulnerability details, exploit demonstrations, private source and cr
 
 ## Know what runs
 
+Read [Security and capabilities](docs/security.md) for the application threat model, input validation and adapter boundaries.
+
 `cork check` performs static checks without initializing project adapters. Build, run and verification can load JavaScript and execute module initialization. Integration tests may contact real services. Review projects, dependency scripts and adapters before running them. Run unfamiliar code in an isolated environment without production credentials.
 
 The browser playground runs explicit actions in a fresh worker with a time limit. It has no project filesystem, external adapters or integration tests. A worker is a responsiveness measure and has finite resources. Only run source you trust.

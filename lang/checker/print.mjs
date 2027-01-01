@@ -62,6 +62,7 @@ function expr(x) {
     case 'match': return 'match ' + expr(x.value) + block(x.arms,a => pat(a.pat) + ' -> ' + expr(a.value))
     case 'race': case 'parallel': return x.kind + block(x.branches,expr)
     case 'fail': return 'fail ' + expr(x.value)
+    case 'transaction': return 'transaction ' + x.transaction + ' ' + expr(x.body)
     case 'attempt': return 'attempt ' + expr(x.body)
     case 'with': return supply(x.bindings).trim() + ' ' + expr(x.body)
     case 'retry': return 'retry(attempts(' + x.count + ')' + (x.delay ? ', delay: ' + expr(x.delay) : '') + ') ' + expr(x.body)
@@ -74,11 +75,25 @@ function expr(x) {
 }
 
 const constructor = c => c.id + (c.args.length ? group(c.args,ty) : '')
+function exportEntry({id,expose,needs}) {
+  if (!needs) return id + (expose ? '(..)' : '')
+  return id + ' needs ' + (needs.length === 1 ? needs[0] : parens(needs.join(', ')))
+}
 function declaration(d) {
   const head = d.id + (d.vars?.length ? parens(d.vars.join(', ')) : '')
   switch (d.kind) {
-    case 'module': case 'import': return d.kind + ' ' + d.id + (d.kind === 'module' ? ' export' : '') +
-      (d.entries ? ' ' + group(d.entries,e => e.id + (e.expose ? '(..)' : '')) : '')
+    case 'module': {
+      const header = 'module ' + d.id + ' export ' + group(d.entries,exportEntry)
+      if (!d.items) return header
+      const body = d.items.map(item => declaration(item).split('\n').map(line => '  ' + line).join('\n')).join('\n')
+      return header + '\n' + body + '\nend'
+    }
+    case 'import': return 'import ' + d.id + (d.entries ? ' ' + group(d.entries,e => e.id + (e.expose ? '(..)' : '')) : '')
+    case 'uses': return 'uses ' + join(d.ids,x => x)
+    case 'table': return 'owns table '+d.id+(d.row ? ' : '+d.row : '')
+    case 'view': return 'publishes view '+d.id+(d.from ? ' from '+d.from : '')
+    case 'migration': return 'migration '+d.table+' '+d.version+' '+expr(d.body)
+    case 'transactionDecl': return 'transaction '+d.transaction+group(d.tables,x=>x)
     case 'data': return (d.opaque ? 'opaque ' : '') + 'type ' + head +
       (d.fields ? ' = {' + fields(d.fields,ty) + '}' : block(d.constructors,constructor))
     case 'error': return 'error ' + constructor(d)

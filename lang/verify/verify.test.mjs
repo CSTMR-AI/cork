@@ -388,3 +388,36 @@ test "list" do expect [${Array(1024).fill('1')}] == [0] end`)
   assert.ok(text.comparison.left.isWellFormed())
   assert.equal(list.comparison.left,'<large value>')
 })
+
+test('opt-in summary distinguishes authored checks, derived obligations and skips without changing legacy output',async t=>{
+  const path=file(t,`module Origin export (Action(..))
+type Action do
+  Save
+  Drop
+end
+test "Eq(Action) reflexivity" do
+  expect Save == Save
+end
+test "drop" do
+  expect Drop == Drop
+end
+law "identity" for n: Bool do
+  expect n == n
+end`)
+  const lines=[]
+  const status=await cli(['verify',join(path,'..'),'--all','--fresh','--summary','--json'],
+    {log:s=>lines.push(s),error:assert.fail})
+  const result=JSON.parse(lines[0])
+  assert.equal(status,0,JSON.stringify(result.diagnostics))
+  const {summary}=result
+  assert.deepEqual(summary,result.results[0].summary)
+  assert.equal(summary.groups.example.passed,2)
+  assert.equal(summary.groups.law.passed,1)
+  assert.equal(summary.groups.derived.passed,4)
+  assert.ok(summary.groups.builtin.passed>0)
+  assert.equal(summary.branchCoverage,null)
+  const {summarize}=await import('./summary.mjs')
+  const skipped=summarize([{checks:[],selection:{skipped:[{},{}]}}])
+  assert.equal(skipped.skipped,2)
+  assert.equal(skipped.groups.example.passed,0)
+})

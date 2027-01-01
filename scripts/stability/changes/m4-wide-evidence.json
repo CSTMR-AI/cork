@@ -1,0 +1,13 @@
+[
+  {
+    "class": "C",
+    "decision_sections": [36, 62],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "Restore checking of wide growing recursive types. Accumulate fields, type arguments and generated declarations in order without passing a source-sized collection as JavaScript call arguments.",
+    "evidence": "At 955e1cf a Nest declaration with 130 constructors of 1,000 Int fields overflowed during Eq derivation and export given resolution. The Eq report now matches develop (3655ede). A bounded generator still reports CAPABILITY_EXCEEDED for a Database read after those fields. The differential check preserved all 512 develop rejections.",
+    "migration": "No source edits are needed. Recheck the affected module.",
+    "rollback": "Restore the previous supported compiler pin and matching generated files. The intermediate M4 checker can overflow on wide derivations.",
+    "regression": "lang/compiler/deep-structures.test.mjs"
+  }
+]

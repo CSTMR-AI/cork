@@ -1,0 +1,13 @@
+[
+  {
+    "class": "B",
+    "decision_sections": [],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "The offline gate checks the destination and spelling of decision links, validates record identities and rejects ambiguous or dangling references. Cork source and runtime behaviour are unchanged.",
+    "evidence": "A class C copy of the host defect row citing a section with a ./../ link passed alone and under a D correction. Both now fail. With the canonical link, both require E.",
+    "migration": "Use the exact relative decision path from lang, unique JSON keys, decimal section numbers and existing file.json#1 targets. Keep prior records and pins.",
+    "rollback": "On the previous checkout, resolve each ledger destination and verify row and correction references manually.",
+    "regression": "scripts/stability/policy.test.mjs"
+  }
+]

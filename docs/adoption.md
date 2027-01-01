@@ -85,6 +85,8 @@ Keep `tags/generated` dedicated to compiler output. The starter sets `source` an
 
 Ship the generated modules, shared runtime and ES module package marker together, along with any imported adapters. Include the generated declarations for TypeScript consumers. Keep the build inventory at build time. Leave the compiler out of the deployed application if you build beforehand. Inspect any source maps before distribution.
 
+Follow the [deployment recipes](deployment.md) to bundle a page, render a React component, serve a result with Node or pack a typed library.
+
 ## Roll out or roll back
 
 Choose one import in your host to route to the new implementation. Roll out after comparing results and measuring the path on representative workloads. Keep the old implementation available through the trial. To roll back, restore that import, run the host tests and deploy the previous build. A pure rule avoids synchronizing state between the two implementations.

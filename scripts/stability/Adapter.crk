@@ -1,0 +1,22 @@
+module Adapter export (Decision(..), decide, execute)
+type Decision do
+  Accept(Int)
+  Refuse
+end
+
+foreign "host:ledger" do
+  save : Int -> Int needs Js fails JsError, BadData
+end
+
+decide : Int -> Decision
+decide(n) = if n > 0 then Accept(n) else Refuse
+
+execute : Decision -> Int needs Js fails JsError, BadData
+execute(Refuse) = 0
+execute(Accept(n)) = save(n)
+test "zero is refused" do
+  expect decide(0) == Refuse
+end
+test "positive remains exact" do
+  expect decide(9007199254740993) == Accept(9007199254740993)
+end

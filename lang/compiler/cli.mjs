@@ -27,12 +27,22 @@ export async function cli(argv,output = console) {
     const { watch } = await import('../project/watch.mjs')
     return watch(argv.slice(1),output,cli)
   }
+  if (argv[0]==='feedback') return (await import('../feedback/cli.mjs')).feedbackCli(argv.slice(1),output)
+  if (process.env.CORK_FEEDBACK_SESSION) {
+    const observer = await import('../feedback/observe.mjs').catch(()=>null)
+    if (observer) return observer.observe(argv,output,dispatch)
+  }
+  return dispatch(argv,output)
+}
+
+async function dispatch(argv,output) {
   const suggest = argv[0] === 'check' && argv.includes('--suggest')
   if (suggest) argv = argv.filter(arg=>arg !== '--suggest')
   if (argv.includes('--json')) return jsonCommand(argv,output,execute)
-  if (!suggest) return execute(argv,{log:s=>output.log(s),error:s=>output.error(s)})
-  return execute(argv,{log:s=>output.log(s),error:(message,error)=>{
+  if (!suggest) return execute(argv,{feedback:output.feedback,log:s=>output.log(s),error:(s,e)=>{output.feedback?.error(s,e);output.error(s)}})
+  return execute(argv,{feedback:output.feedback,log:s=>output.log(s),error:(message,error)=>{
     const issue = diagnostic(message,error?.file,'check',1,error)
+    output.feedback?.problem(issue)
     output.error(message)
     if (issue.excerpt) output.error('  '+issue.excerpt+'\n  '+' '.repeat(issue.column-1)+'^')
     if (issue.suggestion) output.error('  '+issue.code+' · '+issue.suggestion)
@@ -66,6 +76,7 @@ async function execute(argv,output) {
     const { interop } = await import('./interop.mjs')
     return interop(rest,output)
   }
+  if (command === 'arch') return (await import('../project/arch.mjs')).archCli(rest,output)
   if (isProject(argv)) return projectCli(argv,output,execute)
   if (['verify','replay','mutate'].includes(command)) {
     const { verificationCli } = await import('../verify/cli.mjs')
@@ -91,8 +102,10 @@ async function execute(argv,output) {
     const result = build(file,{out,sourceMap,paths:fileSettings(file,paths).paths,maxFrames,runnable:command === 'run'})
     if (command === 'build') { output.log(result.path); return 0 }
     if (!result.entry) throw new Error('expected exported main with no parameters')
+    const builtins = new Set(['Clock','Console','Js'])
+    if (result.tree.some(d => d.kind === 'table')) builtins.add('Database')
     for (const service of result.entry.needs)
-      if (!['Clock','Console','Js'].includes(service)) throw new Error('missing service '+service)
+      if (!builtins.has(service)) throw new Error('missing service '+service)
     const { __crk,__load } = await import(pathToFileURL(result.path).href+'?build='+process.hrtime.bigint())
     await __load()
     try {

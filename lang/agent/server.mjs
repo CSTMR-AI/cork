@@ -1,4 +1,5 @@
 // Model Context Protocol over stdio. Each message is one UTF-8 JSON-RPC line.
+import { interaction } from '../feedback/observe.mjs'
 import pkg from '../../package.json' with {type:'json'}
 import { isUtf8 } from 'node:buffer'
 import { once } from 'node:events'
@@ -43,9 +44,11 @@ export function session(dir) {
     }
     if (method !== 'tools/call') return fail(id,-32601,'Method not found')
     if (!tools.some(t=>t.name === params.name)) return fail(id,-32602,'Unknown Cork tool')
+    const started=performance.now()
     let data = invoke(root,params.name,params.arguments)
     if (Buffer.byteLength(JSON.stringify(data)) > 192*1024)
       data = {ok:false,error:'Result is too large. Choose a specific module, declaration, guide topic or smaller search page.'}
+    interaction('mcp',params.name.slice(4),[root,params.arguments?.file],data.ok?0:1,data.diagnostics,performance.now()-started)
     return reply({isError:!data.ok,content:[{type:'text',text:JSON.stringify(data)}],structuredContent:data})
   }
 }

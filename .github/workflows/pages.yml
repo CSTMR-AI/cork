@@ -21,10 +21,21 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+
+      - name: Install development tools
+        run: npm ci --ignore-scripts
+
+      - name: Check compatibility and protect historical contracts
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: node scripts/stability/check.mjs --base "$BASE_SHA"
 
       - name: Locate Chromium
         run: |
@@ -64,8 +75,8 @@ jobs:
           CORK_SITE_URL: https://corklang.dev
         run: |
           set -euo pipefail
-          npm ci --ignore-scripts
           npm run test:all
+          node lang/evaluation/trials/run.mjs controls
           npm run test:browser
           npm run test:offline
           npm run release:pack

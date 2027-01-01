@@ -37,6 +37,9 @@ export function catalog(graphs) {
     if (modules.has(m.name)) return
     sources.set(m.file,m.text)
     const standard = m === prelude
+    // A private module's header still grants access to its siblings.
+    // Only visible modules contribute to the public catalog.
+    const published = new Set(m.visible ? [...m.exports.values()].map(item=>item.d) : [])
     const display = graph.display
     const key = id => graph.origins.get(id) || m.name+'.'+id
     const shapes = [], services = [], adapters = [], checks = [], exports = [], pending = []
@@ -46,13 +49,16 @@ export function catalog(graphs) {
       nodes.set(name,node)
       return node
     }
-    function register(d,parent,source) {
+    function register(d,parent,source,forwarded) {
       if (standard && d.id === 'quotient_bits') return
-      const name = parent?.kind === 'service' ? key(parent.id)+'.'+d.id : key(d.id)
-      const node = symbol(name,d,'function',source)
-      node.signature = signature(name,d,m,display,parent)
-      const exported = standard || (!m.header && d.id === 'main') ||
-        [...m.exports.values()].some(item=>item.d === d || parent && item.d === parent)
+      const name = forwarded ? m.name+'.'+forwarded.id :
+        parent?.kind === 'service' ? key(parent.id)+'.'+d.id : key(d.id)
+      const node = symbol(name,forwarded ? m.header : d,'function',source)
+      if (forwarded) node.refs.add(key(d.id))
+      node.signature = signature(name,d,forwarded?.owner || m,display,parent)
+      const exported = standard || (!m.header && d.id === 'main') || published.has(d) || published.has(parent)
+      const bound = graph.bounds?.get(d)?.find(b=>b.module === m)
+      if (bound) node.signature.capabilities = bound.granted.map(display).sort()
       node.signature.exported = exported
       if (exported) exports.push(node.signature)
       rows.push({signature:node.signature,d,m,parent})
@@ -73,7 +79,7 @@ export function catalog(graphs) {
         aliases.set(name,d.id)
         for (const c of d.constructors || []) constructors.set(key(c.id),name)
         const node = symbol(name,d,d.kind,source)
-        node.exported = standard || [...m.exports.values()].some(item=>item.d === d)
+        node.exported = standard || published.has(d)
         if (d.kind === 'service') services.push(name)
         else shapes.push({name,kind:d.kind,location:node.location,opaque:!!d.opaque,exported:node.exported})
       }
@@ -89,6 +95,10 @@ export function catalog(graphs) {
         const title = d.title ? textValue(d.title) : 'contract '+display(d.id)+' at '+d.line
         pending.push({name:m.name+'.'+title,title,d,source})
       }
+    }
+    for (const item of m.reexports || []) {
+      const header = bytes.subarray(m.header.start,m.items[0]?.start).toString().trim()
+      register(item.d,null,header,item)
     }
     // Test titles are arbitrary text. A test called "price" must not replace
     // the function price in the catalog, regardless of declaration order.

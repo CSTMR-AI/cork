@@ -3,26 +3,49 @@
 const chapters = [
   ['Start here', [
     ['getting-started','Get started'],
+    ['getting-started-es','Primeros pasos'],
     ['prompts','Agent prompts'],
     ['why-cork','Why Cork?'],
-    ['roadmap','Roadmap'],
     ['adoption','Adopt one rule'],
-    ['migration','Move from Crk']
+    ['typescript','Cork for TypeScript developers'],
+    ['benchmarks','Benchmarks'],
+    ['examples','Examples gallery'],
+    ['guarantees','Guarantees and limits'],
+    ['evaluating','Evaluate Cork']
   ]],
   ['Learn Cork', [
+    ['tutorial','Ship a card receipt'],
     ['language','Read a program'],
+    ['idioms','Cork idioms'],
     ['types','Model the data'],
     ['effects','Effects and failures'],
     ['testing','Tests and laws'],
     ['services','Services and timeouts'],
     ['javascript','JavaScript & TypeScript'],
-    ['data','Decode external data']
+    ['internationalization','Internationalization'],
+    ['data','Decode external data'],
+    ['modules','Nested modules'],
+    ['tables','Owned tables']
   ]],
   ['Develop', [
     ['tooling','Editors and agents'],
+    ['debugging','Debug a program'],
+    ['performance','Performance tuning'],
+    ['documenting','Document your modules'],
+    ['capabilities','Security and capabilities','docs/security.md'],
+    ['sharing','Share code'],
+    ['deployment','Deploy a build'],
+    ['feedback','Development evidence'],
+    ['stability','Stability Charter'],
+    ['recipes','npm recipes'],
+    ['upgrading','Upgrade Cork'],
     ['troubleshooting','Troubleshooting']
   ]],
   ['Reference', [
+    ['az','A–Z index'],
+    ['syntax','Syntax reference'],
+    ['glossary','Glossary'],
+    ['diagnostics','Diagnostic codes'],
     ['cli','CLI commands',null],
     ['compiler','Projects and builds','lang/README.md'],
     ['standard-library','Standard library','lang/stdlib/README.md'],
@@ -35,13 +58,21 @@ const chapters = [
     ['agent','Agent guide','lang/SKILL.md'],
     ['samples','Sample programs','lang/SAMPLES.md'],
     ['spec','Specification','lang/SPEC.md'],
+    ['implementation','Implementation status'],
     ['decisions','Decisions','lang/DECISIONS.md']
   ]],
   ['Project', [
     ['index','Guide index','docs/README.md'],
+    ['roadmap','Roadmap'],
+    ['design','Design thesis'],
+    ['case-studies','Design case studies'],
+    ['migration','Move from Crk (historical)'],
     ['offline','Offline playground','lang/playground/README.md'],
     ['evaluation','Workflow tests','lang/evaluation/README.md'],
+    ['research','Language research','lang/feedback/README.md'],
     ['contributing','Contributing','CONTRIBUTING.md'],
+    ['governance','Governance'],
+    ['licence','Licence and versions'],
     ['changes','Changelog','CHANGELOG.md'],
     ['releasing','Release packaging','RELEASING.md'],
     ['conduct','Code of conduct','CODE_OF_CONDUCT.md'],
@@ -50,10 +81,16 @@ const chapters = [
     ['license','License','LICENSE']
   ]]
 ]
+export const startGuides = {
+  'getting-started':{lang:'en',name:'English',lesson:'Try a program',checkout:'from-a-checkout',install:'install-in-an-application'},
+  'getting-started-es':{lang:'es',name:'Español',lesson:'Prueba un programa',checkout:'desde-una-copia-local',install:'instala-cork-en-una-aplicación'}
+}
+const generators = {az:'site/az.mjs',cli:'lang/project/help.mjs',diagnostics:'site/diagnostics.mjs'}
 export const guides = chapters.flatMap(([group,items])=>items.map(([key,label,file='docs/'+key+'.md'])=>
-  ({group,key,label,file,path:'docs/'+key+'.html',guide:file?.startsWith('docs/') && key!=='index'})))
+  ({group,key,label,file,editFile:generators[key],path:'docs/'+key+'.html',guide:file?.startsWith('docs/') && key!=='index'})))
 
 export const descriptions = {
+  Trace:'Check required order, forbidden calls and repeated effects in recorded provider events.',
   Prelude:'Functions available without an import. Start with comparisons, arithmetic, traversal and composition.',
   Text:'Trim a greeting, split words, search a string and normalize characters.',
   List:'Build ordered collections, group entries and select values by position.',
@@ -62,6 +99,7 @@ export const descriptions = {
   Result:'Transform successes and failures, or combine several operations that may fail.',
   Maybe:'Work with values that can be missing and choose defaults explicitly.',
   Number:'Round amounts, work with exact values and convert between numeric types.',
+  Money:'Add and compare amounts in the same currency and convert between currencies using explicit rates.',
   Date:'Validate calendar dates, calculate intervals and format values.',
   Json:'Parse and decode external data while preserving exact numeric input and error paths.',
   Csv:'Read and write rows with quoted fields, commas and line breaks.',
@@ -70,9 +108,9 @@ export const descriptions = {
 
 export function libraryPages(entries) {
   const groups = Object.groupBy(entries,e=>e.name.split('.')[0])
-  return [{path:'library/index.html',key:'index',group:'Standard library',label:'Overview'},
+  return [{path:'library/index.html',editFile:'site/pages.mjs',key:'index',group:'Standard library',label:'Overview'},
     ...Object.entries(descriptions).map(([key,description])=>({
-      group:'Modules',key,label:key,description,path:'library/'+key+'.html',entries:groups[key]
+      group:'Modules',key,editFile:'lang/examples/reference/'+key+'Examples.crk',label:key,description,path:'library/'+key+'.html',entries:groups[key]
     }))]
 }
 export const guideStart = guides[0].path

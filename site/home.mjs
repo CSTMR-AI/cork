@@ -5,17 +5,21 @@ import { guideStart, libraryStart } from './pages.mjs'
 
 const questions = [
   ['What can I use today?',
-    'A typed language that compiles to ES modules and TypeScript declarations, with checked effects, typed failures, opaque types, explicit exports, import-cycle rejection, and laws verified with generated inputs. The CLI, LSP, VS Code extension, read-only MCP server and playground all work. <a href="docs/roadmap.html">See the roadmap</a> for the exact split.'],
+    'A typed language that compiles to ES modules and TypeScript declarations, with checked effects, typed failures, opaque types, explicit exports, import-cycle rejection, and laws verified with generated inputs. This build also includes the conformance suite, nested modules, owned tables, narrow capabilities and currency-typed money. Try the CLI, LSP, VS Code extension, read-only MCP server or playground. <a href="docs/roadmap.html">See the roadmap</a> for the exact split.'],
   ['I already use TypeScript. Why add Cork?',
-    'TypeScript checks types, not structure. A strong TypeScript baseline with branded types and lint rules can achieve part of what Cork aims for, and we say so plainly. Cork exists to put module boundaries, data ownership and protected decisions inside the language, where the compiler can hold them instead of an external checklist. Try one rule first and compare. <a href="docs/why-cork.html">Compare the trade-offs</a>.'],
+    'TypeScript teams can use branded types and lint rules to enforce boundaries. Cork lets you declare module dependencies and table ownership in the program so the compiler can check them. Try one rule first and compare. <a href="docs/why-cork.html">Compare the trade-offs</a>.'],
   ['When are module ownership and architecture diffs shipping?',
-    'Nested modules, declared dependencies and <code>cork arch diff</code> are in an open pull request and have not passed review. Table ownership, currency-typed money and module cards are planned. None of them are available yet, and the site marks each one. <a href="docs/roadmap.html">Read the roadmap</a>.'],
+    'The <code>develop</code> branch includes nested and private modules, declared dependencies, <code>cork arch diff</code>, owned tables, narrow capabilities and currency-typed money. Try the <a href="docs/examples.html">to-do proof app</a> and check the <a href="docs/modules.html#what-to-review-by-hand">limits of architecture diffs</a>. These features are unreleased. Module cards are planned.'],
   ['Will my team need to rewrite the app?',
     'Keep the UI, framework, SDKs and deployment. Import one generated module and compare its output with the existing implementation. <a href="docs/adoption.html">Try a reversible adoption</a>.'],
   ['Can I use this with a coding agent?',
     '<a href="docs/prompts.html">Choose a starter prompt</a> and use <code>cork init --agent</code> in a new project. Your agent can inspect callers, check an unsaved draft against other modules and get suggested edits through the CLI or a read-only MCP server. <a href="docs/tooling.html">Set up your tools</a>.'],
+  ['What feedback does Cork collect?',
+    'The <code>cork feedback</code> tool is off by default. An authorised session records evidence locally with source capture off. Review and sanitise exports before sharing. The website at corklang.dev uses Mida for analytics and A/B testing. <a href="docs/feedback.html">Read the feedback privacy guidance</a>.'],
+  ['How do I control upgrades?',
+    'Pin a full source revision or an archive and lockfile. Keep the compiler, runtime and library together. Test a candidate on a copy of your app, compare behaviour and keep the previous build for rollback. <a href="docs/stability.html">Read the Cork Stability Charter</a>.'],
   ['Is this ready for production?',
-    'Cork is a developer preview. Pin a compiler version, run the verifier and your host tests, and start with a reversible change. Syntax and generated interfaces can change. <a href="docs/changes.html">Read the release notes</a>.']
+    'Cork is a developer preview. Pin a full compiler revision, run the verifier and your host tests, and start with a reversible change. Syntax and generated interfaces can change. <a href="docs/changes.html">Read the release notes</a>.']
 ]
 
 function previewProgram(code) {
@@ -35,7 +39,7 @@ export function home(version,total) {
     <div class="intro">
       <h1 id="hero-headline">Architecture is<br>part of the<br><span class="underlined">program<em>.</em><svg viewBox="0 0 530 31" aria-hidden="true" preserveAspectRatio="none"><path d="M4 21Q229 -6 519 12L524 19Q301 8 15 29Z"/><path d="M45 25Q272 1 480 23Q236 11 46 30Z"/></svg></span></h1>
       <p id="hero-sub">Cork is a typed language that compiles to JavaScript. It is being built so that module boundaries, data ownership and protected decisions are part of what a program means, checked by the compiler, so AI coding agents and humans cannot quietly turn an application into a kluge.</p>
-      <p class="status-note">Developer preview ${escape(version)} · <span class="status available">Available today</span> <span class="status progress">In progress</span> <span class="status planned">Planned</span> · <a class="under" href="docs/roadmap.html">see the status</a></p>
+      <p class="status-note">Developer preview ${escape(version)} · <span class="status available">Available today</span> <span class="status planned">Planned</span> · <a class="under" href="docs/roadmap.html">see the status</a> · <a class="under" href="docs/stability.html">Stability Charter</a> · <a class="under" href="#evolution">How Cork evolves</a></p>
       <div class="choices">
         <a id="cta-primary" class="button primary" href="docs/prompts.html">Start with an agent</a>
         <a class="button plain" href="docs/why-cork.html">Why Cork</a>
@@ -47,22 +51,37 @@ export function home(version,total) {
   <section class="frame status-band">
     <div class="eyebrow"><i></i>Developer preview ${escape(version)}</div>
     <h2>Where Cork stands today.</h2>
-    <p class="measure">Part of the thesis already runs in the current compiler. The rest is in progress or planned, and every page marks which is which.</p>
+    <p class="measure">M0 through M4 are available in this development build. The released preview on <code>main</code> is still 0.1.0-preview.2.</p>
     <div class="status-grid">
       <div class="status-card">
         <span class="status available">Available today</span>
-        <h3>Checked effects, opaque types, explicit exports</h3>
-        <p>Compile to ES modules and TypeScript declarations. Declare what a function <code>needs</code> and how it <code>fails</code>. Keep constructors private and reject import cycles.</p>
+        <h3>M0 · Conformance suite</h3>
+        <p>Run <code>npm run test:conformance</code> in a checkout to check compiler outcomes. Pending cases are reported separately.</p>
       </div>
       <div class="status-card">
-        <span class="status progress">In progress</span>
-        <h3>Nested modules and architecture diffs</h3>
-        <p>Private inner modules, declared dependencies with <code>uses</code>, catch-all fan-in warnings and <code>cork arch diff</code>. Open as a pull request, not yet merged, and has not passed review.</p>
+        <span class="status available">Available today</span>
+        <h3>M1 · Nested modules and architecture diffs</h3>
+        <p>Keep inner modules private, declare dependencies with <code>uses</code> and compare revisions with <code>cork arch diff</code>. <a class="under" href="docs/modules.html#what-to-review-by-hand">Check the diff limits</a>.</p>
+      </div>
+      <div class="status-card">
+        <span class="status available">Available today</span>
+        <h3>M2 · Owned tables</h3>
+        <p>Give one module write access and let it publish read-only views. The owner declares transactions across its own tables and runs migrations.</p>
+      </div>
+      <div class="status-card">
+        <span class="status available">Available today</span>
+        <h3>M3 · To-do proof app</h3>
+        <p>Compare a <a class="under" href="docs/examples.html">working to-do CLI</a> with strict TypeScript. Try adding a cycle, importing a private helper or writing outside the owner.</p>
+      </div>
+      <div class="status-card">
+        <span class="status available">Available today</span>
+        <h3>M4 · Narrow capabilities and currency-typed money</h3>
+        <p>Limit the services an export can use. Use <code>Money</code> to keep currencies distinct and convert amounts explicitly.</p>
       </div>
       <div class="status-card">
         <span class="status planned">Planned</span>
-        <h3>Table ownership and protected money</h3>
-        <p><code>owns table</code> and read-only views, currency-typed <code>Money(Currency)</code>, narrow capabilities on exports, and generated module cards.</p>
+        <h3>M5 · Module cards</h3>
+        <p>The proposed <code>cork card</code> would summarise a module’s interface, owned data, dependencies and capabilities.</p>
       </div>
     </div>
     <a id="cta-docs" class="under" href="docs/roadmap.html">See the full roadmap</a>
@@ -96,19 +115,40 @@ export function home(version,total) {
   <section class="frame promises">
     <div class="eyebrow"><i></i>The thesis</div>
     <h2>Architecture should be part of what a program means.</h2>
-    <p class="measure">A rule about meaning cannot be gamed the way a count or a convention can.</p>
+    <p class="measure">A payment function can require an approval value. The checker then asks every caller to supply one.</p>
     <div class="contract" aria-label="Future signature for paying a refund">
       <code>pay : ApprovedRefund -&gt; Receipt</code>
       <code>needs PaymentProvider</code>
       <code>fails ProviderError</code>
     </div>
-    <p class="sketch">Design sketch. <code>ApprovedRefund</code> is an opaque type today; the module-ownership parts that keep only billing able to construct it are planned.</p>
+    <p class="sketch">Design sketch. Billing can export an opaque <code>ApprovedRefund</code> and keep its record fields private.</p>
     <div class="explain">
-      <div><h3>Boundaries <span class="status partial">Partly today</span></h3><p>Explicit exports and flat import-cycle rejection ship today. Nested modules, declared dependencies and architecture diffs are in progress.</p></div>
-      <div><h3>Ownership <span class="status planned">Planned</span></h3><p>One module owns each table. Others read only through views the owner publishes, and cross-module writes name the owner.</p></div>
-      <div><h3>Protected decisions <span class="status available">Opaque today</span></h3><p>Paying a refund requires an <code>ApprovedRefund</code> only the billing module can construct. No shortcut compiles.</p></div>
+      <div><h3>Boundaries <span class="status available">Available today</span></h3><p>Explicit exports, private inner modules and declared dependencies limit imports. The checker rejects cycles across nested modules.</p></div>
+      <div><h3>Ownership <span class="status available">Available today</span></h3><p>One module owns each table. Other modules can read through views the owner publishes. A rejected write names the owner.</p></div>
+      <div><h3>Protected decisions <span class="status available">Opaque types today</span></h3><p>Direct record construction outside billing fails. A caller can still construct an opaque record by <a class="under" href="https://github.com/CSTMR-AI/cork/issues/9">decoding an error payload</a>.</p></div>
     </div>
     <a class="under" href="docs/why-cork.html">Read the full argument</a>
+  </section>
+  <section id="evolution" class="frame split evolution">
+    <div class="pitch">
+      <div class="eyebrow"><i></i>How Cork evolves</div>
+      <h2>One report. One fix.<br>Same callback.</h2>
+      <p>With <code>cork feedback</code>, developers and coding agents can record what worked, what failed and how they fixed it. Collection is opt-in and local. You review what leaves your machine.</p>
+      <p>Maintainers reproduce the problem and try the smallest fix first. Sometimes a better example is enough. A change that breaks a protected program or alters its behaviour blocks a compatible release.</p>
+      <div class="choices">
+        <a class="under" href="docs/feedback.html">Record feedback locally</a>
+        <a class="under" href="docs/stability.html#executable-gates">See the compatibility checks</a>
+      </div>
+    </div>
+    <article class="cycle">
+      <div class="eyebrow">Improvement cycle 01</div>
+      <h3>The callback that passed the build</h3>
+      <ol>
+        <li><strong>Reported in an application</strong><p>A JavaScript callback named <code>decode</code> compiled and ran. Fresh verification rejected it as a duplicate.</p></li>
+        <li><strong>Reproduced in one module</strong><p>The verifier confused the callback with a built-in operation. Cork now checks the two separately. The app keeps <code>decode</code>.</p></li>
+        <li><strong>Kept as a regression test</strong><p>The test checks that the callback works and that Cork still rejects a genuine duplicate.</p></li>
+      </ol>
+    </article>
   </section>
   <section class="band">
     <div class="frame split adopt">

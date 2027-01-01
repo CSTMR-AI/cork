@@ -21,6 +21,7 @@ Save as `Tags.crk` and run `cork verify Tags.crk`. Inspect `cork show Dict.frequ
 
 | Module | What to use it for | Details |
 |---|---|---|
+| [Trace](Trace.crk) | Check event order, forbidden operations and exactly-once counts in provider snapshots | Pass a list of values supporting Eq. Use list equality for an exact trace. |
 | [Text](Text.crk) | Unicode casing, NFC and NFKD, literal replacement, split and join, categories, searching | Scalar offsets start at zero. End offsets are exclusive. Negative slice indices count from the end. Combining sequences and emoji clusters can span multiple scalars. Case mappings are locale independent. `digits` keeps ASCII digits. |
 | [List](List.crk) | Indexing, ranges, batches, partitions, scanning, reduction, fallible traversal | `range` excludes the upper bound. `chunks` returns an empty list for nonpositive size. `sequence` preserves the first error. `unique_by` requires Eq and compares against earlier keys. Use Set for ordered keys in large collections. |
 | [Maybe](Maybe.crk) | Optional values, lazy fallbacks, combining two inputs, conversion to Result | Supply a zero-argument function for deferred work. Use `default_to` when already holding the fallback. |
@@ -28,6 +29,7 @@ Save as `Tags.crk` and run `cork verify Tags.crk`. Inspect `cork show Dict.frequ
 | [Dict](Dict.crk) | Keyed data, grouping, frequency counts, updating or merging | Persistent AVL tree with logarithmic lookup, insertion and removal, constant-time size and ascending iteration. Last binding wins. `update` can remove a key by returning None. `same` compares bindings. |
 | [Set](Set.crk) | Membership, union, intersection, difference, subsets | Persistent ordered set. Use `same` to compare contents and `to_list` for ascending values. |
 | [Number](Number.crk) | Exact cents, decimal ratios, mean, median, rounding, integer powers, gcd, lcm | Round ties to even. `percent` takes part and total, returning None on a zero total. Parse Float only when binary rounding is appropriate. |
+| [Money](Money.crk) | Currency-safe arithmetic, comparisons and conversion | Amounts count exact minor units. `rate` requires a positive numerator and denominator. `convert` rounds ties to the nearest even minor unit. |
 | [Date](Date.crk) | ISO calendar dates, day and month arithmetic, UTC milliseconds | Gregorian years 0001–9999. Strict YYYY-MM-DD. Missing days clamp to month end in month arithmetic. Monday is 1. Time zones and clock reads belong to the host. |
 | [Csv](Csv.crk) | Comma-delimited text with quotes, embedded newlines and optional final newline | Parse returns a Result with a zero-based scalar offset on malformed input. A row with no fields encodes as one empty field. Preserve input text verbatim inside quotes. Quoting alone cannot prevent spreadsheet formula evaluation. |
 | [Json](Json.crk) | Ordinary JSON with exact numbers and typed field readers | Scalars, arrays and ordered object entries. Explicit errors for syntax, missing data and type mismatches. |

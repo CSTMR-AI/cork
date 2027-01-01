@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { context } from './context.mjs'
 import { check } from './check.mjs'
-import { standardDirectory } from './modules.mjs'
+import { resolveName, standardDirectory } from './modules.mjs'
 import { parse } from './parser.mjs'
 import { show, accept, instantiate, substitute } from './types.mjs'
 import { catalog, describe, location, overview } from './catalog.mjs'
@@ -15,15 +15,15 @@ function matches(actual,wanted) {
 
 // The parser sees source spellings, while signatures carry linker keys. Resolve
 // the user's type in entry scope before unification, including nested types.
-function search(target,{aliases,rows},scope) {
+function search(target,{aliases,rows},scope = new Map()) {
   const declarations = parse('candidate : '+target)
   if (declarations.length !== 1) throw new SyntaxError('expected one type signature')
   const [wanted] = declarations
   function resolve(id,space) {
-    if (id.startsWith('Prelude.')) return id.slice(8)
+    const {entry,prelude} = resolveName(scope,space,id)
+    if (entry) return entry.key
+    if (prelude) return prelude
     if (id.includes('.')) return aliases.get(id) ?? id
-    const local = scope?.get(space+':'+id)
-    if (local) return local.key
     const choices = [...aliases].filter(([key])=>key.endsWith('.'+id) && !key.startsWith('Prelude.'))
     if (choices.length > 1) throw new SyntaxError('ambiguous '+id+'. Use '+choices.map(([key])=>key).join(' or '))
     return choices[0]?.[1] ?? id

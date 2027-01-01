@@ -52,7 +52,17 @@ From the root of the checkout, inspect the exact archive built above. These comm
 
 ~~~sh
 npm whoami --registry=https://registry.npmjs.org
-npm publish ./release/cork-0.1.0-preview.2/cstmr-ai-cork-0.1.0-preview.2.tgz --dry-run --ignore-scripts --access public --tag next --registry=https://registry.npmjs.org
+npm publish ./release/cork-0.2.0-preview.3/cstmr-ai-cork-0.2.0-preview.3.tgz --dry-run --ignore-scripts --access public --tag next --registry=https://registry.npmjs.org
 ~~~
 
 A dry run checks the package contents and metadata. It cannot establish scope ownership or reserve a name. The first successful publish registers the package. Use the `next` tag for previews and verify the exact version from a clean install before documenting any registry install command. Keep using the archive instructions until that succeeds. VS Code Marketplace publisher access is separate.
+
+## Compatibility sign-off
+
+Follow the [Stability Charter](docs/stability.md). Review new assessments, verify
+each regression and retain the JSON output of `node scripts/stability/check.mjs`
+beside the release record. Review every addition and stop for any unexplained
+difference. Verify against supported application pins in authorised environments.
+Record unavailable comparisons and remaining risks. Confirm rollback before
+recommending adoption. Do not publish private reports or package the evaluation
+workspace. A successful local pack never grants publication approval.

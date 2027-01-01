@@ -1,0 +1,10 @@
+[
+  {
+    "class": "B",
+    "impact": "Conformance expected-fail cases now classify rejection by the compiler's structured JSON diagnostic codes instead of matching stderr text. Crashes, missing structured diagnostics and undeclared codes are reported as runner errors.",
+    "evidence": "Injected TypeError messages that happened to match the old text patterns were counted as expected missing guarantees, hiding compiler crashes.",
+    "migration": "No application source or manifest changes are required. Expected-fail case authors declare diagnosticCodes and exitCode on each case.",
+    "rollback": "Restore the previous conformance helper and case call sites; compiler and runtime behaviour stay unchanged.",
+    "regression": "conformance/conformance.test.mjs"
+  }
+]

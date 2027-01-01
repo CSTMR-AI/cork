@@ -64,8 +64,10 @@ export function learn([command,...args],output) {
         '  cork hole name FILE            infer the type of ?name before filling it',
         '  cork check --suggest --json    inspect errors without running adapters',
         '  cork verify --changed --cases 20  select affected checks during local edits',
+        '  cork learn feedback            optional local evidence collection',
         '  cork watch [check|build|verify]   repeat on save',
         '  cork verify --all --fresh      final ordinary checks',
+        '  cork verify --summary          distinguish authored, library and generated checks',
         '  cork build                     emit JS and .d.ts files',
         '',
         examples[0].source.trimEnd(),
@@ -110,7 +112,8 @@ export function projectText(result) {
     if (m.imports.length) lines.push('  imports '+m.imports.join(', '))
     if (m.services.length) lines.push('  services '+m.services.join(', '))
     if (m.adapters.length) lines.push('  foreign '+[...new Set(m.adapters.map(a=>a.specifier))].join(', '))
-    if (m.exports.length) lines.push('  exports '+m.exports.map(f=>f.name.slice(m.name.length+1)).join(', '))
+    if (m.exports.length) lines.push('  exports '+m.exports.map(f=>f.name.slice(m.name.length+1)+
+      (f.capabilities ? ' needs ('+f.capabilities.join(', ')+')' : '')).join(', '))
     lines.push('  checks '+m.checks.length)
   }
   lines.push('', 'Use cork show Module.name or cork explore --json for details. Counts describe source, not executed coverage.')

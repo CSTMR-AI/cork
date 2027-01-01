@@ -3,7 +3,7 @@ name: cork-language
 description: Write, check, run and verify .crk source modules with the Cork compiler for Node.js.
 ---
 
-# Cork agent guide · version 8
+# Cork agent guide · version 10
 
 This guide targets draft 3 of [the specification](SPEC.md). Use `cork` or the compatible `crk` command. Work from the repository root using Node.js 24. The compiler needs no npm install. Only projects importing external packages need those packages available to Node.
 
@@ -11,9 +11,11 @@ This guide targets draft 3 of [the specification](SPEC.md). Use `cork` or the co
 
 Use `cork learn prompts` to list [starter prompts](../docs/prompts.md) or `cork learn prompt first` for the first task. The npm package named `cork` is unrelated. Use the local compiler or the `@cstmr-ai/cork` archive.
 
-Run `cork learn` for a short introduction or `cork learn effects` for a focused section. Before guessing a command, use `cork help --json` for the index and `cork help build --json` for one command's usage, options, examples and execution scope. In this repository use `./lang/cork`. In an installed project use the local npm binary. Start with `cork init DIR` for a standalone program, `--template library` for a JS client or `--template host` for a TypeScript client. `--agent` adds a short AGENTS.md. Check the local compiler, configured paths and previous build with `cork doctor`. Find reusable operations with `cork library`, `cork library Text`, `cork show Text.words --library` or `cork search "Text -> Bool" --library`. Inside a project, `cork explore` lists its modules, entry points, services, exports and declared checks. Use `cork explore --json` for signatures and static callers.
+Run `cork learn` for a short introduction or `cork learn effects` for a focused section. Before guessing a command, use `cork help --json` for the index and `cork help build --json` for one command's usage, options, examples and execution scope. In this repository use `./lang/cork`. In an installed project use the local npm binary. Start with `cork init DIR` for a standalone program, `--template library` for a JS client or `--template host` for a TypeScript client. `--agent` adds a short AGENTS.md. Check the local compiler, configured paths and previous build with `cork doctor`. Find reusable operations with `cork library`, `cork library Text`, `cork show Text.words --library` or `cork search "Text -> Bool" --library`. Inside a project, `cork explore` lists its modules, entry points, services, exports and declared checks. Use `cork explore --json` for signatures and static callers. Use `cork arch diff --base REF` to compare a project's modules, exports and dependencies with a git ref. Review the [known diff limits](../docs/modules.md#what-to-review-by-hand).
 
 Run `cork check --suggest --json` after a change. `cork watch` repeats the check when you save. Inspect style drift with `cork format --check`, then use `cork format FILE --write` for a file you are editing. Check the revision before applying an edit. Offsets are half-open UTF-8 byte ranges in the diagnostic file. Treat adding a service or failure as a public API decision and recheck callers. Use `cork build` at the project root to generate all modules together. See the [manifest reference](README.md#build-a-project).
+
+Nested modules use the same file stem as their parent and are addressed by dotted names such as `Billing.Refunds`. List an inner module in the parent header to export it; an unlisted inner module stays private. Declare allowed dependencies with `uses A, B.C`, then import each dependency behind its qualifier. A project check warns about a high fan-in module but still exits zero.
 
 ```sh
 ./lang/cork run lang/examples/first.crk
@@ -31,6 +33,14 @@ Run prints 42 for the first program. Check reads the complete import graph and r
 5. Verify fresh and inspect any surviving mutations. State which adapters and clock were used. A simulated test cannot establish that a real external service works.
 
 For coordinated changes, send `{"drafts":[{"file":"src/Main.crk","revision":"...","edits":[{"match":"n * 2","text":"n + n"}]}]}` to `crk_check` or `cork check --drafts - --json` on stdin. Replace the dots with the saved `focus.revision` for each file. Use an exact, unique phrase including enough context. All edits refer to the original file. A draft can also give a complete `source` in place of `edits`. All callers see the same proposal without saving anything. See [compact drafts](agent/README.md#send-only-the-changing-text).
+
+For an authorised study, run `cork learn feedback`. Use one anonymous
+session per agent, worktree and task. Record friction, workarounds,
+host dependencies, prevented defects and successful patterns with
+`cork feedback record --json`. Report intended behaviour separately
+from compiler and test success. Keep customer data, private source
+and credentials out. Inspect, stop and review a local export. Never
+send it automatically.
 
 ## Find a declaration instead of guessing its spelling
 
@@ -188,6 +198,8 @@ Use transparent records and sums when structural behaviour is appropriate. For a
 
 ## Services, cancellation and resource safety
 
+Declare `owns table refunds` in the writing module and export `publishes view refunds_view` for readers. Use `needs Database` for `refunds.write(id, amount)` and `refunds_view.read(id)`. Declare `transaction record(refunds)` before using `transaction record do … end`. Test both commit and rollback with the [simulated store](../docs/services.md#give-one-module-permission-to-write). Only the owner can declare migrations and call `refunds.migrate()`.
+
 Read [stock.crk](examples/stock.crk) for a complete stateful contract and rollback example. Read [Orders.crk](examples/shop/Orders.crk) for payment errors, simulated charge history and failure expectations.
 
 * A service declares method signatures. A provider supplies equations for all its methods. List the provider's own dependencies. A with binding supplies the service and preserves its typed errors. Resolve the whole supply together. Duplicate entries, cycles and shadowing an enclosing supply are errors.
@@ -234,6 +246,10 @@ Only build trusted adapters. The build loads JavaScript to check callable named 
 Sample 6's checked fixture uses a temporary local JavaScript adapter. It exercises interoperability but makes no live payment. A provider written entirely in Cork cannot test the JavaScript boundary. Run real integration checks only against the intended, authorized service.
 
 ## Interpret evidence
+
+Keep the pinned compiler and host contract. Use closed variants for finite commands and exhaustive host dispatch. Validate external IDs into distinct opaque types. Check actual ownership separately. After a wait, recheck permission and ownership at the point of action. Use an atomic conditional claim where another worker can race the check.
+
+Record service calls in provider state. Use `Trace.in_order`, `Trace.excludes` and `Trace.exactly_once` on snapshots. Test a competing claim, withdrawal, timeout and failures before and after the write. Check the resulting state and failure class. Run `cork verify --summary --all --fresh` and independent behaviour tests. Keep generated laws, examples, skips and parity results separate.
 
 Passed applies to an example. Exhaustive covers the known finite product within the enumeration cutoff. Sampled means the accepted target was reached. Default sampling requests 1,000 accepted cases within 10,000 draws. Failed includes a counterexample. Incomplete, Timed out and Crashed block a clean result. Not covered is a warning. Inspect uncovered providers even when the exit code is zero.
 

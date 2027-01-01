@@ -1,0 +1,10 @@
+[
+  {
+    "class": "A",
+    "impact": "Add diagnostic reproductions, page-specific GitHub links and navigation without changing command or editor output.",
+    "evidence": "A missing service previously required finding a troubleshooting topic by hand. Searching for MISSING_EFFECT now leads to a checked example and repair.",
+    "migration": "Keep the compiler pin and use the matching documentation bundle.",
+    "rollback": "Restore the previous site bundle.",
+    "regression": "site/test.mjs"
+  }
+]

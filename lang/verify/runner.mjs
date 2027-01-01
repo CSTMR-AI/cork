@@ -1,3 +1,5 @@
+import { standardDirectory } from '../checker/modules.mjs'
+import { origin } from './summary.mjs'
 import { identities } from './identity.mjs'
 import { mkdtempSync,rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -9,7 +11,7 @@ import { plan } from './laws.mjs'
 import { inputs } from './inputs.mjs'
 import { runCheck } from './cases.mjs'
 
-export const defaults = {paths:[],seed:1,cases:1000,draws:10000,shrinks:500,maxFrames:1000000,integration:false}
+export const defaults = {paths:[],seed:1,cases:1000,draws:10000,shrinks:500,maxFrames:1000000,integration:false,allChecks:false}
 const version = 'crk-verify-2'
 const blocking = new Set(['Failed','Incomplete','Crashed','Timed out'])
 const digest = text => createHash('sha256').update(text).digest('hex')
@@ -40,13 +42,20 @@ export async function verify(file,options = {},progress = () => {},directory) {
       if (!sourcesByFile.has(path)) throw new Error('import changed during verification: '+path)
       return sourcesByFile.get(path)
     })
-    const {path,tree,sources,display,owners,sites} = build(file,{out,verify:true,paths:config.paths,readSource})
+    const {path,tree,sources,display,owners,sites,paths} = build(file,{out,verify:true,paths:config.paths,readSource})
     const revision = digest(JSON.stringify(sources))
     if (replay && revision !== replay.revision) throw new Error('source revision mismatch')
-    const module = await import(pathToFileURL(path))
-    if (config.integration) await module.__load()
+    const chunkPaths = config.allChecks ? paths : [path]
+    const chunks = await Promise.all(chunkPaths.map(p => import(pathToFileURL(p).href+'?verify='+encodeURIComponent(file))))
+    const module = chunks[chunkPaths.indexOf(path)] || chunks[0]
+    if (config.integration) {
+      if (config.allChecks) await Promise.all(chunks.map(m => m.__load()))
+      else await module.__load()
+    }
     const data = tree.filter(x => x.kind === 'data' || x.kind === 'error')
-    const bundle = {...module,tree,data,sites}
+    const checkFns = config.allChecks ? chunks.flatMap(m => m.checks || []) : module.checks
+    const definitionMap = config.allChecks ? Object.assign(module.definitions,...chunks.map(m => m.definitions)) : module.definitions
+    const bundle = {...module,tree,data,sites,checks:checkFns,definitions:definitionMap}
     const gen = inputs(bundle,config)
     const jobs = plan(bundle,config,gen)
     if (replay && !jobs[replay.index]) throw new Error('missing replay check')
@@ -95,6 +104,7 @@ export async function verify(file,options = {},progress = () => {},directory) {
         const origin = display(id)
         return origin.startsWith(sources.at(-1)[0]+'.') ? origin.split('.')[1] : origin
       })
+      result.origin = origin(job,standardDirectory)
       progress({result})
       checks.push(result)
     }

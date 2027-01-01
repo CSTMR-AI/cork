@@ -61,7 +61,7 @@ test "Text.tokens" do
   expect Text.tokens(":a::b:", c -> c == ":") == ["a", "b"]
 end
 
-# Strip Unicode whitespace from both ends of a string, including nonbreaking spaces.
+# Strip ECMAScript whitespace and line terminators from both ends of a string.
 test "Text.trim" do
   expect Text.trim("\u{a0}a b ") == "a b"
 end
@@ -121,14 +121,16 @@ test "Text.lines" do
   expect Text.lines("A\r\nB\n") == ["A", "B", ""]
 end
 
-# Split a string on Unicode whitespace and skip empty words.
+# Split a string on ECMAScript whitespace and line terminators and skip empty words.
 test "Text.words" do
   expect Text.words(" tea\tpie\u{a0}cake ") == ["tea", "pie", "cake"]
 end
 
-# Check for empty text or only Unicode whitespace.
+# Check whether text is empty or contains only ECMAScript whitespace and line terminators.
 test "Text.is_blank" do
   expect Text.is_blank(" \n\t")
+  expect not Text.is_blank("\u{85}")
+  expect Text.is_blank("\u{feff}")
 end
 
 # Check for exactly one ASCII digit from 0 to 9.

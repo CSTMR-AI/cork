@@ -5,6 +5,7 @@ import { readFileSync, statSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { isDeepStrictEqual } from 'node:util'
 import { check, checkPrelude } from './check.mjs'
+import { checkJSON } from './resolved.mjs'
 import { format } from './format.mjs'
 import { sourceTree, printSource } from './parser.mjs'
 import { printChecked } from './print.mjs'
@@ -56,6 +57,7 @@ export function main(argv, output = console) {
   for (const file of files) {
     try {
       const source = readFileSync(file, 'utf8')
+      if (command === 'check') output.feedback?.source(source)
       if (command === 'format') {
         output.log(format(source).replace(/\n$/,''))
         continue
@@ -76,7 +78,7 @@ export function main(argv, output = console) {
         const again = check(printed,{filename:file,paths:settings.paths,tree:true})
         if (!isDeepStrictEqual(again.tree,report.tree)) throw new Error('checked tree round trip failed')
         output.log(printed.replace(/\n$/,''))
-      } else output.log(JSON.stringify({ file, ...report }, null, 2))
+      } else output.log(checkJSON({ file, ...report }))
     } catch (err) {
       if (!(err instanceof SyntaxError || err.code)) throw err
       output.error((err.file || file) + ':' + err.message,err)

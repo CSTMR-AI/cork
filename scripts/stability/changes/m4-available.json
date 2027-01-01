@@ -1,0 +1,13 @@
+[
+  {
+    "class": "A",
+    "decision_sections": [],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "Update M4 documentation, the Money index and the CAPABILITY_EXCEEDED example. Compiler behaviour and public contracts are unchanged.",
+    "evidence": "The homepage and roadmap previously marked M4 as in review. Both now show it as available in the development build, with M5 still planned.",
+    "migration": "No migration is needed. Keep existing compiler pins.",
+    "rollback": "Restore the previous site and documentation from the pinned revision.",
+    "regression": "site/test.mjs checks milestone badges against the roadmap and verifies the library reference."
+  }
+]

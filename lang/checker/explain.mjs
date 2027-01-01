@@ -28,7 +28,7 @@ const hints = [
   [/unknown or private/,'PRIVATE_NAME',()=> 'Check the defining module’s export list. Use T(..) to expose its representation.'],
   [/cannot find module/,'MODULE_NOT_FOUND',()=> 'Check the filename, letter case and module paths in crk.json.'],
   [/expected callable with/,'CALL_ARITY',()=> 'Use cork show to check the parameter count. A pipeline supplies its first argument.'],
-  [/expected preceding signature/,'MISSING_SIGNATURE',()=> 'Add a type signature immediately above the first equation.'],
+  [/expected preceding signature/,'MISSING_SIGNATURE',()=> 'Add a type signature immediately above the first equation. For example, double : Int -> Int before double(x) = x + x. Choose types that match your contract.'],
   [/expected unique record/,'AMBIGUOUS_RECORD',()=> 'Give the record a specific type using a typed binding.'],
   [/ambiguous type/,'AMBIGUOUS_TYPE',()=> 'Annotate a binding or the surrounding result to determine the type.'],
   [/non-exhaustive|missing pattern/,'NON_EXHAUSTIVE',()=> 'Cover the remaining constructors or input shapes.'],

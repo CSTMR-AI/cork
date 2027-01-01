@@ -116,6 +116,16 @@ footer{border-top:1px solid var(--rule)}
 .explain p{max-width:34ch;margin-top:9px}
 .promises>.under{margin-left:33px}
 .adopt{grid-template-columns:1fr .84fr}
+.evolution{border-top:1px solid var(--rule)}
+.cycle{padding:clamp(22px,3vw,46px);background:var(--subtle);border-radius:18px}
+.cycle h3{font-size:clamp(26px,2.4vw,36px)}
+.cycle ol{list-style:none;padding:0;margin-top:28px}
+.cycle li{position:relative;padding:0 0 22px 27px}
+.cycle li:last-child{padding-bottom:0}
+.cycle li:not(:last-child)::before{content:"";position:absolute;top:14px;left:5px;height:100%;border-left:2px solid var(--line)}
+.cycle li::after{content:"";position:absolute;left:0;top:8px;width:12px;height:12px;border-radius:50%;background:var(--orange)}
+.cycle p{margin-top:4px;line-height:1.5}
+.cycle code{background:var(--paper)}
 .adopt .pitch{grid-column:2;grid-row:1}
 .tabs{padding-bottom:11px;gap:16px;margin-bottom:5px}
 .tabs button{padding:4px 5px 6px;font:580 15px var(--mono);border-bottom:2px solid transparent;color:var(--sub)}
@@ -142,7 +152,6 @@ summary::-webkit-details-marker{display:none}
 .status.available{color:var(--positive);background:#e2f4ec;border:1px solid currentColor}
 .status.progress{color:var(--accent);background:var(--active);border:1px solid currentColor}
 .status.planned{color:var(--sub);background:var(--subtle);border:1px dashed var(--line)}
-.status.partial{color:var(--positive);background:var(--subtle);border:1px dashed currentColor}
 [data-theme=dark] .status.available{background:#14352b}
 [data-theme=dark] .status.progress{background:#3d241b}
 [data-theme=dark] .status.planned{background:#2c2b28}
@@ -193,9 +202,12 @@ summary::-webkit-details-marker{display:none}
 .toc b{margin-left:14px;margin-bottom:10px}
 .toc a{font-size:14px;border-left:1px solid var(--rule);border-radius:0;padding:6px 8px 6px 14px}
 .toc a[aria-current],.toc a:hover{border-color:var(--sketch);color:var(--accent);box-shadow:inset 1px 0 var(--sketch)}
+.page-feedback{display:flex;flex-wrap:wrap;gap:8px 24px;font-size:15px;border-top:1px solid var(--rule);padding-top:20px}
 .prose{padding:40px 0 100px;color:var(--body);font-size:17px;line-height:1.73;overflow-wrap:anywhere;min-width:0}
 .prose h1,.prose h2,.prose h3,.prose h4,.prose strong,.prose b{color:var(--ink)}
 .crumb{font-weight:550;font-size:14px;gap:8px;color:var(--sub);margin-bottom:19px}
+.languages{font-size:15px;margin-bottom:19px}
+.prose .languages a[aria-current]{color:var(--ink);font-weight:750;text-decoration:none}
 .crumb .icon{width:14px;height:14px}
 .crumb a:hover{color:var(--accent)}
 .prose h1{font-size:clamp(43px,4vw,63px);line-height:1.055;letter-spacing:-.036em;margin-bottom:19px}

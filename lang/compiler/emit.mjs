@@ -63,9 +63,8 @@ export function emitDefinitions(items, library = false, verify = false, scope = 
       const vars = operation ? [] : requirements.get(x.id)
       return 'R.select('+global+',$env,'+q(x.id)+','+q(keys)+','+q(vars || [])+','+operation+','+q(x.proofs.map(p=>p.type))+')'
     }
-    if (x.id.startsWith('state.')) return '$cell['+q(x.id.slice(6))+']'
-    if (x.id.includes('.') && !['Clock','Console'].includes(x.id.split('.')[0]))
-      return '$env.providers.get('+q(x.id)+')'
+    if (x.stateMethod) return '$cell['+q(x.stateMethod)+']'
+    if (x.providerMethod) return '$env.providers.get('+q(x.id)+')'
     const name = global+'['+q(x.id)+']'
     return constants.has(x.id) ? '(yield* '+name+'($env))' : name
   }
@@ -117,7 +116,17 @@ export function emitDefinitions(items, library = false, verify = false, scope = 
         const inequality = x.value.op === '!=' ? x.value.left.inferred : null
         return '(yield* R.claim($env,'+q(mode)+','+thunk(expr(x.value,false,mode==='true'))+','+pattern+','+q(inequality)+'))'
       }
+      case 'transaction': {
+        const body = gen('return '+e(x.body),'$env')
+        return '(yield* R.transaction($env,'+q(x.keys)+','+body+'))'
+      }
       case 'call': {
+        if (x.storage) {
+          const {op,key,row} = x.storage
+          if (op === 'migrate') return '(yield* R.migrate($env,'+q(key)+',$g['+q('#migrations:'+key)+']))'
+          if (op === 'read') return 'R.readRow($env,'+q(key)+','+q(row)+','+e(x.args[0])+')'
+          return 'R.writeRow($env,'+q(key)+','+x.args.map(e).join(',')+')'
+        }
         if (verify && x.callee.id === 'snapshot') {
           const id = x.args[0].id
           return id === 'Console' ? '$env.report.console.slice()' :
@@ -183,6 +192,10 @@ export function emitDefinitions(items, library = false, verify = false, scope = 
       const code = c.args.length ? gen('return R.tag('+q(c.id)+',...args)','_,...args') : 'R.tag('+q(c.id)+')'
       lines.push(mark(c)+global+'['+q(c.id)+']='+code+';')
     }
+    if (d.kind === 'migration') {
+      const name = q('#migrations:'+d.keys[0])
+      lines.push(mark(d)+'($g['+name+']??=[]).push('+gen('return '+expr(d.body),'$env')+');')
+    }
     if (d.kind === 'impl') for (const [name,eqs] of group(d.methods))
       lines.push(global+'['+q(d.id+'/'+d.target+'/'+name)+']='+definition(eqs)+';')
     if (d.kind === 'provider') {
@@ -200,18 +213,19 @@ export function emitDefinitions(items, library = false, verify = false, scope = 
     else lines.push(name+'='+definition(eqs)+';')
   }
   if (verify) {
-    const add = (d,bindings = [],target = '') => {
+    const add = (d,bindings = [],target = '',key = '') => {
       const params = ['$env',...(d.params || []).map(p => local(p.id))].join(',')
       const before = bindings.map(b => 'yield* $providers['+q(b.provider)+']($env);').join('')
       const filter = d.filter ? 'if(!('+expr(d.filter)+'))return false;' : ''
       const body = before+filter+expr(d.body)+';return true;'
-      lines.push('checks.push({target:'+q(target)+',fn:'+gen(body,params)+'});')
+      lines.push('checks.push({key:'+q(key)+',target:'+q(target)+',fn:'+gen(body,params)+'});')
     }
     for (const d of items) {
-      if (d.kind === 'test' || d.kind === 'law') add(d,d.bindings)
+      if (d.kind === 'test' || d.kind === 'law') add(d,d.bindings,'',String(d.checkIndex))
       if (d.kind === 'contract' || d.kind === 'impl') {
         const owner = scope.find(i => i.kind === (d.kind === 'impl' ? 'interface' : 'service') && i.id === d.id)
-        for (const law of owner?.methods || []) if (law.kind === 'law') add(law,d.bindings,d.target || d.id)
+        for (const [lawIndex,law] of (owner?.methods || []).entries())
+          if (law.kind === 'law') add(law,d.bindings,d.target || d.id,String(d.checkIndex)+':'+lawIndex)
       }
     }
   }

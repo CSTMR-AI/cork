@@ -7,6 +7,12 @@ import { fingerprint } from '../verify/identity.mjs'
 import { describeAdapter } from './imports.mjs'
 
 // Shared by code generation and the read-only interop report.
+export function publicExports(m) {
+  if (!m.visible) return new Map()
+  const entries = m.header ? m.header.entries : [{id:'main'}]
+  return new Map(entries.map(e=>[e.needs ? m.exports.get('value:'+e.id).key : m.key(e.id),e.id]))
+}
+
 export function exclusion(d,hidden) {
   if (d.type.name !== 'Fn') return 'value binding. Export a zero-argument function to read it'
   if (d.type.params?.some(p=>p.block)) return 'block parameters remain in Cork'
@@ -28,8 +34,8 @@ export function interopReport(graphs,revision) {
   for (const graph of graphs) for (const m of graph.order) {
     if (modules.has(m.name)) continue
     const functions = [], adapters = [], codecs = [], providers = []
-    const exported = new Map((m.header ? m.header.entries : [{id:'main'}]).map(e=>[m.key(e.id),e.id]))
-    for (const d of m.items) {
+    const exported = publicExports(m)
+    for (const d of [...m.decls,...m.reexports.map(item=>item.d)]) {
       if (d.kind === 'foreign') {
         const {specifier,host,methods} = describeAdapter(d,graph.origins)
         adapters.push({specifier,host,methods:methods.map(row=>({
@@ -42,7 +48,7 @@ export function interopReport(graphs,revision) {
       if (['data','error'].includes(d.kind) && !graph.hidden.has(d.id) && !d.vars?.length)
         codecs.push({name,encode:'encode'+name,decode:'decode'+name,
           helpers:['from','tryFrom',...(d.kind === 'error' ? ['create'] : d.constructors?.length ? ['match'] : [])],
-          constructors:(d.constructors || []).map(c=>graph.origins.get(c.id).split('.')[1])})
+          constructors:(d.constructors || []).map(c=>graph.origins.get(c.id).split('.').at(-1))})
       if (d.kind === 'sig') {
         const reason = exclusion(d,graph.hidden)
         const mode = reason ? 'Cork only' : d.needs.length ? 'application' : d.fails.length ? 'Result' : 'pure'
@@ -85,6 +91,7 @@ export function interopText(result) {
   for (const m of result.modules) {
     lines.push(m.name+' · '+m.file)
     for (const f of m.functions) lines.push('  '+f.mode.padEnd(12)+f.name+' : '+f.signature.type+
+      (f.signature.capabilities ? ' · export needs ('+f.signature.capabilities.join(', ')+')' : '')+
       (f.reason ? ' · '+f.reason : ''))
     for (const p of m.providers) lines.push('  provider    '+p.name+' for '+p.service)
     for (const c of m.codecs) {
@@ -115,7 +122,10 @@ export function interop(args,output) {
       const source = readFileSync(file,'utf8')
       const {graph} = check(source,{filename:file,paths:config.paths,graph:true})
       result = interopReport([graph],fingerprint(graph.order.map(m=>[m.name,m.text])))
-      if (stub) result.stub = template(result.modules.at(-1),stub,out || config.out)
+      if (stub) {
+        const root = result.modules.find(m=>m.name === graph.root.name)
+        result.stub = template(root,stub,out || config.out)
+      }
     } else {
       if (stub) throw new Error('specify the declaring .crk file for --stub')
       const data = plan(project(file,{paths}))

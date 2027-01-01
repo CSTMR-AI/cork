@@ -8,6 +8,7 @@ import { chromium } from 'playwright-core'
 import axe from 'axe-core'
 import { buildSite, out } from './build.mjs'
 import { server } from './server.mjs'
+import { counterServer } from '../examples/recipes/browser.mjs'
 import { optimize } from './mida.mjs'
 import { guides } from './pages.mjs'
 
@@ -168,6 +169,15 @@ try {
     await page.waitForURL('**/docs/getting-started.html')
     await size(page)
     if (full) await inspect(page,'Guide')
+    await $('main nav a[hreflang="es"]').click()
+    await page.waitForURL('**/docs/getting-started-es.html')
+    assert.equal(await $('main [lang="es"] h1').textContent(),'Primeros pasos')
+    assert.equal(await $('main .page-feedback a').count(),2)
+    assert.equal(await $('main .edit').first().getAttribute('href'),'../playground.html#Prueba%20un%20programa')
+    await size(page)
+    if (full) await inspect(page,'Guía')
+    await $('main nav a[hreflang="en"]').click()
+    await page.waitForURL('**/docs/getting-started.html')
     await $('.run').first().click()
     await $('.results[data-status=pass]').first().waitFor()
     assert.match(await $('.results').first().textContent(),/^42\nPassed/)
@@ -179,6 +189,14 @@ try {
     await $('#results .pass').first().waitFor()
     await size(page)
     if (full) await inspect(page,'Playground')
+    await go('docs/samples.html')
+    await $('.run').first().click()
+    await $('.results[data-status=pass]').first().waitFor()
+    assert.match(await $('.results').first().textContent(),/^42/)
+    const last = await $('.snippet:has(.run) code').last().textContent()
+    await $('.edit').last().click()
+    await page.waitForURL('**/playground.html#Sample%209')
+    assert.equal((await $('#code').inputValue()).trim(),last.trim())
     await $('header .home').click()
     await page.waitForURL('**/index.html')
     await page.keyboard.press('Control+k')
@@ -198,6 +216,11 @@ try {
     await $('#query').fill('cork verify')
     await page.keyboard.press('Enter')
     await page.waitForURL('**/docs/cli.html#verify')
+    await page.keyboard.press('/')
+    await $('#query').fill('MISSING_EFFECT')
+    await page.keyboard.press('Enter')
+    await page.waitForURL('**/docs/diagnostics.html#missing_effect')
+    assert.equal(await $('main .page-feedback a').count(),2)
     await size(page)
     await $('.search-trigger').click()
     await page.keyboard.press('Escape')
@@ -227,6 +250,20 @@ try {
     }
     console.log(width+'px · navigation, exercises, search and examples checked')
     await context.close()
+  }
+  const counter = (await counterServer()).listen(0,'127.0.0.1')
+  try {
+    await once(counter,'listening')
+    const page = await browser.newPage()
+    page.setDefaultTimeout(8000)
+    page.on('pageerror',e=>errors.push(e.message))
+    await page.goto('http://127.0.0.1:'+counter.address().port+'/')
+    for (const n of [0,1]) await page.getByRole('button',{name:'Count '+n}).click()
+    await page.getByRole('button',{name:'Count 2'}).waitFor()
+    await page.close()
+    console.log('React counter synchronized with the Cork provider')
+  } finally {
+    counter.close()
   }
   for (const error of findings) console.error(error)
   assert.deepEqual(errors,[])

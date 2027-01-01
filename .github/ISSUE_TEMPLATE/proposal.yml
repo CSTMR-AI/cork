@@ -27,3 +27,8 @@ body:
     attributes:
       label: Who else would this affect?
       description: Mention trade-offs, alternatives or compatibility issues you have considered.
+  - type: textarea
+    id: stability
+    attributes:
+      label: How would an existing application adopt this change?
+      description: Describe an observable acceptance test, impact on existing programs, migration and rollback. Use sanitised examples only.

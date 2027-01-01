@@ -2,6 +2,14 @@
 
 The fastest useful contribution is a report of where you got stuck. Include the line you wrote, what you thought it meant and what Cork told you. A small reproduction beats a screenshot of a whole project.
 
+[Ask a question](https://github.com/CSTMR-AI/cork/issues/new?template=question.yml) or [report a documentation problem](https://github.com/CSTMR-AI/cork/issues/new?template=documentation.yml) in GitHub Issues. See [governance](docs/governance.md) for design decisions and review.
+
+## Branches
+
+Start ordinary work from `develop`, the integration branch. Use a topic branch such as `feature/clearer-errors`. **Open your pull request against `develop`**, including for documentation changes. Check the base branch in the pull request form.
+
+The [branch workflow proposed in PR #16](https://github.com/CSTMR-AI/cork/pull/16) reserves `main` for the released line. Under that proposal, a release branch (`release/*`) starts from `develop`, and an urgent fix (`hotfix/*`) starts from `main`. Maintainers would merge either into `main` and bring the result back into `develop`. A requirement to use these branch prefixes is **not yet decided**.
+
 ## Run the compiler
 
 Use Node.js 24. The compiler has no runtime npm dependencies. From the repository root, try a small check before installing contributor tools.
@@ -14,6 +22,8 @@ node lang/cork verify lang/examples/preview.crk --all --fresh
 
 For a full checkout, install the pinned development dependencies. The following checks run trusted examples and build temporary test projects. No service account is required.
 
+**Not checked by the docs tests.**
+
 ~~~sh
 npm ci --ignore-scripts
 npm run test:all
@@ -25,8 +35,9 @@ npm run test:all
 | `npm run test:strict` | The same checks with a strict TypeScript consumer |
 | `npm run test:package` | Pack, install offline, reinstall from the lockfile, exercise both CLI names and three starters |
 | `npm run test:playground` | Browser compiler and reference cases in worker threads |
-| `npm run test:docs` | Build the static site, check links and execute the guide examples |
-| `npm run test:all` | Strict, package, playground and docs checks |
+| `npm run test:docs` | Build the static site, check links and run the browser-ready examples in workers |
+| `npm run test:conformance` | Run architecture regression tests and compare compiler outcomes with their pins |
+| `npm run test:all` | Compatibility, strict, package, playground and docs checks |
 | `npm run test:browser` | Interaction, keyboard, layout and accessibility checks in local Chromium |
 | `npm run test:offline` | All library examples through the offline browser editor |
 
@@ -49,11 +60,13 @@ For the browser pass, set `CHROMIUM` to the absolute path of the browser. The te
 
 ## Work on documentation
 
-Run `npm run docs:dev` and open [the local site](http://127.0.0.1:4173). Stop the server with Ctrl+C. `npm run docs:build` writes the portable site to `dist/`. Keep generated files out of commits.
+Run `npm run docs:dev` and open [the local site](http://127.0.0.1:4173). Stop the server with Ctrl+C. `npm run docs:build` writes the portable site to `dist/`. The build needs Git to run the [architecture checks](docs/implementation.md) in disposable repositories. Keep generated files out of commits.
 
-Write guides in `docs/`. Register a new guide in `site/pages.mjs` and link it from [the guide index](docs/README.md). Use relative Markdown links. Give every runnable Cork example a distinct section heading and a `crk` fence. The site compiles the example and uses the heading to open it in the playground. Use `text` for fragments. A runnable example should have a result, a test or a law.
+Write guides in `docs/`. Register a new guide in `site/pages.mjs` and link it from [the guide index](docs/README.md). Use relative Markdown links. Give every runnable Cork example a distinct section heading and a `crk` fence. The site compiles the example and uses the heading to open it in the playground. Label fragments explicitly. Run every code block in the docs tests or mark it **not checked** and test for that label. See `lang/docs-guides.test.mjs` and `lang/docs-examples.test.mjs`. A runnable example should have a result, a test or a law.
 
 Keep examples small enough to modify. Explain a surprising result and show the next edit a reader can try. Add tests for a new interaction, including the narrow layout.
+
+Maintain [Primeros pasos](docs/getting-started-es.md) by hand alongside [Get started](docs/getting-started.md). When the English guide changes, review the Spanish instructions, version references and links in the same change. Copy code blocks unchanged. The docs tests compare the preview versions, upgrade links and code blocks in order. They run the install example with the archive built from the checkout. Keep the lesson and download headings in `site/pages.mjs` in sync with each translation.
 
 ## Send a change
 
@@ -63,3 +76,11 @@ Keep examples small enough to modify. Explain a surprising result and show the n
 4. Update user-facing help, the [design record](lang/DECISIONS.md) for semantic or compatibility decisions, and the [changelog](CHANGELOG.md) for visible changes.
 
 Remove private paths, credentials and customer data from examples and logs. Follow the [code of conduct](CODE_OF_CONDUCT.md). For sensitive reports, read [the security policy](SECURITY.md).
+
+## Protect existing applications
+
+Follow the [Stability Charter](docs/stability.md). Add a class A–E assessment
+with a sanitised before-and-after case in `scripts/stability/changes/` for each
+user-facing pull request. Record migration and rollback even when the action is
+to retain the current pin. Run `npm run test:compat` and `npm run test:all`.
+Preserve historical contracts. A passing snapshot is one input to review.

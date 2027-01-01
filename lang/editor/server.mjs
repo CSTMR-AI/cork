@@ -1,3 +1,4 @@
+import { interaction } from '../feedback/observe.mjs'
 import pkg from '../../package.json' with {type:'json'}
 import { Workspace } from './workspace.mjs'
 
@@ -76,7 +77,9 @@ export async function serve(input=process.stdin,output=process.stdout) {
             error(id,-32601,'Unsupported method '+method)
             continue
           }
+          const started=performance.now()
           const result = workspace.request(method,params)
+          if (result!==undefined) interaction('lsp',method.split('/').at(-1),params.textDocument?.uri,0,[],performance.now()-started)
           if (result === undefined) error(id,-32601,'Unsupported method '+method)
           else send({id,result})
         }

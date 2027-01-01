@@ -1,0 +1,10 @@
+[
+  {
+    "class": "A",
+    "impact": "Exercise the six guides in the documentation checks and clarify the revision history of issue #9. Compiler, runtime and CLI behaviour stay unchanged.",
+    "evidence": "A broken React mount previously passed the Cork-only checks. The new tests execute the Vite and React bundles, request the server, run CommonJS and install a packed library for a strict TypeScript consumer. They run the tutorial, debugging, sharing and documenting commands and reject unchecked fences.",
+    "migration": "Keep the current compiler pin. Contributors install the pinned test dependencies with npm ci --ignore-scripts.",
+    "rollback": "Restore the previous guides, documentation tests and development lockfile together.",
+    "regression": "lang/docs-guides.test.mjs"
+  }
+]

@@ -2,17 +2,22 @@ import { mkdirSync, writeFileSync, readFileSync, readdirSync, copyFileSync, stat
 import { join, dirname, basename, resolve, posix } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { build } from 'esbuild'
+import { evaluate, runConformance, formatReport } from '../conformance/run.mjs'
 import { writeDownloads } from './downloads.mjs'
 import { pack, root } from '../scripts/pack.mjs'
 import { buildWorker, inline, page as playgroundPage } from '../lang/playground/build.mjs'
 import { reference } from '../lang/checker/find.mjs'
 import { withMida } from './mida.mjs'
+import { indexPage } from './az.mjs'
 import { home } from './home.mjs'
 import { guides, libraryPages, playground } from './pages.mjs'
 import { layout, codeBox, escape, linkFrom } from './markup.mjs'
 import { fromMarkdown, article, libraryPage, cliPage, sourceBody } from './document.mjs'
 
 const file = name=>readFileSync(join(root,name),'utf8')
+// Experiment 39190 keeps the published URLs from main (ef8bcaa).
+// New guides and source viewers retain the portable policy by default.
+const midaPages = new Set(file('site/mida-pages.txt').trim().split(/\r?\n/))
 export const out = join(root,'dist')
 function publicURL(value) {
   if (!value) return ''
@@ -44,10 +49,14 @@ async function generate(dest,sourceArchive,portablePages) {
     copyFileSync(resolve(extension),asset('downloads/'+download.extension))
   }
   search.push(['Downloads','Project','downloads.html','Install source ZIP offline compiler archive VSIX'])
-  const context = {files,search,lessons,download}
+  const {markdown,routes} = indexPage(entries)
+  if (file('docs/az.md')!==markdown) throw new Error('Stale docs/az.md. Run node site/az.mjs')
+  const report = evaluate(await runConformance())
+  if (!report.ok) throw new Error(formatReport(report))
+  const context = {files,search,lessons,download,routes,report}
   const publish = (path,html)=>{
     portablePages?.set(path,Buffer.from(html))
-    put(path,withMida(html,path))
+    put(path,midaPages.has(path)?withMida(html,path):html)
   }
   const write = options=>publish(options.path,layout({...options,repo,origin}))
   write({path:'index.html',active:'home',title:'Cork · Architecture, checked by the compiler.',
@@ -64,12 +73,16 @@ async function generate(dest,sourceArchive,portablePages) {
   // Only linked source and known example formats are included. Never serve the
   // checkout, caches, manifests containing credentials or arbitrary directories.
   for (const [source,path] of files) {
-    if (!/^(lang|assets)(?:\/|$)/.test(source) || source.includes('..') || lstatSync(source).isSymbolicLink())
+    const decision = /^scripts\/stability\/decisions\/[a-z0-9-]+\.json$/.test(source) && lstatSync(source).isFile()
+    const example = /^examples\/recipes\/(?:src\/\w+\.crk|[\w.-]+\.mjs|index\.html|crk\.json)$/.test(source) ||
+      ['examples/m3-todo/cli.mjs','examples/m3-todo/demo.mjs'].includes(source)
+    if ((!decision && !example && !/^(lang|assets)(?:\/|$)/.test(source)) || source.includes('..') || lstatSync(source).isSymbolicLink())
       throw new Error('Unsupported source link '+source)
     const label = basename(source)
     const ext = label.split('.').pop()
     let body
-    if (statSync(source).isDirectory()) {
+    const directory = statSync(source).isDirectory()
+    if (directory) {
       const names = readdirSync(source).filter(n=>/^[\w.-]+\.(?:crk|js|mjs|mts|json|html|svg)$/.test(n)).sort()
       body = '<ul>'+names.map(n=>{
         const file = posix.join(source,n)
@@ -78,7 +91,7 @@ async function generate(dest,sourceArchive,portablePages) {
         return '<li><a href="'+linkFrom(path,target)+'">'+escape(n)+'</a></li>'
       }).join('')+'</ul>'
     } else body = codeBox(file(source),{title:source,lang:ext})
-    write({path,title:label,active:'docs',description:'Source for '+source,body:sourceBody({path,label},body)})
+    write({path,title:label,active:'docs',description:'Source for '+source,body:sourceBody({path,label,file:directory?'site/build.mjs':source},body)})
   }
   for (const name of ['mark.svg','cork.svg','social-preview.png']) copy('assets/'+name,'assets/'+name)
   for (const font of ['bricolage-grotesque','dm-sans','jetbrains-mono']) {
