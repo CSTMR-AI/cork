@@ -141,7 +141,13 @@ export function instances(items, arities, data, errors) {
       for (const r of impl.requirements) need(r.id,substitute(r.type,vars))
     } else if (!builtin(id,t)) error(pos,'no evidence for ' + goal)
     else if (t.name === 'Errors' && id === 'Json') {
-      for (const member of t.args) for (const field of errors.get(member.name)) need(id,field)
+      // Constraints can reach evidence resolution without union validation.
+      // Leave invalid members to the normal type checks.
+      for (const member of t.args) {
+        const fields = errors.get(member.name)
+        if (!fields || member.args.length) continue
+        for (const field of fields) need(id,field)
+      }
     } else if (derived.has(id) && t.name !== 'Errors') {
       const d = data.get(t.name)
       if (d) {

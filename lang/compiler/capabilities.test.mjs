@@ -280,3 +280,40 @@ provider fake : Gateway needs Store do`).replace('send() = refunds.write(1, 2)',
   exceeded(source.replace('needs Store',''),/pay requires Database, .*\(none\)/)
   check(source.replace('refunds.write(1, 2)','()'))
 })
+
+test('provider state initializer calls contribute omitted needs to bounded callers',()=>{
+  const source = supplied.replace('send() = refunds.write(1, 2)',`state : Unit = record()
+  send() = ()`)+`
+record : () -> Unit
+record() = refunds.write(1, 2)`
+  for (const grant of ['', ' needs Database'])
+    assert.throws(()=>check(source.replace(' needs ()',grant)),e=>
+      e.details?.code === 'MISSING_EFFECT' && /record omits needs Database/.test(e.message))
+  exceeded(source,/pay requires Database, .*\(none\)/)
+  // Initializers run even if the supplied body never calls the service.
+  exceeded(source.replace('do Gateway.send() end','do () end'),/pay requires Database, .*\(none\)/)
+  check(source.replace('refunds.write(1, 2)','()'))
+})
+
+test('run requires Show on the resolved main through bounded re-exports',async t=>{
+  const wallet = `module Wallet export (main)
+import Money
+main : () -> Money.Rate(Money.AUD, Money.NZD) fails Money.InvalidRate
+main() = Money.rate(Money.AUD, Money.NZD, 5, 2)`
+  const forward = (name,from)=>`module ${name} export (main needs ())
+import ${from} (main)`
+  const filename = fixture(t,{Wallet:wallet,App:forward('App','Wallet'),Payments:forward('Payments','App')})
+  for (const name of ['Wallet','App','Payments']) {
+    const file = join(filename,'..',name+'.crk')
+    build(file)
+    const output = [], errors = []
+    const status = await cli(['run',file],{log:s=>output.push(s),error:s=>errors.push(s)})
+    assert.equal(status,2)
+    assert.match(errors.join('\n'),/no evidence for Show\(Money\.Rate/)
+    assert.deepEqual(output,[])
+  }
+  writeFileSync(join(filename,'../Wallet.crk'),'module Wallet export (main)\nmain : () -> Int\nmain() = 42')
+  const output = []
+  assert.equal(await cli(['run',filename],{log:s=>output.push(s),error:assert.fail}),0)
+  assert.deepEqual(output,['42'])
+})

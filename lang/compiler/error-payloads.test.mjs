@@ -106,3 +106,18 @@ read() = decode(encode(lookup()))`)
   t.after(()=>app.stop())
   assert.deepEqual(await app.read(),{tag:'Ok',args:[{tag:'Some',args:[notice]}]})
 })
+
+test('Json evidence in constraints only traverses resolved error declarations',()=>{
+  const source = `module App export (main)
+f : () -> Int given Json(Errors(Int))
+f() = 1
+main : () -> Int
+main() = f()`
+  check(source)
+  const mixed = source.replace('f :','error Bad(Text)\nf :')
+    .replace('Errors(Int)','List(Errors(Int, Bad))')
+    .replace('main() = f()','main() = do\n  alias = f\n  alias()\nend')
+  const {evidence} = check(mixed)
+  assert.deepEqual(evidence[0].dependencies[0].dependencies.map(p=>p.key),['Json/Text'])
+  assert.throws(()=>check('type Box = { value: Errors(Int) }'),/expected a concrete error/)
+})

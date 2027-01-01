@@ -164,6 +164,10 @@ function checkFile(source,tree,library,runnable = false,graph) {
     for (const id of granted) if (!services.has(id)) error(entry,'unknown service '+id)
   }
 
+  function setOwner(id) {
+    owner = id
+    if (owner && !dependencies.has(owner)) dependencies.set(owner,new Set())
+  }
   function recordCall(callee,supplies) {
     if (!callers || !owner) return
     if (!callers.has(callee)) callers.set(callee,[])
@@ -680,7 +684,10 @@ function checkFile(source,tree,library,runnable = false,graph) {
     const { type:t, value } = provider.state
     validate(t)
     const actual = effects()
+    // Initializers and methods share a provider's node in the bounds graph.
+    setOwner(callers && provider.id)
     infer(value,{ locals:new Map(), effects:actual },t)
+    setOwner(null)
     if (actual.needs.size || actual.fails.size) error(value,'state initializer must be pure')
   }
   function missingEffect(sig,key,n) {
@@ -695,8 +702,7 @@ function checkFile(source,tree,library,runnable = false,graph) {
   for (const [sig,eqs] of definitions) {
     // All methods contribute to the same provider node. Without bounds,
     // retain the ordinary immediate diagnostics for individual methods.
-    owner = sig.implementation ? null : sig.provider ? callers && sig.provider.id : sig.id
-    if (owner && !dependencies.has(owner)) dependencies.set(owner,new Set())
+    setOwner(sig.implementation ? null : sig.provider ? callers && sig.provider.id : sig.id)
     if (library && !eqs.length && primitives.has(sig.id)) continue
     if (!eqs.length) error(sig,'missing equation ' + sig.id)
     const constant = eqs[0].params === null
@@ -730,7 +736,7 @@ function checkFile(source,tree,library,runnable = false,graph) {
     const blocks = (t.params || []).flatMap((p,i) => p.block ? [i+1] : [])
     checked.push({ name, type:show(t), blocks, needs:[...actual.needs], fails:[...actual.fails] })
   }
-  owner = null
+  setOwner(null)
   if (callers) checkBounds()
   if (missing) missingEffect(...missing)
   for (const [sig,eqs] of definitions) {
@@ -808,7 +814,9 @@ function checkFile(source,tree,library,runnable = false,graph) {
   // No constraint may disappear when its result is discarded or returned.
   for (const [t,pos] of pending) solve(t,pos)
   if (runnable) {
-    const main = items.find(d => d.kind === 'sig' && d.id === graph.root.key('main'))
+    const entry = lookupBinding(graph.root.exports,'value','main')
+    const key = entry?.key ?? graph.root.key('main')
+    const main = items.find(d => d.kind === 'sig' && d.id === key)
     if (main?.type.name === 'Fn' && main.type.args.length === 1)
       algebra.request(main,{},'Show',main.type.args[0],'show')
   }

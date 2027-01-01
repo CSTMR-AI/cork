@@ -1,0 +1,35 @@
+[
+  {
+    "class": "C",
+    "decision_sections": [62],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "An omitted service reached through a provider state initializer counts against the export bound. A program already rejected for a missing effect now identifies the violated bound first.",
+    "evidence": "On 60d2409 a state initializer calling record reported only that record omitted Database. The empty grant on pay now reports CAPABILITY_EXCEEDED even if the supplied body never calls the service. Granting Database or removing the bound preserves MISSING_EFFECT.",
+    "migration": "No change is required for accepted programs. Keep state initializers pure and move writes into methods with the necessary declared services.",
+    "rollback": "Restore the previous compiler pin and matching generated files to recover the previous diagnostic order.",
+    "regression": "lang/compiler/capabilities.test.mjs"
+  },
+  {
+    "class": "C",
+    "decision_sections": [],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "Json evidence traversal skips unresolved error union members in constraints while retaining payload checks for actual errors.",
+    "evidence": "A call to f with given Json(Errors(Int)) checked successfully on develop at a1d3cc9 and crashed on 60d2409. It checks successfully again. A function alias with a mixed union retains the valid member's Text evidence, and an invalid record field still fails normal type validation.",
+    "migration": "No edits are required. Use concrete error names in Errors unions.",
+    "rollback": "Restore the prior compiler and matching output together. The earlier M4 checker can crash on this constraint.",
+    "regression": "lang/compiler/error-payloads.test.mjs"
+  },
+  {
+    "class": "C",
+    "decision_sections": [62],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "The M4 bounded forwarding syntax now applies the runnable Show check to the resolved main declaration. Ordinary builds still accept a result without Show.",
+    "evidence": "On 60d2409 running Wallet directly rejected Money.Rate while a bounded forwarder printed its fields. Both now report missing Show. A forwarded Int still prints 42. Develop at a1d3cc9 rejects the bound syntax and also rejects an unbounded listed-import re-export of main.",
+    "migration": "Existing develop programs need no changes. For a bounded main, return a displayable value or expose a safe projection from the owner.",
+    "rollback": "Restore the previous compiler and generated files together. Run the declaring module directly to retain its Show check on the prior M4 revision.",
+    "regression": "lang/compiler/capabilities.test.mjs"
+  }
+]

@@ -135,13 +135,22 @@ pay : Approval.ApprovedRefund(c) -> Unit needs PaymentGateway
 pay(refund) = PaymentGateway.send(Approval.amount(refund))
 ~~~
 
-Keep the constructor of `ApprovedRefund(c)` private in `Approval`. A caller
-then has to supply the result of approval. Reading a table inside `pay` or
+Keep the constructor of `ApprovedRefund(c)` private in `Approval`. Pass the
+result of approval to `pay`. Reading a table inside `pay` or
 calling a helper that requires `Database` reports `CAPABILITY_EXCEEDED`.
 The test can supply just the gateway with `with PaymentGateway = fake_gateway`.
 If a local provider writes to a table, the bound still counts `Database`,
-even when the provider omits it from its declared needs. When re-exporting
+even when the provider omits it from its declared needs. This includes calls
+from the provider's state initializer, which must be pure. When re-exporting
 a function, check that its signature and grant expose no private nested names.
+If you forward `main`, `cork run` checks that the original result type has
+`Show`.
+
+For untrusted JSON, decode transparent input fields and call the owner's
+validation function. A JavaScript caller can currently invoke an export with
+an unsatisfied concrete `given Json(...)` constraint. Derived container codecs
+can also bypass a component's custom decoder and encoder. Either path can
+expose a private representation or bypass approval.
 
 Use `needs ()` to forbid service requirements or `needs (PaymentGateway, Clock)`
 to permit two. A grant is an upper bound. The signature still tells callers
