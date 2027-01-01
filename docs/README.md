@@ -7,6 +7,8 @@ Cork is a typed language for JavaScript applications. You can read a function’
 - [Start with an agent](prompts.md) gives you seven prompts, a first program and a way to check the answer.
 - [Rewrite my application in Cork](prompts.md#rewrite-my-application-in-cork) asks an agent to migrate every user journey and account for the remaining host code.
 - [Get started](getting-started.md) runs a first program and breaks it twice.
+- [Syntax reference](syntax.md) shows how to write each form, from literals to service contracts.
+- [How do I write this in Cork?](idioms.md) covers everyday idioms with starting points for TypeScript and Python developers.
 - [Why Cork?](why-cork.md) weighs the benefits against the cost of a second language.
 - [Adopt one rule](adoption.md) adds a module to an existing JavaScript or TypeScript app.
 - [Cork Stability Charter](stability.md) explains compatibility gates and safe upgrades.
@@ -34,7 +36,9 @@ Cork is a typed language for JavaScript applications. You can read a function’
 
 | Find | Read | Ask the compiler |
 | --- | --- | --- |
-| Syntax and rules | [Specification](../lang/SPEC.md) | `cork learn` |
+| Syntax and precedence | [Syntax reference](syntax.md) | `cork learn` |
+| Everyday programming patterns | [Cork idioms](idioms.md) | `cork find "filter"` |
+| Language rules | [Specification](../lang/SPEC.md) | `cork learn` |
 | Worked programs | [Samples](../lang/SAMPLES.md) | `cork examples checkout` |
 | Commands and manifests | [Compiler reference](../lang/README.md) | `cork help build` |
 | Data and operations | [Standard library](../lang/stdlib/README.md) | `cork find "round money"` |

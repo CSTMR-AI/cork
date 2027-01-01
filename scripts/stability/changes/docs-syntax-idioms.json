@@ -1,0 +1,10 @@
+[
+  {
+    "class": "A",
+    "impact": "Add a syntax reference (docs/syntax.md) and an idioms guide (docs/idioms.md), and link both from the docs index, README, the Read a program guide and the site navigation. Compiler, runtime, library and package behaviour are unchanged.",
+    "evidence": "lang/docs-examples.test.mjs extracts every Cork block from both pages during npm test: 59 blocks, 58 compiled and run (14 with exact output assertions) and 1 checked for its expected UNFILLED_HOLE diagnostic. It also checks reserved words against source.mjs and operator precedence and associativity against the parser, and negative controls show a broken example fails the check.",
+    "migration": "No changes to applications, existing links or compiler pins required.",
+    "rollback": "Remove the two pages, their links, the doc-examples check and its validation wiring together, then rebuild the documentation.",
+    "regression": "lang/docs-examples.test.mjs"
+  }
+]
