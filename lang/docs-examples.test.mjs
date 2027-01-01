@@ -150,6 +150,29 @@ test('the syntax reference tracks reserved words and operator groups',() => {
   assert.equal(negation.value.left.left.value.callee.kind,'select')
 })
 
+test('a caller can use both Relay examples from the nested modules guide',t => {
+  const dir = mkdtempSync(join(tmpdir(),'cork-relay-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const blocks = md.parse(read('../docs/modules.md'),{}).filter(token=>token.type === 'fence')
+  const cards = blocks.find(token=>token.content.startsWith('module Cards '))
+  writeFileSync(join(dir,'Cards.crk'),cards.content)
+  const relays = blocks.filter(token=>token.content.startsWith('module Relay '))
+  assert.equal(relays.length,2)
+  function checkCaller(relay,call) {
+    writeFileSync(join(dir,'Relay.crk'),relay)
+    check(`import Relay\nmain : () -> Text\nmain() = Relay.${call}("Ada")`,{filename:join(dir,'Main.crk')})
+  }
+  const [whole,wrapper] = relays.map(token=>token.content)
+  checkCaller(whole,'Cards.Labels.greet')
+  for (const dependency of ['import Cards (Labels)','uses Cards'])
+    checkCaller(whole.replace('import Cards',dependency),'Cards.Labels.greet')
+  checkCaller(wrapper,'welcome')
+  const filename = join(dir,'Relay.crk')
+  assert.throws(()=>check('module Relay export (Labels)\nimport Cards (Labels)',{filename}),/unknown or private name Labels/)
+  assert.throws(()=>check('module Relay export (Cards)\nimport Cards.Labels (greet)',{filename}),/unknown or private name Cards/)
+  assert.throws(()=>check('module Relay export (greet)\nimport Cards.Labels (greet)',{filename}),/unknown or private name greet/)
+})
+
 test('syntax and idioms examples compile and run',async () => {
   const totals = {}
   for (const page of ['syntax','idioms']) {

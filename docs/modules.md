@@ -42,11 +42,34 @@ Choose **one** of these headers in the caller. Each row gives the spelling of th
 | `import Cards.Labels (greet)` | `greet("Ada")` |
 | `uses Cards.Labels` | `Cards.Labels.greet("Ada")` |
 
-A selective import also keeps qualified access. To pass an API on, export the imported module or write a local wrapper. Listing a selectively imported function or view directly in the new header fails ([#15](https://github.com/CSTMR-AI/cork/issues/15)).
+A selective import keeps the full qualifier available. With `import Cards.Labels (greet)`, you can also call `Cards.Labels.greet("Ada")`.
 
 Put `uses` and imports after the module header, before definitions. With `uses A, B.C`, qualified references to those dependencies are available. List each explicit import in `uses` and import it without a selective list. The checker applies privacy and cycle checks to both forms. A cycle through a sibling re-export also fails.
 
 Keep type names distinct from nested module names in the same scope. Avoid binding an imported qualifier and a child to different modules with the same name. The implicit module `Prelude` is reserved at every depth. Provider bindings can use dotted paths on both sides, as in `with Billing.Payments.Charge = Billing.Payments.fixed do`.
+
+## Pass on a nested module’s API
+
+To share the whole public API, import the top-level module and list it in the export header. Save this as `Relay.crk` beside `Cards.crk`.
+
+~~~text
+module Relay export (Cards)
+import Cards
+~~~
+
+A caller with `import Relay` can now use `Relay.Cards.Labels.greet("Ada")`. The same header works with `import Cards (Labels)` or `uses Cards`. Selecting `Labels` lets you use that short name inside `Relay`, but you cannot re-export it as `export (Labels)`.
+
+If you import only `Cards.Labels`, with or without `(greet)`, neither `Cards` nor `Labels` is available to export. Export lists reject dotted names such as `Cards.Labels`. They also reject selectively imported functions such as `greet` and selectively imported published views ([#15](https://github.com/CSTMR-AI/cork/issues/15)).
+
+To share just the greeting, export a local wrapper instead. With this version of `Relay.crk`, the caller uses `Relay.welcome("Ada")`.
+
+~~~text
+module Relay export (welcome)
+import Cards.Labels (greet)
+
+welcome : Text -> Text
+welcome(raw) = greet(raw)
+~~~
 
 ## Review a change against Git
 

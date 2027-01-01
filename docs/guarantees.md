@@ -32,7 +32,8 @@ These reports describe specific cases. Follow the links for current status and c
 ### Resolving a module name
 
 - [#13](https://github.com/CSTMR-AI/cork/issues/13) · A child cannot simply read its parent’s published view. Adding a parent dependency can form a cycle.
-- [#15](https://github.com/CSTMR-AI/cork/issues/15) and [#20](https://github.com/CSTMR-AI/cork/issues/20) · A header cannot re-export a selectively imported view or function by name. The diagnostic can say “unknown or private name”. Export the containing module or use a wrapper.
+- [#15](https://github.com/CSTMR-AI/cork/issues/15) · A selective import cannot re-export a published view or function by name. With only `import Todos.Store (add)`, you cannot export `add`, `Store` or `Todos`. To [pass on the public API](modules.md#pass-on-a-nested-modules-api), use `module Relay export (Todos)` with `import Todos`. For a single operation, export a local function that calls it or reads the view.
+- [#20](https://github.com/CSTMR-AI/cork/issues/20) · Listing a selectively imported value in the export header can report “unknown or private name” even when the original module exports it.
 - [#19](https://github.com/CSTMR-AI/cork/issues/19) · A rejected re-export of a private sibling names that module but omits its owner.
 
 ### Debugging storage
