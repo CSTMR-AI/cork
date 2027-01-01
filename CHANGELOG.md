@@ -4,6 +4,8 @@
 
 Read [Upgrade Cork](docs/upgrading.md) before changing a pin. The development package still shares its version with the preview 3 baseline.
 
+- New guides cover [Cork for TypeScript developers](docs/typescript.md), [internationalization](docs/internationalization.md) and [performance tuning](docs/performance.md). The [glossary](docs/glossary.md) explains language terms and the [benchmark](docs/benchmarks.md) compares two small library operations.
+
 - The npm archive includes the [M3 to-do example and TypeScript comparison](docs/examples.md). The documentation site identifies the package version and build commit when available.
 - Generated applications reject ambiguous short service keys at startup. [Qualify both keys](docs/upgrading.md#ambiguous-service-keys).
 

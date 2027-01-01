@@ -6,6 +6,8 @@ const chapters = [
     ['prompts','Agent prompts'],
     ['why-cork','Why Cork?'],
     ['adoption','Adopt one rule'],
+    ['typescript','Cork for TypeScript developers'],
+    ['benchmarks','Benchmarks'],
     ['examples','Examples gallery'],
     ['guarantees','Guarantees and limits'],
     ['evaluating','Evaluate Cork']
@@ -19,6 +21,7 @@ const chapters = [
     ['testing','Tests and laws'],
     ['services','Services and timeouts'],
     ['javascript','JavaScript & TypeScript'],
+    ['internationalization','Internationalization'],
     ['data','Decode external data'],
     ['modules','Nested modules'],
     ['tables','Owned tables']
@@ -26,6 +29,7 @@ const chapters = [
   ['Develop', [
     ['tooling','Editors and agents'],
     ['debugging','Debug a program'],
+    ['performance','Performance tuning'],
     ['documenting','Document your modules'],
     ['capabilities','Security and capabilities','docs/security.md'],
     ['sharing','Share code'],
@@ -37,6 +41,7 @@ const chapters = [
   ]],
   ['Reference', [
     ['syntax','Syntax reference'],
+    ['glossary','Glossary'],
     ['cli','CLI commands',null],
     ['compiler','Projects and builds','lang/README.md'],
     ['standard-library','Standard library','lang/stdlib/README.md'],

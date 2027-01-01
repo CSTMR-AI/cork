@@ -13,12 +13,15 @@ These guides describe the **0.1.0-preview.3** package on `develop`, including un
 - [Ship a card receipt](tutorial.md) takes you from an empty directory to a tested two-module program with a TypeScript host.
 - [Syntax reference](syntax.md) shows how to write each form, from literals to service contracts.
 - [How do I write this in Cork?](idioms.md) covers everyday idioms with starting points for TypeScript and Python developers.
+- [Cork for TypeScript developers](typescript.md) compares one pricing rule and the APIs callers see.
 
 ### Use Cork with an agent
 
 [Start with an agent](prompts.md) gives you seven prompts, a first program and a way to check the answer. Set up [editors and coding agents](tooling.md) for a project. [Rewrite my application in Cork](prompts.md#rewrite-my-application-in-cork) asks an agent to migrate every user journey and account for the remaining host code.
 
 ### Evaluate Cork for a team
+
+Compare [measured build times, runtime and bundle sizes](benchmarks.md) for a small Cork and TypeScript library.
 
 [Evaluate a pilot](evaluating.md) and weigh [why Cork might help](why-cork.md) against the cost of a second language. Review [guarantees and known issues](guarantees.md), the [roadmap](roadmap.md) and the [Stability Charter](stability.md). [Adopt one rule](adoption.md) in an existing JavaScript or TypeScript app.
 
@@ -34,6 +37,8 @@ These guides describe the **0.1.0-preview.3** package on `develop`, including un
 
 ## Work on a real project
 
+- [Internationalize a receipt](internationalization.md) formats dates, numbers and currency and sorts names in a JavaScript host.
+- [Tune a Cork application](performance.md) covers collection costs, recursion, execution limits and profiling.
 - [Nested modules and architecture diffs](modules.md) covers exports, dependencies and comparing a Git revision.
 - [Security and capabilities](security.md) explains where Cork checks end and host responsibilities begin.
 - [Document your modules](documenting.md) pairs comments on exports with executable examples.
@@ -54,6 +59,7 @@ These guides describe the **0.1.0-preview.3** package on `develop`, including un
 | Find | Read | Ask the compiler |
 | --- | --- | --- |
 | Syntax and precedence | [Syntax reference](syntax.md) | `cork learn` |
+| Terms and functional interfaces | [Glossary](glossary.md) | |
 | Everyday programming patterns | [Cork idioms](idioms.md) | `cork find "filter"` |
 | Language rules | [Specification](../lang/SPEC.md) | `cork learn` |
 | Worked programs | [Samples](../lang/SAMPLES.md) | `cork examples checkout` |

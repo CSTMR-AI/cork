@@ -1,0 +1,18 @@
+[
+  {
+    "class": "A",
+    "impact": "Add a glossary and guides to TypeScript migration, internationalization and performance. Compiler behaviour, runtime, CLI defaults and crk compatibility stay unchanged.",
+    "evidence": "Readers previously had no worked host example for time zones. The checked receipt now shows different days for one instant in UTC and Los Angeles. The performance example distinguishes an incomplete verification from a passing tail call at the same depth limit.",
+    "migration": "Keep the current pin. Run the new examples in a scratch directory.",
+    "rollback": "Restore the earlier guides, navigation and matching documentation checks together.",
+    "regression": "lang/docs-applications.test.mjs"
+  },
+  {
+    "class": "B",
+    "impact": "Add an opt-in benchmark driver and paired Cork and TypeScript programs using existing development dependencies.",
+    "evidence": "Previously the checkout had no timing and size comparison for these functions. The short check compiles and bundles both programs and checks exact integer results including a value above the safe number range.",
+    "migration": "No application changes. Install the pinned development tools in a checkout to reproduce the measurements.",
+    "rollback": "Keep the existing compiler pin and remove the benchmark files, guide, links and associated test together.",
+    "regression": "lang/docs-applications.test.mjs"
+  }
+]
