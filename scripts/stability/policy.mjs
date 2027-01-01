@@ -1,14 +1,12 @@
-import MarkdownIt from 'markdown-it'
+import { baseline,checkDirectories,checkPath,decisions,decode,parseJSON,readRecord,recordFiles,recordPath,records } from './records.mjs'
+import { ledgerEntries } from './ledger.mjs'
 import { createHash } from 'node:crypto'
-import { assessRecord,checkDecision } from '../../lang/feedback/compatibility.mjs'
+import { assessRecord,checkDecision,recordName } from '../../lang/feedback/compatibility.mjs'
 import { execFileSync } from 'node:child_process'
-import { lstatSync,readFileSync,readdirSync,realpathSync } from 'node:fs'
-import { resolve,sep } from 'node:path'
+import { lstatSync,readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 
-const records='scripts/stability/changes/'
-const baseline='scripts/stability/baselines/'
-const decisions='scripts/stability/decisions/'
 const approverFile='scripts/stability/approvers.json'
 const historyFile='scripts/stability/history.json'
 const sha256=data=>createHash('sha256').update(data).digest('hex')
@@ -19,73 +17,27 @@ function readApprovers(root) {
   const seed=['Daniel Groch (architecture owner)']
   const source=readFileSync(recordPath(root,approverFile),'utf8')
   if (source!==JSON.stringify(seed,null,2)+'\n') throw Error('Expected seeded '+approverFile)
-  return JSON.parse(source)
+  return seed
 }
 
 export function readHistory(root) {
   const source=readFileSync(recordPath(root,historyFile))
   if (sha256(source)!=='8e8ca7ef897508ca825ed89fb536c675cd2ce355bfba5619387d5f9d9602f994')
     throw Error('Expected pinned '+historyFile)
-  return JSON.parse(source)
+  return parseJSON(decode(source))
 }
 
 export function reviewDiff(added,modified) {
+  for (const path of [...added,...modified]) checkPath(path)
   for (const path of modified) {
     if (path.startsWith(baseline) || path.startsWith(records) || path.startsWith(decisions) ||
         path===historyFile || path===approverFile ||
         path==='scripts/stability/Adapter.crk' || path==='scripts/stability/probes.mjs')
       throw Error('Protected history changed: '+path)
   }
-  const surfaces=[...added,...modified].filter(p=>/^(lang\/|site\/|package\.json$|docs\/|AGENTS.md$)/.test(p))
-  if (surfaces.length && !added.some(p=>p.startsWith(records) && /^[a-z0-9-]+\.json$/.test(p.slice(records.length))))
+  const surfaces=[...added,...modified].filter(p=>/^(lang\/|site\/|package\.json$|docs\/|AGENTS[.]md$)/.test(p))
+  if (surfaces.length && !added.some(p=>p.startsWith(records) && recordName.test(p.slice(records.length))))
     throw Error('Add a compatibility record for '+surfaces[0])
-}
-
-function recordPath(root,name,directory=false) {
-  // resolve strips the trailing slash that would make lstat follow a directory
-  // link. Require the exact location under the canonical root even for ancestors.
-  const base=realpathSync(root)
-  const path=resolve(base,name)
-  const stat=lstatSync(path,{throwIfNoEntry:false})
-  if (!path.startsWith(base+sep) || !(directory ? stat?.isDirectory() : stat?.isFile()) || realpathSync(path)!==path)
-    throw Error('Missing or linked compatibility record '+name)
-  return path
-}
-
-function readRecord(root,dir,file) {
-  return JSON.parse(readFileSync(recordPath(root,dir+file),'utf8'))
-}
-
-function recordFiles(root,dir) {
-  const files=[]
-  for (const entry of readdirSync(recordPath(root,dir,true),{withFileTypes:true})) {
-    if (!entry.name.endsWith('.json')) continue
-    if (!entry.isFile()) throw Error('Expected regular compatibility record '+dir+entry.name)
-    files.push(entry.name)
-  }
-  return files.sort()
-}
-
-// Only numbered top-level H2s and actual Markdown links have policy meaning.
-function ledgerEntries(source) {
-  const entries=new Map()
-  const tokens=new MarkdownIt().parse(source,{})
-  let links
-  for (const [index,token] of tokens.entries()) {
-    if (token.type!=='inline') continue
-    const open=tokens[index-1]
-    if (open.type==='heading_open' && open.level===0 && open.tag==='h2') {
-      const title=token.children.map(child=>child.content).join('')
-      const number=Number(title.match(/^(\d+)\./)?.[1])
-      if (number) {
-        if (entries.has(number)) throw Error('Duplicate decision §'+number)
-        links=new Set()
-        entries.set(number,links)
-      }
-    }
-    for (const child of token.children) if (child.type==='link_open') links?.add(child.attrGet('href'))
-  }
-  return entries
 }
 
 function readDecisions(root) {
@@ -107,7 +59,7 @@ function checkApproval(approvals,id,row,section) {
     throw Error(id+' supersedes list does not match decision '+row.decision)
   const entry=section(approval.section)
   if (approval.class!==row.class || approval.assessment!==id ||
-      !row.decision_sections.includes(approval.section) || !entry.has('../'+decisions+file))
+      !row.decision_sections.includes(approval.section) || !entry.has(file))
     throw Error(id+' does not match decision '+row.decision)
 }
 
@@ -120,10 +72,11 @@ const citations=new Map([
 function unstructuredRows(files) {
   const rows=new Map()
   for (const [file,values] of files) {
+    if (!recordName.test(file)) throw Error('Invalid compatibility record '+file)
     if (!Array.isArray(values) || !values.length) throw Error('Expected compatibility assessments in '+file)
     for (const [i,row] of values.entries()) {
-      if (row && typeof row==='object' && !('decision_sections' in row) &&
-          !('rejects_previously_accepted_programs' in row) && !('changes_runtime_behaviour_of_accepted_programs' in row))
+      if (row && typeof row==='object' && !Array.isArray(row) && !Object.hasOwn(row,'decision_sections') &&
+          !Object.hasOwn(row,'rejects_previously_accepted_programs') && !Object.hasOwn(row,'changes_runtime_behaviour_of_accepted_programs'))
         rows.set(file+'#'+(i+1),row)
     }
   }
@@ -159,7 +112,9 @@ function targetHistory(root,base) {
   const {GITHUB_EVENT_NAME,GITHUB_REF,GITHUB_SHA,GITHUB_BASE_REF}=process.env
   const merge=GITHUB_EVENT_NAME==='pull_request' && /^refs\/pull\/\d+\/merge$/.test(GITHUB_REF) &&
     GITHUB_SHA===lookup('rev-parse','HEAD')
-  const tip=lookup('rev-parse','--verify','--quiet',merge?'HEAD^1':'refs/remotes/origin/'+(GITHUB_BASE_REF||'develop'))
+  const ref='refs/remotes/origin/'+(GITHUB_BASE_REF||'develop')
+  if (!merge && lookup('check-ref-format',ref)===undefined) throw Error('Invalid target branch')
+  const tip=lookup('rev-parse','--verify','--quiet',merge?'HEAD^1':ref)
   if (tip && (base===undefined || lookup('merge-base',base,tip)===base)) shared(tip)
   return commits
 }
@@ -169,12 +124,12 @@ function legacyRows(root,commits,files) {
   if (pending.size && !commits.size)
     throw Error('Missing compatibility.decision_sections without target history. Fetch the target branch or use --base in a Git checkout.')
   const legacy=new Set()
-  const git=(...args)=>execFileSync('git',args,{cwd:root,encoding:'utf8'})
+  const git=(...args)=>decode(execFileSync('git',args,{cwd:root}))
   for (const commit of commits) {
     if (!pending.size) break
     const paths=git('ls-tree','-z','--name-only',commit,'--',records).split('\0')
-    const previous=unstructuredRows(paths.filter(path=>path.endsWith('.json')).map(path=>
-      [path.slice(records.length),JSON.parse(git('show',commit+':'+path))]))
+    const previous=unstructuredRows(paths.filter(Boolean).map(path=>
+      [path.slice(records.length),parseJSON(git('show',commit+':'+path),true)]))
     for (const [id,row] of pending) {
       if (isDeepStrictEqual(previous.get(id),row)) {
         legacy.add(id)
@@ -188,7 +143,7 @@ function legacyRows(root,commits,files) {
 function reviewFiles(files,root,{legacy=new Set(),probes=[],coverage={}}={}) {
   const approvals=readDecisions(root)
   const all=new Map(),corrections=new Map()
-  const ledger=ledgerEntries(readFileSync(recordPath(root,'lang/DECISIONS.md'),'utf8'))
+  const ledger=ledgerEntries(root,approvals)
   function section(number) {
     if (!ledger.has(number)) throw Error('Missing lang/DECISIONS.md §'+number)
     return ledger.get(number)
@@ -196,6 +151,7 @@ function reviewFiles(files,root,{legacy=new Set(),probes=[],coverage={}}={}) {
 
   // Validate every row before applying corrections, regardless of filename order.
   for (const [file,rows] of files) {
+    if (typeof file!=='string' || !recordName.test(file)) throw Error('Invalid compatibility record name')
     if (!Array.isArray(rows) || !rows.length) throw Error('Expected compatibility assessments in '+file)
     for (const [index,value] of rows.entries()) {
       const id=file+'#'+(index+1)
@@ -232,21 +188,24 @@ function reviewFiles(files,root,{legacy=new Set(),probes=[],coverage={}}={}) {
     else if (row.rejects_previously_accepted_programs) requireClass(id,'D','rejection')
   }
   for (const {probe,minimum} of probes) {
-    const targets=coverage[probe]
+    if (typeof probe!=='string' || !['D','E'].includes(minimum)) throw Error('Invalid probe or minimum')
+    const targets=Object.hasOwn(coverage,probe) && coverage[probe]
     if (!targets?.length) throw Error(probe+' requires class '+minimum+' coverage')
     for (const id of targets) requireClass(id,minimum,probe)
   }
   // Decisions constrain rows in both directions, even without a row.decision.
-  const linked=new Map()
   for (const [file,approval] of approvals) {
-    linked.set('../'+decisions+file,approval)
-    if (all.has(approval.assessment)) requireClass(approval.assessment,approval.class,file)
+    if (!all.has(approval.assessment)) throw Error(file+' missing assessment '+approval.assessment)
+    section(approval.section)
+    for (const prior of approval.supersedes??[]) {
+      if (!all.has(prior)) throw Error(file+' cannot supersede '+prior)
+    }
+    requireClass(approval.assessment,approval.class,file)
   }
   for (const [id,row] of all) {
     for (const number of row.decision_sections) {
-      for (const href of section(number)) {
-        const approval=linked.get(href)
-        if (approval) requireClass(id,approval.class,'§'+number+' links '+href)
+      for (const file of section(number)) {
+        requireClass(id,approvals.get(file).class,'§'+number+' links '+file)
       }
     }
   }
@@ -266,12 +225,13 @@ export function reviewRecords(rows,root=process.cwd(),file='assessment.json') {
 }
 
 export function policy(root,base,probes=[]) {
+  checkDirectories(root)
   const {coverage}=readHistory(root)
-  if (base!==undefined && !/^[a-f0-9]{40}$/.test(base)) throw Error('Expected full base commit')
+  if (base!==undefined && (typeof base!=='string' || !/^[a-f0-9]{40}$/.test(base))) throw Error('Expected full base commit')
   const commits=targetHistory(root,base)
   if (base!==undefined) for (const commit of commits) {
-    const paths=filter=>execFileSync('git',['diff','--no-renames','--name-only','-z','--diff-filter='+filter,commit,'HEAD','--'],
-      {cwd:root,encoding:'utf8'}).split('\0').filter(Boolean)
+    const paths=filter=>decode(execFileSync('git',['diff','--no-renames','--name-only','-z','--diff-filter='+filter,commit,'HEAD','--'],
+      {cwd:root})).split('\0').filter(Boolean)
     reviewDiff(paths('A'),paths('a'))
   }
   const files=recordFiles(root,records)

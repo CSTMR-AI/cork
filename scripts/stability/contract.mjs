@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url'
 import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
 import { isDeepStrictEqual } from 'node:util'
+import { parseJSON,readRecord } from './records.mjs'
 import { previewProbes } from './probes.mjs'
 
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex')
@@ -20,25 +21,30 @@ export async function capture(root) {
   async function run(args,expected=0) {
     const lines=[]
     const status=await cli([...args,'--json'],{log:s=>lines.push(s),error:assert.fail})
-    const result=JSON.parse(lines[0])
+    const result=parseJSON(lines[0])
     assert.equal(result.status,status,args[0])
     assert.ok([].concat(expected).includes(status),args[0]+' exit '+status+' '+JSON.stringify(result.diagnostics))
     return result
   }
   try {
     const {version,compiler,draft}=await run(['version'])
-    const bin=JSON.parse(readFileSync(join(root,'package.json'))).bin
-    const commands={},library={},mcp={},diagnostics={}
+    const bin=readRecord(root,'','package.json').bin
+    assert.ok(bin && typeof bin==='object' && !Array.isArray(bin) && !Object.hasOwn(bin,'draft'))
+    function add(map,key,value) {
+      assert.ok(typeof key==='string' && key.length && !Object.hasOwn(map,key),'Invalid or duplicate contract key '+key)
+      map[key]=value
+    }
+    const commands=Object.create(null),library=Object.create(null),mcp=Object.create(null),diagnostics={}
     for (const {name,execution} of catalog) {
-      commands[name]=execution
-      for (const flag of Object.keys(commandInfo(name).options)) commands[name+' '+flag]=true
+      add(commands,name,execution)
+      for (const flag of Object.keys(commandInfo(name).options)) add(commands,name+' '+flag,true)
     }
     for (const m of (await run(['library'])).modules) {
       for (const f of m.exports)
-        library[f.name]=JSON.stringify([f.type,f.parameters.map(p=>[p.label,p.block]),f.needs,f.fails,f.given])
-      for (const t of m.types) if (t.exported) library[t.name+'#type']=[t.kind,t.opaque]
+        add(library,f.name,JSON.stringify([f.type,f.parameters.map(p=>[p.label,p.block]),f.needs,f.fails,f.given]))
+      for (const t of m.types) if (t.exported) add(library,t.name+'#type',[t.kind,t.opaque])
     }
-    for (const t of tools) mcp[t.name]=hash(JSON.parse(JSON.stringify(t.inputSchema,(k,v)=>k==='description'?undefined:v)))
+    for (const t of tools) add(mcp,t.name,hash(JSON.parse(JSON.stringify(t.inputSchema,(k,v)=>k==='description'?undefined:v))))
     for (const [name,source] of Object.entries({
       mismatch:'f : Int -> Int\nf(n) = "wrong"',
       name:'f : Int -> Int\nf(n) = unknowable(n)',
@@ -78,17 +84,30 @@ export async function capture(root) {
   } finally { rmSync(dir,{recursive:true,force:true}) }
 }
 
+const surfaces=['package','commands','library','mcp','diagnostics','behaviour','boundary']
+function checkSnapshot(snapshot) {
+  assert.equal(snapshot.schema,'cork.compatibility/1')
+  assert.match(snapshot.compiler,/^[a-f0-9]{64}$/)
+  assert.deepEqual(Object.keys(snapshot.contracts).sort(),surfaces.toSorted())
+  for (const surface of surfaces) {
+    const map=snapshot.contracts[surface]
+    assert.ok(map && typeof map==='object' && !Array.isArray(map),'Invalid contract '+surface)
+  }
+}
+
 export function compare(base,current) {
-  assert.equal(base.schema,'cork.compatibility/1')
-  assert.equal(current.schema,base.schema)
+  checkSnapshot(base)
+  checkSnapshot(current)
   const differences=[],additions=[]
   let checked=0
-  for (const surface of ['package','commands','library','mcp','diagnostics','behaviour','boundary']) {
+  for (const surface of surfaces) {
     const expected=base.contracts[surface], actual=current.contracts[surface]
     assert.ok(Object.keys(expected).length,'Empty contract '+surface)
     for (const [key,value] of Object.entries(expected)) {
       checked++
-      if (JSON.stringify(value)!==JSON.stringify(actual[key])) differences.push({surface,key,expected:value,actual:actual[key]??null})
+      const found=Object.hasOwn(actual,key)
+      if (!found || JSON.stringify(value)!==JSON.stringify(actual[key]))
+        differences.push({surface,key,expected:value,actual:found ? actual[key] : null})
     }
     for (const key of Object.keys(actual)) if (!Object.hasOwn(expected,key)) additions.push({surface,key})
   }
@@ -98,12 +117,15 @@ export function compare(base,current) {
 // A failed check or startup rejects a program. Once started, even a rejected
 // Promise is a runtime outcome. Keep this separate from exact contract checks.
 export function probeMinimums(base,current,history) {
+  checkSnapshot(base)
+  checkSnapshot(current)
   const extra=Object.values(history.pins).includes(base.compiler) ? history.observations : {}
   const changes=[]
   for (const surface of ['diagnostics','behaviour']) {
     const expected={...base.contracts[surface],...extra[surface]}
     for (const [key,before] of Object.entries(expected)) {
       const probe=surface+'.'+key
+      assert.ok(Object.hasOwn(current.contracts[surface],key),'Missing probe '+probe)
       const after=current.contracts[surface][key]
       assert.notEqual(after,undefined,'Missing probe '+probe)
       if (isDeepStrictEqual(before,after)) continue

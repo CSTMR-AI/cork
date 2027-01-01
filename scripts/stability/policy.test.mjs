@@ -1,11 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { copyFileSync,cpSync,mkdirSync,mkdtempSync,readFileSync,renameSync,rmSync,symlinkSync,writeFileSync } from 'node:fs'
+import { copyFileSync,cpSync,linkSync,mkdirSync,mkdtempSync,readFileSync,renameSync,rmSync,symlinkSync,writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import history from './history.json' with {type:'json'}
 import { compare,probeMinimums as minimums } from './contract.mjs'
+import { baseline,parseJSON,recordFiles,readRecord } from './records.mjs'
 import { policy,reviewDiff,reviewRecords } from './policy.mjs'
 const probeMinimums=(base,current)=>minimums(base,current,history)
 const base=JSON.parse(readFileSync(new URL('baselines/ce0e59f.json',import.meta.url)))
@@ -22,7 +23,8 @@ test('removing a contract, changing a wire value or renumbering diagnostics bloc
   newer.contracts.diagnostics.mismatch[0]='SOURCE_ERROR'
   assert.equal(compare(base,newer).differences.length,2)
 })
-test('history is append-only and compatible releases need evidence and migration notes',()=>{
+test('history is append-only and compatible releases need evidence and migration notes',t=>{
+  const {root}=fixture(t)
   const record='scripts/stability/changes/addition.json'
   reviewDiff([record],['lang/verify/cli.mjs'])
   assert.throws(()=>reviewDiff([],['lang/compiler/cli.mjs']))
@@ -30,9 +32,9 @@ test('history is append-only and compatible releases need evidence and migration
   assert.throws(()=>reviewDiff([record],['scripts/stability/baselines/ce0e59f.json']))
   assert.throws(()=>reviewDiff([], [record]))
   const row=example
-  reviewRecords([row])
-  for (const level of ['D','E','X']) assert.throws(()=>reviewRecords([{...row,class:level}]))
-  assert.throws(()=>reviewRecords([{...row,migration:' '}]))
+  reviewRecords([row],root)
+  for (const level of ['D','E','X']) assert.throws(()=>reviewRecords([{...row,class:level}],root))
+  assert.throws(()=>reviewRecords([{...row,migration:' '}],root))
 })
 
 const [legacy]=JSON.parse(readFileSync(new URL('changes/cycle-01.json',import.meta.url)))
@@ -50,11 +52,19 @@ function fixture(t) {
   mkdirSync(join(root,'lang'))
   copyFileSync(new URL('history.json',import.meta.url),join(folder,'history.json'))
   writeFileSync(join(folder,'approvers.json'),JSON.stringify([approved.approved_by],null,2)+'\n')
-  const ledger=text=>writeFileSync(join(root,'lang/DECISIONS.md'),text)
+  let custom=false
+  const ledger=text=>{
+    custom=true
+    writeFileSync(join(root,'lang/DECISIONS.md'),text)
+  }
   const link='[approval](../scripts/stability/decisions/change.json)'
-  ledger('## 55. Earlier\nNo change.\n## 56. Privacy\n### Impact (class D)\n'+link+'\n## 57. Later\nClass E\n'+link)
+  ledger('## 55. Earlier\nNo change.\n## 56. Privacy\n## 57. Later')
+  custom=false
   const rows=(name,...rows)=>writeFileSync(join(folder,'changes',name+'.json'),JSON.stringify(rows))
-  const approve=data=>writeFileSync(join(folder,'decisions/change.json'),JSON.stringify(data))
+  const approve=data=>{
+    writeFileSync(join(folder,'decisions/change.json'),JSON.stringify(data))
+    if (!custom) ledger('## 55. Earlier\nNo change.\n## 56. Privacy\n### Impact (class D)\n'+link+'\n## 57. Later\nClass E\n'+link)
+  }
   return {root,folder,ledger,rows,approve,check:()=>policy(root)}
 }
 
@@ -122,16 +132,17 @@ test('D and E need a matching, scoped approval and complete migration details',t
   assert.throws(check)
 })
 
-test('only the frozen rows may omit structured impact fields',()=>{
-  assert.throws(()=>reviewRecords([legacy],process.cwd(),'cycle-01.json'),/decision_sections/)
+test('only the frozen rows may omit structured impact fields',t=>{
+  const {root}=fixture(t)
+  assert.throws(()=>reviewRecords([legacy],root,'cycle-01.json'),/decision_sections/)
   for (const key of ['decision_sections','rejects_previously_accepted_programs','changes_runtime_behaviour_of_accepted_programs']) {
     const row={...example}
     delete row[key]
-    assert.throws(()=>reviewRecords([row]),new RegExp(key))
-    assert.throws(()=>reviewRecords([{...example,[key]:'false'}]),new RegExp(key))
+    assert.throws(()=>reviewRecords([row],root),new RegExp(key))
+    assert.throws(()=>reviewRecords([{...example,[key]:'false'}],root),new RegExp(key))
   }
   for (const decision_sections of [[0],[-1],[1.5],['55'],[55,55]]) {
-    assert.throws(()=>reviewRecords([{...example,decision_sections}]),/decision_sections/)
+    assert.throws(()=>reviewRecords([{...example,decision_sections}],root),/decision_sections/)
   }
 })
 
@@ -601,4 +612,274 @@ test('unreferenced decisions also require a listed approver',t=>{
   rows('new',example)
   approve({...approved,approved_by:'Approval pending'})
   assert.throws(check,/approved_by/)
+})
+
+for (const corrected of [false,true]) test('§62 rejects ./../ host alias, D correction='+corrected,t=>{
+  const {folder,edit,check}=preview(t)
+  writeFileSync(join(folder,'changes/relabel.json'),JSON.stringify([relabelHost(62)]))
+  if (corrected) {
+    const cover=row=>row.supersedes.push('relabel.json#1')
+    edit('changes/breaking-preview-3.json',rows=>cover(rows[1]))
+    edit('decisions/service-keys.json',cover)
+  }
+  const ledger=join(folder,'../../lang/DECISIONS.md')
+  const trial=readFileSync(ledger,'utf8')+'\n## 62. Trial\n'
+  writeFileSync(ledger,trial+'[host](../scripts/stability/decisions/thrown-null.json)')
+  assert.throws(check,/relabel.json#1.*class E/)
+  writeFileSync(ledger,trial+'[host](./../scripts/stability/decisions/thrown-null.json)')
+  assert.throws(check,/canonical/i)
+})
+
+const destination='../scripts/stability/decisions/change.json'
+const github='https://github.com/CSTMR-AI/cork/blob/main/'+destination.slice(3)
+test('decision aliases and missing files fail even outside cited sections',t=>{
+  const {rows,ledger,check,approve,root}=fixture(t)
+  rows('new',breaking)
+  approve(approved)
+  const trial=link=>ledger('## 56. Change\n[valid]('+destination+')\n## 62. Trial\n'+link)
+  for (const href of [
+    './'+destination,'../lang/'+destination,destination.replace('scripts','scripts//./dir/..'),
+    destination.replaceAll('/','\\'),destination.replaceAll('/','%2f'),destination.replace('..','%2E%2e'),
+    destination.replace('..','%252e%252e'),destination.replace('s','%73'),destination+'?raw',destination+'#1',
+    destination.toUpperCase(),destination.replace('scripts','ѕcripts'),destination.replace('s','ｓ'),
+    destination.replace('s','s\u200b'),destination.replace('s','s\u0301'),destination.replace('/','∕'),
+    destination.replace('s','s%20'),destination.replace('s','s%00'),destination.replace('s','%zz'),
+    destination.replace('s','%c0%af'),destination.replace('s','&#115;'),destination.replace('.json','\\.json'),
+    destination.replace('decisions','.decisions.'),destination+'.',destination+'/',destination.replace('change','missing'),
+    destination.slice(2),'/'+destination.slice(2),destination.slice(3),join(root,'lang',destination),
+    'file://'+join(root,'lang',destination),'file:'+destination,github,github.replace('blob','raw'),
+    github.replace('github.com','raw.githubusercontent.com').replace('/blob',''),github.slice(6)
+  ]) {
+    trial('[host]('+href+')')
+    assert.throws(check,/canonical|Missing or linked/i,href)
+  }
+  for (const link of [
+    '[host](<./'+destination+'> "trial")','[host](< '+destination+'>)',
+    '[host]('+destination.replace('scripts','scrip ts')+')','[host]('+destination.replace('s','s\t')+')',
+    '[host][ref]\n\n[ref]: ./'+destination,'[ref]: <./'+destination+'> "title"',
+    '[ref]: '+destination+'\n[REF]: ./'+destination,
+    '<a href="./'+destination+'">host</a>','<div>\n<A\n HREF=./'+destination+'>host</a>\n</div>',
+    '<img src="./'+destination+'">','<a href="&#46;'+destination.slice(1)+'">host</a>',
+    '![host](./'+destination+')','<file:///scripts/stability/decisions/change.json>',
+    '<'+github+'>',github,'<./'+destination+'>'
+  ]) {
+    trial(link)
+    assert.throws(check,/canonical|Missing or linked/i,link)
+  }
+  trial('[guide](../docs/guide.md?x#part) [other](https://example.org/scripts/stability/decisions/change.json)\n'+
+    '~~~md\n[bad](./'+destination+')\n## 056. example\n<a href="./'+destination+'">\n~~~\n`[bad](./'+destination+')`')
+  check()
+})
+
+test('decision links bind at use, including references, titles, images and HTML',t=>{
+  const {rows,ledger,check,approve}=fixture(t)
+  rows('new',breaking)
+  approve(approved)
+  rows('trial',{...example,decision_sections:[62]})
+  for (const link of ['[host](<'+destination+'> "title")','[host][ref]','[ref][]','[ref]',
+    '![image]('+destination+')','<a href="'+destination+'">host</a>','<img src="'+destination+'">']) {
+    ledger('## 56. Change\n[valid]('+destination+')\n\n[ref]: <'+destination+'> "title"\n## 62. Trial\n'+link)
+    assert.throws(check,/trial.json#1.*class D/,link)
+  }
+})
+
+test('filesystem aliases cannot supply or hide decisions',t=>{
+  const {root,folder,rows,approve,check,ledger}=fixture(t)
+  rows('new',breaking)
+  approve(approved)
+  check()
+  const file=join(folder,'decisions/change.json')
+  const alias=join(root,'lang/alias.md')
+  for (const [target,suffix] of [[file,''],[join(folder,'decisions'),'/change.json'],[join(folder,'decisions'),'/missing.json']]) {
+    symlinkSync(target,alias)
+    ledger('## 56. Change\n[valid]('+destination+')\n[alias](alias.md'+suffix+')')
+    assert.throws(check)
+    rmSync(alias)
+  }
+  linkSync(file,alias)
+  assert.throws(check)
+})
+
+test('only canonical ledger headings identify sections',t=>{
+  const {rows,ledger,check}=fixture(t)
+  rows('new',{...example,decision_sections:[56]})
+  for (const title of ['## 056. Trial','## ５６. Trial','## 56． Trial','## **56**. Trial','## &#53;6. Trial',
+    '##  56. Trial','## 56 . Trial','## 56) Trial','## §56. Trial','## 5\u200b6. Trial','## 56\\. Trial',
+    '56. Trial\n---','> ## 56. Trial','### 56. Trial','##56. Trial','## 9007199254740993. Trial']) {
+    ledger('## 56. Earlier\n\n'+title)
+    assert.throws(check,undefined,title)
+  }
+})
+
+test('canonical identities and exact field types are required even on unused decisions',t=>{
+  const {rows,approve,folder,check}=fixture(t)
+  rows('new',breaking)
+  approve(approved)
+  check()
+  const extra=join(folder,'decisions/extra.json')
+  const invalid=['missing.json#1','new.json#2','New.json#1','new.json#01','new.JSON#1','new.json#１',
+    'new.json#1 ','new.json#1\n','new.јson#1','néw.json#1','ne\u0301w.json#1',['new.json#1'],1,null]
+  for (const bad of [...invalid.map(assessment=>({assessment})),...invalid.map(id=>({supersedes:[id]})),
+    {supersedes:['new.json#1','new.json#1']},{section:999},{section:'56'},{section:[56]},
+    {approved_by:[approved.approved_by]},{approved_by:approved.approved_by+' '},{approved_by:'Ｄ'+approved.approved_by.slice(1)},
+    {class:['D']},{class:'Ｄ'},{class:'d'},{class:'D '}]) {
+    writeFileSync(extra,JSON.stringify({...approved,...bad}))
+    assert.throws(check,undefined,JSON.stringify(bad))
+  }
+  rmSync(extra)
+  for (const bad of [...invalid.map(id=>({supersedes:[id]})),{class:['D']},{class:'C '},{decision:['change']},
+    {decision:'Change'},{decision:'change '},{decision:'changе'},{decision_sections:['056']},
+    {rejects_previously_accepted_programs:1},{decision_sectionѕ:[]}]) {
+    rows('new',{...breaking,...bad})
+    assert.throws(check,undefined,JSON.stringify(bad))
+  }
+})
+
+test('record namespaces cannot hide entries behind filename variants',t=>{
+  const {rows,approve,folder,check}=fixture(t)
+  rows('new',breaking)
+  approve(approved)
+  for (const dir of ['changes','decisions']) for (const name of ['New.json','new.JSON','new.json ','new.json.',
+    'new.json\n','ｎew.json','nеw.json','ne\u0301w.json','new.json.bak','.hidden.json','new#2.json','new%20.json']) {
+    const file=join(folder,dir,name)
+    writeFileSync(file,JSON.stringify(dir==='changes'?[example]:approved))
+    assert.throws(check,undefined,name)
+    rmSync(file)
+  }
+})
+
+test('reject duplicate decoded keys and ambiguous numeric sections at the JSON boundary',t=>{
+  const {rows,folder,approve,check}=fixture(t)
+  rows('new',breaking)
+  approve(approved)
+  for (const [path,key] of [['changes/new.json','class'],['decisions/change.json','assessment']]) {
+    const file=join(folder,path),source=readFileSync(file,'utf8')
+    for (const name of [key,'\\u00'+key.charCodeAt(0).toString(16)+key.slice(1)]) {
+      writeFileSync(file,source.replace('{','{"'+name+'":"ignored",'))
+      assert.throws(check,/Duplicate/)
+    }
+    for (const number of ['56.0','56e0','56.000000000000000001']) {
+      writeFileSync(file,source.replace('56',number))
+      assert.throws(check)
+    }
+    writeFileSync(file,source)
+  }
+})
+
+test('probe selectors, class minima and base commits cannot be coerced',t=>{
+  const {root,rows}=fixture(t)
+  rows('m2-scheduler-defects',example)
+  for (const [probe,minimum] of [['behaviour.throwNull','A'],['behaviour.throwNull',['A']],['toString','D'],
+    ['behaviour.throwNull ','E'],['Behaviour.throwNull','E'],[['behaviour.throwNull'],'A']])
+    assert.throws(()=>policy(root,undefined,[{probe,minimum}]))
+  assert.throws(()=>policy(root,['0'.repeat(40)]),/full base commit/)
+})
+
+test('the frozen contract and probe maps use exact own keys and compiler IDs',()=>{
+  for (const bad of [base.compiler.toUpperCase(),[base.compiler],base.compiler+' ']) {
+    const changed={...base,compiler:bad}
+    assert.throws(()=>compare(changed,base))
+    assert.throws(()=>probeMinimums(changed,base))
+  }
+  const changed=structuredClone(base)
+  const diagnostics=changed.contracts.diagnostics
+  changed.contracts.diagnostics=Object.create(diagnostics)
+  assert.equal(compare(base,changed).ok,false)
+  assert.throws(()=>probeMinimums(base,changed),/Missing probe/)
+  for (const alias of ['Diagnostics','diagnostics ','behavіour']) {
+    assert.throws(()=>compare({...base,contracts:{...base.contracts,[alias]:{}}},base))
+  }
+})
+
+test('baselines share file protections and JSON key checks',t=>{
+  const {folder,root}=fixture(t)
+  const dir=join(folder,'baselines')
+  mkdirSync(dir)
+  for (const name of ['abc1234.JSON','Abc1234.json','abc1234.json ','abc1234.json.bak']) {
+    writeFileSync(join(dir,name),'{}')
+    assert.throws(()=>recordFiles(root,baseline))
+    rmSync(join(dir,name))
+  }
+  const name='abc1234.json',file=join(dir,name)
+  writeFileSync(file,'{"contracts":{"diagnostics":{},"diagnostics":{}}}')
+  assert.throws(()=>readRecord(root,baseline,name),/Duplicate/)
+  symlinkSync(file,join(dir,'1234567.json'))
+  assert.throws(()=>recordFiles(root,baseline))
+  const value={a:'"key":',b:[{a:'"b"'}]}
+  assert.deepEqual(parseJSON(JSON.stringify(value)),value)
+})
+
+test('exact history bytes, legacy keys and target JSON must survive validation',t=>{
+  const {folder,root,rows,check}=fixture(t)
+  rows('new',example)
+  const file=join(folder,'history.json')
+  const original=readFileSync(file,'utf8')
+  for (const alias of ['behaviour.throwNull ','behaviour.thrоwNull','Behaviour.throwNull']) {
+    writeFileSync(file,original.replace('behaviour.throwNull',alias))
+    assert.throws(check,/history.json/)
+  }
+  writeFileSync(file,original)
+  const {commit,target}=gitHistory(root)
+  const prior=join(folder,'changes/prior.json')
+  writeFileSync(prior,JSON.stringify([legacy]).replace('{','{"class":"A",'))
+  target(commit('ambiguous legacy class'))
+  rows('prior',legacy)
+  assert.throws(check,/Duplicate/)
+})
+
+test('record name and diff checks do not coerce input or accept shadow paths',t=>{
+  const {root,folder,rows,check}=fixture(t)
+  rows('new',example)
+  for (const bad of ['New.json','new.json ','ｎew.json',['new.json']]) {
+    assert.throws(()=>reviewRecords([example],root,bad))
+  }
+  for (const path of ['scripts/stability/Decisions','scripts/stability/сhanges','scripts/stability/history.JSON',
+    'scripts/stability/approvers.json.','scripts/stability/baselines ','scripts/Stability/changes/row.json']) {
+    assert.throws(()=>reviewDiff([path],[]),undefined,path)
+  }
+  mkdirSync(join(folder,'Decisions'))
+  assert.throws(check)
+})
+
+test('link resolution covers GitHub path normalization, HTML images and local aliases',t=>{
+  const {root,folder,rows,ledger,check,approve}=fixture(t)
+  rows('new',breaking)
+  approve(approved)
+  const alias=join(root,'lang/alias')
+  symlinkSync(join(folder,'decisions'),alias)
+  for (const link of [
+    '[host]('+github.replace('AI/cork','AI/./cork')+')','[host]('+github.replace('AI/cork','AI//cork')+')',
+    '[host]('+github.replace('cork','%2563ork')+')','[host]('+github.replace('cork','ｃork')+')',
+    '[host](https://api.github.com/repos/CSTMR-AI/cork/contents/'+destination.slice(3)+')',
+    '[host]('+alias+'/change.json)','[host](/lang/alias/change.json)',
+    '<img srcset="./'+destination+' 2x">','<picture><source srcset="./'+destination+'"></picture>',
+    '<h2>56. Trial</h2>','<span title="[host](./'+destination+')">site link</span>'
+  ]) {
+    ledger('## 56. Change\n[valid]('+destination+')\n## 62. Trial\n'+link)
+    assert.throws(check,undefined,link)
+  }
+})
+
+test('normal document links remain independent of classification',t=>{
+  const {rows,ledger,check}=fixture(t)
+  rows('new',example)
+  ledger('## 56. Change\n[other](https://github.com/other/project/blob/main/scripts/stability/decisions/demo.json)\n'+
+    '[spec](SPEC.md#part) [other](../docs/My%20Guide.md) [api](https://example.org/café)\n'+
+    '[context](../docs/stability.md "decision")\n\n~~~md\n## 056. Example\n[demo](file:///missing)\n~~~')
+  check()
+})
+
+test('ambiguous target revisions and aliases in the guarded tree cannot supply history',t=>{
+  const {root,rows}=fixture(t)
+  const {commit,target}=gitHistory(root)
+  rows('prior',legacy)
+  const first=commit('prior')
+  target(commit('next',first))
+  assert.throws(()=>execFileSync(process.execPath,['--input-type=module','-e',
+    `import {policy} from '${new URL('./policy.mjs',import.meta.url)}'
+      policy(process.cwd())`],{cwd:root,stdio:'pipe',env:{...process.env,GITHUB_BASE_REF:'develop~1'}}))
+  for (const path of ['scripts/stability/changes/Row.json','scripts/stability/decisions/row.JSON',
+    'scripts/stability/baselines/ABC1234.json','scripts/stability/changes/sub/row.json']) {
+    assert.throws(()=>reviewDiff([path],[]),undefined,path)
+  }
 })

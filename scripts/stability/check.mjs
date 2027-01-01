@@ -1,7 +1,8 @@
-import { readFileSync,readdirSync,writeFileSync } from 'node:fs'
-import { join,resolve } from 'node:path'
+import { writeFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { capture,compare,probeMinimums } from './contract.mjs'
+import { baseline,readRecord,recordFiles } from './records.mjs'
 import { policy,readHistory } from './policy.mjs'
 
 const root=fileURLToPath(new URL('../../',import.meta.url))
@@ -14,15 +15,14 @@ if (args[0]==='--capture' && args.length===3) {
   if (args.length && !(args.length===2 && args[0]==='--base'))
     throw Error('Use check.mjs [--base FULL_SHA] or --capture TRUSTED_CHECKOUT NEW_FILE')
   const history=readHistory(root)
-  const folder=join(root,'scripts/stability/baselines')
-  const names=readdirSync(folder).filter(f=>f.endsWith('.json')).sort()
+  const names=recordFiles(root,baseline)
   for (const required of ['5750611.json','ce0e59f.json','bcf8df0.json']) {
     if (!names.includes(required)) throw Error('Missing compatibility baseline '+required)
   }
   const candidate=await capture(root)
   const results=names.map(name=>{
-    const base=JSON.parse(readFileSync(join(folder,name)))
-    if (history.pins[name] && history.pins[name]!==base.compiler) throw Error('Wrong probe pin '+name)
+    const base=readRecord(root,baseline,name)
+    if (Object.hasOwn(history.pins,name) && history.pins[name]!==base.compiler) throw Error('Wrong probe pin '+name)
     return {name,...compare(base,candidate),probes:probeMinimums(base,candidate,history)}
   })
   const records=policy(root,args[1],results.flatMap(result=>result.probes))
