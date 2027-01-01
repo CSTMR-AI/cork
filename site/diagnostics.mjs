@@ -11,6 +11,7 @@ const nested = 'module Main export (Inner)\nmodule Inner export ()'
 const draft = 'check . --drafts request.json --json'
 const request = data=>({'request.json':JSON.stringify(data)})
 const edit = {match:'1',text:'2'}
+const newline = ' The revision below assumes `Main.crk` ends with one LF. After using Copy code, make sure the saved source includes that newline.'
 const store = {'Store.crk':'module Store export (stock_view)\nowns table stock\npublishes view stock_view'}
 const read = 'import Store\nget : Int -> Maybe(Int) needs Database\nget(id) = Store.stock_view.read(id)'
 const consumers = Object.fromEntries(['A','B','C','D'].map(name=>[name+'.crk','module '+name+' export ()\nimport Shared']))
@@ -51,7 +52,7 @@ export const cases = [
     request({drafts:[]}), 'Supply a discovered file and its proposed contents.',
     request({drafts:[{file:'Main.crk',source:value('2')}]}),{setup:main(saved),command:draft,status:2}),
   example('INVALID_EDIT','The edit request is invalid. Here the replacement lacks a revision.',
-    request({edit}),'Copy the current revision from `cork parse Main.crk --json` after reviewing the source. Keep the final newline.',
+    request({edit}),'Copy the current revision from `cork parse Main.crk --json` after reviewing the source.'+newline,
     request({revision:revisionOf(saved+'\n'),edit}),{setup:main(saved),command:'edit Main.crk --patch request.json --json',status:2}),
   example('MISSING_EFFECT','The body uses a service or failure absent from the signature.',
     'now : () -> Int\nnow() = Clock.now()','Declare the dependency if callers can provide it.',
@@ -76,7 +77,7 @@ export const cases = [
   example('SOURCE_ERROR','A located source error has no more specific code. Here the equation lacks a right side.',
     value('').trimEnd(),'Complete the expression.',saved),
   example('STALE_REVISION','The saved bytes differ from the revision used to prepare this edit.',
-    request({revision:revisionOf(value('0')+'\n'),edit}),'Read the latest file and recheck the match before using its revision from `cork parse Main.crk --json`.',
+    request({revision:revisionOf(value('0')+'\n'),edit}),'Read the latest file and recheck the match before using its revision from `cork parse Main.crk --json`.'+newline,
     request({revision:revisionOf(saved+'\n'),edit}),{setup:main(saved),command:'edit Main.crk --patch request.json --json'}),
   example('TABLE_OWNERSHIP','A different module owns this table.',
     read.replace('stock_view','stock'),'Use the published view to read the value.',read,{setup:store}),

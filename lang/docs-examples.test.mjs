@@ -1,10 +1,14 @@
 import test from 'node:test'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
+import { once } from 'node:events'
+import { stripVTControlCharacters } from 'node:util'
 import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import MarkdownIt from 'markdown-it'
+import { npm, root } from '../scripts/pack.mjs'
 import { check } from './checker/check.mjs'
 import { reserved, tokenize } from './checker/source.mjs'
 import { parse } from './checker/parser.mjs'
@@ -173,23 +177,76 @@ test('a caller can use both Relay examples from the nested modules guide',t => {
   assert.throws(()=>check('module Relay export (greet)\nimport Cards.Labels (greet)',{filename}),/unknown or private name greet/)
 })
 
+// Consume examples in reading order. An added fence (even an unknown language),
+// indented block or inline CLI command needs its own check.
+function examples(page,markdown) {
+  const queue = md.parse(markdown,{}).flatMap(token=>{
+    if (token.type==='code_block' || token.type==='fence')
+      return [{kind:token.type==='fence' ? token.info.trim() : 'indented',text:token.content,line:token.map[0]+1}]
+    return (token.children || []).filter(t=>t.type==='code_inline' && /^(node|cork|npm|curl) /.test(t.content))
+      .map(t=>({kind:'command',text:t.content,line:token.map[0]+1}))
+  })
+  return {
+    take(kind,expected) {
+      const item = queue.shift()
+      const where = page+'.md:'+(item?.line ?? 'end')
+      assert.equal(item?.kind,kind,where+' expected '+kind)
+      if (expected!==undefined) assert.equal(item.text,expected,where)
+      return item.text
+    },
+    done() {
+      assert.equal(queue.length,0,page+'.md:'+queue[0]?.line+' unchecked example')
+    }
+  }
+}
+
+test('new examples cannot silently skip the docs checks',()=>{
+  for (const extra of ['~~~sh\nfalse\n~~~','```text\nfragment\n```','    indented','`cork typo`'])
+    assert.throws(()=>examples('fixture',extra).done(),/unchecked example/)
+})
+
 test('the diagnostics page reproduces each code and clears it with the documented change',async t=>{
   const {cases,render} = await import('../site/diagnostics.mjs')
-  assert.equal(read('../docs/diagnostics.md'),render(),'Regenerate with node site/diagnostics.mjs')
-  for (const {code,setup,before,after,command,status} of cases) await t.test(code,async t=>{
+  const markdown = read('../docs/diagnostics.md')
+  const doc = examples('diagnostics',markdown)
+  // The placeholder is a command prefix. Check the generator without rewriting the checkout.
+  doc.take('command','node /absolute/path/to/lang/cork')
+  doc.take('command','node site/diagnostics.mjs')
+  assert.equal(markdown,render(),'Regenerate with node site/diagnostics.mjs')
+  for (const {code,setup,before,after,command,status} of cases) await t.test(code,()=>{
     const dir = mkdtempSync(join(tmpdir(),'cork-diagnostic-'))
-    t.after(()=>rmSync(dir,{recursive:true,force:true}))
-    for (const [files,expected] of [[{...setup,...before},status],[after,0]]) {
-      for (const [name,text] of Object.entries(files)) writeFileSync(join(dir,name),text+'\n')
-      const args = command.split(' ').map(arg=>arg==='.' ? dir : /\.(crk|json)$/.test(arg) ? join(dir,arg) : arg)
-      const lines = []
-      const exit = await cli(args,{log:s=>lines.push(s),error:assert.fail})
-      const report = JSON.parse(lines.join('\n'))
-      assert.equal(exit,expected,lines.join('\n'))
-      const issues = [...report.diagnostics,...report.warnings || []]
-      assert.deepEqual(issues.map(d=>d.code),files===after ? [] : [code],lines.join('\n'))
+    function run(line,expected) {
+      const [bin,...args] = line.split(' ')
+      assert.equal(bin,'cork')
+      const result = spawnSync(process.execPath,[join(root,'lang/cork'),...args],{cwd:dir,encoding:'utf8'})
+      assert.equal(result.status,expected,result.stderr || result.stdout)
+      return JSON.parse(result.stdout)
+    }
+    try {
+      const line = doc.take('command','cork '+command)
+      for (const [files,expected] of [[{...setup,...before},status],[after,0]]) {
+        for (const [name,text] of Object.entries(files)) {
+          const source = doc.take(name.endsWith('.json')?'json':'cork',text+'\n')
+          writeFileSync(join(dir,name),source)
+        }
+        const report = run(line,expected)
+        const issues = [...report.diagnostics,...report.warnings || []]
+        assert.deepEqual(issues.map(d=>d.code),files===after ? [] : [code],JSON.stringify(report))
+        if (files===after) continue
+        if (code==='INVALID_EDIT' || code==='STALE_REVISION') {
+          const parsed = run(doc.take('command','cork parse Main.crk --json'),0)
+          assert.equal(parsed.revision,JSON.parse(after['request.json']).revision)
+        }
+        if (code==='UNFILLED_HOLE') {
+          const result = run(doc.take('command','cork hole answer Main.crk'),0)
+          assert.equal(result.holes[0].expected,'Int')
+        }
+      }
+    } finally {
+      rmSync(dir,{recursive:true,force:true})
     }
   })
+  doc.done()
 })
 
 test('all source modules linked by the npm recipes check together',async ()=>{
@@ -202,6 +259,112 @@ test('all source modules linked by the npm recipes check together',async ()=>{
   const {modules} = JSON.parse(lines.join('\n'))
   assert.ok(modules.length)
   for (const {name} of modules) assert.ok(links.includes('../examples/recipes/src/'+name+'.crk'),name)
+})
+
+// Only run known programs with argument arrays. Never evaluate Markdown in a shell.
+async function withRecipeServer(file,env,ready,check) {
+  const child = spawn(process.execPath,[file],{cwd:root,env:{...process.env,...env},timeout:15000})
+  const closed = once(child,'close')
+  let errors = ''
+  child.stderr.on('data',data=>{ errors += data })
+  try {
+    const [line] = await Promise.race([once(child.stdout,'data'),closed])
+    assert.equal(String(line).trim(),ready,errors || file)
+    await check()
+  } finally {
+    child.kill()
+    await closed
+  }
+}
+
+async function checkGreeting(curl,port,markdown) {
+  const match = /^curl -i -H '([^']+)' -d '([^']+)' (http:\/\/127\.0\.0\.1:(\d+)\/[\w/-]+)\n$/.exec(curl)
+  assert.ok(match,'Expected a loopback curl request with one header and one payload')
+  const [,header,body,url,targetPort] = match
+  assert.equal(targetPort,port)
+  assert.equal(header,'Content-Type: application/json')
+  const input = JSON.parse(body)
+  assert.deepEqual(input,{name:' Ada '})
+  const headers = [header.split(': ')]
+  const rows = [...markdown.matchAll(/^\| `([^`]+)` \| (\d+) \| `([^`]+)` \|$/gm)]
+  assert.deepEqual(rows.map(([,name])=>JSON.parse(name)),[input.name,' ',4])
+  for (const [,value,status,text] of rows) {
+    const name = JSON.parse(value)
+    const data = name===input.name ? body : JSON.stringify({...input,name})
+    const response = await fetch(url,{method:'POST',headers,body:data,redirect:'error'})
+    assert.equal(response.status,Number(status),url+' returned HTTP '+response.status+' for '+data)
+    assert.equal(await response.text(),text)
+  }
+}
+
+test('npm recipes execute the documented commands and return the documented results',async ()=>{
+  const markdown = read('../docs/recipes.md')
+  const doc = examples('recipes',markdown)
+  function node(file) {
+    doc.take('sh','node '+file+'\n')
+    return file
+  }
+  function run(...args) {
+    return execFileSync(process.execPath,args,{cwd:root,encoding:'utf8'})
+  }
+  function recipes(filter,count) {
+    const args = ['run','test:recipes']
+    if (filter) {
+      doc.take('sh','npm run test:recipes -- -t '+filter+'\n')
+      args.push('--','-t',filter.replaceAll("'",''))
+    }
+    const output = stripVTControlCharacters(npm(root,args))
+    assert.match(output,new RegExp('Tests\\s+'+count+' passed\\b'))
+  }
+
+  // Validate the install step against the contributor instructions. Running ci
+  // inside the suite would delete the dependencies of the active test process.
+  const setup = doc.take('sh','npm ci --ignore-scripts\nnpm run test:recipes\n')
+  assert.ok(read('../CONTRIBUTING.md').includes(setup.split('\n')[0]+'\n'))
+  recipes(null,10)
+  const build = doc.take('command','node lang/cork build examples/recipes')
+  assert.match(run(...build.split(' ').slice(1)),/Built 7 modules/)
+
+  const start = doc.take('sh','APP_NAME=Cards PORT=8080 node examples/recipes/server.mjs\n')
+  const [app,port,,file] = start.trim().split(' ')
+  const env = Object.fromEntries([app,port].map(pair=>pair.split('=')))
+  const curl = doc.take('sh')
+  await withRecipeServer(file,env,'Cards listening on 8080',()=>checkGreeting(curl,env.PORT,markdown))
+  const invalid = spawnSync(process.execPath,[file],{cwd:root,env:{...env,PORT:'0'},encoding:'utf8',timeout:5000})
+  assert.equal(invalid.status,1)
+  assert.match(invalid.stderr,/InvalidConfig/)
+
+  const url = 'http://127.0.0.1:4174/'
+  assert.ok(markdown.includes('Open '+url))
+  await withRecipeServer(node('examples/recipes/browser.mjs'),{},'Open '+url,async ()=>{
+    const page = await fetch(url)
+    assert.equal(page.status,200)
+    assert.match(await page.text(),/src="\.\/page\.js"/)
+    for (const asset of ['page.js','build/Counter.js','build/crk_runtime.js']) {
+      const response = await fetch(url+asset)
+      assert.equal(response.status,200,asset)
+      assert.match(response.headers.get('content-type'),/javascript/)
+      await response.arrayBuffer()
+    }
+  })
+
+  recipes("'fetch'",3)
+  recipes('PostgreSQL',1)
+  recipes('startup',1)
+  recipes('subject',1)
+  const record = JSON.parse(run(node('examples/recipes/logging.mjs')))
+  assert.equal(record.source,'cork')
+  assert.equal(record.msg,'Ready')
+  assert.ok(markdown.includes('`"source":"'+record.source+'"` and `"msg":"'+record.msg+'"`'))
+
+  const sample = doc.take('js')
+  const tests = read('../examples/recipes/recipes.test.mjs')
+  assert.equal(sample,tests.match(/^test\('a blank name is a typed failure'[\s\S]*?^}\)\n/m)[0])
+  recipes("'blank name'",1)
+  const demo = run(node('examples/m3-todo/demo.mjs'))
+  assert.equal(demo,'1 [ ] Pack lunch\n2 [ ] Buy milk\n1 [x] Pack lunch\nRemoved 2\n1 [x] Pack lunch\n')
+  assert.ok(markdown.includes('final list contains just `'+demo.trimEnd().split('\n').at(-1)+'`'))
+  doc.done()
 })
 
 test('syntax and idioms examples compile and run',async () => {

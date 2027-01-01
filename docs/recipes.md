@@ -21,11 +21,19 @@ Start the server from a POSIX shell.
 APP_NAME=Cards PORT=8080 node examples/recipes/server.mjs
 ~~~
 
-In another terminal, send a name with extra spaces. Expect `Hello, Ada`. Change the name to spaces to see the validation message, or to a number to see the decoder reject it. Stop the server with Ctrl+C.
+In another terminal, send a name with extra spaces.
 
 ~~~sh
 curl -i -H 'Content-Type: application/json' -d '{"name":" Ada "}' http://127.0.0.1:8080/greet
 ~~~
+
+Try changing just the value of `name` and compare the status and response body. Stop the server with Ctrl+C when you finish.
+
+| JSON value of `name` | HTTP status | Response body |
+| --- | --- | --- |
+| `" Ada "` | 200 | `Hello, Ada` |
+| `" "` | 422 | `Enter a name` |
+| `4` | 400 | `Expected a JSON request with a text name` |
 
 ## Keep React in sync with a provider
 
@@ -110,3 +118,5 @@ For a command-line host, follow the [M3 to-do walkthrough](examples.md#a-to-do-l
 ~~~sh
 node examples/m3-todo/demo.mjs
 ~~~
+
+The demo removes the second item. The final list contains just `1 [x] Pack lunch`.

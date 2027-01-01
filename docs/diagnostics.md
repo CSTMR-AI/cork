@@ -304,7 +304,7 @@ value = 1
 {"edit":{"match":"1","text":"2"}}
 ~~~
 
-**Fix** — Copy the current revision from `cork parse Main.crk --json` after reviewing the source. Keep the final newline.
+**Fix** — Copy the current revision from `cork parse Main.crk --json` after reviewing the source. The revision below assumes `Main.crk` ends with one LF. After using Copy code, make sure the saved source includes that newline.
 
 `request.json`
 
@@ -556,7 +556,7 @@ value = 1
 {"revision":"846b70cc53a51ba1b5d369e2ae922d02c2babe20b6b2680efebea5c51c6a07e2","edit":{"match":"1","text":"2"}}
 ~~~
 
-**Fix** — Read the latest file and recheck the match before using its revision from `cork parse Main.crk --json`.
+**Fix** — Read the latest file and recheck the match before using its revision from `cork parse Main.crk --json`. The revision below assumes `Main.crk` ends with one LF. After using Copy code, make sure the saved source includes that newline.
 
 `request.json`
 

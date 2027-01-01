@@ -53,7 +53,7 @@
     "test:strict": "node scripts/strict.mjs",
     "test:workflows": "node lang/evaluate.mjs",
     "test:package": "node scripts/package-test.mjs",
-    "test:docs": "node --test --test-isolation=none site/test.mjs && npm run test:recipes",
+    "test:docs": "node --test --test-isolation=none site/test.mjs lang/docs-examples.test.mjs",
     "test:recipes": "node lang/cork verify examples/recipes/src/Feed.crk --all --fresh --summary && node lang/cork build examples/recipes && vitest run examples/recipes/recipes.test.mjs",
     "test:browser": "node lang/cork build examples/recipes && node site/browser.mjs",
     "test:offline": "node lang/playground/browser.mjs",
