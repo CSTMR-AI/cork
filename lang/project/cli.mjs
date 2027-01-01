@@ -7,6 +7,7 @@ import { doctor } from './doctor.mjs'
 import { moduleCards, cardText } from './card.mjs'
 import { diagnostic } from '../checker/diagnostics.mjs'
 import { fanInWarnings } from './arch.mjs'
+import { appendAll } from '../checker/arrays.mjs'
 
 const commands = new Set(['build','check','roundtrip','run','verify'])
 const valueFlags = new Set(['--project','--template','--out','--path','--max-frames','--cases','--draws','--shrinks','--seed','--timeout-ms'])
@@ -110,7 +111,10 @@ export async function projectCli(argv,output,execute) {
     }
     const result = summary(data)
     const warnings = command === 'check' ? fanInWarnings(data.moduleGraph || []) : []
-    if (command === 'check') result.warnings = warnings
+    if (command === 'check') {
+      appendAll(warnings,data.warnings)
+      result.warnings = warnings
+    }
     if (command === 'roundtrip') {
       const status = frontend(['roundtrip',...p.files,...paths],{log(){},error:msg=>output.error(msg)})
       if (status) return status
