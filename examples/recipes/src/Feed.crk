@@ -1,0 +1,24 @@
+module Feed export (Http, network, read)
+
+service Http do
+  fetch_text : Text -> Text fails JsError, BadData
+end
+
+foreign "host:http" do
+  get : Text -> Text needs Js fails JsError, BadData
+end
+
+provider network : Http needs Js do
+  fetch_text(item) = get(item)
+end
+
+read : Text -> Text needs Http fails JsError, BadData
+read(item) = trim(Http.fetch_text(item))
+
+provider fake : Http do
+  fetch_text(item) = "  " <> item <> "  "
+end
+
+test "read trims the response" with Http = fake do
+  expect read("tea") == "tea"
+end

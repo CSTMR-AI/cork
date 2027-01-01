@@ -229,3 +229,14 @@ test('each article and source viewer links to its editable source and identifies
     }
   }
 })
+
+test('the npm recipes link offline source views and show the tested Vitest example',()=>{
+  const path = 'docs/recipes.html'
+  const links = pages.get(path).all.filter(n=>n.tagName==='a').map(n=>attr(n,'href'))
+  for (const name of globSync('examples/recipes/{*.mjs,*.html,crk.json,src/*.crk}')) {
+    const file = name.replaceAll('\\','/')
+    assert.ok(links.includes('../source/'+file+'.html'),file)
+  }
+  const sample = fences('docs/recipes.md').find(t=>t.info==='js')
+  assert.ok(read('examples/recipes/recipes.test.mjs').includes(sample.content))
+})

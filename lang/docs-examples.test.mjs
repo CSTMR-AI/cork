@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { readdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import MarkdownIt from 'markdown-it'
 import { check } from './checker/check.mjs'
 import { reserved, tokenize } from './checker/source.mjs'
@@ -279,4 +279,17 @@ test('the diagnostics page reproduces each code and clears it with the documente
       assert.deepEqual(issues.map(d=>d.code),files===after ? [] : [code],lines.join('\n'))
     }
   })
+})
+
+test('all source modules linked by the npm recipes check together',async ()=>{
+  const root = new URL('../examples/recipes/',import.meta.url)
+  const links = md.parse(read('../docs/recipes.md'),{}).flatMap(t=>t.children || [])
+    .filter(t=>t.type==='link_open').map(t=>t.attrGet('href'))
+  const sources = readdirSync(new URL('src/',root)).filter(f=>f.endsWith('.crk'))
+  assert.ok(sources.length)
+  for (const file of sources) assert.ok(links.includes('../examples/recipes/src/'+file),file)
+  const lines = []
+  const exit = await cli(['check',fileURLToPath(root),'--suggest','--json'],{log:s=>lines.push(s),error:assert.fail})
+  assert.equal(exit,0,lines.join('\n'))
+  assert.equal(JSON.parse(lines.join('\n')).modules.length,sources.length)
 })

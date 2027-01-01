@@ -35,6 +35,7 @@ These guides describe the **0.1.0-preview.3** package on `develop`, including un
 
 - [Nested modules and architecture diffs](modules.md) covers exports, dependencies and comparing a Git revision.
 - [Owned tables](tables.md) covers read-only views, transactions, migrations and a JavaScript adapter.
+- [npm recipes](recipes.md) connects Cork to Node, React, fetch, PostgreSQL, environment variables, jose, pino and Vitest.
 - [Editors and coding agents](tooling.md) covers completions, structured diagnostics and draft checks.
 - [Development evidence](feedback.md) covers opt-in research, privacy, proposals and trials.
 - [Troubleshooting](troubleshooting.md) covers setup, type errors, generated files and runtime surprises.

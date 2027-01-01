@@ -1,0 +1,4 @@
+module Logging export (ready)
+
+ready : () -> Unit needs Console
+ready() = Console.print("Ready")

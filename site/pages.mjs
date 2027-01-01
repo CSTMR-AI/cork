@@ -24,6 +24,7 @@ const chapters = [
   ]],
   ['Develop', [
     ['tooling','Editors and agents'],
+    ['recipes','npm recipes'],
     ['feedback','Development evidence'],
     ['stability','Stability Charter'],
     ['upgrading','Upgrade Cork'],

@@ -59,7 +59,9 @@ async function generate(dest,sourceArchive) {
   // Only linked source and known example formats are included. Never serve the
   // checkout, caches, manifests containing credentials or arbitrary directories.
   for (const [source,path] of files) {
-    if (!/^(lang|assets)(?:\/|$)/.test(source) || source.includes('..') || lstatSync(source).isSymbolicLink())
+    const example = /^examples\/recipes\/(?:src\/\w+\.crk|[\w.-]+\.mjs|index\.html|crk\.json)$/.test(source) ||
+      ['examples/m3-todo/cli.mjs','examples/m3-todo/demo.mjs'].includes(source)
+    if ((!example && !/^(lang|assets)(?:\/|$)/.test(source)) || source.includes('..') || lstatSync(source).isSymbolicLink())
       throw new Error('Unsupported source link '+source)
     const label = basename(source)
     const ext = label.split('.').pop()
