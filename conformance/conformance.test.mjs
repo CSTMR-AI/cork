@@ -42,6 +42,8 @@ const expectedCases = [
   ['m6-init-implementation-build', 'M6', false],
   ['m6-init-provider-check', 'M6', false],
   ['m6-init-provider-build', 'M6', false],
+  ['m6-init-reinstalled-provider-check', 'M6', false],
+  ['m6-init-reinstalled-provider-build', 'M6', false],
   ['m6-init-modules-check', 'M6', false],
   ['m6-init-modules-build', 'M6', false],
 ]
@@ -306,7 +308,7 @@ test('strict mode accepts all active milestones', async () => {
   const { status, report } = await runInjectedCases(cases, matching)
   assert.equal(status, 0)
   assert.equal(report.ok, true)
-  assert.deepEqual(report.summary, { total: 31, passed: 31, failed: 0, pending: 0, knownGaps: 0, runnerErrors: 0 })
+  assert.deepEqual(report.summary, { total: 33, passed: 33, failed: 0, pending: 0, knownGaps: 0, runnerErrors: 0 })
   const text = formatReport(report)
   assert.doesNotMatch(text, /Pending|Known gaps/)
   assert.match(text, /^PASS \[M5\] m5-module-cards/m)

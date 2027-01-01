@@ -315,13 +315,13 @@ function checkFile(source,tree,library,runnable = false,graph) {
   const ownNames = new Set(items.filter(d => d.kind === 'sig' || d.kind === 'provider').map(d => d.id))
   const child = ctx => ({ ...ctx, locals:new Map(ctx.locals) })
   function supplied(x,ctx,expected) {
-    const supplies = new Map(ctx.supplies)
+    const active = new Map(ctx.supplies?.active)
     const local = new Map()
     for (const b of x.bindings) {
       const p = providers.get(b.provider)
       if (!p || p.service !== b.service) error(b,'incorrect provider for ' + b.service)
-      if (supplies.has(b.service)) error(b,'duplicate or shadowing supply ' + b.service)
-      supplies.set(b.service,p)
+      if (active.has(b.service)) error(b,'duplicate or shadowing supply ' + b.service)
+      active.set(b.service,p)
       local.set(b.service,p)
     }
     const visiting = new Set(), done = new Set()
@@ -337,6 +337,8 @@ function checkFile(source,tree,library,runnable = false,graph) {
       visiting.delete(service)
       done.add(service)
     }
+    // Keep each simultaneous installation separate from enclosing supplies.
+    const supplies = {active,local,outer:ctx.supplies}
     // Every binding must be well supplied, even if no method is called.
     for (const [service,provider] of local) {
       expand(service)
@@ -421,7 +423,7 @@ function checkFile(source,tree,library,runnable = false,graph) {
         x.args.length === 1 && x.args[0].kind === 'ref') {
       const id = x.args[0].id
       if (id === 'Console') return type('List',type('Text'))
-      const state = ctx.supplies?.get(id)?.state
+      const state = ctx.supplies?.active.get(id)?.state
       if (!state) error(x,'snapshot requires a supplied stateful provider')
       return state.type
     }

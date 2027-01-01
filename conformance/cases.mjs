@@ -535,6 +535,29 @@ main : () -> Int
 main() = x
 `,
   }, 3, 'x -> local.read -> x'),
+  ...initializationCycle('reinstalled-provider', 'Reinstalled.crk', {
+    'Reinstalled.crk': `service A do read : () -> Int end
+service B do read : () -> Int end
+service C do read : () -> Int end
+provider pa : A needs B do read() = B.read() end
+provider pb : B needs C do read() = C.read() end
+provider safe : C do read() = 42 end
+provider bad : C do read() = x end
+left : () -> Int needs A
+left() = with B = pb, C = bad do fetch() end
+right : () -> Int needs A
+right() = with B = pb, C = safe do fetch() end
+fetch : () -> Int needs A
+fetch() = with C = safe do inner() end
+inner : () -> Int needs A
+inner() = A.read()
+x : Int
+x = (with A = pa, B = pb, C = safe do left() end) +
+    (with A = pa, B = pb, C = bad do right() end)
+main : () -> Int
+main() = x
+`,
+  }, 16, 'x -> right -> fetch -> inner -> pa.read -> pb.read -> bad.read -> x'),
   ...initializationCycle('modules', 'App.crk', {
     'Reader.crk': `module Reader export (Read, fetch)
 interface Read(a) do

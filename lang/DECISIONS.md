@@ -743,6 +743,8 @@ building, then exhaust the language frame limit on first use.
 Use the resolved calls and evidence already collected for capability checks.
 A supply evaluates its state initializer immediately. Only follow a method
 when a reference selects it, using the provider bindings from installation.
+Two installations of the same provider can capture different dependencies.
+A later supply cannot redirect calls made through an earlier installation.
 Counting all methods would reject unrelated implementations and unused
 operations. Check the entire import graph, including generic helpers.
 

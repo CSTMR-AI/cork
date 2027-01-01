@@ -108,3 +108,57 @@ main() = x`
   assert.throws(()=>check(source),cycle)
   check(source.replace('B = inner','B = outer').replace('from_b, B = outer','from_b, B = inner'))
 })
+
+test('recursive installations follow each captured method and terminate on acyclic reads',()=>{
+  const source = `service A do
+  first : () -> Int
+  second : () -> Int
+  third : () -> Int
+end
+service B do
+  first : () -> Int
+  second : () -> Int
+  third : () -> Int
+end
+provider pa : A needs B do
+  first() = B.first()
+  second() = B.second()
+  third() = B.third()
+end
+provider pb : B needs A do
+  first() = A.second()
+  second() = A.third()
+  third() = A.first()
+end
+provider leaf : B do
+  first() = 42
+  second() = 42
+  third() = x
+end
+loop : Int -> Int needs B
+loop(n) = with A = pa do step(n) end
+step : Int -> Int needs A
+step(n) = if n == 0 then A.first() else with B = pb do loop(n - 1) end
+x : Int
+x = with B = leaf do loop(2) end
+main : () -> Int
+main() = x`
+  assert.throws(()=>check(source),/pa.first -> pb.first -> pa.second -> pb.second -> pa.third -> leaf.third -> x/)
+  check(source.replace('third() = x','third() = 42'))
+})
+
+test('nested supplies in one equation preserve the outer installation',()=>{
+  const source = `service A do read : () -> Int end
+service B do read : () -> Int end
+provider pa : A needs B do read() = B.read() end
+provider bad : B do read() = x end
+provider safe : B do read() = 42 end
+fetch : () -> Int needs B
+fetch() = with A = pa do with B = safe do A.read() end end
+x : Int
+x = with B = bad do fetch() end
+main : () -> Int
+main() = x`
+  assert.throws(()=>check(source),/x -> fetch -> pa.read -> bad.read -> x/)
+  check(source.replace('B = safe','B = bad').replace('B = bad do fetch','B = safe do fetch'))
+})

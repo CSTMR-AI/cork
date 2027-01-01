@@ -151,34 +151,64 @@ function dependencies(bodies,algebra,prelude) {
       visited.get(target).add(key)
       return false
     }
-    // Each provider closes over the simultaneous supply at installation.
-    // A helper may install another provider for one of its dependencies.
-    function install(supplies,local) {
-      if (!local) return supplies
-      const scope = new Map(supplies)
-      for (const [service,provider] of local) scope.set(service,{provider,scope})
+
+    // A recursive helper can keep wrapping its previous supply. Reuse only
+    // an ancestor installation at this site with the same evidence. Replay
+    // unresolved service calls for every new captured environment.
+    function capture(parent,site,given) {
+      for (let scope = parent; scope.site; scope = scope.parent) {
+        if (scope.site !== site || scope.given.length !== given.length ||
+            !given.every((entry,i)=>entry === scope.given[i])) continue
+        if (!scope.parents.has(parent)) {
+          scope.parents.add(parent)
+          for (const use of scope.uses) work.push(()=>use(parent))
+        }
+        return scope
+      }
+      return {id:next++,site,given,parent,parents:new Set([parent]),uses:[]}
+    }
+
+    // Calls in one with share an installation. Its provider state references
+    // are recorded before any nested with, so the outer scope is ready first.
+    function install(parent,site,frame) {
+      if (!site) return parent
+      frame.installed ??= new Map()
+      if (frame.installed.has(site)) return frame.installed.get(site)
+      let scope
+      if (onCycle) {
+        const outer = site.outer ? frame.installed.get(site.outer) : parent
+        scope = capture(outer,site,frame.given)
+      } else {
+        // Capability inference still considers all methods of every supply.
+        const active = new Map(parent.active)
+        for (const [service,provider] of site.active) active.set(service,provider)
+        scope = {active,id:JSON.stringify([...active.values()].map(p=>p.id).sort())}
+      }
+      frame.installed.set(site,scope)
       return scope
     }
-    function scopeOf(supplies) {
-      const active = [...supplies.values()].map(b=>b.provider.id).sort()
-      if (!onCycle || !active.length) return JSON.stringify(active)
-      // Include captured dependencies in the visit key. Track edges by
-      // declaration so recursive reinstalls cannot grow the key forever.
-      const bindings = new Set(supplies.values()), edges = new Set()
-      for (const {provider,scope} of bindings) for (const id of provider.needs) {
-        const binding = scope.get(id)
-        if (binding) {
-          edges.add(provider.id+'/'+binding.provider.id)
-          bindings.add(binding)
-        }
+
+    // Search outward only until the first binding on each path. A recursive
+    // supply graph may revisit a scope before finding that binding.
+    function lookup(scope,service,select) {
+      const searched = new Set()
+      function use(current) {
+        if (!current.site || searched.has(current)) return
+        searched.add(current)
+        const provider = current.site.local.get(service)
+        if (provider) return select(provider,current)
+        current.uses.push(use)
+        for (const parent of current.parents) work.push(()=>use(parent))
       }
-      return JSON.stringify([active,[...edges].sort()])
+      use(scope)
     }
 
     function visit(body,given,vars,supplies,path) {
       if (!body) return
       if (onCycle && path && body === bodies.get(root.id)) onCycle(path)
-      const scope = scopeOf(supplies)
+      // Match polymorphic recursion by site, but visit every installation
+      // separately, including when the same helper installs the same provider.
+      const scope = onCycle ? supplies.site : supplies.id
       for (let p = path; p && given.length; p = p.path) {
         if (p.body === body && p.scope === scope && p.given.length === given.length &&
             given.every((entry,i)=>extendsEntry(entry,p.given[i]))) {
@@ -186,7 +216,7 @@ function dependencies(bodies,algebra,prelude) {
           break
         }
       }
-      if (seen(body,given,scope)) return
+      if (seen(body,given,supplies.id)) return
       const frame = {body,given,scope,path}
       work.push(()=>{
         if (body.fields) {
@@ -194,13 +224,13 @@ function dependencies(bodies,algebra,prelude) {
           for (const proof of body.fields) invoke('generate',bind(proof,given,slots),[],new Map(),supplies,frame)
           return
         }
-        for (const service of body.needs) if (!supplies.has(service)) needs.add(service)
+        if (!onCycle) for (const service of body.needs) if (!supplies.active.has(service)) needs.add(service)
         for (const {callee,node,service,supplies:local,vars:solved} of body.calls) {
           // A capability bound covers every method of a supplied provider.
           // Initialization enters its state immediately but only follows the
           // methods selected by service references in the active supply.
           if (onCycle && callee.provider) continue
-          const localScope = install(supplies,local)
+          const localScope = install(supplies,local,frame)
           const proofs = (node?.proofs || []).map(p=>bind(p,given,vars))
           const actual = new Map()
           for (const [name,t] of solved || []) actual.set(name,typeKey(t,vars))
@@ -209,11 +239,14 @@ function dependencies(bodies,algebra,prelude) {
           const scopeBodies = body.library && prelude ? prelude : bodies
           if (ops.has(callee) && (node?.kind === 'binary' || !scopeBodies.has(callee))) {
             invoke(callee,proofs[0],proofs.slice(1),actual,localScope,frame)
+          } else if (service && onCycle) {
+            lookup(localScope,service,(provider,context)=>{
+              const target = methods.get(provider)?.get(callee)
+              visit(bodies.get(target),proofs,actual,context,frame)
+            })
           } else {
-            const binding = service && localScope.get(service)
-            const target = service ? methods.get(binding?.provider)?.get(callee) : callee
-            const context = onCycle && binding ? binding.scope : localScope
-            visit(scopeBodies.get(target) || prelude?.get(target),proofs,actual,context,frame)
+            const target = service ? methods.get(localScope.active.get(service))?.get(callee) : callee
+            visit(scopeBodies.get(target) || prelude?.get(target),proofs,actual,localScope,frame)
           }
         }
       })
@@ -224,7 +257,7 @@ function dependencies(bodies,algebra,prelude) {
       const {impl} = receiver
       const sig = impl?.signatures.get(operation)
       if (!sig && operation !== 'generate') return
-      if (seen(receiver,args,scopeOf(supplies),operation)) return
+      if (seen(receiver,args,supplies.id,operation)) return
       if (sig) impl.slots.forEach((s,i)=>vars.set(s.name,receiver.type.args[i]))
       function use(dependencies) {
         // Method constraints follow the implementation prerequisites.
@@ -242,7 +275,7 @@ function dependencies(bodies,algebra,prelude) {
     }
 
     const given = algebra.exportProofs(root).map(p=>p && bind(p,[],new Map()))
-    visit(bodies.get(root.id),given,new Map(),new Map())
+    visit(bodies.get(root.id),given,new Map(),{active:new Map(),id:'[]'})
     for (const run of work) run()
     return needs
   }

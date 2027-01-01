@@ -76,8 +76,9 @@ the comparison. There are no pending cases or known gaps.
 
 ## M6 constant initialization
 
-Six active cases pin the cycle paths from both `check --json` and
-`build --json` for an interface implementation, a supplied provider and
-two constants linked by an imported generic helper. As for a direct cycle,
+Eight active cases pin the cycle paths from both `check --json` and
+`build --json` for an interface implementation, a supplied provider,
+repeated installations of a provider with different dependencies and two
+constants linked by an imported generic helper. As for a direct cycle,
 a single-file check returns `SOURCE_ERROR` (exit 1) and a single-file build
 returns `COMMAND_ERROR` (exit 2) with the source location in the message.
