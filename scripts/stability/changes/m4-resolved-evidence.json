@@ -1,0 +1,13 @@
+[
+  {
+    "class": "C",
+    "decision_sections": [62],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "Bounded exports follow resolved evidence through generic calls, method constraints and generated fields. This restores acceptance of pure higher-kinded dispatch and corrects diagnostic precedence on invalid implementations.",
+    "evidence": "On 5fb11b4 a pure Route(f(a)) call crashed. Lookup(Result(Int, Text)) attributed Database to the fixed Text slot, and nested Route and derived Generate missed the selected implementation. The pure call now passes. Only the selected read exceeds the empty grant. Granting Database or selecting the pure implementation leaves MISSING_EFFECT on the invalid method. Run node scripts/check-m4-acceptance.mjs to compare accepted fixtures with develop at 3655ede and check opt-in variants separately.",
+    "migration": "No source changes are required. Keep interface methods pure and declare the services used by effectful helpers.",
+    "rollback": "Restore the previous compiler pin and matching generated output. Pinning 5fb11b4 also restores the higher-kinded checker crash on bounded exports.",
+    "regression": "lang/compiler/capabilities.test.mjs"
+  }
+]

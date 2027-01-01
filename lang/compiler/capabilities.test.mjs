@@ -419,13 +419,55 @@ implement Ord(Key) do
   lte(Key(x), Key(y)) = refunds.read(x) == refunds.read(y)
 end`
 
-for (const [path,definitions,expression] of [
+const routes = `interface Lookup(a) do fetch : a -> Maybe(Int) end
+implement Lookup(Int) do fetch(id) = refunds.read(id) end
+interface Route(k) do
+  route : (k, b) -> Maybe(Int) given Lookup(b)
+end
+implement Route(Text) do
+  route(label, x) = fetch(x)
+end
+implement Route(Maybe(a)) given Route(a) do
+  route(None, x) = None
+  route(Some(label), x) = route(label, x)
+end`
+const applied = `${lookup}
+implement Lookup(Text) do find(x) = None end
+implement Lookup(Result(a,b)) given Lookup(a) do
+  find(Err(_)) = None
+  find(Ok(id)) = find(id)
+end
+fetch : f(a) -> Maybe(Int) given Lookup(f(a)), Lookup(a)
+fetch(x) = find(x)`
+const resultCall = `do
+  x: Result(Int, Text) = Ok(id)
+  fetch(x)
+end`
+
+for (const [path,definitions,expression,outcome = 'denied',signature = 'Int -> Maybe(Int)',args = 'id'] of [
   ['direct','','refunds.read(id)'],
   ['interface',lookup,'find(id)'],
   ['provider',`service Store do read : Int -> Maybe(Int) end
 provider disk : Store do read(id) = refunds.read(id) end`,
     'with Store = disk do Store.read(id) end'],
   ['generic wrapper',wrapped,'fetch(id)'],
+  ['higher-kinded pure dispatch',`${routes.replace('refunds.read(id)','Some(id)')}
+send : (f(a), b) -> Maybe(Int) given Route(f(a)), Lookup(b), Route(a)
+send(key, value) = route(key, value)`, 'send(Some("ok"), id)', 'accepted'],
+  ['applied Result constructor',applied,resultCall],
+  ['unrelated fixed Result argument',applied.replace('refunds.read(id)','Some(id)')
+    .replace('find(x) = None','find(x) = refunds.read(0)'),resultCall,'missing'],
+  ['nested method constraints',`${routes}
+send : (k, b) -> Maybe(Int) given Route(k), Lookup(b)
+send(key, value) = route(key, value)`, 'send(Some("ok"), id)'],
+  ['derived Generate',`opaque type Key = { id: Int }
+implement Generate(Key) do
+  generate(s, n) = { id: default_to(refunds.read(s), n) }
+end
+type Box = { item: Key }`,`do
+  x: Box = generate(seed: 1, size: 1)
+  x.item.id
+end`,'denied','() -> Int',''],
   ['provider calling a generic helper',`${wrapped}
 service Store do read : Int -> Maybe(Int) end
 provider disk : Store do read(id) = fetch(id) end`,
@@ -439,15 +481,21 @@ provider disk : Store do read(id) = fetch(id) end`,
   const filename = fixture(t,{Payments:''})
   const body = `owns table refunds
 ${definitions}
-pay : Int -> Maybe(Int)
-pay(id) = ${expression}`
+pay : ${signature}
+pay(${args}) = ${expression}`
   const source = `module Payments export (pay needs ())
 ` + (path === 'nested re-export' ? `import Payments.Inner (pay)
 module Inner export (pay)
 ${body}
 end
 end` : body)
-  exceeded(source,/Export pay requires Database, .*\(none\)/,filename)
+  if (outcome === 'accepted') {
+    check(source,{filename})
+    return
+  }
+  if (outcome === 'missing')
+    assert.throws(()=>check(source,{filename}),e=>e.details?.code === 'MISSING_EFFECT' && /find omits needs Database/.test(e.message))
+  else exceeded(source,/Export pay requires Database, .*\(none\)/,filename)
   const granted = source.replace('needs ()','needs Database')
   assert.throws(()=>check(granted,{filename}),e=>{
     assert.equal(e.details?.code,'MISSING_EFFECT',e.message)
@@ -542,4 +590,69 @@ pay(id) = with Store = disk do load(id) end`
   for (const pure of [source.replace('Store = disk','Store = fake'),source.replace('load(id)','load("ok")')])
     assert.throws(()=>check(pure),e=>e.details?.code === 'MISSING_EFFECT')
   check(source.replace('refunds.read(id)','Some(id)'))
+})
+
+test('a parent operation follows its own prerequisites through a child dictionary',()=>{
+  const source = `module App export (pay needs ())
+owns table refunds
+${wrapped}
+interface Child(a) given Lookup(a) do skip : a -> Bool end
+implement Child(Maybe(a)) given Lookup(a) do skip(x) = true end
+forward : a -> Maybe(Int) given Child(a)
+forward(x) = find(x)
+pay : Int -> Maybe(Int)
+pay(id) = forward(Some(id))`
+  exceeded(source,/Export pay requires Database, .*\(none\)/)
+  check(source.replace('refunds.read(id)','Some(id)'))
+})
+
+test('recursive wrappers can forward a different operation at every level',()=>{
+  const source = `module App export (pay needs ())
+owns table refunds
+interface Lookup(a) do
+  find : a -> Maybe(Int)
+  second : a -> Maybe(Int)
+  third : a -> Maybe(Int)
+  fourth : a -> Maybe(Int)
+end
+implement Lookup(Int) do
+  find(x) = None
+  second(x) = None
+  third(x) = None
+  fourth(x) = None
+end
+implement Lookup(Maybe(a)) given Lookup(a) do
+  find(None) = None
+  find(Some(x)) = second(x)
+  second(None) = None
+  second(Some(x)) = third(x)
+  third(None) = None
+  third(Some(x)) = fourth(x)
+  fourth(x) = refunds.read(0)
+end
+loop : (a, Int) -> Maybe(Int) given Lookup(a)
+loop(x, n) = if n == 0 then find(x) else loop(Some(x), n - 1)
+pay : Int -> Maybe(Int)
+pay(id) = loop(id, 4)`
+  exceeded(source,/Export pay requires Database, .*\(none\)/)
+  check(source.replace('refunds.read(0)','None'))
+})
+
+test('recursive derived generation follows field evidence and terminates',()=>{
+  const source = `module App export (pay needs ())
+owns table refunds
+opaque type Key = { id: Int }
+implement Generate(Key) do
+  generate(s, n) = { id: default_to(refunds.read(s), n) }
+end
+type Box(a) = { item: a }
+loop : (a, Int) -> Int given Generate(a)
+loop(x, n) = if n == 0 then do
+  y: a = generate(seed: 1, size: 1)
+  1
+end else loop({ item: x }, n - 1)
+pay : Int -> Int
+pay(id) = loop({ id: id }, 3)`
+  exceeded(source,/Export pay requires Database, .*\(none\)/)
+  check(source.replace('refunds.read(s)','Some(s)'))
 })

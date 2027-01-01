@@ -14,7 +14,7 @@ Preview 2 and `0.1.0-preview.3` accepted all four cases. Read [Upgrade Cork](doc
 ### Other changes
 
 - [Export bounds](docs/services.md#limit-the-services-an-export-can-use) check the services a function may require. Architecture diffs report changes to those bounds.
-- Bounds include provider state initializers and the interface methods selected through generic wrappers, callbacks and prelude helpers. A service outside the grant reports `CAPABILITY_EXCEEDED` on the export even when a callee omits it. Running a forwarded `main` checks `Show` on its result just as running it directly does.
+- Bounds include provider state initializers and the interface methods selected through generic wrappers, callbacks, derived generators and prelude helpers. Checking a bounded higher-kinded call no longer crashes. A service outside the grant reports `CAPABILITY_EXCEEDED` on the export even when a callee omits it. Running a forwarded `main` checks `Show` on its result just as running it directly does.
 - Transparent error payloads keep their previous JSON behaviour. Deep or shared error declarations no longer overflow the checker or expand once per path.
 - Checking a `Json` constraint containing a non-error union member no longer crashes the compiler.
 - [Money](docs/services.md#convert-currencies-explicitly) adds currency-indexed minor units, same-currency arithmetic and explicit conversion with ties to even.

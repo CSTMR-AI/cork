@@ -143,7 +143,10 @@ selected at each call. For example, `min` and `sort` use the `Ord`
 implementation for the values being compared. If that implementation
 reads a table, the checker reports the bound violation on `pay` first.
 Granting `Database` leaves a `MISSING_EFFECT` error on the undeclared
-read. Interface methods must stay pure.
+read. The same rule applies when a derived `Generate` calls a custom
+generator for a field. An unused `given` constraint adds no service
+requirement. Interface methods must stay pure.
+
 The test can supply just the gateway with `with PaymentGateway = fake_gateway`.
 If a local provider writes to a table, the bound still counts `Database`,
 even when the provider omits it from its declared needs. This includes calls

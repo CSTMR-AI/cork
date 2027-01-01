@@ -175,12 +175,12 @@ function checkFile(source,tree,library,runnable = false,graph) {
     if (!dependencies.has(owner)) dependencies.set(owner,new Set())
     if (bodies && !bodies.has(owner)) bodies.set(owner,{needs:new Set(),calls:[]})
   }
-  function recordCall(callee,supplies,vars) {
-    if (bodies && owner) bodies.get(owner).calls.push({callee,supplies,vars})
+  function recordCall(callee,supplies,node,service) {
+    if (bodies && owner) bodies.get(owner).calls.push({callee,supplies,node,service})
   }
   function checkBounds() {
     if (!preludeBodies) checkPrelude()
-    const required = inferNeeds(new Map([...preludeBodies,...bodies]),algebra)
+    const required = inferNeeds(new Map([...preludeBodies,...bodies]),algebra.operations,graph.bounds)
     for (const [sig,targets] of graph.bounds) for (const {module:m,entry,granted} of targets) {
       const denied = [...required.get(sig.id)].filter(id=>!granted.includes(id))
       if (!denied.length) continue
@@ -388,7 +388,7 @@ function checkFile(source,tree,library,runnable = false,graph) {
       arg.args = arg.args.filter(a => a.name !== '_')
       algebra.request(node,ctx,r.id,arg,node.id)
     }
-    recordCall(node.id,ctx.supplies,vars)
+    recordCall(node.id,ctx.supplies,node,g.service)
     node.inferred = instantiated
     return { ...g, type:instantiated, params:g.type.params }
   }
@@ -499,10 +499,7 @@ function checkFile(source,tree,library,runnable = false,graph) {
   }
   function operator(x,ctx,id,t,operation) {
     algebra.request(x,ctx,id,t,operation)
-    if (bodies) {
-      const receiver = globals.get(operation).requirements[0].type.name
-      recordCall(operation,ctx.supplies,new Map([[receiver,t]]))
-    }
+    recordCall(operation,ctx.supplies,x)
   }
   function expression(x,ctx,expected) {
     const checkAt = (v,t) => infer(v,ctx,t)
@@ -749,7 +746,10 @@ function checkFile(source,tree,library,runnable = false,graph) {
   }
   setOwner(null)
   // A grant violation takes precedence over omissions anywhere on the path.
-  if (graph?.bounds.size) checkBounds()
+  if (graph?.bounds.size) {
+    algebra.finish()
+    checkBounds()
+  }
   if (missing) missingEffect(...missing)
   for (const [sig,eqs] of definitions) {
     if (!eqs.length || eqs[0].params !== null) continue

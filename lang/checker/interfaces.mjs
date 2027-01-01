@@ -1,6 +1,23 @@
 import { error } from './source.mjs'
 import { type, resolve, show, substitute, solve, errorFields, payloadTypes } from './types.mjs'
 
+// Keep the checker's links off the serializable proofs. The same links
+// work for cached prelude equations and for user-defined operations.
+const givenSlots = new WeakMap()
+const selected = new WeakMap()
+
+export function dictionary(proof,given,retain) {
+  if (proof.given) {
+    const slot = givenSlots.get(proof)
+    if (!slot) return
+    let entry = given[slot.index]
+    for (const parent of slot.parents) entry = entry?.dependencies.at(parent)
+    return entry
+  }
+  const dependencies = (proof.dependencies || []).map(p=>dictionary(p,given,retain))
+  return retain(proof,selected.get(proof),dependencies)
+}
+
 const derived = new Set(['Eq','Show','Generate','Json'])
 const standard = ['List','Maybe','Result']
 const value = t => /^[a-z]/.test(t.name)
@@ -98,25 +115,31 @@ export function instances(items, arities, data, errors) {
     }
     explicit.set(key,{...d,slots})
   }
-  const implementations = new Map()
   for (const d of explicit.values()) {
     const iface = get(d.id,d)
     for (const p of iface.parents) {
       if (!explicit.has(keyOf(p.id,d.head)) && !builtin(p.id,d.head)) error(d,'missing parent ' + p.id)
     }
+    d.signatures = new Map()
     const ops = signatures(iface)
     for (const eq of d.methods) if (!ops.some(m => m.id === eq.id)) error(eq,'unexpected operation')
     for (const op of ops) {
       const sig = { ...op, type:specialize(op.type,iface.variable,d.head),
         requirements:[...d.requirements,...op.requirements], implementation:true, line:d.line }
-      if (!implementations.has(op.id)) implementations.set(op.id,new Map())
-      implementations.get(op.id).set(d.head.name,{sig,slots:d.slots})
+      d.signatures.set(op.id,sig)
       methods.push([sig,d.methods.filter(eq => eq.id === op.id)])
     }
   }
 
-  function implies(id, wanted) {
-    return id === wanted || get(id,{}).parents.some(p => implies(p.id,wanted))
+  // Parents follow the implementation prerequisites in a proof. Record
+  // their positions from the end, independent of the concrete instance.
+  function implication(id,wanted) {
+    if (id === wanted) return []
+    const parents = get(id,{}).parents
+    for (const [i,p] of parents.entries()) {
+      const path = implication(p.id,wanted)
+      if (path) return [i-parents.length,...path]
+    }
   }
   // Marks belong to local argument copies. A slot nested inside its next
   // instantiation would produce infinitely many distinct goals.
@@ -127,7 +150,15 @@ export function instances(items, arities, data, errors) {
     t = solve(t,pos)
     const key = keyOf(id,t)
     const goal = id + '(' + show(t) + ')'
-    if (assumptions.some(a => implies(a.id,id) && show(a.type) === show(t))) return { key, given:true }
+    for (const [index,a] of assumptions.entries()) {
+      const parents = implication(a.id,id)
+      if (!parents || show(a.type) !== show(t)) continue
+      const proof = {key,given:true}
+      // Assumptions introduced for a recursive derivation are local to
+      // its general rule. The actual arguments have separate proofs.
+      if (!rules.size) givenSlots.set(proof,{index,parents})
+      return proof
+    }
     // A derived cycle may come back through a built-in container first.
     // Only close an exact goal and only along structural derivation edges.
     const start = path.findIndex(p=>p.goal === goal)
@@ -187,7 +218,9 @@ export function instances(items, arities, data, errors) {
     } else if (['Monoid','Semigroup'].includes(id) && t.name === 'Maybe' && id === 'Semigroup')
       need('Semigroup',t.args[0])
     for (const p of get(id,pos).parents) need(p.id,t)
-    return { key, arguments:t.args.map(show), dependencies }
+    const proof = {key,arguments:t.args.map(show),dependencies}
+    if (impl) selected.set(proof,impl)
+    return proof
   }
   function request(node,ctx,id,t,operation) {
     requests.push({ node, assumptions:ctx.given || [], id,t,operation })
@@ -197,12 +230,16 @@ export function instances(items, arities, data, errors) {
     return type(t.name,...t.args.map(descriptor))
   }
   function finish() {
+    // Bounded modules finish body evidence before checking the export
+    // grants. A later call processes only new requests from tests and laws.
     for (const r of requests) {
       const proof = prove(r.id,r.t,r.assumptions,r.node)
       r.node.proofs ??= []
-      r.node.proofs.push({...proof,type:descriptor(r.t)})
       evidence.push({ line:r.node.line, operation:r.operation, ...proof })
+      proof.type = descriptor(r.t)
+      r.node.proofs.push(proof)
     }
+    requests.length = 0
   }
-  return { methods, operations, request, implementations, finish, evidence, validate }
+  return { methods, operations, request, finish, evidence, validate }
 }
