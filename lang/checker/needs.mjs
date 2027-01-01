@@ -1,6 +1,6 @@
 import { error } from './source.mjs'
 import { appendAll } from './arrays.mjs'
-import { dictionary, givenEntry } from './interfaces.mjs'
+import { dictionary } from './interfaces.mjs'
 import { evaluateGoals, foldType } from './types.mjs'
 
 // Follow the proofs attached to references and operators by instances.finish.
@@ -39,16 +39,18 @@ function dependencies(bodies,algebra,prelude) {
     methods.get(sig.provider).set(sig.provider.service+'.'+sig.id,sig)
   }
 
-  return function collect(root,onCycle) {
+  return function collect(root,onCycle,probe) {
     const needs = new Set(), visited = new Map(), work = []
-    const entries = new Map()
-    let next = 0
+    const entries = new Map(), recursive = new Map()
+    // Probes receive dictionaries from their caller. Share type and entry
+    // identities, but keep recursive edges and their subscribers local.
+    const pool = probe?.pool || {next:0,types:new Map(),embeddings:new Map()}
+    const {types,embeddings} = pool
     const ids = list => list.map(e=>e?.id)
 
     // Name resolved types without expanding a shared argument tree.
     // The checker has solved every call's variables and selected every
     // implementation. An applied constructor adds its fixed arguments last.
-    const types = new Map()
     function typeKey(root,vars,memo) {
       return foldType(root,(t,args)=>{
         const head = vars.get(t.name)
@@ -56,32 +58,37 @@ function dependencies(bodies,algebra,prelude) {
         const name = head?.name ?? t.name
         if (head) appendAll(args,head.args)
         const key = JSON.stringify([name,ids(args)])
-        if (!types.has(key)) types.set(key,{id:types.size,name,args})
+        if (!types.has(key)) {
+          // A shrinking receiver cannot embed a taller predecessor.
+          let height = 0
+          for (const arg of args) height = Math.max(height,arg.height+1)
+          types.set(key,{id:types.size,name,args,height})
+        }
         return types.get(key)
       },memo)
     }
 
-    // A wrapper can permute operations as it forwards to its prerequisites.
-    // Partition growing dictionaries by the implementations reachable from
-    // each operation before tying a recursive knot. Otherwise two uses of
-    // the same dictionary can independently choose different wrapper depths.
-    // Sets of method identities are finite even when argument types grow.
-    const methodIds = new Map()
-    function dispatch(impl,dependencies) {
-      if (!impl) return
-      const targets = new Map()
-      for (const [op,sig] of impl.signatures) {
-        if (!methodIds.has(sig)) methodIds.set(sig,methodIds.size)
-        const reached = new Set([methodIds.get(sig)])
-        for (const {callee,node} of bodies.get(sig)?.calls || []) {
-          const proof = node?.proofs?.[0]
-          if (!ops.has(callee) || !proof?.given) continue
-          const child = givenEntry(proof,dependencies)
-          for (const id of child?.targets?.get(callee) || []) reached.add(id)
+    // Before folding a growing argument, compare what each operation can
+    // select. Walk the same resolved calls as the main analysis, including
+    // helpers that reorder constraints or build new dictionaries. A probe
+    // has its own worklist and recursive edges, and never probes in turn.
+    // The set of method identities is finite even when argument types grow.
+    const profiles = new Map(), methodIds = new Map()
+    function profile(receiver) {
+      if (probe || !receiver.impl) return
+      if (!profiles.has(receiver)) {
+        const targets = []
+        for (const operation of receiver.impl.signatures.keys()) {
+          const reached = new Set()
+          collect(root,undefined,{pool,receiver,operation,select(sig) {
+            if (!methodIds.has(sig)) methodIds.set(sig,methodIds.size)
+            reached.add(methodIds.get(sig))
+          }})
+          targets.push([...reached].sort((a,b)=>a-b))
         }
-        targets.set(op,[...reached].sort((a,b)=>a-b))
+        profiles.set(receiver,JSON.stringify(targets))
       }
-      return targets
+      return profiles.get(receiver)
     }
 
     // Each root has its own table. A proof site can be instantiated
@@ -93,11 +100,8 @@ function dependencies(bodies,algebra,prelude) {
         const instances = entries.get(site)
         const type = resolution && typeKey(resolution.t,vars,memo)
         const key = JSON.stringify([type?.id,ids(dependencies)])
-        if (!instances.has(key)) {
-          const targets = dispatch(resolution?.impl,dependencies)
-          instances.set(key,{id:next++,site,type,dependencies,impl:resolution?.impl,rule:resolution?.rule,
-            targets,profile:targets && JSON.stringify([...targets])})
-        }
+        if (!instances.has(key)) instances.set(key,{id:pool.next++,site,type,dependencies,
+          impl:resolution?.impl,rule:resolution?.rule})
         return instances.get(key)
       })
     }
@@ -105,7 +109,6 @@ function dependencies(bodies,algebra,prelude) {
     // A growing type can wrap a whole argument or just one of its
     // components. For example, Generate(List(a)) can become
     // Generate(List(Maybe(a))) without using the former List dictionary.
-    const embeddings = new Map()
     function* embeds(actual,prior) {
       if (actual === prior) return true
       const key = actual.id+'/'+prior.id
@@ -123,7 +126,8 @@ function dependencies(bodies,algebra,prelude) {
 
     function extendsEntry(entry,prior) {
       return entry === prior || (entry?.type && prior?.type && entry.site === prior.site &&
-        entry.profile === prior.profile && entry.type !== prior.type && evaluateGoals(embeds,entry.type,prior.type))
+        entry.type !== prior.type && entry.type.height >= prior.type.height &&
+        evaluateGoals(embeds,entry.type,prior.type) && profile(entry) === profile(prior))
     }
 
     // Only close a polymorphically recursive call when the entire argument
@@ -134,11 +138,16 @@ function dependencies(bodies,algebra,prelude) {
       return given.map((entry,i)=>{
         const prior = previous[i]
         if (prior === entry) return entry
-        if (!prior.edges) return {...entry,id:next++,edges:new Map(),uses:[]}
+        const loop = recursive.get(prior)
+        if (!loop) {
+          const copy = {...entry,id:pool.next++}
+          recursive.set(copy,{edges:new Map(),uses:[]})
+          return copy
+        }
         const key = JSON.stringify(ids(entry.dependencies))
-        if (!prior.edges.has(key)) {
-          prior.edges.set(key,entry.dependencies)
-          for (const use of prior.uses) work.push(()=>use(entry.dependencies))
+        if (!loop.edges.has(key)) {
+          loop.edges.set(key,entry.dependencies)
+          for (const use of loop.uses) work.push(()=>use(entry.dependencies))
         }
         return prior
       })
@@ -165,7 +174,7 @@ function dependencies(bodies,algebra,prelude) {
         }
         return scope
       }
-      return {id:next++,site,given,parent,parents:new Set([parent]),uses:[]}
+      return {id:pool.next++,site,given,parent,parents:new Set([parent]),uses:[]}
     }
 
     // Calls in one with share an installation. Its provider state references
@@ -224,8 +233,10 @@ function dependencies(bodies,algebra,prelude) {
           for (const proof of body.fields) invoke('generate',bind(proof,given,slots),[],new Map(),supplies,frame)
           return
         }
-        if (!onCycle) for (const service of body.needs) if (!supplies.active.has(service)) needs.add(service)
+        if (!probe && !onCycle) for (const service of body.needs) if (!supplies.active.has(service)) needs.add(service)
         for (const {callee,node,service,supplies:local,vars:solved} of body.calls) {
+          // Calls without evidence cannot forward a prerequisite.
+          if (probe && !node?.proofs?.length) continue
           // A capability bound covers every method of a supplied provider.
           // Initialization enters its state immediately but only follows the
           // methods selected by service references in the active supply.
@@ -258,6 +269,7 @@ function dependencies(bodies,algebra,prelude) {
       const sig = impl?.signatures.get(operation)
       if (!sig && operation !== 'generate') return
       if (seen(receiver,args,supplies.id,operation)) return
+      if (probe && sig) probe.select(sig)
       if (sig) impl.slots.forEach((s,i)=>vars.set(s.name,receiver.type.args[i]))
       function use(dependencies) {
         // Method constraints follow the implementation prerequisites.
@@ -268,14 +280,19 @@ function dependencies(bodies,algebra,prelude) {
         else for (const child of dependencies) invoke(operation,child,[],new Map(),supplies,path)
       }
       work.push(()=>use(receiver.dependencies))
-      if (receiver.edges) {
-        receiver.uses.push(use)
-        for (const edge of receiver.edges.values()) work.push(()=>use(edge))
+      const loop = recursive.get(receiver)
+      if (loop) {
+        loop.uses.push(use)
+        for (const edge of loop.edges.values()) work.push(()=>use(edge))
       }
     }
 
-    const given = algebra.exportProofs(root).map(p=>p && bind(p,[],new Map()))
-    visit(bodies.get(root.id),given,new Map(),{active:new Map(),id:'[]'})
+    const empty = {active:new Map(),id:'[]'}
+    if (probe) invoke(probe.operation,probe.receiver,[],new Map(),empty)
+    else {
+      const given = algebra.exportProofs(root).map(p=>p && bind(p,[],new Map()))
+      visit(bodies.get(root.id),given,new Map(),empty)
+    }
     for (const run of work) run()
     return needs
   }
