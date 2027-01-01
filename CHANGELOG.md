@@ -12,13 +12,14 @@ Preview 2 and `0.1.0-preview.3` accepted all three cases. Read [Upgrade Cork](do
 
 ### Other changes
 
+- The [roadmap](docs/roadmap.md) distinguishes the M0–M3 development build from the released preview. The web build retains Mida analytics and A/B testing on the same pages as main. The portable documentation ZIP excludes Mida.
 - Look up [diagnostic codes](docs/diagnostics.md) with checked reproductions and fixes.
 - Run [npm recipes](docs/recipes.md) against generated modules and use the page links to suggest edits or report documentation problems.
 - The npm archive includes the [M3 to-do example and TypeScript comparison](docs/examples.md). The documentation site identifies the package version and build commit when available.
 - The [compatibility gate](docs/stability.md#review-a-breaking-change) checks impact flags, behavioural probes and decisions that name an assessment or declare one of its listed sections. Ledger links are optional. The gate rejects misplaced decision references, placeholder approvals, duplicate JSON keys and references to missing decisions or assessments.
 - Private module diagnostics name the module and its owner for import lists, dotted imports and `uses`.
 - `cork arch diff` distinguishes built-in types from same-named user types and recognises equivalent spellings in common cases. See [known exceptions](docs/modules.md#what-to-review-by-hand).
-- `cork arch diff` reports changes to exported type parameters, opacity and interface requirements, even when the public members stay the same.
+- `cork arch diff` reports changes to exported type parameters, opacity and parent interface constraints, even when the public members stay the same. Changes to [public implementations can go unreported](https://github.com/CSTMR-AI/cork/issues/10).
 - A type and a nested module in the same scope must have different names. Rename one and update its references before rebuilding M1 projects.
 - Cork reserves `Prelude` for the implicit module. [Rename any preview module called Prelude](docs/migration.md#rename-a-preview-module-called-prelude) before upgrading.
 - Provider bindings accept dotted module paths on both sides.

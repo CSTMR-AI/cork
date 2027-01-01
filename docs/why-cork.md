@@ -13,6 +13,27 @@ Both functions take text. The first declares no services or typed failures. The 
 
 That makes a useful review question possible. Did this change give a function a new responsibility? The difference shows up in its signature. [Try the printer example](effects.md).
 
+## Pass a refund approval to a caller
+
+A payment function can require an approval value instead of accepting any refund ID. Here the module exports a factory and a function that reads the approved ID.
+
+~~~crk
+module Refunds export (ApprovedRefund, approve, approved_id)
+opaque type ApprovedRefund = { refund_id: Int }
+
+approve : Int -> ApprovedRefund
+approve(refund_id) = { refund_id: refund_id }
+
+approved_id : ApprovedRefund -> Int
+approved_id(approved) = approved.refund_id
+
+test "the approval travels as a value" do
+  expect approved_id(approve(7)) == 7
+end
+~~~
+
+On this build, a caller outside `Refunds` cannot construct an `ApprovedRefund` with a record literal. [Decoding an error payload can bypass the factory](guarantees.md#opaque-records). The test checks the ID that comes back. A real approval function would also need to check permission and amount.
+
 ## Compare the trade-offs
 
 | If your team has… | What Cork adds | What you take on |
@@ -20,6 +41,8 @@ That makes a useful review question possible. Did this change give a function a 
 | TypeScript unions for domain errors | The checker tracks failures through calls and knows which alternatives you handled | A second syntax and generated declarations |
 | Dependency injection for I/O | Every declared service shows up on the paths that use it | Explicit service boundaries and adapters |
 | A suite of example tests | Laws with generated inputs, shrinking and replay, plus a simulated clock | Designing generators, preconditions and useful claims |
+| Lint rules for imports | [Nested modules and declared dependencies](modules.md) with cycle checks | Reviewing [architecture diff limits](modules.md#what-to-review-by-hand) |
+| Conventions for database writes | [Owned tables and read-only views](tables.md) | Designing the owner’s API, transactions and migrations |
 | A large JS application | ESM output and a typed host interface for one module at a time | A compiler version and build step to manage |
 
 TypeScript is a good choice when your main problem is describing browser APIs or libraries. Cork is especially useful for decisions whose behaviour matters across many callers. Consider billing, reservations, approval rules and input validation. Start with a rule that is easy to compare with the existing implementation.
@@ -32,7 +55,7 @@ A valid program can still calculate the wrong total. Write an example for the pr
 
 In checked Cork source, a module can hide a record’s fields and export a function to validate new values. On affected compiler revisions, including `fc34e15`, callers can bypass that function by decoding an error carrying the record. Check [whether your pin is affected](guarantees.md#opaque-records) and validate external data at the boundary.
 
-The [examples gallery](examples.md) compares a to-do app with a strict TypeScript baseline. Try the three edits and see which ones the behaviour tests catch.
+The [roadmap](roadmap.md) separates released features from work on `develop` and future proposals. The [examples gallery](examples.md) compares a to-do app with a strict TypeScript baseline. Try the three edits and see which ones the behaviour tests catch.
 
 ## Is it stable?
 
