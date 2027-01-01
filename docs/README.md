@@ -26,7 +26,7 @@ Cork is a typed language for JavaScript applications. Its goal is to make archit
 
 - [Editors and coding agents](tooling.md) covers completions, structured diagnostics and draft checks.
 - [Troubleshooting](troubleshooting.md) covers setup, type errors, generated files and runtime surprises.
-- [Contributing](../CONTRIBUTING.md) explains the repository and its tests.
+- [Contributing](../CONTRIBUTING.md) explains the repository, git flow branches and its tests.
 - [Release notes](../CHANGELOG.md) describe the preview and compatibility.
 
 ## Reference

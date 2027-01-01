@@ -2,6 +2,8 @@
 
 This process builds local artifacts. Publishing a repository, a site, an npm package or a VS Code extension is a separate action.
 
+Prepare a release on a `release/*` branch from `develop`. Merge the finished release into `main` and into `develop`. Prepare an urgent production fix on a `hotfix/*` branch from `main`, then merge it into `main` and into `develop`. Package downloads from the resulting `main` commit.
+
 ## Check the source
 
 Use a clean checkout, Git and Node.js 24. Review the [changelog](CHANGELOG.md) and [migration notes](docs/migration.md). Keep the preview version, lockfile, archive names in the install guides and compatibility notes together.

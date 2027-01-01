@@ -1,3 +1,7 @@
+## Base branch
+
+<!-- Feature work targets develop. A release or hotfix that publishes production targets main. -->
+
 ## What will a Cork user notice?
 
 <!-- Include a short before-and-after example when it helps. -->
