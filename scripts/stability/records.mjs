@@ -58,7 +58,7 @@ const reserved=new Map([
   ['', ['scripts','lang','docs','site','package.json','AGENTS.md']],
   ['lang',['DECISIONS.md']],
   ['scripts',['stability']],
-  ['scripts/stability',['approvers.json','history.json','Adapter.crk','probes.mjs','changes','decisions','baselines']]
+  ['scripts/stability',['approvers.json','history.json','legacy-manifest.json','Adapter.crk','probes.mjs','changes','decisions','baselines']]
 ])
 function checkName(parent,name) {
   const folded=name.normalize('NFKC').replace(/[\s\p{C}]/gu,'').replace(/^\.+|\.+$/g,'').toLowerCase()
