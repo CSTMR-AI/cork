@@ -88,8 +88,7 @@ function wrap(tokens, depth, clauses = true) {
 
 
 export function format(source) {
-  const tree = sourceTree(source)
-  if (tree.diagnostic) throw new SyntaxError(tree.diagnostic)
+  const tree = sourceTree(source,{recover:false})
   const raw = []
   flatten(tree,raw)
   const boundaries = new Set(layout(tokenize(source)).filter(t => t.text === '\n').map(t => t.index))
