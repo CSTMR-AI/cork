@@ -59,9 +59,19 @@ fonts load. Keep collecting failures after an individual check fails.
 ### Hero rule
 
 Load home at 360, 768, 1000, 1024, 1280 and 1440 CSS pixels. Wait for
-the anti-flicker mask to clear and fonts to load. Check the document
-scrollWidth against the viewport, the h1 scrollWidth against its nonzero
-clientWidth and all four h1 edges against both its parent and the viewport.
+the anti-flicker mask to clear and fonts to load. Apply the same checks
+to the original, published and substituted headlines.
+
+- The document scrollWidth must fit the viewport width. The h1 scrollWidth
+  must fit its clientWidth. A headline collapsed to 1px or less in either
+  dimension fails.
+- Both horizontal edges of the h1 must stay inside the viewport. All four
+  edges must stay inside its parent.
+- The h1 must start at or below the top of the document. Wrapped lines may
+  extend below the fold when readers can scroll to them. Fail if the h1
+  or any ancestor cuts off the headline with `overflow-y: hidden` or
+  `overflow-y: clip`.
+
 Save one screenshot per width for the baseline, the published experiment
 and each individual substitution.
 
@@ -113,15 +123,9 @@ target. Both exit 1 for any unexpected failure and 0 when all failures
 are known. Known failures stay visible in Markdown and JSON.
 
 Each entry in `known-failures.json` can match once per UAT ID, pathname
-relative to the configured site root and listed viewport width.
-
-- The recipes probe must report the exact HTTP 404 diagnostic.
-- Only the long controlled sentence still extends below a 900px viewport.
-  Its bottom exceeded the viewport by 63px at 1280px and 137px at 1440px,
-  with headline widths of 614px and 643px. Allow 8px of measurement
-  variation in the maximum overrun and minimum width. Require the same
-  text and only the bottom edge violation. All horizontal overflow blocks,
-  as does any overflow of the original or published headline.
+relative to the configured site root and listed viewport width. The only
+known failure is the exact HTTP 404 diagnostic for the recipes probe.
+Every hero failure blocks.
 
 A changed or additional symptom blocks even within a known journey.
 A missing symptom produces a cleanup warning per width, including partial fixes.

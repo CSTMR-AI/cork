@@ -19,8 +19,21 @@ async function measure(page,headline,label,record) {
       const {left,right,top,bottom} = node.getBoundingClientRect()
       return {left,right,top,bottom}
     }
-    return {...edges(el),parent:edges(el.parentElement),text:el.innerText,
-      documentWidth:document.documentElement.scrollWidth,scrollWidth:el.scrollWidth,clientWidth:el.clientWidth}
+    const root = document.documentElement
+    const ancestors = []
+    for (let node=el.parentElement;node;node=node.parentElement) {
+      const style = getComputedStyle(node)
+      const {top,bottom} = edges(node)
+      // Root overflow (or body overflow propagated to the viewport) clips at
+      // the viewport. Other elements clip at the inside of their borders.
+      const viewport = node===root || (node===document.body && getComputedStyle(root).overflow==='visible')
+      ancestors.push({name:node.localName,overflowY:style.overflowY,
+        top:viewport?0:top+parseFloat(style.borderTopWidth),
+        bottom:viewport?innerHeight:bottom-parseFloat(style.borderBottomWidth)})
+    }
+    return {...edges(el),parent:edges(el.parentElement),text:el.innerText,ancestors,scrollY,
+      documentWidth:root.scrollWidth,scrollWidth:el.scrollWidth,clientWidth:el.clientWidth,
+      overflowY:getComputedStyle(el).overflowY,scrollHeight:el.scrollHeight,clientHeight:el.clientHeight}
   })
   const text = normalize(box.text)
   assert.ok(text,'Empty hero headline')

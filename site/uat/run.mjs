@@ -29,11 +29,11 @@ function result(id) {
   return row
 }
 function fail(id,page,issue) {
-  const {message:detail,signature,metrics} = typeof issue==='string'?{message:issue}:issue
+  const {message:detail,signature} = typeof issue==='string'?{message:issue}:issue
   const message = stripVTControlCharacters(detail)
   const url = new URL(page.url())
   console.log(id,url.pathname,page.viewportSize().width,message.split('\n')[0].slice(0,150))
-  result(id).failures.push({page:url.pathname,width:page.viewportSize().width,message,signature,metrics})
+  result(id).failures.push({page:url.pathname,width:page.viewportSize().width,message,signature})
 }
 function note(id,message) {
   const notes = result(id).notes

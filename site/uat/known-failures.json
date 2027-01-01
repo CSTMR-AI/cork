@@ -5,27 +5,5 @@
       "widths": [1440],
       "signature": "examples/recipes/ returned HTTP 404"
     }
-  ],
-  "UAT-HERO-03": [
-    {
-      "page": "/",
-      "widths": [1280],
-      "minClientWidth": 606,
-      "maxBottomOverflow": 71,
-      "signature": {
-        "headline": "A strict language for cheeky agents who need to check every change before sharing their work with the team.",
-        "overflow": ["outside viewport bottom"]
-      }
-    },
-    {
-      "page": "/",
-      "widths": [1440],
-      "minClientWidth": 635,
-      "maxBottomOverflow": 145,
-      "signature": {
-        "headline": "A strict language for cheeky agents who need to check every change before sharing their work with the team.",
-        "overflow": ["outside viewport bottom"]
-      }
-    }
   ]
 }

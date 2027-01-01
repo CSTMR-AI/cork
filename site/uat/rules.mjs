@@ -4,13 +4,6 @@ import MarkdownIt from 'markdown-it'
 import { parseHTML } from 'linkedom'
 import known from './known-failures.json' with {type:'json'}
 
-function matches(rule,{signature,message,metrics}) {
-  if (!isDeepStrictEqual(rule.signature,signature ?? message)) return false
-  if (!rule.signature.overflow) return true
-  // Only a bounded vertical overrun is known. Missing measurements fail closed.
-  return metrics?.clientWidth>=rule.minClientWidth && metrics?.bottomOverflow<=rule.maxBottomOverflow
-}
-
 // Each listed symptom can account for one failure per width. A second
 // occurrence or another message in that journey needs its own review.
 export function assess(id,errors,basePath='/') {
@@ -19,7 +12,8 @@ export function assess(id,errors,basePath='/') {
   })))
   let policy = errors.length?'known':remaining.length?'unexpected pass':'pass'
   for (const error of errors) {
-    const index = remaining.findIndex(r=>r.page===error.page && r.width===error.width && matches(r,error))
+    const index = remaining.findIndex(r=>r.page===error.page && r.width===error.width &&
+      isDeepStrictEqual(r.signature,error.signature ?? error.message))
     if (index===-1) policy = 'blocking'
     else remaining.splice(index,1)
   }
@@ -133,20 +127,25 @@ export function overflow(width,scrollWidth) {
   if (scrollWidth>width) return `scrollWidth ${scrollWidth}px exceeds viewport ${width}px`
 }
 
-export function headlineIssue(box,{width,height},text) {
+export function headlineIssue(box,{width},text) {
   const issues = []
   if (box.documentWidth>width) issues.push('document overflow')
-  if (!box.clientWidth) issues.push('zero h1 width')
+  if (box.clientWidth<=1) issues.push('collapsed h1 width')
+  if (box.bottom-box.top<=1) issues.push('collapsed h1 height')
   if (box.scrollWidth>box.clientWidth) issues.push('h1 overflow')
-  function checkEdges(name,bounds) {
-    for (const edge of ['left','top']) if (box[edge]<bounds[edge]) issues.push(name+' '+edge)
-    for (const edge of ['right','bottom']) if (box[edge]>bounds[edge]) issues.push(name+' '+edge)
+  if (box.left<0) issues.push('outside viewport left')
+  if (box.right>width) issues.push('outside viewport right')
+  if (box.top+(box.scrollY ?? 0)<0) issues.push('above document top')
+  for (const edge of ['left','top']) if (box[edge]<box.parent[edge]) issues.push('outside container '+edge)
+  for (const edge of ['right','bottom']) if (box[edge]>box.parent[edge]) issues.push('outside container '+edge)
+  const clips = overflowY=>overflowY==='hidden' || overflowY==='clip'
+  if (clips(box.overflowY) && box.scrollHeight>box.clientHeight) issues.push('clipped by h1')
+  for (const {name,overflowY,top,bottom} of box.ancestors ?? []) {
+    if (clips(overflowY) && (box.top<top || box.bottom>bottom))
+      issues.push(`clipped by ${name} (overflow-y: ${overflowY}, ${top}–${bottom}px)`)
   }
-  checkEdges('outside viewport',{left:0,top:0,right:width,bottom:height})
-  checkEdges('outside container',box.parent)
   if (issues.length) return {
     signature:{headline:text,overflow:issues},
-    metrics:{clientWidth:box.clientWidth,bottomOverflow:box.bottom-height},
-    message:`“${text}” ${issues.join(', ')} · document scrollWidth ${box.documentWidth}px · h1 scrollWidth ${box.scrollWidth}px, clientWidth ${box.clientWidth}px · bottom ${box.bottom}px, viewport height ${height}px`
+    message:`“${text}” ${issues.join(', ')} · document scrollWidth ${box.documentWidth}px · h1 scrollWidth ${box.scrollWidth}px, clientWidth ${box.clientWidth}px · top ${box.top}px, bottom ${box.bottom}px`
   }
 }

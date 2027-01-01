@@ -117,21 +117,53 @@ test('baseline and published headlines block even the old four-pixel overflow',(
   }
 })
 
-test('only the measured bottom overrun of the long substitution is known',()=>{
-  const id = 'UAT-HERO-03'
-  const sentence = 'A strict language for cheeky agents who need to check every change before sharing their work with the team.'
-  for (const [width,clientWidth,bottom] of [[1280,614,963],[1440,643,1037]]) {
-    const box = {clientWidth,scrollWidth:clientWidth,left:50,right:50+clientWidth,top:166,bottom,
-      parent:{left:50,right:50+clientWidth,top:166,bottom:1600},documentWidth:width}
-    const failure = (change={},text=sentence)=>({page:'/',width,...headlineIssue({...box,...change},{width,height:900},text)})
-    assert.equal(classify(id,[failure()]),'known')
-    assert.equal(classify(id,[failure({bottom:bottom+3})]),'known')
-    assert.equal(missingSymptoms(id,[failure()]).length,1)
-    for (const error of [failure({bottom:bottom+30}),failure({clientWidth:1,scrollWidth:1}),
-      failure({scrollWidth:clientWidth+1}),failure({left:-1}),failure({},'Other'),
-      {...failure(),width:1024},{...failure(),page:'/other/'},{...failure(),metrics:undefined}])
-      assert.equal(classify(id,[error]),'blocking')
-    assert.equal(classify(id,[failure(),failure()]),'blocking')
+const sentence = 'A strict language for cheeky agents who need to check every change before sharing their work with the team.'
+const wrapped = {clientWidth:614,scrollWidth:614,left:50,right:664,top:166,bottom:962.97,
+  parent:{left:50,right:664,top:166,bottom:1600},documentWidth:1280}
+const heroIssue = change=>headlineIssue({...wrapped,...change},{width:1280,height:900},sentence)
+
+test('a wrapped headline may continue below the fold at either desktop width',()=>{
+  assert.equal(heroIssue({}),undefined)
+  assert.equal(headlineIssue({...wrapped,clientWidth:643,scrollWidth:643,right:693,bottom:1036.67,
+    parent:{...wrapped.parent,right:693},documentWidth:1440},{width:1440,height:900},sentence),undefined)
+  assert.equal(classify('UAT-HERO-03',[]),'pass')
+})
+
+test('vertical clipping by any hidden or clip ancestor blocks the headline',()=>{
+  const outer = {name:'section',top:0,bottom:1200}
+  for (const overflowY of ['hidden','clip']) {
+    const inner = {...outer,overflowY}
+    assert.equal(heroIssue({ancestors:[inner]}),undefined)
+    for (const change of [{top:167},{bottom:962}]) {
+      const issue = heroIssue({ancestors:[inner,{...outer,overflowY,...change}]})
+      assert.match(issue.message,/clipped by section/)
+      assert.equal(classify('UAT-HERO-03',[{page:'/',width:1280,...issue}]),'blocking')
+    }
+  }
+  for (const overflowY of ['visible','auto','scroll'])
+    assert.equal(heroIssue({ancestors:[{...outer,overflowY,bottom:900}]}),undefined)
+})
+
+test('measure the top against the document even after scrolling',()=>{
+  const above = {top:-10,parent:{...wrapped.parent,top:-10}}
+  assert.match(heroIssue(above).message,/above document top/)
+  assert.equal(heroIssue({...above,scrollY:10}),undefined)
+})
+
+test('a fixed-height headline must not hide its own wrapped lines',()=>{
+  const lines = {scrollHeight:1000,clientHeight:797}
+  assert.equal(heroIssue({...lines,overflowY:'visible'}),undefined)
+  for (const overflowY of ['hidden','clip'])
+    assert.match(heroIssue({...lines,overflowY}).message,/clipped by h1/)
+})
+
+test('collapsed and horizontally overflowing substitutions block even below the fold',()=>{
+  for (const change of [{clientWidth:1,scrollWidth:1,right:51},{bottom:wrapped.top},
+    {scrollWidth:615},{documentWidth:1281},
+    {left:-1,parent:{...wrapped.parent,left:-1}},{right:1281,parent:{...wrapped.parent,right:1281}}]) {
+    const issue = heroIssue(change)
+    assert.ok(issue,JSON.stringify(change))
+    assert.equal(classify('UAT-HERO-03',[{page:'/',width:1280,...issue}]),'blocking')
   }
 })
 
