@@ -12,6 +12,12 @@ export function findImport(file,id,paths,hasSource = existsSync) {
     .map(dir => resolve(dir,id.split('.')[0]+'.crk')).find(hasSource)
 }
 
+// Match listing's precedence before dependency resolution checks privacy.
+export function exportsModule(entries = [],items,id) {
+  return entries.some(e => e.id === id && !e.expose) &&
+    !items.some(d => d.id === id && ['data','error','interface'].includes(d.kind))
+}
+
 // Linking runs before the type checker's diagnostic handler. Keep the
 // innermost module and its exact draft even when several entries import it.
 function inModule(file,text,fn) {
@@ -54,7 +60,7 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
     const name = parent ? parent.name+'.'+header.id : header?.id || 'Main'
     if (name === 'Prelude' || names.has(name)) error(header || entry.body[0],'duplicate module '+name)
     const items = parent ? header.items : entry.body
-    const visible = parent ? parent.visible && !!parent.header && parent.header.entries.some(e => e.id === header.id) : true
+    const visible = parent ? parent.visible && exportsModule(parent.header?.entries,parent.items,header.id) : true
     const m = {name,shortName:parent ? header.id : name,parent,visible,file,text,header,items,
       decls:items.filter(checkable),imports:new Map(),uses:new Set(),scope:new Map(),exports:new Map(),
       records:new Set(),children:[],qualifiers:new Set(),qualifierAt:new Map(),state:'new'}

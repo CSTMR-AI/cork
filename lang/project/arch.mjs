@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { relative, sep } from 'node:path'
+import { exportsModule } from '../checker/modules.mjs'
 import { parse } from '../checker/parser.mjs'
 import { project } from './project.mjs'
 
@@ -25,6 +26,7 @@ function unique(values) {
 // Parse-only architecture snapshot. No typecheck and no adapter loading.
 export function extract(files = {}) {
   const modules = []
+  const headers = new Map()
   const short = name => name.split('.').at(-1)
   function add(parent, header, items, file) {
     const name = parent ? parent.name + '.' + header.id : header?.id || 'Main'
@@ -32,13 +34,14 @@ export function extract(files = {}) {
       name,
       shortName: short(name),
       file,
-      visible: parent ? parent.visible && !!header && parent.exports.includes(header.id) : true,
+      visible: parent ? parent.visible && exportsModule(headers.get(parent),parent.items,header.id) : true,
       parent: parent?.name || null,
       exports: header?.entries?.map(entry => entry.id) || [],
       exposed: header?.entries?.filter(entry => entry.expose).map(entry => entry.id) || [],
       dependencies: [],
       items: items || [],
     }
+    headers.set(record,header?.entries)
     modules.push(record)
     for (const decl of items || []) {
       if (decl.kind === 'module') add(record,decl,decl.items,file)
@@ -66,16 +69,24 @@ export function extract(files = {}) {
     for (const child of children.get(m.name)) map.set(child.shortName, child.name)
     for (const dep of m.dependencies) map.set(dep, dep)
   }
+  // Resolve public qualifiers before selective imports, independent of file order.
+  const exported = new Map()
+  for (const m of modules) {
+    const targets = new Map()
+    for (const id of m.exports) {
+      const target = aliases.get(m).get(id)
+      if (target && exportsModule(headers.get(m),m.items,id)) targets.set(id,target)
+    }
+    exported.set(m.name,targets)
+  }
   // Resolve selective imports in the exporter's scope, including siblings
   // it re-exports. Only a use of the short qualifier adds a dependency.
   for (const m of modules) {
     for (const decl of m.items) {
       if (decl.kind !== 'import' || !decl.entries) continue
-      const exporter = byName.get(decl.id)
-      if (!exporter) continue
       for (const {id} of decl.entries) {
-        const target = aliases.get(exporter).get(id)
-        if (target && exporter.exports.includes(id)) aliases.get(m).set(id,target)
+        const target = exported.get(decl.id)?.get(id)
+        if (target) aliases.get(m).set(id,target)
       }
     }
   }
@@ -84,8 +95,10 @@ export function extract(files = {}) {
     // An import can itself be dotted. Resolve the longest in-scope prefix
     // before looking up any further children of that module.
     for (let cut = parts.length; cut >= 1; cut--) {
-      const target = aliases.get(m).get(parts.slice(0,cut).join('.'))
-      if (target) return byName.get([target,...parts.slice(cut)].join('.'))?.name
+      let target = aliases.get(m).get(parts.slice(0,cut).join('.'))
+      if (!target) continue
+      for (const part of parts.slice(cut)) target = exported.get(target)?.get(part)
+      return byName.get(target)?.name
     }
     if (parts.length === 1 && byName.has(prefix)) return prefix
   }

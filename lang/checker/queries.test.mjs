@@ -160,3 +160,31 @@ test('a check named for a function cannot replace its API or redirect structural
     assert.equal(f.signature.name,'Shopping.price')
   }
 })
+
+test('a type export keeps the same-named nested module private in explore and check',async t=>{
+  const dir = join(fixture(t,'module Shopping export ()\n'),'..')
+  const billing = join(dir,'Billing.crk')
+  const consumer = join(dir,'Consumer.crk')
+  for (const entry of ['Internal(..)','Internal']) {
+    writeFileSync(billing,`module Billing export (${entry})
+  type Internal do Box(Int) end
+  module Internal export (secret)
+    secret : () -> Int
+    secret() = 1
+  end
+end
+`)
+    const summary = await json('explore',billing)
+    const internal = summary.modules.find(m=>m.name === 'Billing.Internal')
+    assert.deepEqual(internal.exports,[])
+    const [secret] = (await json('show','Billing.Internal.secret',billing)).definitions
+    assert.equal(secret.signature.exported,false)
+    writeFileSync(consumer,`module Consumer export (leak)
+import Billing.Internal
+leak : () -> Int
+leak() = Billing.Internal.secret()
+`)
+    const result = await json('check',consumer,'--suggest')
+    assert.match(result.diagnostics[0].message,/cannot import private module Billing\.Internal/)
+  }
+})

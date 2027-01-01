@@ -353,3 +353,51 @@ end
   }).modules
   assert.deepEqual(diff(snapshot('Int'),snapshot('Invoices.T')).dependencies.added,['Shop -> Billing.Invoices'])
 })
+
+test('selective qualifiers follow sibling re-exports for nested types and services',async t=>{
+  const files = (signature,body='1') => ({
+    'Consumer.crk':`module Consumer export (A)
+  module A export (other, existing)
+    import Billing (B)
+    existing : () -> Int
+    existing() = B.value()
+    other : () -> ${signature}
+    other() = ${body}
+  end
+end
+`,
+    'Billing.crk':`module Billing export (B, C)
+  module B export (C, value)
+    value : () -> Int
+    value() = 1
+  end
+  module C export (T, Charge, make)
+    type T do Box(Int) end
+    service Charge do
+      read : () -> Int
+    end
+    make : () -> T
+    make() = Box(1)
+  end
+end
+`,
+  })
+  const snapshot = (...args) => extract(files(...args)).modules
+  const base = snapshot('Int')
+  for (const current of [snapshot('B.C.T','B.C.make()'),snapshot('Int needs B.C.Charge')]) {
+    assert.deepEqual(diff(base,current).dependencies,{added:['Consumer.A -> Billing.C'],removed:[]})
+  }
+
+  const {root,write} = fixture(t)
+  write('crk.json','{"version":1,"source":"src","out":"generated"}\n')
+  for (const [name,text] of Object.entries(files('Int'))) write('src/'+name,text)
+  git(root,['init','-q'])
+  git(root,['add','-A'])
+  git(root,['-c','user.name=Cork Tests','-c','user.email=tests@example.invalid','commit','-qm','base'])
+  write('src/Consumer.crk',files('B.C.T needs B.C.Charge','B.C.make()')['Consumer.crk'])
+  const checked = await run(['check',root,'--suggest','--json'])
+  assert.equal(checked.status,0,checked.rows.join('\n'))
+  const result = await run(['arch','diff','--base','HEAD',root])
+  assert.equal(result.status,0)
+  assert.match(result.rows.join('\n'),/\+ dependency Consumer\.A -> Billing\.C/)
+})

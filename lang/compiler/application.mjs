@@ -18,6 +18,7 @@ function supplies(supply,required) {
   if (!supply || typeof supply !== 'object') throw new TypeError('expected service supply')
   const entries = new Map(), errors = new Set(), path = []
   const keys = new Set(Reflect.ownKeys(supply))
+  const shortNames = new Map()
   function visit(service) {
     const cycle = path.indexOf(service)
     if (cycle >= 0) {
@@ -26,6 +27,13 @@ function supplies(supply,required) {
     }
     if (entries.has(service)) return
     const name = service.split('.').at(-1)
+    // Provider dependencies can reveal a collision after a short key was consumed.
+    if (service !== name && Object.hasOwn(supply,name)) {
+      const previous = shortNames.get(name)
+      if (previous && previous !== service)
+        errors.add('ambiguous service key '+name+'. Use '+previous+' and '+service)
+      else shortNames.set(name,service)
+    }
     const key = keys.has(service) ? service : name
     const binding = providersByToken.get(Object.getOwnPropertyDescriptor(supply,key)?.value)
     if (!keys.delete(key)) { errors.add('missing '+service); return }

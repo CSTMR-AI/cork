@@ -60,6 +60,8 @@ console.log(...prices)
 
 The normal view uses the startup lookup. `withHost` returns another view with the promotional lookup. The views share lifecycle and provider state. Use a separate application when you need separate state.
 
+Use fully qualified service names as keys in the first argument to `start`. A short key works when it identifies a single service across the application and its providers. If two services share the name `Charge`, supply both full keys, as in `start({"Billing.Payments.Charge": payments, "Billing.Refunds.Charge": refunds})`. Using `Charge` for either one is ambiguous.
+
 ## Interpret the return value
 
 | Cork | JavaScript at this boundary |

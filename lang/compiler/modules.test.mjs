@@ -973,7 +973,14 @@ end
   await assert.rejects(start({'Payments.Charge':fixed}),/missing Billing.Payments.Charge, not needed Payments.Charge/)
   const {start:both} = await import(pathToFileURL(join(p.dir,'out/Billing.js')))
   const {fixed:refunds} = await import(pathToFileURL(join(p.dir,'out/Billing.Refunds.js')))
-  await assert.rejects(both({Charge:fixed}),/missing Billing.Refunds.Charge/)
+  const ambiguous = /ambiguous service key Charge.*Billing\.Payments\.Charge.*Billing\.Refunds\.Charge/
+  await assert.rejects(both({'Billing.Payments.Charge':fixed,Charge:refunds}),ambiguous)
+  await assert.rejects(both({Charge:fixed,'Billing.Refunds.Charge':refunds}),ambiguous)
+  await assert.rejects(both({Charge:fixed}),error => {
+    assert.match(error.message,ambiguous)
+    assert.match(error.message,/missing Billing\.Refunds\.Charge/)
+    return true
+  })
   const app = await both({'Billing.Payments.Charge':fixed,'Billing.Refunds.Charge':refunds})
   try {
     assert.deepEqual(await app.pay(2),{tag:'Ok',args:[2n]})
