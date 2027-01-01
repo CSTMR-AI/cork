@@ -6,9 +6,9 @@ Cork has no package manager. Version 1 of [`crk.json`](../lang/README.md#build-a
 
 ## Vendor a module
 
-Suppose two shops use the same pricing rule. Copy [Pricing.crk](../examples/tutorial/src/Pricing.crk) into `vendor/cards/` in each project. Include its source dependencies if you extend it. Keep the module name, file name, upstream revision and notices with the copy. Commit the sources and review updates as diffs.
+Suppose two shops use the same pricing rule. Copy `Pricing.crk` from `examples/tutorial/src/` into `vendor/cards/` in each project. Include its source dependencies if you extend it. Keep the module name, file name, upstream revision and notices with the copy. Commit the sources and review updates as diffs.
 
-Try this in a disposable copy of the finished [tutorial](tutorial.md), from the directory containing `crk.json`. Move the original so there is only one copy. Leave `import Pricing` in [Main.crk](../examples/tutorial/src/Main.crk) alone.
+Try this in a disposable copy of the finished [tutorial](tutorial.md), from the directory containing `crk.json`. Move the original so there is only one copy. Leave `import Pricing` in `src/Main.crk` alone.
 
 ~~~sh
 mkdir -p vendor/cards

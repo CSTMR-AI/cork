@@ -2,7 +2,7 @@
 
 Build a receipt printer for a card shop. The first card is free and each extra card costs 250 cents. You'll put the arithmetic in one Cork module and the wording in another, then ship a Node program that prints two receipts.
 
-Use Node.js 24 and a POSIX shell. Start at the root of a trusted [checkout](getting-started.md#from-a-checkout) matching these guides. The finished [pricing rule](../examples/tutorial/src/Pricing.crk), [entry module](../examples/tutorial/src/Main.crk) and [host](../examples/tutorial/receipt.mts) are in `examples/tutorial` on `develop`.
+Use Node.js 24 and a POSIX shell. Start at the root of a trusted [checkout](getting-started.md#from-a-checkout) matching these guides. The finished project is in `examples/tutorial` on `develop`.
 
 ## 1. Start in an empty directory
 
@@ -71,7 +71,7 @@ cork run
 cork verify --all --fresh
 ~~~
 
-Expect two modules, then `"Total: 500 cents"`. Look for **Passed** beside both named tests and **Sampled** beside the law with 1,000 accepted inputs. The summary includes library checks. If you see a different amount, debug the rule before generating a client.
+Expect two modules, then `"Total: 500 cents"`. Look for **Passed** beside both named tests and **Sampled** beside the law with 1,000 accepted inputs. The summary includes library checks. If you see a different amount, [debug the rule](debugging.md) before generating a client.
 
 ## 4. Call both exports from TypeScript
 
