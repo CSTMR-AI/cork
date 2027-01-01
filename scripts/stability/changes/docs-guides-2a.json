@@ -1,0 +1,10 @@
+[
+  {
+    "class": "A",
+    "impact": "Add guides and a checked card receipt project for learning, deploying, sharing, documenting and debugging Cork code. Compiler and runtime contracts stay unchanged.",
+    "evidence": "Previously readers had to assemble a TypeScript deployment from separate examples. The tutorial now builds from an empty directory and runs the staged receipt host against its own runtime.",
+    "migration": "Keep the current compiler pin and use the matching guides. Try the example in a separate directory.",
+    "rollback": "Restore the previous documentation bundle and discard the scratch project.",
+    "regression": "lang/docs-examples.test.mjs"
+  }
+]

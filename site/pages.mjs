@@ -11,6 +11,7 @@ const chapters = [
     ['evaluating','Evaluate Cork']
   ]],
   ['Learn Cork', [
+    ['tutorial','Ship a card receipt'],
     ['language','Read a program'],
     ['idioms','Cork idioms'],
     ['types','Model the data'],
@@ -24,6 +25,11 @@ const chapters = [
   ]],
   ['Develop', [
     ['tooling','Editors and agents'],
+    ['debugging','Debug a program'],
+    ['documenting','Document your modules'],
+    ['capabilities','Security and capabilities','docs/security.md'],
+    ['sharing','Share code'],
+    ['deployment','Deploy a build'],
     ['feedback','Development evidence'],
     ['stability','Stability Charter'],
     ['upgrading','Upgrade Cork'],
