@@ -53,8 +53,10 @@ define('find','Search library operations by task and get runnable tests','WORDS'
 define('arch','Compare architecture snapshots','diff --base REF [DIR]',
   ['arch diff --base main~1','arch diff --base HEAD src'],
   {'--base REF':'Compare against this git ref.'},
-  ['Compares modules, exports and dependencies between the working tree and the base ref.'])
-define('explore','Map imports, exports, services and declared checks','[FILE | DIR]',['explore --json'],paths)
+  ['Compares modules, exports and dependencies between the working tree and the base ref.',
+   'Dependencies include qualified types and services in nested module signatures.'])
+define('explore','Map imports, exports, services and declared checks','[FILE | DIR]',['explore --json'],paths,
+  ['Private nested modules remain visible for inspection. Only public signatures count as exports.'])
 define('context','Get focused source, types, callers, checks and edit paths','[NAME] [FILE | DIR]',
   ['context Main.twice --max-bytes 4096','context Text.words --library'],{
     ...paths,...lib,'--max-bytes N':'Limit the UTF-8 content excerpt, minimum 256 and default 8192. JSON metadata is extra.'
@@ -89,7 +91,7 @@ define('parse','Inspect the lossless source tree','FILE ...',['parse src/Main.cr
 define('prelude','Inspect the checked prelude','',['prelude --json'])
 define('interop','Inspect JavaScript exports, data types and required adapters','[FILE | DIR]',
   ['interop','interop src/Prices.crk --stub host:shop'],{...paths,...out,
-    '--stub SPECIFIER':'Print a JS adapter template for a declaration in a specified Cork file.'
+    '--stub SPECIFIER':'Print a JS adapter template for a declaration in the root module of the specified Cork file.'
   },['--out selects the location for generated type references. The template is printed without writing a file.'])
 define('build','Compile ES modules and TypeScript declarations','[FILE | DIR]',
   ['build','build --check','build --source-map','build src/Main.crk --out scratch'],{...paths,...out,...frames,

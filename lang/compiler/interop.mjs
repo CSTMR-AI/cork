@@ -7,6 +7,12 @@ import { fingerprint } from '../verify/identity.mjs'
 import { describeAdapter } from './imports.mjs'
 
 // Shared by code generation and the read-only interop report.
+export function publicExports(m) {
+  if (!m.visible) return new Map()
+  const entries = m.header ? m.header.entries : [{id:'main'}]
+  return new Map(entries.map(e=>[m.key(e.id),e.id]))
+}
+
 export function exclusion(d,hidden) {
   if (d.type.name !== 'Fn') return 'value binding. Export a zero-argument function to read it'
   if (d.type.params?.some(p=>p.block)) return 'block parameters remain in Cork'
@@ -28,7 +34,7 @@ export function interopReport(graphs,revision) {
   for (const graph of graphs) for (const m of graph.order) {
     if (modules.has(m.name)) continue
     const functions = [], adapters = [], codecs = [], providers = []
-    const exported = new Map((m.header ? m.header.entries : [{id:'main'}]).map(e=>[m.key(e.id),e.id]))
+    const exported = publicExports(m)
     for (const d of m.decls) {
       if (d.kind === 'foreign') {
         const {specifier,host,methods} = describeAdapter(d,graph.origins)
@@ -115,7 +121,10 @@ export function interop(args,output) {
       const source = readFileSync(file,'utf8')
       const {graph} = check(source,{filename:file,paths:config.paths,graph:true})
       result = interopReport([graph],fingerprint(graph.order.map(m=>[m.name,m.text])))
-      if (stub) result.stub = template(result.modules.at(-1),stub,out || config.out)
+      if (stub) {
+        const root = result.modules.find(m=>m.name === graph.root.name)
+        result.stub = template(root,stub,out || config.out)
+      }
     } else {
       if (stub) throw new Error('specify the declaring .crk file for --stub')
       const data = plan(project(file,{paths}))

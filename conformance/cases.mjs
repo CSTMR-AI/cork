@@ -282,7 +282,7 @@ total() = ${values.join(' + ')}
   {
     id: 'm1-private-interop',
     milestone: 'M1',
-    expected: 'fail',
+    expected: 'pass',
     description: 'cork interop excludes private nested modules and their descendants from JavaScript exports.',
     execute(ctx) {
       ctx.writeFiles({ 'Billing.crk': billing })
@@ -296,7 +296,7 @@ total() = ${values.join(' + ')}
   {
     id: 'm1-private-explore',
     milestone: 'M1',
-    expected: 'fail',
+    expected: 'pass',
     description: 'cork explore excludes private nested signatures and types from public exports.',
     execute(ctx) {
       ctx.writeFiles({ 'Billing.crk': billing })
@@ -311,7 +311,7 @@ total() = ${values.join(' + ')}
   {
     id: 'm1-interop-root-stub',
     milestone: 'M1',
-    expected: 'fail',
+    expected: 'pass',
     description: 'cork interop FILE --stub selects the root foreign declaration and rejects private child adapters.',
     execute(ctx) {
       ctx.writeFiles({
@@ -341,14 +341,14 @@ end
   {
     id: 'm1-arch-nested-type',
     milestone: 'M1',
-    expected: 'fail',
+    expected: 'pass',
     description: 'cork arch diff reports a new nested type dependency from a signature alone.',
     execute: ctx => nestedSignatureDiff(ctx, 'Invoices.T -> Invoices.T', 'Invoices'),
   },
   {
     id: 'm1-arch-nested-service',
     milestone: 'M1',
-    expected: 'fail',
+    expected: 'pass',
     description: 'cork arch diff reports a new nested service dependency from a needs clause alone.',
     execute: ctx => nestedSignatureDiff(ctx, 'Int -> Int needs Payments.S', 'Payments'),
   },

@@ -244,3 +244,60 @@ answer = App.answer
   assert.deepEqual(removed.exposed.removed,['Extra.T(..)'])
   assert.deepEqual(removed.dependencies.removed,['Extra -> App'])
 })
+
+test('signature dependencies resolve beyond a dotted import and stay with the declaring module',()=>{
+  const snapshot = signature => extract({
+    'Billing.crk':`module Billing export (Payments)
+  module Payments export (Gateway, Errors)
+    module Gateway export (S)
+      service S do
+        charge : Int -> Int
+      end
+    end
+    module Errors export (Declined)
+      error Declined
+    end
+  end
+end
+`,
+    'Shop.crk':`module Shop export (Orders)
+  module Orders export (order)
+    import Billing.Payments
+    order : Int -> Int${signature}
+    order(x) = x
+  end
+end
+`,
+  }).modules
+  const before = snapshot('')
+  const after = snapshot(' needs Billing.Payments.Gateway.S fails Billing.Payments.Errors.Declined')
+  const edges = ['Shop.Orders -> Billing.Payments.Errors','Shop.Orders -> Billing.Payments.Gateway']
+  assert.deepEqual(diff(before,after).dependencies,{added:edges,removed:[]})
+  assert.deepEqual(diff(after,before).dependencies,{added:[],removed:edges})
+})
+
+test('qualified field types and provider services count once and literal text creates no edge',()=>{
+  const {modules} = extract({
+    'Billing.crk':`module Billing export ()
+  module Invoices export (T)
+    type T = { amount: Int }
+  end
+  module Payments export (S)
+    service S do
+      charge : Int -> Int
+    end
+  end
+  module Refunds export ()
+    type Batch = { first: Invoices.T, rest: List(Invoices.T) }
+    provider fixed : Payments.S do
+      charge(x) = x
+    end
+  end
+  note : Text
+  note = "Invoices.T and Payments.S"
+end
+`,
+  })
+  assert.deepEqual(modules.find(m=>m.name === 'Billing.Refunds').dependencies,['Billing.Invoices','Billing.Payments'])
+  assert.deepEqual(modules.find(m=>m.name === 'Billing').dependencies,[])
+})

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `cork interop` and `cork explore` respect nested module privacy when listing exports. `cork interop FILE --stub` uses the file’s root module.
+- `cork arch diff` reports dependencies introduced by qualified types and services in nested module signatures.
+
 ## 0.1.0-preview.3
 
 - The homepage shows how a callback report led to a regression test. Review [upgrade and rollback steps](docs/migration.md#evaluate-preview-3) before changing a pin.

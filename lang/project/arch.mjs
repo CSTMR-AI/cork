@@ -68,15 +68,13 @@ export function extract(files = {}) {
   }
   function resolvePrefix(m,prefix) {
     const parts = prefix.split('.')
-    if (m.dependencies.includes(prefix) && byName.has(prefix)) return prefix
-    let current = byName.get(aliases.get(m).get(parts[0]))
-    if (!current && byName.has(prefix)) current = byName.get(prefix)
-    if (!current) return
-    for (let i = 1; i < parts.length; i++) {
-      current = (children.get(current.name) || []).find(child => child.shortName === parts[i])
-      if (!current) return
+    // An import can itself be dotted. Resolve the longest in-scope prefix
+    // before looking up any further children of that module.
+    for (let cut = parts.length; cut >= 1; cut--) {
+      const target = aliases.get(m).get(parts.slice(0,cut).join('.'))
+      if (target) return byName.get([target,...parts.slice(cut)].join('.'))?.name
     }
-    return current.name
+    if (parts.length === 1 && byName.has(prefix)) return prefix
   }
   function qualifier(m,id) {
     const parts = id.split('.')
@@ -87,16 +85,16 @@ export function extract(files = {}) {
     }
   }
   function refs(node,out) {
-    if (!node || typeof node !== 'object') return
-    if (node.kind === 'ref' && node.id.includes('.')) out.push(node.id)
-    for (const [key,value] of Object.entries(node)) {
-      if (key === 'items' && node.kind === 'module') continue
-      refs(value,out)
-    }
+    if (!node || typeof node !== 'object' || node.kind === 'module' || node.kind === 'import') return
+    // The parser stores types and patterns in name, references and
+    // constraints in id, and effect clauses as lists of qualified names.
+    for (const id of [node.id,node.name,node.service,node.provider,...(node.needs || []),...(node.fails || [])])
+      if (id?.includes('.') && /^[A-Z]/.test(id)) out.add(id)
+    for (const value of Object.values(node)) refs(value,out)
   }
   for (const m of modules) {
-    const qualified = []
-    for (const decl of m.items) if (decl.kind !== 'module') refs(decl,qualified)
+    const qualified = new Set()
+    refs(m.items,qualified)
     for (const id of qualified) {
       const owner = qualifier(m,id)
       if (owner && owner !== m.name) m.dependencies.push(owner)

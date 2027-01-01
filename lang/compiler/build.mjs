@@ -1,6 +1,6 @@
 import { sourceMap } from './source-map.mjs'
 import { claimSites } from '../verify/sites.mjs'
-import { exclusion } from './interop.mjs'
+import { exclusion, publicExports } from './interop.mjs'
 import { adapter } from './imports.mjs'
 import { errorTags } from './boundary.mjs'
 import { readFileSync, mkdirSync, writeFileSync, existsSync } from 'node:fs'
@@ -142,7 +142,7 @@ export function emitChecked({tree,graph},filename,options) {
 function emitModule(m,tree,items,imports,options,graph,mapping) {
   const header = m.header
   const publish = m.visible
-  const exported = new Map(publish ? (header ? header.entries : [{id:'main'}]).map(e => [m.key(e.id),e.id]) : [])
+  const exported = publicExports(m)
   const sigs = items.filter(d => d.kind === 'sig')
   const functions = new Set(items.filter(d => d.kind === 'eq' && d.params).map(d => d.id))
   const main = sigs.find(d => d.id === m.key('main'))

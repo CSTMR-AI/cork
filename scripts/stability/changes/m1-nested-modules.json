@@ -2,9 +2,9 @@
   {
     "class": "B",
     "impact": "Add nested modules, module privacy, nested import-cycle detection, declared dependencies with uses, qualified A.B / A.B.x resolution, a non-fatal high fan-in project warning, and cork arch diff for modules, exports and dependencies. Existing flat preview 3 programs keep their syntax, diagnostics, contracts and wire values.",
-    "evidence": "The six M1 conformance cases m1-nested-modules, m1-private-internals, m1-nested-cycle, m1-declared-dependencies, m1-catchall-warning and m1-arch-diff pass against the updated compiler. Unit tests cover flat loading, source maps, interop, host bindings, cross-file diagnostics, fan-in warnings and architecture diffs; npm run test:compat reports no differences.",
+    "evidence": "All eleven M1 conformance cases pass. With Billing.Internal private, interop and explore omit its rate export and the stub selects the root adapter. Changing only a nested signature to use Invoices.T or require Payments.S adds the corresponding dependency to the architecture diff. Unit tests cover flat loading, source maps, interop, host bindings, cross-file diagnostics, fan-in warnings and architecture diffs.",
     "migration": "No action for existing flat programs. Nested modules, uses and arch diff are additive tools, and the fan-in warning is non-fatal.",
     "rollback": "Keep the preview 3 archive and revert this compiler change together; existing flat sources and generated contracts do not depend on the new syntax.",
-    "regression": "lang/compiler/modules.test.mjs, lang/checker/frontend.test.mjs, lang/compiler/source-map.test.mjs, lang/project/arch.test.mjs, lang/project/project.test.mjs"
+    "regression": "conformance/cases.mjs, lang/compiler/modules.test.mjs, lang/checker/frontend.test.mjs, lang/compiler/source-map.test.mjs, lang/project/arch.test.mjs, lang/project/project.test.mjs"
   }
 ]
