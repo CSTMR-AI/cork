@@ -115,6 +115,33 @@ test('map a real V8 breakpoint in a shared import after Unicode line separators'
   assert.ok((await command('build',root,'--check')).current)
 })
 
+test('maps declarations after imports and nested modules to their own source lines',async t=>{
+  const {file,put,read} = fixture(t)
+  put('B.crk','module B export (value)\nvalue : Int\nvalue = 41\n')
+  const importer = 'module A export (main)\nimport B\nmain : () -> Int\nmain() = B.value + 1\n'
+  put('A.crk',importer)
+  assert.ok((await command('build',file('A.crk'),'--out',file('outA'),'--source-map')).ok)
+  const importerJs = read('outA/A.js'), importerLines = jsLines(importerJs)
+  const importerRow = importerLines.findIndex(line=>line.includes('R.binary'))
+  assert.equal(new SourceMap(payload(importerJs)).findEntry(importerRow,
+    importerLines[importerRow].indexOf('R.binary')).originalLine,3)
+
+  const nested = `module Billing export (Refunds, main)
+  module Refunds export (total)
+    total : () -> Int
+    total() = 42
+  end
+  main : () -> Int
+  main() = Refunds.total()
+end
+`
+  put('Billing.crk',nested)
+  assert.ok((await command('build',file('Billing.crk'),'--out',file('outB'),'--source-map')).ok)
+  const nestedJs = read('outB/Billing.js'), nestedLines = jsLines(nestedJs)
+  const nestedRow = nestedLines.findIndex(line=>line.includes('$g["main__'))
+  assert.equal(new SourceMap(payload(nestedJs)).findEntry(nestedRow,0).originalLine,6)
+})
+
 test('watch build carries map settings through an edit of only the source positions',async t=>{
   const {root,put,read} = fixture(t)
   const text = 'module A export (add)\nadd : Int -> Int\nadd(n) = n + 1'

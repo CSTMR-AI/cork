@@ -16,12 +16,17 @@ const expectedCases = [
   ['flat-import-cycle', 'M0', false],
   ['opaque-type-protection', 'M0', false],
   ['explicit-exports', 'M0', false],
-  ['m1-nested-modules', 'M1', true],
-  ['m1-private-internals', 'M1', true],
-  ['m1-nested-cycle', 'M1', true],
-  ['m1-declared-dependencies', 'M1', true],
-  ['m1-catchall-warning', 'M1', true],
-  ['m1-arch-diff', 'M1', true],
+  ['m1-nested-modules', 'M1', false],
+  ['m1-private-internals', 'M1', false],
+  ['m1-nested-cycle', 'M1', false],
+  ['m1-declared-dependencies', 'M1', false],
+  ['m1-catchall-warning', 'M1', false],
+  ['m1-arch-diff', 'M1', false],
+  ['m1-private-interop', 'M1', false],
+  ['m1-private-explore', 'M1', false],
+  ['m1-interop-root-stub', 'M1', false],
+  ['m1-arch-nested-type', 'M1', false],
+  ['m1-arch-nested-service', 'M1', false],
   ['m2-table-ownership', 'M2', true],
   ['m3-todo-proof', 'M3', true],
   ['m4-currency-money', 'M4', false],
@@ -39,7 +44,10 @@ async function runInjectedCases(definitions, resultFor, args = []) {
   const runCase = definition => definition.execute({
     dir: '/tmp/cork-conformance-injected',
     writeFiles() {},
-    runCork() { return resultFor(definition) },
+    runCork(args) {
+      if (!args.includes('--json')) return normalizeProcessResult({ status: 0 })
+      return resultFor(definition)
+    },
     runGit() { return normalizeProcessResult({ status: 0, stdout: 'deadbeef' }) },
   })
   const stdout = sink(), stderr = sink()
@@ -73,6 +81,7 @@ test('cleanEnv removes git repository variables and feedback session state', () 
 })
 
 const nested = cases.find(entry => entry.id === 'm1-nested-modules')
+const ownership = cases.find(entry => entry.id === 'm2-table-ownership')
 const catchall = cases.find(entry => entry.id === 'm1-catchall-warning')
 
 function compilerResult({ exitCode, ok, diagnosticCodes, command, stderr }, overrides = {}) {
@@ -91,22 +100,31 @@ async function assertMismatch(entry, result) {
 }
 
 test('m1-catchall-warning rejects even an unrelated warning on a clean exit', async () => {
-  const pin = { exitCode: 0, ok: true, diagnosticCodes: [], command: 'check', stderr: '' }
+  const pin = { exitCode: 0, ok: true, diagnosticCodes: ['CATCHALL_WARNING'], command: 'check', stderr: '' }
   const warnings = [{ code: 'OTHER', message: 'CATCHALL_WARNING' }]
-  const { actual } = await assertMismatch(catchall, compilerResult(pin, { warnings }))
+  const { actual } = await assertMismatch(catchall, compilerResult(pin, { diagnostics: [], warnings }))
   assert.deepEqual(actual, { ...pin, diagnosticCodes: ['OTHER'] })
+  const extra = await assertMismatch(catchall, compilerResult(pin, {
+    diagnostics: [], warnings: ['CATCHALL_WARNING', ...warnings],
+  }))
+  assert.deepEqual(extra.actual.diagnosticCodes, ['CATCHALL_WARNING', 'OTHER'])
   await assertMismatch(catchall, compilerResult(pin, { warnings: ['CATCHALL_WARNING'] }))
+  await assertMismatch(catchall, compilerResult(pin, { diagnostics: [] }))
   await assertMismatch(catchall, compilerResult(pin, { diagnostics: [{ code: 'OTHER' }] }))
   assert.deepEqual(catchall.expected, pin)
-  assert.equal((await runInjectedCases([catchall], () => compilerResult(pin))).status, 0)
+  const matching = compilerResult(pin, { diagnostics: [], warnings: [{ code: 'CATCHALL_WARNING' }] })
+  assert.equal((await runInjectedCases([catchall], () => matching)).status, 0)
 })
 
-for (const [id, command] of [['m1-arch-diff', 'arch'], ['m5-module-cards', 'card']]) {
+for (const [id, pin] of [
+  ['m1-arch-diff', { exitCode: 0, ok: true, diagnosticCodes: [], command: 'arch', stderr: '' }],
+  ['m5-module-cards', { exitCode: 2, ok: false, diagnosticCodes: ['COMMAND_ERROR'], command: 'card', stderr: '' }],
+]) {
   test(id + ' rejects exit 2 COMMAND_ERROR substituted from check', async () => {
     const entry = cases.find(entry => entry.id === id)
-    const pin = { exitCode: 2, ok: false, diagnosticCodes: ['COMMAND_ERROR'], command, stderr: '' }
-    const { actual } = await assertMismatch(entry, compilerResult(pin, { command: 'check' }))
-    assert.deepEqual(actual, { ...pin, command: 'check' })
+    const wrong = { exitCode: 2, ok: false, diagnosticCodes: ['COMMAND_ERROR'], command: 'check', stderr: '' }
+    const { actual } = await assertMismatch(entry, compilerResult(wrong))
+    assert.deepEqual(actual, wrong)
     assert.deepEqual(entry.expected, pin)
     assert.equal((await runInjectedCases([entry], () => compilerResult(pin))).status, 0)
   })
@@ -157,15 +175,16 @@ test('diagnostic codes retain order and multiplicity', async () => {
 })
 
 test('a pending case that starts checking successfully requires a deliberate pin update', async () => {
-  await assertMismatch(nested, compilerResult({ exitCode: 0, ok: true, diagnosticCodes: [], command: 'check', stderr: '' }))
+  await assertMismatch(ownership, compilerResult({ exitCode: 0, ok: true, diagnosticCodes: [], command: 'check', stderr: '' }))
 })
 
 for (const mode of ['default', 'strict']) {
   const args = mode === 'strict' ? ['--strict'] : []
   const active = cases.find(entry => entry.id === 'flat-import-cycle')
+  const cards = cases.find(entry => entry.id === 'm5-module-cards')
 
   test(mode + ' reports matching pending pins separately from passes', async () => {
-    const { status, report } = await runInjectedCases([active, nested, catchall],
+    const { status, report } = await runInjectedCases([active, ownership, cards],
       entry => compilerResult(entry.expected), args)
     assert.equal(status, mode === 'strict' ? 1 : 0)
     assert.equal(report.exitCode, status)
@@ -175,14 +194,14 @@ for (const mode of ['default', 'strict']) {
     assert.deepEqual(report.summary, { total: 3, passed: 1, failed: 0, pending: 2, knownGaps: 0, runnerErrors: 0 })
     const text = formatReport(report)
     assert.match(text, /^PASS \[M0\] flat-import-cycle/m)
-    assert.match(text, /^PENDING \(pin matched\) \[M1\] m1-nested-modules/m)
-    assert.match(text, /^PENDING \(pin matched\) \[M1\] m1-catchall-warning/m)
-    assert.doesNotMatch(text, /^PASS \[M1\]/m)
+    assert.match(text, /^PENDING \(pin matched\) \[M2\] m2-table-ownership/m)
+    assert.match(text, /^PENDING \(pin matched\) \[M5\] m5-module-cards/m)
+    assert.doesNotMatch(text, /^PASS \[M[25]\]/m)
     assert.match(text, /Summary: 3 cases - 1 passed - 0 failed - 2 pending/)
   })
 
   test(mode + ' fails changed pending pins and non-pending mismatches', async () => {
-    for (const entry of [nested, active]) {
+    for (const entry of [ownership, active]) {
       const { status, report } = await runInjectedCases([entry],
         item => compilerResult({ ...item.expected, stderr: 'changed' }), args)
       assert.equal(status, 1)
@@ -196,7 +215,7 @@ for (const mode of ['default', 'strict']) {
 }
 
 test('JSON and human reports show both tuples for a mismatch', async () => {
-  const { status, report } = await runInjectedCases([nested], entry =>
+  const { status, report } = await runInjectedCases([ownership], entry =>
     compilerResult({ ...entry.expected, diagnosticCodes: ['OTHER'] }))
   assert.equal(status, 1)
   assert.equal(report.schema, REPORT_SCHEMA)
@@ -204,8 +223,8 @@ test('JSON and human reports show both tuples for a mismatch', async () => {
   assert.equal(report.expectationsMet, false)
   assert.deepEqual(report.summary, { total: 1, passed: 0, failed: 1, pending: 1, knownGaps: 0, runnerErrors: 0 })
   const text = formatReport(report)
-  assert.match(text, /PENDING-CHANGED \[M1\] m1-nested-modules/)
-  assert.match(text, /UNEXPECTED_END/)
+  assert.match(text, /PENDING-CHANGED \[M2\] m2-table-ownership/)
+  assert.match(text, /SOURCE_ERROR/)
   assert.match(text, /OTHER/)
 })
 
@@ -217,27 +236,27 @@ test('strict mode blocks outstanding pending cases and the plain-Money known gap
   const { status, report } = await runInjectedCases(cases, matching)
   assert.equal(status, 0)
   assert.equal(report.ok, true)
-  assert.deepEqual(report.summary, { total: 14, passed: 4, failed: 0, pending: 10, knownGaps: 1, runnerErrors: 0 })
+  assert.deepEqual(report.summary, { total: 19, passed: 15, failed: 0, pending: 4, knownGaps: 1, runnerErrors: 0 })
   const text = formatReport(report)
   assert.match(text, /Pending/)
   assert.match(text, /Known gaps/)
   assert.match(text, /Plain Money cannot distinguish currencies/)
-  for (const entry of [money, nested, catchall]) {
+  for (const entry of [money, ...cases.filter(entry => entry.pending)]) {
     const strict = await runInjectedCases([entry], matching, ['--strict'])
     assert.equal(strict.status, 1)
     assert.equal(strict.report.mode, 'strict')
     assert.equal(strict.report.expectationsMet, true)
     assert.equal(strict.report.ok, false)
   }
-  const active = cases.filter(entry => entry.milestone === 'M0')
+  const active = cases.filter(entry => !entry.pending && !entry.gap)
   assert.equal((await runInjectedCases(active, matching, ['--strict'])).status, 0)
-  await assertMismatch(money, compilerResult(nested.expected))
+  await assertMismatch(money, compilerResult(ownership.expected))
 })
 
 test('M0 preserves a diagnostic location and compares codes independently of the message', async () => {
   const cycle = cases.find(entry => entry.id === 'flat-import-cycle')
-  const message = 'A.crk:import cycle A -> B -> A'
-  const diagnostics = [{ file: 'A.crk', code: 'COMMAND_ERROR', message }]
+  const message = 'A.crk:2:1: import cycle A -> B -> A'
+  const diagnostics = [{ file: 'A.crk', line: 2, column: 1, code: 'SOURCE_ERROR', message }]
   const { status, report } = await runInjectedCases([cycle], () => compilerResult(cycle.expected, { diagnostics }))
   assert.equal(status, 0)
   assert.equal(report.cases[0].diagnostic, message)

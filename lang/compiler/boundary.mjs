@@ -22,7 +22,7 @@ function specializeType(t,params) {
 export function errorTags(args,defs) {
   const rows = args.map(({name}) => {
     const origin = defs.get(name)?.origin || 'Prelude.'+name
-    return {name,origin,short:origin.split('.')[1]}
+    return {name,origin,short:origin.split('.').at(-1)}
   })
   return rows.map(({name,origin,short}) => [name,rows.some(r => r.name !== name && r.short === short) ? origin : short])
 }

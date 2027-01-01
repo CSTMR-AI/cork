@@ -58,6 +58,8 @@ retry service state succeeds test then true type when with
 
 A reserved word cannot be a name, with one exception. A record field may be spelled like a reserved word, so that data from JavaScript with a field such as `type` or `state` can be described. The scanner reads a reserved word as a field name directly after the selection dot, and directly before a colon inside braces. Labels, binders and all other names stay restricted.
 
+`uses` is contextual, not reserved. In declaration position it is read as a dependency declaration when the next token is an uppercase name; elsewhere `uses` is an ordinary lowercase name.
+
 Built-in names such as `Clock`, `each`, `snapshot` and `of` are ordinary names that the prelude defines (§3.2). Test-only names remain restricted to tests.
 
 A number starts with one or more decimal digits. It may have a decimal point followed by more digits. A final `d` makes either form a Decimal. Otherwise a point indicates Float and its absence indicates Int. The minus sign is a separate token.
@@ -122,13 +124,13 @@ item      = header | import | data | error | sig | eq | interface | impl
           | service | provider | foreign | test | law | contract
 header    = "module" U "export" "(" [list(export)] ")"
 export    = n | U ["(..)"]
-import    = "import" U ["(" list(n | U ["(..)"]) ")"]
+import    = "import" Q ["(" list(n | U ["(..)"]) ")"]
 data      = ["opaque"] "type" head ("=" "{" list(field) "}" | "do" lines(ctor) "end")
 head      = U ["(" list(n) ")"]
 field     = n ":" T
 ctor      = U ["(" list(T) ")"]
 error     = "error" ctor
-Q         = [U "."] U
+Q         = {U "."} U
 T         = atomT ["->" T]
 atomT     = Q ["(" ("_" | T) ["," list(T)] ")"] | n ["(" list(T) ")"]
           | "(" T ")" | "(" T "," T ")"
@@ -150,13 +152,13 @@ test      = ["integration"] "test" str [supply] "do" lines(check) "end"
 contract  = ["integration"] "contract" Q supply
 law       = "law" str "for" list(field) ["when" E] "do" lines(check) "end"
 check     = step | "expect" E ["fails" P | "succeeds"]
-supply    = "with" list(Q "=" [U "."] n)
+supply    = "with" list(Q "=" {U "."} n)
 step      = [P "=" | n ":" T "="] E
 body      = "do" lines(step) "end"
 E         = lambda | "if" E "then" E "else" E | "fail" E | pipeline
 lambda    = (lp | "(" [list(lp)] ")") "->" E
 lp        = n | "_"
-pipeline  = disj { "|>" [U "."] (n | U) args }
+pipeline  = disj { "|>" {U "."} (n | U) args }
 disj      = conj { "or" conj }
 conj      = neg { "and" neg }
 neg       = "not" neg | compare
@@ -280,15 +282,21 @@ The checker requires equations and match arms to cover every input. It considers
 
 A named module occupies one file whose stem is the module name with the same letter case, so `Shopping` lives in `Shopping.crk`. The header comes first, followed by imports. A standalone file without a header forms a private module called Main. Module names are unique within a build.
 
+A module may contain private or exported inner modules. An inner module header is indented inside its parent and its body ends with `end`. A top-level `end` is optional. `module Billing export (Refunds)` may contain `module Refunds export (total) ... end`, and other files address it as `Billing.Refunds`. An inner module is public only when its parent lists it in the header. A parent may re-export an inner module name. A private ancestor makes all of its descendants private outside that branch.
+
+The header group may include `uses A, B.C` to declare allowed dependencies. When a module has at least one `uses`, every `import` must name a declared dependency, and a dependency may be imported only behind a qualifier. Privacy and cycle checks apply to `uses` exactly as they apply to imports. Nested modules are not flattened into their parent's declarations.
+
 The compiler looks for an imported module in the directory of the importing file, then in each directory given by `--path`, in order. The CLI then searches the project source directory and manifest `paths` in order, followed by the bundled library. A command on a single source file takes its project paths from the nearest enclosing `crk.json`. It follows the imports of the entry without requiring other project files to check. A dependency is a directory of source files added the same way.
 
 The run command calls a nullary `main` in the selected file. Its result type must have Show (§4.3). A named module must export this entry point.
 
 **Visibility**
 
-Exports are explicit. An import makes every public name of a module available behind its qualifier, as in `Shopping.total(cart)`, the type `Shopping.Money` and the clause `needs Orders.Payments`. An import with a list also brings the listed names into scope unqualified. `import Shopping` alone gives qualified access only. The checker rejects import cycles.
+Exports are explicit. An import makes every public name of a module available behind its qualifier, as in `Shopping.total(cart)`, the type `Shopping.Money` and the clause `needs Orders.Payments`. An import with a list also brings the listed names into scope unqualified. `import Shopping` alone gives qualified access only. The checker rejects import cycles, including cycles through nested module names such as `Billing.Refunds`.
 
-Types, values (including constructors), services and modules have separate namespaces. A module and a service in scope may not share a spelling, because both qualify a name with a dot.
+A child module is in scope by its short name and takes precedence over a sibling of the same name. An `import`, a `uses` declaration or a module named in an import list cannot bind that qualifier to a different module. Reject the ambiguity even if the qualifier is unused. For a qualified reference, start with the longest module prefix bound in scope, then follow exported modules. A service can qualify its own methods.
+
+Types and modules share one name table per scope. Reject a type and an inner module with the same name even if neither is exported. This rule also covers names introduced by import lists. A flat file import still permits a local type of the same name because it only supplies a qualified path. An interface keeps its own namespace. When an interface and a module share a name, listing it exports the interface. Values (including constructors) and services have separate namespaces. A module and a service in scope may not share a spelling, because both qualify a name with a dot.
 
 * An export or import entry `U` covers every public item with that spelling: a type, a service, an interface, or an error with its constructor. `T(..)` also exposes or imports a type's constructors or record fields. Bare `T` hides the representation. A constructor with the same spelling as its type occupies the value namespace.
 * A service carries its methods and contracts. Call a method as `Service.method`.
@@ -299,7 +307,7 @@ Types, values (including constructors), services and modules have separate names
 
 Two unqualified names with one spelling in one namespace collide when both come from import lists, or one comes from an import list and the other from the file's own declarations. Remove one entry from its list and qualify its uses.
 
-The prelude is a module named Prelude that every file imports implicitly with all its names unqualified. It supplies the built-in types, the interfaces of §4 and the operations of §5. Its names never collide. A declaration, listed import or local with the same spelling takes precedence throughout its scope, and `Prelude.count` reaches the prelude's version.
+Every file implicitly imports `Prelude` with all its names unqualified. The module name `Prelude` is reserved. A top-level or nested module declaration with that name is a compile error. The prelude supplies the built-in types, the interfaces of §4 and the operations of §5. A declaration, listed import or local with the same spelling as a prelude member takes precedence throughout its scope, and `Prelude.count` reaches the prelude's version.
 
 **Opaque types**
 
@@ -1058,7 +1066,7 @@ const added = await app.add("Buy tea");   // { tag: "Ok", args: [ ... ] }
 await app.stop();
 ~~~
 
-1. **Supply.** `start(supply, options)` takes exactly one entry for each service the application needs. Those are the services in the `needs` of the wrapped functions, then those in the `needs` of each provider supplied, until nothing new is added. An entry is a provider exported by a language module, or one of the host services `real_clock`, `real_console` and `real_js` exported by `crk_runtime.js`. For example, `checkout` in Sample 3 needs Payments and the `stripe` provider in Sample 6 needs Js, so the `start` of `Orders.js` takes `{ Payments: stripe, Js: real_js }`.
+1. **Supply.** `start(supply, options)` takes exactly one entry for each service the application needs. Those are the services in the `needs` of the wrapped functions, then those in the `needs` of each provider supplied, until nothing new is added. The canonical key is the fully qualified service name. A short key is valid only when unique across the application and its provider dependencies. An entry is a provider exported by a language module, or one of the host services `real_clock`, `real_console` and `real_js` exported by `crk_runtime.js`. For example, `checkout` in Sample 3 needs Payments and the `stripe` provider in Sample 6 needs Js, so the `start` of `Orders.js` takes `{ Payments: stripe, Js: real_js }`.
 2. **Starting.** `start` checks the supply as a `with` does (§6.2) and is stricter in one way. A `with` accepts a binding that its body does not use. `start` rejects an entry that the application does not need, because at run time it looks the same as a misspelt one. The Promise rejects with a TypeError naming every service that is missing, not needed or part of a cycle. Otherwise `start` loads the foreign modules, evaluates each provider's initial state once and resolves to the application object.
 3. **Calls.** The object has a `stop` and one wrapper per exported function that needs a service. Functions that need none are exported directly from the module. Each call runs as a child task of the scope and returns a Promise of a tagged Result. A declared failure becomes `Err` holding the error's tagged object. Cancellation and defects reject the Promise with the host error kinds `CrkCancelled` and `CrkDefect`.
 4. **Sharing.** Calls in flight are siblings under one scope, so §6.2 and §7 apply unchanged. They share provider state, do not interleave between waits, and each owns its own children. A defect ends only the call it arose in.
@@ -1176,6 +1184,7 @@ One-shot commands offer `--json` with revision, locations, diagnostic codes, exp
 | `cork build --check` | compare managed project outputs without writing files |
 | `cork learn [TOPIC]`, `cork examples [TERM]` | read the guide and search numbered examples |
 | `cork explore [DIR]` | inspect modules, services, imports, exports and declared checks |
+| `cork arch diff --base REF [DIR]` | compare modules, visibility, export names, kinds and signatures, and dependencies with a git ref |
 | `cork check --suggest` | check without loading foreign code and explain common repairs |
 | `cork format`, `cork build`, `cork run FILE` | format, compile, execute main() and print its result with `show` |
 | `cork verify` | check affected definitions, laws and ordinary tests |
@@ -1194,6 +1203,8 @@ One-shot commands offer `--json` with revision, locations, diagnostic codes, exp
 | `cork watch`, `cork lsp` | repeat project checks on save or serve editor requests over stdio |
 
 `cork build`, `cork run` and `cork verify` accept `--path DIR` for module lookup (§3.2) and `--max-frames N` (§9.1). `cork build` accepts `--out DIR`. When `main` ends in a typed failure, `cork run` prints the error with `show` on the error stream and exits with status 1. A defect or startup failure exits with status 2.
+
+`cork check` on a project emits a non-fatal warning when a module reaches high fan-in: eight or more distinct importers, or five or more for a short name in `Common`, `Shared`, `Core` or `Utils`. The warning names the module and the exit status stays zero.
 
 For `map(cart.items, ?calculate)` expected to produce List(Int), suggest the pure `cost : Item -> Int` in Sample 2 with its definition location.
 

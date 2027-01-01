@@ -562,3 +562,80 @@ syntax. The optional summary classifies jobs at the verifier, before formatting.
 Keep ordinary CLI output compatible and avoid inferring independent behavioural
 coverage from successful properties. Qualify colliding foreign methods with the
 existing linker so standalone and project verification retain the same wire names.
+
+## 52. Resolve each M1 qualifier in the checker
+
+A listed import such as `import Charge (rate)` binds both `Charge` and `rate`.
+The M1 development build allowed a nested `Charge` to take over the qualifier
+while the short call still used the imported function. Reject the conflicting
+binding at the import. The checker records the resolved call target and whether
+it uses a provider. Code generation consumes that decision. Architecture diffs
+use the linked dependencies and exports.
+
+This corrects unreleased nested module behaviour. The pinned preview has no
+nested modules. For an affected M1 project, rename the nested module and update
+its callers, or remove the unused import. Check and rebuild before upgrading.
+Keep the previous compiler and generated files together for rollback.
+
+## 53. Share type and module names in M1
+
+Adding a type named `Charge` beside a nested module named `Charge` used to
+redirect the export and make `Billing.Charge` private. Reject the collision
+at binding time, including names brought into scope by a list. A flat
+`import T` still supplies the path in `T.x` beside a local `type T`, as in
+the pinned preview. Derive visibility from the resolved parent export and
+compare export owners, kinds and public members in architecture diffs.
+
+Use the same qualified lookup for types, values, services and providers.
+For a collision, rename one declaration and update its exports, imports and
+references. Check, review the architecture diff between valid revisions and
+rebuild. Keep the prior M1 compiler and generated files together for rollback.
+
+## 54. Reserve the module name Prelude at every level
+
+The earlier M1 rule tried a nested `Prelude` first and fell back to the
+implicit prelude for missing members. An empty nested module could still
+break `Prelude.Clock.now()`. Reject the declaration before binding any names.
+The shared resolver still handles qualified types, values, services and
+providers. Local declarations can still shadow individual prelude members.
+
+Preview 3 already rejected a top-level `Prelude` and had no nested modules.
+For M1 sources that used this name, [rename the module](../docs/migration.md#rename-a-preview-module-called-prelude)
+and its references before upgrading. Keep the old source and compiler pin
+together until the rebuilt project passes its tests.
+
+## 55. Compare exported signatures in architecture diffs
+
+A function and a constant both have a signature declaration. Determine the
+kind from the equation because a constant can hold a function. Compare the
+linked types using their resolved names so an unrelated change to internal
+linker keys leaves the diff unchanged. Report a changed kind or signature
+under `exports.changed` even when the owner and spelling stay the same.
+
+## 56. Grant record access through the resolved type export
+
+Use the same traversal of resolved module exports for direct imports and
+re-exports. Only an exposed data type grants access to its representation.
+An exported constructor belongs to the value namespace and can share a
+linker key with a different type. The owner retains its local access (§3.2).
+
+### Separate migration decision for flat imports (class D)
+
+At the preview 3 pin, a flat module exporting `Secret, Tag(..)` with
+`opaque type Secret = { amount: Int }` and `type Tag do Secret end` let a
+caller return `{ amount: 42 }` as `Billing.Secret`. Enforcing §3.2 rejects
+this previously accepted program. The affected project count is unknown.
+Keep this correction on the M1 development branch pending maintainer
+review of migration and support. Do not release it as a compatible update
+to preview 3. Existing pins remain available while users
+[move access into the owner](../docs/migration.md#move-hidden-record-access-into-the-defining-module)
+and verify both versions. Restore the prior source, pin and output together
+for rollback.
+
+## 57. Compare public declaration heads independently of representation
+
+Record ordered type parameters and opacity even for a bare type export.
+Include the interface parameter and resolved parent constraints using the
+same representation as function requirements. Compare fields and
+constructors only when exposed in both revisions. A change in exposure
+has its own delta and can accompany a change to the declaration head.

@@ -1,0 +1,18 @@
+[
+  {
+    "class": "C",
+    "impact": "Unreleased M1 nested imports enforce the existing hidden-record rule. Preview 3 had no nested modules. The same correction affects a previously accepted flat program, covered by the separate class D migration and support decision in lang/DECISIONS.md §56. This assessment does not clear a compatible release.",
+    "evidence": "A consumer of Billing.Payments could construct a Secret while Tag exported a constructor called Secret. It now reports hidden record Billing.Payments.Secret. The constructor and the owner's creation and access functions still check.",
+    "migration": "Use the defining module's functions for hidden records. Follow docs/migration.md to check, verify and rebuild on both pins. Keep the existing pin pending migration and review.",
+    "rollback": "Restore the prior source revision, compiler pin and generated files together.",
+    "regression": "lang/compiler/modules.test.mjs"
+  },
+  {
+    "class": "B",
+    "impact": "Architecture diffs include type parameters, opacity and interface parents in the existing exports.changed list.",
+    "evidence": "Adding a parameter to Fee or a given Ord(a) requirement to an interface previously produced an empty report. Both now identify Billing.Payments.Fee. Edits confined to hidden fields remain absent.",
+    "migration": "Review exports.changed alongside representation changes. The report format is unchanged.",
+    "rollback": "Run the previous compiler against the same two revisions to reproduce its report.",
+    "regression": "lang/project/arch.test.mjs"
+  }
+]

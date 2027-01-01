@@ -59,15 +59,15 @@ export function indexGraph(graph,get) {
   for (const m of graph.order) {
     const source = get(m.file)
     if (m.header) declare(source,m.header,m.name,'module','module '+m.name)
-    for (const d of m.items) if (d.kind === 'data') for (const f of d.fields || []) {
+    for (const d of m.decls) if (d.kind === 'data') for (const f of d.fields || []) {
       const name = graph.origins.get(d.id)+'.'+f.id
       declare(source,f,name,'field',name+' : '+graph.display(show(f.value)))
     }
-    for (const d of m.items) for (const ctor of d.constructors || []) {
+    for (const d of m.decls) for (const ctor of d.constructors || []) {
       const name = graph.origins.get(ctor.id)
       if (name && !declarations.has(name)) declare(source,ctor,name,'constructor',graph.display(ctor.id+' · '+d.id))
     }
-    walk(m.items,x=>{
+    walk(m.decls,x=>{
       for (const {id,slot} of x.binders || []) {
         const decl = after(source,x,s=>s===id)
         const type = graph.localTypes?.get(slot)
@@ -84,7 +84,7 @@ export function indexGraph(graph,get) {
       const symbol = declarations.get(dep.name)
       if (symbol) mention(source,after(source,d,s=>s===dep.name),symbol)
     }
-    walk(m.items,x=>{
+    walk(m.decls,x=>{
       if (x.start === undefined) return
       let symbol
       if (x.kind === 'select' && x.value.inferred) {

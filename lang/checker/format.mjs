@@ -18,6 +18,30 @@ function gap(prev, next) {
   return ' '
 }
 
+function moduleIndents(tokens) {
+  const indents = new Map(), stack = []
+  let modules = 0
+  for (const t of tokens) {
+    if (t.kind !== 'token') continue
+    const s = t.text
+    if (['(','[','{'].includes(s)) stack.push(s)
+    else if ([')',']','}'].includes(s)) stack.pop()
+    else if (!t.field && s === 'do' && !t.marker) stack.push('do')
+    else if (!t.field && s === 'cleanup') {
+      if (stack.at(-1) === 'do') stack.pop()
+    } else if (!t.field && s === 'module') {
+      const nested = modules++ > 0
+      const open = {kind:'module',nested,token:t}
+      stack.push(open)
+      if (nested) indents.set(t,true)
+    } else if (!t.field && s === 'end') {
+      const open = stack.pop()
+      if (open?.kind === 'module' && !open.nested) indents.set(open.token,true)
+    }
+  }
+  return indents
+}
+
 function render(tokens, depth) {
   return '  '.repeat(depth) + tokens.map((t,i) => (i ? gap(tokens[i-1],t) : '') + t.text).join('')
 }
@@ -65,18 +89,25 @@ export function format(source) {
   flatten(tree,raw)
   const boundaries = new Set(layout(tokenize(source)).filter(t => t.text === '\n').map(t => t.index))
   const blank = new Set()
-  tree.items.forEach((d,i) => {
-    const prev = tree.items[i-1]
-    if (!prev || (d.kind === 'import' && ['module','import'].includes(prev.kind)) ||
-      (d.kind === 'eq' && prev.id === d.id && ['sig','eq'].includes(prev.kind))) return
-    let k = d.index
-    for (let j = k-1; j >= 0 && raw[j].kind !== 'token'; j--) {
-      if (raw[j].kind === 'comment' && raw[j].line !== raw.slice(0,j).findLast(t => t.kind === 'token')?.line) k = j
-    }
-    blank.add(k)
-  })
+  function markBlank(items) {
+    items.forEach((d,i) => {
+      const prev = items[i-1]
+      if (!prev || (d.kind === 'module' && prev.kind === 'module') ||
+        (['import','uses'].includes(d.kind) && ['module','import','uses'].includes(prev.kind)) ||
+        (d.kind === 'eq' && prev.id === d.id && ['sig','eq'].includes(prev.kind))) return
+      let k = d.index
+      for (let j = k-1; j >= 0 && raw[j].kind !== 'token'; j--) {
+        if (raw[j].kind === 'comment' && raw[j].line !== raw.slice(0,j).findLast(t => t.kind === 'token')?.line) k = j
+      }
+      blank.add(k)
+    })
+    for (const d of items) if (d.items) markBlank(d.items)
+  }
+  markBlank(tree.items)
+  const indents = moduleIndents(raw)
   const result = []
   let depth = 0, extra = 0, line = [], previous, separated = false
+  let pendingModule
   const brackets = [0]
   function flush() {
     if (line.length) result.push(...wrap(line,depth+extra))
@@ -85,7 +116,15 @@ export function format(source) {
   for (const t of raw) {
     if (t.kind === 'space') continue
     if (t.kind === 'newline') {
-      if (boundaries.has(t.index)) { flush(); extra = 0; separated = true }
+      if (boundaries.has(t.index)) {
+        flush()
+        extra = 0
+        separated = true
+        if (pendingModule) {
+          if (indents.has(pendingModule)) { brackets.push(0); depth++ }
+          pendingModule = null
+        }
+      }
       continue
     }
     if (blank.has(t.index)) {
@@ -107,6 +146,11 @@ export function format(source) {
     }
     const s = t.text
     if (!t.field && (s === 'end' || s === 'cleanup')) {
+      if (pendingModule) {
+        flush()
+        if (indents.has(pendingModule)) { brackets.push(0); depth++ }
+        pendingModule = null
+      }
       flush()
       depth--
       brackets.pop()
@@ -117,6 +161,7 @@ export function format(source) {
     if ([')',']','}'].includes(s)) brackets[brackets.length-1]--
     t.keyword = reserved.has(s) && !['end','retry','attempts'].includes(s)
     if (s === '(' && line.at(-2)?.text === 'import') previous.keyword = true
+    if (s === 'module' && !t.field) pendingModule = t
     line.push(t)
     if (s === 'do' && !t.marker && !t.field) {
       flush()

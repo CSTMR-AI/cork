@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- Private module diagnostics name the module and its owner for import lists, dotted imports and `uses`.
+- `cork arch diff` distinguishes built-in types from same-named user types and ignores equivalent spellings of the same resolved type.
+- An exported constructor no longer exposes the fields of a separate record with the same name. [Move direct field access into the defining module](docs/migration.md#move-hidden-record-access-into-the-defining-module) before upgrading.
+- `cork arch diff` reports changes to exported type parameters, opacity and interface requirements, even when the public members stay the same.
+- A type and a nested module in the same scope must have different names. Rename one and update its references before rebuilding M1 projects.
+- Cork reserves `Prelude` for the implicit module. [Rename any preview module called Prelude](docs/migration.md#rename-a-preview-module-called-prelude) before upgrading.
+- Provider bindings accept dotted module paths on both sides.
+- `cork arch diff` reports visibility changes and changes to an export's kind or signature, including a function replaced by a constant of the same name.
+- The checker reports `ambiguous qualifier` when an import and a nested module bind the same qualifier to different modules.
+- `cork interop` and `cork explore` respect nested module privacy when listing exports. `cork interop FILE --stub` uses the file’s root module.
+- `cork arch diff` reports dependencies introduced by qualified types and services in nested module signatures. It also tracks sibling re-exports and distinguishes local service calls from module references.
+
 ## 0.1.0-preview.3
 
 - The homepage shows how a callback report led to a regression test. Review [upgrade and rollback steps](docs/migration.md#evaluate-preview-3) before changing a pin.

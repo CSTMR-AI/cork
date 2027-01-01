@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { parse, sourceTree, printSource } from './parser.mjs'
+import { layout, tokenize, reserved } from './source.mjs'
 import { format } from './format.mjs'
 import { printChecked } from './print.mjs'
 import { check } from './check.mjs'
@@ -69,6 +70,101 @@ test('diagnose extra end, stray operators and malformed text', () => {
   assert.throws(() => parse('a = "\\u{d800}"'),/scalar/)
   assert.throws(() => parse('f = x < y < z'),/chained comparison/)
   assert.throws(() => parse('f = _'),/name/)
+})
+
+test('uses is contextual and module blocks affect layout like do blocks', () => {
+  assert.equal(reserved.has('uses'),false)
+  assert.deepEqual(parse('uses : Int\nuses = 42').map(d => d.kind),['sig','eq'])
+  const tokens = layout(tokenize(`module Outer export (Inner)
+module Inner export (value)
+value : Int
+end
+end
+`))
+  assert.equal(tokens.filter(t => t.text === '\n').length,2)
+  assert.doesNotThrow(() => layout(tokenize('f : Int -> Int\nf(x) = x')))
+})
+
+test('parse nested modules, optional top-level end, dotted imports and uses', () => {
+  const source = `module Billing export (Refunds)
+  module Refunds export (total)
+    total : () -> Int
+    total() = 42
+  end
+end
+`
+  const items = parse(source)
+  assert.equal(items.length,2)
+  assert.equal(items[0].kind,'module')
+  assert.equal(items[0].id,'Billing')
+  assert.equal(items[0].items,undefined)
+  assert.equal(items[1].kind,'module')
+  assert.equal(items[1].id,'Refunds')
+  assert.deepEqual(items[1].items.map(d => d.kind),['sig','eq'])
+  assert.equal(printSource(sourceTree(source)),source)
+
+  const legacy = parse('module A export (x)\nx : Int\nx = 1\n')
+  const closed = parse('module A export (x)\nx : Int\nx = 1\nend\n')
+  for (const parsed of [legacy,closed]) {
+    assert.deepEqual(parsed.map(d => [d.kind,d.id,d.items]),[['module','A',undefined],['sig','x',undefined],['eq','x',undefined]])
+  }
+
+  const headers = parse('module A export (x)\nimport B.C (x)\nuses D, E.F\nx : Int\nx = 1\n')
+  assert.equal(headers[1].kind,'import')
+  assert.equal(headers[1].id,'B.C')
+  assert.equal(headers[2].kind,'uses')
+  assert.deepEqual(headers[2].ids,['D','E.F'])
+  assert.throws(() => parse('module Outer export (Inner)\nmodule Inner export (x)\nx : Int\nx = 1\n'),/missing end/)
+})
+
+test('printing preserves modules, uses and dotted imports', () => {
+  const flat = printChecked(parse('module A export (x)\nimport B.C (x)\nuses D, E.F\nx : Int\nx = 1\n'))
+  assert.match(flat,/^module A export \(x\)/)
+  assert.match(flat,/^import B\.C\(x\)$/m)
+  assert.match(flat,/^uses D, E\.F$/m)
+  const nested = printChecked(parse(`module Billing export (Refunds)
+  module Refunds export (total)
+    total : () -> Int
+    total() = 42
+  end
+end
+`))
+  assert.match(nested,/module Refunds export \(total\)/)
+  assert.match(nested,/\nend\n/)
+})
+
+test('format keeps flat modules unchanged and indents nested modules and uses', () => {
+  const flat = 'module A export (x)\nimport B\nx : Int\nx = 1\n'
+  assert.equal(format(flat),'module A export (x)\nimport B\n\nx : Int\nx = 1\n')
+  const headers = `module A export (x)
+import B
+uses C, D.E
+x : Int
+x = 1
+`
+  assert.equal(format(headers),`module A export (x)
+import B
+uses C, D.E
+
+x : Int
+x = 1
+`)
+  const nested = `module Billing export (Refunds)
+  module Refunds export (total)
+    total : () -> Int
+    total() = 42
+  end
+end
+`
+  const formatted = format(nested)
+  assert.equal(formatted,`module Billing export (Refunds)
+  module Refunds export (total)
+    total : () -> Int
+    total() = 42
+  end
+end
+`)
+  assert.equal(format(formatted),formatted)
 })
 
 test('layout, attachments, grouping and width', () => {

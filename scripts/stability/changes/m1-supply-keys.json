@@ -1,0 +1,10 @@
+[
+  {
+    "class": "C",
+    "impact": "Generated TypeScript accepts fully qualified service keys and retains unique short names. Services sharing a final name each require a full key. Runtime lookup is unchanged.",
+    "evidence": "The strict client previously rejected full names and accepted one Charge for two services. Runtime calls and declaration checks cover both names, missing entries and partial paths.",
+    "migration": "Regenerate declarations. Use both fully qualified keys when short names collide. Existing unique short keys still work.",
+    "rollback": "Revert the declaration generator change and rebuild with the previous compiler.",
+    "regression": "lang/compiler/modules.test.mjs"
+  }
+]

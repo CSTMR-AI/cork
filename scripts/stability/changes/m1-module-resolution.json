@@ -1,0 +1,10 @@
+[
+  {
+    "class": "C",
+    "impact": "Restore flat interface exports that share an import name. Enforce the existing cycle rule through M1 sibling re-exports and install acyclic targets. Resolve selective qualifiers in architecture diffs, retain project check scope in replay tokens and use the final service name in typed supplies.",
+    "evidence": "The flat Flip consumer passes on M0 and the corrected compiler. Regression tests exercise separate files, project check and build, replay of the failed parent, both signature dependencies and a strict TypeScript client with a rejected partial key.",
+    "migration": "Supported flat sources require no edits. Regenerate M1 declarations and obtain fresh project replay tokens. Break cyclic M1 re-exports before building.",
+    "rollback": "Keep the pinned compiler and its generated output together. Revert the M1 changes together for flat projects.",
+    "regression": "lang/compiler/modules.test.mjs, lang/project/arch.test.mjs, lang/project/project.test.mjs"
+  }
+]

@@ -1,6 +1,6 @@
 import { checkLaws } from './law-check.mjs'
-import { load } from './modules.mjs'
-import { readFileSync } from 'node:fs'
+import { load, lookupBinding } from './modules.mjs'
+import { baseArities, prelude } from './prelude.mjs'
 import { textValue } from './source.mjs'
 import { parse, error } from './parser.mjs'
 import { type, fn, fresh, union, resolve, solve, accept, instantiate, substitute, members, show } from './types.mjs'
@@ -8,17 +8,11 @@ import { resolved } from './resolved.mjs'
 import { instances } from './interfaces.mjs'
 import { coverage } from './patterns.mjs'
 
-const prelude = readFileSync(new URL('./prelude.crk', import.meta.url), 'utf8')
 // These operations cross the boundary of the language (scheduler, text,
 // numeric representations or opaque durations). Step 3 supplies the code.
 const primitives = new Set(`concurrent concurrent_limit parse_int floor to_float decimal_div
 to_decimal decimal_floor parse_decimal format_decimal text_length split trim seconds milliseconds
 text_lower text_upper text_slice text_join text_starts_with text_ends_with text_index text_code text_scalar text_nfc text_nfkd text_category encode_component decode_component parse_float unfold`.split(/\s+/))
-const baseArities = new Map(Object.entries({ Int:0, Decimal:0, Float:0, Bool:0, Text:0, Unit:0, Duration:0,
-  Exit:0, List:1, Pair:2, Result:2, Maybe:1 }))
-const preludeNames = new Set([...baseArities.keys(),'Timeout','JsError','BadData','Js','None','Some',
-  'Err','Ok','Completed','Failed','Cancelled','Crashed',
-  ...parse(prelude).flatMap(d => [d.id,...(d.methods || []).map(m=>m.id)])])
 const unit = type('Unit'), bool = type('Bool'), int = type('Int')
 const effects = () => ({ needs:new Set(), fails:new Set() })
 function include(dst, src) {
@@ -30,7 +24,7 @@ export function checkPrelude({ tree = false } = {}) {
 }
 
 export function check(source, options = {}) {
-  const graph = load(source,options,preludeNames)
+  const graph = load(source,options)
   if (options.holes) graph.holes = []
   if (options.localTypes) graph.localTypes = new Map()
   let report
@@ -65,7 +59,7 @@ export function check(source, options = {}) {
 function checkGeneratedNames(graph) {
   const hidden = new Set()
   const declarations = graph.items.filter(d => d.kind === 'data' || d.kind === 'error')
-  for (const m of graph.order) for (const d of m.items) {
+  for (const m of graph.order) for (const d of m.decls) {
     if (d.kind === 'data' && (d.opaque || m.header && !m.header.entries.some(e => e.expose && m.key(e.id) === d.id)))
       hidden.add(d.id)
   }
@@ -80,14 +74,14 @@ function checkGeneratedNames(graph) {
   } while (before !== hidden.size)
   graph.hidden = hidden
   const hosts = new Map()
-  for (const m of graph.order) for (const d of m.items) {
+  for (const m of graph.order) for (const d of m.decls) {
     if (d.kind !== 'foreign') continue
     const specifier = textValue(d.path)
     if (!specifier.startsWith('host:')) continue
     if (!/^host:[a-zA-Z][a-zA-Z0-9_]*$/.test(specifier))
       error(d,'expected host: followed by a group name such as host:printer')
     for (const f of d.methods) {
-      const key = specifier+'.'+graph.origins.get(f.id).split('.')[1]
+      const key = specifier+'.'+graph.origins.get(f.id).split('.').at(-1)
       if (hosts.has(key)) error(f,'duplicate host binding '+key+' declared in '+hosts.get(key))
       hosts.set(key,m.name)
     }
@@ -200,7 +194,7 @@ function checkFile(source,tree,library,runnable = false,graph) {
     for (const id of d.fails) if (!errors.has(id)) error(d,'unknown error ' + id)
     if (service && (d.type.name !== 'Fn' || d.type.params.some(p => p.block) || d.needs.length))
       error(d,'service methods require ordinary parameters and implicit needs')
-    define(service ? service + '.' + d.id : d.id,d.type,service ? { ...d, needs:[service] } : d)
+    define(service ? service + '.' + d.id : d.id,d.type,service ? { ...d, service, needs:[service] } : d)
   }
   function transferable(t,seen = new Set(),field = false) {
     if (t.name === 'Fn' || !field && /^[a-z]/.test(t.name)) return false
@@ -319,7 +313,7 @@ function checkFile(source,tree,library,runnable = false,graph) {
       return local
     }
     const g = globals.get(node.id)
-    const root = node.id.split('.')[0]
+    const root = g?.service || node.id
     const origin = graph?.origins.get(root)
     node.ref = origin ? origin+node.id.slice(root.length) :
       (localNames.has(root) ? moduleName : 'Prelude') + '.' + node.id
@@ -334,7 +328,8 @@ function checkFile(source,tree,library,runnable = false,graph) {
       }
       error(node,'unknown name ' + node.id,{code:'UNKNOWN_NAME',actual:node.id,names:[...names]})
     }
-    if (ctx.providerService && node.id.startsWith(ctx.providerService+'.'))
+    if (g.service && !library && !serviceDefs.get(g.service).builtin) node.providerMethod = true
+    if (ctx.providerService && g.service === ctx.providerService)
       error(node,'provider method cannot call its own service')
     if (!direct && (g.needs.length || g.fails.length)) error(node,'effectful function requires a block position')
     const vars = new Map()
@@ -373,6 +368,7 @@ function checkFile(source,tree,library,runnable = false,graph) {
     if (x.callee.kind === 'ref' && ['state.get','state.put'].includes(x.callee.id)) {
       if (!ctx.state) error(x,'state outside provider or captured by ordinary lambda')
       const put = x.callee.id === 'state.put'
+      x.callee.stateMethod = put ? 'put' : 'get'
       if (x.args.length !== Number(put)) error(x,'wrong state arity')
       if (put) infer(x.args[0],ctx,ctx.state.type)
       return put ? unit : ctx.state.type
@@ -483,7 +479,7 @@ function checkFile(source,tree,library,runnable = false,graph) {
         try { return call(x,ctx,expected) }
         catch (e) {
           const callee = x.callee
-          const name = graph?.origins.get(callee.id)?.split('.')[1] || callee.id
+          const name = graph?.origins.get(callee.id)?.split('.').at(-1) || callee.id
           if (e instanceof SyntaxError && callee.kind === 'ref' && !callee.prelude &&
               (ctx.locals.has(name) || graph?.context.get(callee)?.scope.has('value:'+name)) &&
               builtins.some(d => d.kind === 'sig' && d.id === name))
@@ -645,8 +641,8 @@ function checkFile(source,tree,library,runnable = false,graph) {
     for (const key of ['needs','fails']) for (const n of actual[key])
       if (!sig[key].includes(n)) {
         const m = graph?.context.get(sig)
-        const short = graph?.origins.get(n)?.split('.')[1]
-        const local = short && m?.scope.get((key === 'fails' ? 'type:' : 'service:')+short)?.key === n
+        const short = graph?.origins.get(n)?.split('.').at(-1)
+        const local = short && m && lookupBinding(m.scope,key === 'fails' ? 'type' : 'service',short)?.key === n
         error(sig,`${sig.id} omits ${key} ${n}`,{code:'MISSING_EFFECT',effect:key,
           actual:local ? short : (graph?.display(n) || n)})
       }

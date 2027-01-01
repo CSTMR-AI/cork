@@ -24,7 +24,7 @@ export function sourceMap(module,items,name,out,offset = 0) {
       if (!['inferred','effects','proofs','adapter'].includes(key)) pair(child,source[key])
     }
   }
-  pair(items,module.items)
+  pair(items,module.decls)
   const path = relative(out,module.file)
   if (isAbsolute(path)) throw new Error('source map needs source and output on the same volume')
   const url = path.split(sep).map(encodeURIComponent).join('/')

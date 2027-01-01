@@ -1,6 +1,6 @@
 import { sourceMap } from './source-map.mjs'
 import { claimSites } from '../verify/sites.mjs'
-import { exclusion } from './interop.mjs'
+import { exclusion, publicExports } from './interop.mjs'
 import { adapter } from './imports.mjs'
 import { errorTags } from './boundary.mjs'
 import { readFileSync, mkdirSync, writeFileSync, existsSync } from 'node:fs'
@@ -95,16 +95,26 @@ export function emitChecked({tree,graph},filename,options) {
   for (const d of tree) {
     if (d.kind === 'error') d.origin = graph.origins.get(d.id)
     for (const c of d.constructors || (d.kind === 'error' ? [d] : []))
-      c.short = graph.origins.get(c.id).split('.')[1]
+      c.short = graph.origins.get(c.id).split('.').at(-1)
   }
-  const chunks = new Map()
+  const chunks = new Map(), slices = new Map()
   let start = graph.root.header ? 1 : 0
   for (const m of graph.order) {
-    const items = tree.slice(start,start+m.items.length)
+    const items = tree.slice(start,start+m.decls.length)
     start += items.length
+    slices.set(m,items)
+  }
+  const emitting = new Set()
+  function emitRecord(m) {
+    if (chunks.has(m)) return chunks.get(m)
+    if (emitting.has(m)) throw new SyntaxError('import cycle '+m.name)
+    emitting.add(m)
+    const items = slices.get(m)
     for (const d of items.filter(d=>d.kind === 'foreign'))
       d.adapter = adapter(d,m.file,out,graph.origins)
-    const imports = [...m.imports.values()].map(i => chunks.get(i.dep))
+    const direct = [...new Set([...m.imports.values()].map(i => i.dep).concat(m.children,...(m.qualifiers || [])))]
+    for (const dep of direct) emitRecord(dep)
+    const imports = direct.map(dep => chunks.get(dep))
     const deps = new Set(imports.flatMap(c => [...c.deps,c]))
     const name = m === graph.root ? basename(filename,extname(filename)) : m.name
     if (name === 'crk_runtime' || [...deps].some(c => c.name === name)) throw new SyntaxError('reserved output name '+name)
@@ -113,14 +123,26 @@ export function emitChecked({tree,graph},filename,options) {
     const emitted = emitModule(m,scope,items,imports,options,graph,mapping)
     if (mapping) emitted.js = mapping.finish(emitted.js)
     chunks.set(m,{name,file:m.file,items,deps,...emitted})
+    emitting.delete(m)
+    return chunks.get(m)
   }
-  return { ...chunks.get(graph.root),tree,sites:options.verify ? claimSites(tree,graph) : undefined,chunks:[...chunks.values()],
-    sources:graph.order.map(m => [m.name,m.text]),display:graph.display }
+  const root = emitRecord(graph.root)
+  for (const m of graph.order) if (!chunks.has(m)) emitRecord(m)
+  const sources = [], seen = new Set()
+  for (const m of graph.order) {
+    const key = m.file ?? m.name
+    if (seen.has(key)) continue
+    seen.add(key)
+    sources.push([m.name,m.text])
+  }
+  return { ...root,tree,sites:options.verify ? claimSites(tree,graph) : undefined,chunks:[...chunks.values()],
+    sources,display:graph.display }
 }
 
 function emitModule(m,tree,items,imports,options,graph,mapping) {
   const header = m.header
-  const exported = new Map((header ? header.entries : [{id:'main'}]).map(e => [m.key(e.id),e.id]))
+  const publish = m.visible
+  const exported = publicExports(m)
   const sigs = items.filter(d => d.kind === 'sig')
   const functions = new Set(items.filter(d => d.kind === 'eq' && d.params).map(d => d.id))
   const main = sigs.find(d => d.id === m.key('main'))
@@ -128,7 +150,7 @@ function emitModule(m,tree,items,imports,options,graph,mapping) {
   const adapters = items.filter(d=>d.adapter).map(d=>d.adapter)
   const hosts = tree.filter(d=>d.adapter?.host).map(d=>d.adapter)
   const hostKeys = hosts.flatMap(a=>a.methods.map(m=>[a.host,m.name]))
-  const aliases = [...functions].map(id => [graph.origins.get(id).split('.')[1],id])
+  const aliases = publish ? [...functions].map(id => [graph.origins.get(id).split('.').at(-1),id]) : []
   const js = ['import * as R from "./crk_runtime.js";',
     ...imports.map((dep,i) => 'import { __install as $dep'+i+' } from "./'+dep.name+'.js";'),
     'export function __install($g,$providers,checks,seen,loaders){',
@@ -146,12 +168,12 @@ function emitModule(m,tree,items,imports,options,graph,mapping) {
     'const $bindings=Object.create(null), $loaders=[];__install($g,$bindings,checks,new Set(),$loaders);',
     'export async function __load(){for(const load of $loaders)await load()}',
     ...(options.verify ? ['export {checks,$g as definitions,R as runtime};'] : []),
-    'const $entry=Object.create(null);',
-    ...aliases.map(([name,id]) => '$entry['+q(name)+']=$g['+q(id)+'];'),
-    'export const __crk=R.program($entry,'+q(aliases.map(([name]) => name))+','+(options.maxFrames ?? 1000000)+');',
+    ...(publish ? ['const $entry=Object.create(null);',
+      ...aliases.map(([name,id]) => '$entry['+q(name)+']=$g['+q(id)+'];'),
+      'export const __crk=R.program($entry,'+q(aliases.map(([name]) => name))+','+(options.maxFrames ?? 1000000)+');'] : []),
     ]
   const defs = new Map(data.map(d => [d.id,d]))
-  const types = [entryTypes,contracts('$Adapters',adapters,defs),contracts('$Host',hosts,defs,true)]
+  const types = [...(publish ? [entryTypes] : []),contracts('$Adapters',adapters,defs),contracts('$Host',hosts,defs,true)]
   const inContracts = new Set()
   function includeType(t) {
     t.args.forEach(includeType)
@@ -230,10 +252,28 @@ function emitModule(m,tree,items,imports,options,graph,mapping) {
   if (methods.length) {
     js.push('export const start=R.application($entry,'+q(methods)+',$types,'+(options.maxFrames ?? 1000000)+',__load,$hostKeys);')
     const required = [...new Set(methods.flatMap(m => m.needs))]
-    types.push('type $Supply<S extends string> = { [K in S as K extends `\${string}.\${infer N}` ? N : K]: '+runtimeType+'Provider<K, string> };',
+    // Keep built-in-only declarations stable. For user services, resolve
+    // short names against the combined application and provider requirements.
+    const dependencies = runtimeType+'Dependencies<T>'
+    let supply
+    if (required.some(name => name.includes('.'))) {
+      types.push(
+        'type $ServiceName<K extends string> = K extends `${string}.${infer N}` ? $ServiceName<N> : K;',
+        'type $Key<S extends string, K extends S, Keys> = K extends Keys ? K :',
+        '  $ServiceName<K> extends $ServiceName<Exclude<S, K>> ? K : $ServiceName<K>;',
+        'type $Bindings<S extends string, Keys> = { [K in S as $Key<S, K, Keys>]: '+runtimeType+'Provider<K, string> };',
+        'type $Supply<S extends string, Keys extends PropertyKey> = $Bindings<S, Keys> &',
+        '  Record<Exclude<Keys, keyof $Bindings<S, Keys>>, never>;',
+        'type $Needs<T> = string extends '+dependencies+' ? never : '+dependencies+';')
+      supply = 'start<T extends object>(supply: T & $Supply<'+union(required)+' | $Needs<T>, keyof T>'
+    } else {
+      types.push('type $Supply<S extends string> = { [K in S as K extends `${string}.${infer N}` ? N : K]: '+runtimeType+'Provider<K, string> };')
+      supply = 'start<T extends $Supply<'+union(required)+'>>(supply: T & $Supply<'+dependencies+'>'
+    }
+    types.push(
       'export interface $Methods {',...signatures,'}',
       'type $Hosts<T> = $Host & '+runtimeType+'HostOf<T>;',
-      'export declare function start<T extends $Supply<'+union(required)+'>>(supply: T & $Supply<'+runtimeType+'Dependencies<T>>, options?: $Options & {readonly host?: $Hosts<T>}): Promise<$Methods & {',
+      'export declare function '+supply+', options?: $Options & {readonly host?: $Hosts<T>}): Promise<$Methods & {',
       'withHost(host: '+runtimeType+'HostSlice<$Hosts<T>>): $Methods;',
       'stop(): Promise<void>;','}>;')
   }
@@ -258,5 +298,6 @@ export function build(file, options = {}) {
   mkdirSync(out,{ recursive:true })
   for (const [name,body] of files) writeFileSync(join(out,name),body)
   const owners = options.verify ? new Map(result.chunks.flatMap(c=>c.items.map(item=>[item,c.file]))) : undefined
-  return { display:result.display, sources:result.sources, tree:result.tree, owners,sites:result.sites,path:join(out,result.name+'.js'), entry:result.entry }
+  const paths = result.chunks.map(c => join(out,c.name+'.js'))
+  return { display:result.display, sources:result.sources, tree:result.tree, owners,sites:result.sites,path:join(out,result.name+'.js'), entry:result.entry, paths }
 }

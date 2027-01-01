@@ -39,6 +39,23 @@ test('show, why and search follow references through the shopping pipeline',asyn
   const [match] = (await json('search','Item -> Int',shopping)).matches
   assert.equal(match.name,'Shopping.cost')
 })
+test('search rejects a listed nested Prelude at its declaration',async t=>{
+  const file = fixture(t,`module Shopping export (price)
+import Billing (Prelude)
+price : Prelude.Int -> Prelude.Int
+price(x) = x
+`)
+  writeFileSync(join(file,'..','Billing.crk'),`module Billing export (Prelude)
+  module Prelude export (Int)
+    type Int do Token end
+  end
+end
+`)
+  const result = await json('search','Prelude.Int -> Prelude.Int',file)
+  assert.equal(result.status,1)
+  assert.match(result.diagnostics[0].message,/reserved module name Prelude/)
+})
+
 test('structured command results include locations, expected types and effects',async t=>{
   const file = fixture(t,'main : () -> Int\nmain() = true')
   const [d] = (await json('check',file)).diagnostics
@@ -158,5 +175,33 @@ test('a check named for a function cannot replace its API or redirect structural
     assert.deepEqual(focus.paths.map(n=>n.kind),['sig','eq'])
     const {modules:[{functions:[f]}]} = await json('interop',file)
     assert.equal(f.signature.name,'Shopping.price')
+  }
+})
+
+test('a type export leaves an unlisted nested module private in explore and check',async t=>{
+  const dir = join(fixture(t,'module Shopping export ()\n'),'..')
+  const billing = join(dir,'Billing.crk')
+  const consumer = join(dir,'Consumer.crk')
+  for (const entry of ['Token(..)','Token']) {
+    writeFileSync(billing,`module Billing export (${entry})
+  type Token do Box(Int) end
+  module Internal export (secret)
+    secret : () -> Int
+    secret() = 1
+  end
+end
+`)
+    const summary = await json('explore',billing)
+    const internal = summary.modules.find(m=>m.name === 'Billing.Internal')
+    assert.deepEqual(internal.exports,[])
+    const [secret] = (await json('show','Billing.Internal.secret',billing)).definitions
+    assert.equal(secret.signature.exported,false)
+    writeFileSync(consumer,`module Consumer export (leak)
+import Billing.Internal
+leak : () -> Int
+leak() = Billing.Internal.secret()
+`)
+    const result = await json('check',consumer,'--suggest')
+    assert.match(result.diagnostics[0].message,/cannot import private module Billing\.Internal/)
   }
 })
