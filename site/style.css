@@ -185,6 +185,7 @@ summary::-webkit-details-marker{display:none}
 .toc b{margin-left:14px;margin-bottom:10px}
 .toc a{font-size:14px;border-left:1px solid var(--rule);border-radius:0;padding:6px 8px 6px 14px}
 .toc a[aria-current],.toc a:hover{border-color:var(--sketch);color:var(--accent);box-shadow:inset 1px 0 var(--sketch)}
+.page-feedback{display:flex;flex-wrap:wrap;gap:8px 24px;font-size:15px;border-top:1px solid var(--rule);padding-top:20px}
 .prose{padding:40px 0 100px;color:var(--body);font-size:17px;line-height:1.73;overflow-wrap:anywhere;min-width:0}
 .prose h1,.prose h2,.prose h3,.prose h4,.prose strong,.prose b{color:var(--ink)}
 .crumb{font-weight:550;font-size:14px;gap:8px;color:var(--sub);margin-bottom:19px}
