@@ -41,13 +41,13 @@ Generated from the library reference, command help, parser, lexer and diagnostic
 - [`Url.append_query`](../lang/examples/reference/UrlExamples.crk#L30) · Add query parameters to an existing URL while keeping its fragment at the end.
 - [`cork arch`](../lang/project/help.mjs#L53) · Compare architecture snapshots.
 - [`ARGUMENT_LABEL`](diagnostics.md#argument_label) · Diagnostic. An argument label differs from the declaration.
-- [`Json.as_array`](../lang/examples/reference/JsonExamples.crk#L53) · Read JSON array elements in source order.
-- [`Json.as_bool`](../lang/examples/reference/JsonExamples.crk#L48) · Read a JSON boolean. Text such as "false" fails the type check.
-- [`Json.as_decimal`](../lang/examples/reference/JsonExamples.crk#L69) · Read exact JSON decimals with at most six fractional places and no exponent.
-- [`Json.as_float`](../lang/examples/reference/JsonExamples.crk#L74) · Read a finite binary float from a JSON number, including exponent notation.
-- [`Json.as_int`](../lang/examples/reference/JsonExamples.crk#L64) · Read an exact JSON integer, including a large ID of any precision. Exponents and fractional forms are rejected.
-- [`Json.as_object`](../lang/examples/reference/JsonExamples.crk#L58) · Read ordered object entries, preserving duplicate JSON fields.
-- [`Json.as_text`](../lang/examples/reference/JsonExamples.crk#L43) · Read a JSON string without coercing numbers or null.
+- [`Json.as_array`](../lang/examples/reference/JsonExamples.crk#L59) · Read JSON array elements in source order.
+- [`Json.as_bool`](../lang/examples/reference/JsonExamples.crk#L54) · Read a JSON boolean. Text such as "false" fails the type check.
+- [`Json.as_decimal`](../lang/examples/reference/JsonExamples.crk#L75) · Read exact JSON decimals with at most six fractional places and no exponent.
+- [`Json.as_float`](../lang/examples/reference/JsonExamples.crk#L80) · Read a finite binary float from a JSON number, including exponent notation.
+- [`Json.as_int`](../lang/examples/reference/JsonExamples.crk#L70) · Read an exact JSON integer, including a large ID of any precision. Exponents and fractional forms are rejected.
+- [`Json.as_object`](../lang/examples/reference/JsonExamples.crk#L64) · Read ordered object entries, preserving duplicate JSON fields.
+- [`Json.as_text`](../lang/examples/reference/JsonExamples.crk#L49) · Read a JSON string without coercing numbers or null.
 - [`Prelude.at`](../lang/examples/reference/PreludeExamples.crk#L166) · Read a list element by zero-based index. Negative and out-of-range positions give None.
 - [`Text.at`](../lang/examples/reference/TextExamples.crk#L30) · Read one character at a zero-based scalar index. Invalid indices give None.
 - [`Date.at_utc`](../lang/examples/reference/DateExamples.crk#L55) · Convert a Unix timestamp in milliseconds to its UTC date, including before 1970.
@@ -62,7 +62,7 @@ Generated from the library reference, command help, parser, lexer and diagnostic
 ## C
 
 - [`CALL_ARITY`](diagnostics.md#call_arity) · Diagnostic. The target cannot be called with this many arguments.
-- [`Text.capitalise`](../lang/examples/reference/TextExamples.crk#L145) · Change case by making the first scalar uppercase and the rest lowercase.
+- [`Text.capitalise`](../lang/examples/reference/TextExamples.crk#L147) · Change case by making the first scalar uppercase and the rest lowercase.
 - [`CATCHALL_WARNING`](diagnostics.md#catchall_warning) · Diagnostic. Five modules import Shared. Project check warns at five importers for Shared, Common, Core or Utils and eight for other names. Look in `warnings`. Exit status stays zero.
 - [`Number.ceil`](../lang/examples/reference/NumberExamples.crk#L35) · Round a finite float up toward positive infinity. Nonfinite values give None.
 - [`Prelude.chain`](../lang/examples/reference/PreludeExamples.crk#L41) · Flat-map a container using a function that returns another container of the same kind.
@@ -74,7 +74,7 @@ Generated from the library reference, command help, parser, lexer and diagnostic
 - [`Prelude.Clock.hold`](../lang/examples/reference/PreludeExamples.crk#L464) · Wait through cancellation until the duration ends, modelling a slow response.
 - [`Prelude.Clock.now`](../lang/examples/reference/PreludeExamples.crk#L470) · Read the clock in milliseconds. Each ordinary test starts at simulated time zero.
 - [`Prelude.Clock.wait`](../lang/examples/reference/PreludeExamples.crk#L458) · Wait for a duration, cooperating with cancellation. Ordinary tests advance simulated time.
-- [`Text.code`](../lang/examples/reference/TextExamples.crk#L150) · Read the Unicode code point of a single scalar. Multiple characters give None.
+- [`Text.code`](../lang/examples/reference/TextExamples.crk#L152) · Read the Unicode code point of a single scalar. Multiple characters give None.
 - [`List.collect`](../lang/examples/reference/ListExamples.crk#L115) · Turn a list of optional items into one optional list. Any None gives None.
 - [`COMMAND_ERROR`](diagnostics.md#command_error) · Diagnostic. A command failed without a more specific diagnostic. Here the manifest version is unsupported.
 - [`Prelude.concat`](../lang/examples/reference/PreludeExamples.crk#L14) · Combine two values with the Semigroup operation, also written <>.
@@ -95,19 +95,19 @@ Generated from the library reference, command help, parser, lexer and diagnostic
 
 - [`Date.day`](../lang/examples/reference/DateExamples.crk#L15) · Read the day of the month, starting at 1.
 - [`Date.days_in_month`](../lang/examples/reference/DateExamples.crk#L25) · Count the days in a valid year and month. Invalid inputs give None.
-- [`Json.decimal`](../lang/examples/reference/JsonExamples.crk#L84) · Create a JSON number with six decimal places.
+- [`Json.decimal`](../lang/examples/reference/JsonExamples.crk#L90) · Create a JSON number with six decimal places.
 - [`Prelude.decimal_div`](../lang/examples/reference/PreludeExamples.crk#L294) · Divide exact decimals with six fractional places and ties to even. Zero divisors give None.
 - [`Prelude.decimal_floor`](../lang/examples/reference/PreludeExamples.crk#L304) · Round a decimal down toward negative infinity.
 - [`Number.decimal_round`](../lang/examples/reference/NumberExamples.crk#L60) · Round a Decimal to the nearest integer with ties to even.
 - [`Prelude.decode`](../lang/examples/reference/PreludeExamples.crk#L66) · Read the typed Cork JSON representation into a known type. Invalid data gives None.
 - [`Url.decode`](../lang/examples/reference/UrlExamples.crk#L10) · Decode a percent-escaped URL component. Invalid UTF-8 or malformed escapes give None.
-- [`Json.decode_at`](../lang/examples/reference/JsonExamples.crk#L21) · Decode a nested JSON field with a typed reader and retain the path on failure.
+- [`Json.decode_at`](../lang/examples/reference/JsonExamples.crk#L21) · Decode a nested JSON value. Prefix the reader's Missing and Expected errors with the path and pass Invalid through unchanged.
 - [`Prelude.decode_component`](../lang/examples/reference/PreludeExamples.crk#L415) · Decode one URL component. Invalid percent escapes give None.
 - [`Prelude.default_to`](../lang/examples/reference/PreludeExamples.crk#L319) · Unwrap Some or return the supplied default for None. Both arguments evaluate eagerly.
 - [`Date.difference`](../lang/examples/reference/DateExamples.crk#L76) · Count days between dates by subtracting the second date from the first.
 - [`Set.difference`](../lang/examples/reference/SetExamples.crk#L61) · Remove all members of the second set from the first.
-- [`Text.digit`](../lang/examples/reference/TextExamples.crk#L135) · Check for exactly one ASCII digit from 0 to 9.
-- [`Text.digits`](../lang/examples/reference/TextExamples.crk#L140) · Extract all ASCII digits in order, preserving leading zeroes.
+- [`Text.digit`](../lang/examples/reference/TextExamples.crk#L137) · Check for exactly one ASCII digit from 0 to 9.
+- [`Text.digits`](../lang/examples/reference/TextExamples.crk#L142) · Extract all ASCII digits in order, preserving leading zeroes.
 - [`Prelude.div`](../lang/examples/reference/PreludeExamples.crk#L269) · Divide two integers and round down. Division by zero gives None.
 - [`DIVISOR`](diagnostics.md#divisor) · Diagnostic. Integer // and % require a nonzero literal divisor.
 - [`do`](syntax.md#reserved-words) · Reserved word
@@ -182,7 +182,7 @@ Generated from the library reference, command help, parser, lexer and diagnostic
 - [`Number.gcd`](../lang/examples/reference/NumberExamples.crk#L20) · Find the nonnegative greatest common divisor.
 - [`Prelude.generate`](../lang/examples/reference/PreludeExamples.crk#L72) · Generate a deterministic test value of a known type from seed and size.
 - [`Dict.get`](../lang/examples/reference/DictExamples.crk#L27) · Look up a key. Missing keys give None and stored zeroes remain present.
-- [`Json.get`](../lang/examples/reference/JsonExamples.crk#L27) · Follow a path of object keys and array indices in JSON data.
+- [`Json.get`](../lang/examples/reference/JsonExamples.crk#L30) · Follow a path of object keys and array indices in JSON data.
 - [`Dict.get_or`](../lang/examples/reference/DictExamples.crk#L32) · Look up a value and supply an eager default for a missing key.
 - [`given`](syntax.md#reserved-words) · Reserved word
 - [`Dict.group_by`](../lang/examples/reference/DictExamples.crk#L100) · Group list items by key, preserving their original order within each group.
@@ -206,7 +206,7 @@ Generated from the library reference, command help, parser, lexer and diagnostic
 - [`cork init`](../lang/project/help.mjs#L36) · Create a working project.
 - [`Dict.insert`](../lang/examples/reference/DictExamples.crk#L42) · Set or replace a binding, returning a new dictionary.
 - [`Set.insert`](../lang/examples/reference/SetExamples.crk#L41) · Add a member, keeping only one copy of an existing item.
-- [`Json.int`](../lang/examples/reference/JsonExamples.crk#L79) · Create a JSON number from an exact integer, retaining every digit.
+- [`Json.int`](../lang/examples/reference/JsonExamples.crk#L85) · Create a JSON number from an exact integer, retaining every digit.
 - [`integration`](syntax.md#reserved-words) · Reserved word
 - [`interface`](syntax.md#reserved-words) · Reserved word
 - [`cork interop`](../lang/project/help.mjs#L94) · Inspect JavaScript exports, data types and required adapters.
@@ -214,24 +214,24 @@ Generated from the library reference, command help, parser, lexer and diagnostic
 - [`List.intersperse`](../lang/examples/reference/ListExamples.crk#L80) · Insert a separator between neighbouring elements.
 - [`INVALID_DRAFT`](diagnostics.md#invalid_draft) · Diagnostic. The proposed project overlay is invalid. Here it contains no files.
 - [`INVALID_EDIT`](diagnostics.md#invalid_edit) · Diagnostic. The edit request is invalid. Here the replacement lacks a revision.
-- [`Text.is_blank`](../lang/examples/reference/TextExamples.crk#L130) · Check for empty text or only Unicode whitespace.
+- [`Text.is_blank`](../lang/examples/reference/TextExamples.crk#L130) · Check whether text is empty or contains only ECMAScript whitespace and line terminators.
 - [`Dict.is_empty`](../lang/examples/reference/DictExamples.crk#L21) · Check whether a dictionary has no keys.
 - [`Prelude.is_empty`](../lang/examples/reference/PreludeExamples.crk#L96) · Check whether a foldable value contains no elements.
 - [`Set.is_empty`](../lang/examples/reference/SetExamples.crk#L31) · Test whether a set has no members.
 - [`Result.is_err`](../lang/examples/reference/ResultExamples.crk#L5) · Check whether a Result contains an error.
 - [`Number.is_even`](../lang/examples/reference/NumberExamples.crk#L5) · Check whether an integer is divisible by two, including zero.
 - [`Number.is_finite`](../lang/examples/reference/NumberExamples.crk#L50) · Reject NaN and either infinity.
-- [`Text.is_letter`](../lang/examples/reference/TextExamples.crk#L180) · Check whether one Unicode scalar is a letter, including uncased scripts.
-- [`Text.is_lower`](../lang/examples/reference/TextExamples.crk#L175) · Check for a single lowercase Unicode letter.
-- [`Text.is_mark`](../lang/examples/reference/TextExamples.crk#L190) · Check for a single Unicode combining mark.
+- [`Text.is_letter`](../lang/examples/reference/TextExamples.crk#L182) · Check whether one Unicode scalar is a letter, including uncased scripts.
+- [`Text.is_lower`](../lang/examples/reference/TextExamples.crk#L177) · Check for a single lowercase Unicode letter.
+- [`Text.is_mark`](../lang/examples/reference/TextExamples.crk#L192) · Check for a single Unicode combining mark.
 - [`Maybe.is_none`](../lang/examples/reference/MaybeExamples.crk#L5) · Check whether an optional value is absent. Some(0) is present.
-- [`Text.is_number`](../lang/examples/reference/TextExamples.crk#L185) · Check for a Unicode number, including non-ASCII digits.
+- [`Text.is_number`](../lang/examples/reference/TextExamples.crk#L187) · Check for a Unicode number, including non-ASCII digits.
 - [`Number.is_odd`](../lang/examples/reference/NumberExamples.crk#L10) · Check for an odd integer, including negative values.
 - [`Prelude.is_ok`](../lang/examples/reference/PreludeExamples.crk#L329) · Check whether a Result represents success.
 - [`Prelude.is_some`](../lang/examples/reference/PreludeExamples.crk#L324) · Check whether a Maybe contains a value.
-- [`Text.is_space`](../lang/examples/reference/TextExamples.crk#L195) · Check for one ECMAScript whitespace or line terminator character.
+- [`Text.is_space`](../lang/examples/reference/TextExamples.crk#L197) · Check for one ECMAScript whitespace or line terminator character.
 - [`Set.is_subset`](../lang/examples/reference/SetExamples.crk#L66) · Check whether every member of the first set belongs to the second.
-- [`Text.is_upper`](../lang/examples/reference/TextExamples.crk#L170) · Check for a single uppercase Unicode letter.
+- [`Text.is_upper`](../lang/examples/reference/TextExamples.crk#L172) · Check for a single uppercase Unicode letter.
 - [`Date.iso`](../lang/examples/reference/DateExamples.crk#L40) · Format a date as zero-padded ISO text.
 
 ## J
@@ -254,7 +254,7 @@ Generated from the library reference, command help, parser, lexer and diagnostic
 - [`Prelude.length`](../lang/examples/reference/PreludeExamples.crk#L91) · Count elements in a foldable value, including lists and optional values.
 - [`cork library`](../lang/project/help.mjs#L46) · Browse available modules and signatures.
 - [`Text.lines`](../lang/examples/reference/TextExamples.crk#L120) · Split on CR, LF or CRLF and preserve blank lines, including a trailing one.
-- [`Json.list_of`](../lang/examples/reference/JsonExamples.crk#L38) · Apply a typed reader to every JSON array item. An error includes the failing index.
+- [`Json.list_of`](../lang/examples/reference/JsonExamples.crk#L41) · Decode JSON array items. Prefix the reader's Missing and Expected errors with the item index and pass Invalid through unchanged.
 - [`Text.lower`](../lang/examples/reference/TextExamples.crk#L5) · Convert to Unicode lowercase without a locale.
 - [`cork lsp`](../lang/project/help.mjs#L126) · Serve editor features over stdio.
 - [`Prelude.lte`](../lang/examples/reference/PreludeExamples.crk#L9) · Compare two ordered values for less than or equal.
@@ -291,12 +291,12 @@ Generated from the library reference, command help, parser, lexer and diagnostic
 ## N
 
 - [`needs`](syntax.md#reserved-words) · Reserved word
-- [`Text.nfc`](../lang/examples/reference/TextExamples.crk#L160) · Normalize Unicode to canonical composed form, combining equivalent spellings.
-- [`Text.nfkd`](../lang/examples/reference/TextExamples.crk#L165) · Normalize Unicode to compatibility decomposed form, splitting accents and ligatures.
+- [`Text.nfc`](../lang/examples/reference/TextExamples.crk#L162) · Normalize Unicode to canonical composed form, combining equivalent spellings.
+- [`Text.nfkd`](../lang/examples/reference/TextExamples.crk#L167) · Normalize Unicode to compatibility decomposed form, splitting accents and ligatures.
 - [`NON_EXHAUSTIVE`](diagnostics.md#non_exhaustive) · Diagnostic. Some inputs have no matching branch.
 - [`not`](syntax.md#operator-precedence) · Operator
 - [`not`](syntax.md#reserved-words) · Reserved word
-- [`Json.nullable`](../lang/examples/reference/JsonExamples.crk#L33) · Decode explicit JSON null as None and apply the reader to other values.
+- [`Json.nullable`](../lang/examples/reference/JsonExamples.crk#L36) · Decode explicit JSON null as None and apply the reader to other values.
 
 ## O
 
@@ -361,7 +361,7 @@ Generated from the library reference, command help, parser, lexer and diagnostic
 - [`Dict.same`](../lang/examples/reference/DictExamples.crk#L112) · Compare dictionary contents independently of insertion order and tree shape.
 - [`Prelude.same`](../lang/examples/reference/PreludeExamples.crk#L86) · Compare observations using a supplied Observe implementation, seed and size.
 - [`Set.same`](../lang/examples/reference/SetExamples.crk#L71) · Compare set members regardless of insertion order.
-- [`Text.scalar`](../lang/examples/reference/TextExamples.crk#L155) · Turn a valid Unicode scalar number into one character. Surrogates give None.
+- [`Text.scalar`](../lang/examples/reference/TextExamples.crk#L157) · Turn a valid Unicode scalar number into one character. Surrogates give None.
 - [`List.scan`](../lang/examples/reference/ListExamples.crk#L100) · Collect the initial accumulator followed by every running total or intermediate result.
 - [`cork search`](../lang/project/help.mjs#L68) · Find functions by compatible signature.
 - [`Prelude.seconds`](../lang/examples/reference/PreludeExamples.crk#L440) · Construct a duration from a count of seconds.
@@ -388,7 +388,7 @@ Generated from the library reference, command help, parser, lexer and diagnostic
 - [`Date.start_utc`](../lang/examples/reference/DateExamples.crk#L60) · Get the Unix timestamp in milliseconds at midnight UTC for the given date.
 - [`Text.starts_with`](../lang/examples/reference/TextExamples.crk#L90) · Check for a literal prefix.
 - [`state`](syntax.md#reserved-words) · Reserved word
-- [`Json.stringify`](../lang/examples/reference/JsonExamples.crk#L89) · Encode compact JSON after validating the spelling of every number.
+- [`Json.stringify`](../lang/examples/reference/JsonExamples.crk#L95) · Encode compact JSON after validating the spelling of every number.
 - [`Text.strip_prefix`](../lang/examples/reference/TextExamples.crk#L110) · Remove the prefix once if present. A mismatch gives None.
 - [`Text.strip_suffix`](../lang/examples/reference/TextExamples.crk#L115) · Remove the suffix once if present. A mismatch gives None.
 - [`succeeds`](syntax.md#reserved-words) · Reserved word
@@ -423,8 +423,8 @@ Generated from the library reference, command help, parser, lexer and diagnostic
 - [`Maybe.to_result`](../lang/examples/reference/MaybeExamples.crk#L40) · Turn a missing value into a chosen error and a present value into Ok.
 - [`Text.tokens`](../lang/examples/reference/TextExamples.crk#L60) · Split at runs of separator characters and discard empty fields.
 - [`Prelude.traverse`](../lang/examples/reference/PreludeExamples.crk#L51) · Run a pure transform and collect its applicative results, such as a Maybe of a list.
-- [`Prelude.trim`](../lang/examples/reference/PreludeExamples.crk#L435) · Remove leading and trailing ASCII spaces, tabs, CR and LF. Use Text.trim for Unicode whitespace.
-- [`Text.trim`](../lang/examples/reference/TextExamples.crk#L65) · Strip Unicode whitespace from both ends of a string, including nonbreaking spaces.
+- [`Prelude.trim`](../lang/examples/reference/PreludeExamples.crk#L435) · Remove leading and trailing ASCII spaces, tabs, CR and LF. Use Text.trim for ECMAScript whitespace and line terminators.
+- [`Text.trim`](../lang/examples/reference/TextExamples.crk#L65) · Strip ECMAScript whitespace and line terminators from both ends of a string.
 - [`Text.trim_by`](../lang/examples/reference/TextExamples.crk#L70) · Strip matching characters from both ends, keeping interior matches.
 - [`true`](syntax.md#reserved-words) · Reserved word
 - [`Number.truncate`](../lang/examples/reference/NumberExamples.crk#L40) · Round a finite float toward zero, discarding the fractional part.
@@ -464,7 +464,7 @@ Generated from the library reference, command help, parser, lexer and diagnostic
 - [`cork why`](../lang/project/help.mjs#L72) · Trace static dependencies for a check or declaration.
 - [`with`](syntax.md#reserved-words) · Reserved word
 - [`Result.with_default`](../lang/examples/reference/ResultExamples.crk#L23) · Unwrap Ok or supply an eager default for Err.
-- [`Text.words`](../lang/examples/reference/TextExamples.crk#L125) · Split a string on Unicode whitespace and skip empty words.
+- [`Text.words`](../lang/examples/reference/TextExamples.crk#L125) · Split a string on ECMAScript whitespace and line terminators and skip empty words.
 
 ## Y
 
