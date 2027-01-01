@@ -1,5 +1,5 @@
 import { dictionary } from './interfaces.mjs'
-import { resolve } from './types.mjs'
+import { evaluateGoals, foldType } from './types.mjs'
 
 // Follow the proofs attached to references and operators by instances.finish.
 // Passing a dictionary to a helper does not itself invoke any operation.
@@ -21,25 +21,26 @@ export function inferNeeds(bodies,algebra,bounds) {
     // The checker has solved every call's variables and selected every
     // implementation. An applied constructor adds its fixed arguments last.
     const types = new Map()
-    function typeKey(t,vars) {
-      t = resolve(t)
-      const head = vars.get(t.name)
-      if (head && !t.args.length) return head
-      const name = head?.name ?? t.name
-      const args = t.args.map(a=>typeKey(a,vars))
-      if (head) args.push(...head.args)
-      const key = JSON.stringify([name,ids(args)])
-      if (!types.has(key)) types.set(key,{id:types.size,name,args})
-      return types.get(key)
+    function typeKey(root,vars,memo) {
+      return foldType(root,(t,args)=>{
+        const head = vars.get(t.name)
+        if (head && !args.length) return head
+        const name = head?.name ?? t.name
+        if (head) args.push(...head.args)
+        const key = JSON.stringify([name,ids(args)])
+        if (!types.has(key)) types.set(key,{id:types.size,name,args})
+        return types.get(key)
+      },memo)
     }
 
     // Each export has its own table. A proof site can be instantiated
     // many times, including with arguments absent from its prerequisites.
     function bind(proof,given,vars) {
+      const memo = new Map()
       return dictionary(proof,given,(site,resolution,dependencies)=>{
         if (!entries.has(site)) entries.set(site,new Map())
         const instances = entries.get(site)
-        const type = resolution && typeKey(resolution.t,vars)
+        const type = resolution && typeKey(resolution.t,vars,memo)
         const key = JSON.stringify([type?.id,ids(dependencies)])
         if (!instances.has(key))
           instances.set(key,{id:next++,site,type,dependencies,impl:resolution?.impl,rule:resolution?.rule})
@@ -51,20 +52,24 @@ export function inferNeeds(bodies,algebra,bounds) {
     // components. For example, Generate(List(a)) can become
     // Generate(List(Maybe(a))) without using the former List dictionary.
     const embeddings = new Map()
-    function embeds(actual,prior) {
+    function* embeds(actual,prior) {
       if (actual === prior) return true
       const key = actual.id+'/'+prior.id
-      if (!embeddings.has(key)) {
-        const sameHead = actual.name === prior.name && actual.args.length === prior.args.length
-        const grows = sameHead && actual.args.every((a,i)=>embeds(a,prior.args[i]))
-        embeddings.set(key,grows || actual.args.some(a=>embeds(a,prior)))
+      if (embeddings.has(key)) return embeddings.get(key)
+      let grows = actual.name === prior.name && actual.args.length === prior.args.length
+      for (let i=0;grows && i<actual.args.length;i++)
+        grows = yield [actual.args[i],prior.args[i]]
+      for (const arg of actual.args) {
+        if (grows) break
+        grows = yield [arg,prior]
       }
-      return embeddings.get(key)
+      embeddings.set(key,grows)
+      return grows
     }
 
     function extendsEntry(entry,prior) {
       return entry === prior || (entry?.type && prior?.type && entry.site === prior.site &&
-        entry.type !== prior.type && embeds(entry.type,prior.type))
+        entry.type !== prior.type && evaluateGoals(embeds,entry.type,prior.type))
     }
 
     // Only close a polymorphically recursive call when the entire argument

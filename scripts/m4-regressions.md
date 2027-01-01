@@ -3,11 +3,11 @@
 Run both commands from the repository root with Node 24 after installing development dependencies.
 
 ```sh
-node --test --test-isolation=none lang/compiler/{capabilities,error-payloads}.test.mjs
+node --test --test-isolation=none lang/compiler/{capabilities,error-payloads,deep-structures}.test.mjs
 node scripts/check-m4-acceptance.mjs
 ```
 
-The first command runs the capability and payload cases together, including the controls.
+The first command runs the capability, payload and deep structure cases together, including the controls.
 The second compares the accepted corpus against develop at `3655ede`.
 Denied means `CAPABILITY_EXCEEDED` on the bounded export naming the service and grant.
 Missing means `MISSING_EFFECT` on the undeclared dependency. Granting Database leaves an
@@ -51,3 +51,20 @@ the same suite passed 71 of 78 on an archive of `4996011` and 78 of 78 after
 the fix. All seven failures were diagnostic mismatches on rejected programs.
 Both runs matched all develop acceptance counts. Rows marked with a dash
 document existing limitations and are outside the pass count.
+
+## Round 8 crash checks
+
+Run the stress cases separately with `node --test --test-isolation=none lang/compiler/deep-structures.test.mjs`.
+All 11 failed on an archive of `78b7d1f`. The original 78 and the 11 new cases
+pass together (89 of 89) with the default Node.js stack.
+
+| Review | Reproduction or control | Expected | Before (78b7d1f) | After |
+| --- | --- | --- | --- | --- |
+| 7 | Unused and used Generate and Eq givens over 2,200 records | Accept all four | Stack overflow | Pass |
+| 7 | Custom generator at the last record | Denied when selected, missing when granted or unused, pure control accepted | Stack overflow | Pass |
+| 7 | Formatted runnable main, foreign result and error payload over 2,200 records | Reach Int in Generate, Show and Json proofs | Stack overflow | Pass |
+| 7 | CLI check of 4,000 records from stdin | Return the complete derived proof in JSON | COMMAND_ERROR | Pass |
+| 7 | Repeated fields over 12 levels | Share 13 distinct proof nodes | 8,191 nodes | Pass |
+| 7 | Unused slot alongside a demanded constraint with 2,200 List applications | Resolve only the used slot | Stack overflow | Pass |
+| 7 | Recursive dictionary comparison with 5,000 shared type wrappers | Terminate and retain Database | Stack overflow | Pass |
+| 7 | Inherited Eq through 5,000 interfaces | Accept and use the parent operation | Stack overflow | Pass |

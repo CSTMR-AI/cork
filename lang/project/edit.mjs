@@ -5,6 +5,7 @@ import { dirname, resolve } from 'node:path'
 import { applyEdits, reject } from './patch.mjs'
 import { revisionOf } from '../checker/diagnostics.mjs'
 import { check } from '../checker/check.mjs'
+import { checkJSON } from '../checker/resolved.mjs'
 import { fileSettings, findManifest, plan, project, moduleCount } from './project.mjs'
 
 function read(file) {
@@ -98,7 +99,7 @@ export async function editCli([command,...args],output) {
     if (!editing) {
       changed = input
       const report = check(input,{filename:file,paths:target ? project(target,{paths}).paths : fileSettings(file,paths).paths})
-      output.log(JSON.stringify({file,revision:revisionOf(input),...report},null,2))
+      output.log(checkJSON({file,revision:revisionOf(input),...report}))
       return 0
     }
     const stat = lstatSync(file)

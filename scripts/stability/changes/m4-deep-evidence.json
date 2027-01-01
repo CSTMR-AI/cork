@@ -1,0 +1,13 @@
+[
+  {
+    "class": "C",
+    "decision_sections": [62],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "The checker resolves only the givens used by a bounded export and traverses deep evidence without consuming the JavaScript call stack. Deep check reports retain their complete proof structure.",
+    "evidence": "At 78b7d1f a bounded pay returning 1 with given Generate(T0) over 2,200 records exited 2. Both used and unused Generate and Eq now check successfully. A selected generator reading Database at the bottom still exceeds an empty grant. Granting Database leaves the missing declaration diagnostic. The develop acceptance suite covers 360 fixtures, six controls and 135 bounded variants.",
+    "migration": "No source or runtime changes are required. Recheck the same module with the updated compiler.",
+    "rollback": "Restore the previous compiler pin and matching generated files. The previous M4 checker may overflow on deep evidence.",
+    "regression": "lang/compiler/deep-structures.test.mjs"
+  }
+]
