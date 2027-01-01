@@ -9,6 +9,7 @@ import { buildWorker, inline, page as playgroundPage } from '../lang/playground/
 import { reference } from '../lang/checker/find.mjs'
 import { withMida } from './mida.mjs'
 import { indexPage } from './az.mjs'
+import { markdownPath, cliMarkdown, libraryMarkdown, llmsFiles } from './llm.mjs'
 import { home } from './home.mjs'
 import { guides, libraryPages, playground } from './pages.mjs'
 import { layout, codeBox, escape, linkFrom } from './markup.mjs'
@@ -53,7 +54,15 @@ async function generate(dest,sourceArchive,portablePages) {
   if (file('docs/az.md')!==markdown) throw new Error('Stale docs/az.md. Run node site/az.mjs')
   const report = evaluate(await runConformance())
   if (!report.ok) throw new Error(formatReport(report))
-  const context = {files,search,lessons,download,routes,report}
+  const starter = {file:'lang/project/agent.md',path:'docs/starter-guide.html',key:'starter',label:'Starter instructions',group:'Develop'}
+  const documents = [...guides,starter], texts = []
+  const twins = new Set([...documents,...modules].map(page=>page.path))
+  const context = {files,search,lessons,download,routes,report,twins}
+  const text = (page,markdown)=>{
+    texts.push({...page,markdown})
+    put(markdownPath(page.path),markdown)
+    return posix.basename(markdownPath(page.path))
+  }
   const publish = (path,html)=>{
     portablePages?.set(path,Buffer.from(html))
     put(path,midaPages.has(path)?withMida(html,path):html)
@@ -62,13 +71,15 @@ async function generate(dest,sourceArchive,portablePages) {
   write({path:'index.html',active:'home',title:'Cork · Architecture, checked by the compiler.',
     description:'Cork is being built so that module boundaries, data ownership and protected decisions are part of what a program means, checked by the compiler — so AI coding agents and humans cannot quietly turn an application into a kluge.',
     body:home(download.version,entries.length),compiler:true})
-  for (const page of [...guides,{file:'lang/project/agent.md',path:'docs/starter-guide.html',label:'Starter instructions',group:'Develop'}]) {
+  for (const page of documents) {
     const doc = page.key==='cli'?cliPage(page,search):fromMarkdown(page,context)
-    write({...doc,path:page.path,active:page.key==='prompts'?'prompts':'docs',body:article(page,guides,doc),compiler:doc.html.includes('class="run"')})
+    const markdown = text(page,page.key==='cli'?cliMarkdown():doc.markdown)
+    write({...doc,markdown,path:page.path,active:page.key==='prompts'?'prompts':'docs',body:article(page,guides,doc),compiler:doc.html.includes('class="run"')})
   }
   for (const page of modules) {
     const doc = libraryPage(page,modules,search)
-    write({...doc,path:page.path,active:'library',body:article(page,modules,doc,true),compiler:!!page.entries})
+    const markdown = text(page,libraryMarkdown(page,modules))
+    write({...doc,markdown,path:page.path,active:'library',body:article(page,modules,doc,true),compiler:!!page.entries})
   }
   // Only linked source and known example formats are included. Never serve the
   // checkout, caches, manifests containing credentials or arbitrary directories.
@@ -111,14 +122,9 @@ async function generate(dest,sourceArchive,portablePages) {
   publish(playground,editor)
   put('downloads/cork-playground.html',offline)
   publish('downloads.html',writeDownloads(dest,download,{repo,origin}))
-  put('llms.txt',['# Cork','',
-    '> Cork is a typed language that compiles to JavaScript. It is being built so that module boundaries, data ownership and protected decisions are part of what a program means, checked by the compiler. Use Node.js 24 and the cork command. Keep .crk and crk.json.','',
-    'Use the installed @cstmr-ai/cork archive or node lang/cork from a source checkout. The unscoped npm package cork is unrelated.','',
-    'Run cork learn prompts to list agent tasks or cork learn prompt first for a complete example.','',
-    '## Guides','',...guides.filter(p=>p.guide).map(p=>'- ['+p.label+']('+p.path+')'),
-    '','## Reference','', '- [Agent guide](docs/agent.html)','- [Command index](docs/cli.html)',
-    '- [Language specification](docs/spec.html)','- [Standard library](library/index.html)','- [Interop](docs/interop.html)',''
-  ].join('\n'))
+  const llms = llmsFiles(texts)
+  put('llms.txt',llms.index)
+  put('llms-full.txt',llms.full)
   return {lessons,files,download,modules,search}
 }
 
