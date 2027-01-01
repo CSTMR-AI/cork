@@ -137,7 +137,7 @@ export async function projectCli(argv,output,execute) {
     if (json) output.log(JSON.stringify(result))
     else {
       output.log(checkedText(data))
-      for (const warning of warnings) output.error(warning)
+      for (const warning of warnings) output.error(typeof warning === 'string' ? warning : warning.message)
     }
     return 0
   } catch (error) {

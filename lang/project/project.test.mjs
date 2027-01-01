@@ -397,7 +397,7 @@ total() = ${values.join(' + ')}
 
   const json = await run('check',root)
   assert.equal(json.ok,true)
-  assert.deepEqual(json.warnings,['warning: high fan-in module Shared (5 importers)'])
+  assert.deepEqual(json.warnings,[{ code: 'CATCHALL_WARNING', message: 'warning: high fan-in module Shared (5 importers)' }])
 })
 
 test('unreachable project import cycles still fail check and build',async t=>{

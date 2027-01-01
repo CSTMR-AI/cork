@@ -80,6 +80,50 @@ async function runInjectedExpectedFailures(message) {
   return { status, report: JSON.parse(stdout.read()) }
 }
 
+async function runInjectedExitOneTypeError(message) {
+  const exitOneFailCases = cases.filter(entry => entry.expected === 'fail' && entry.exitCode === 1)
+  assert.ok(exitOneFailCases.length > 0)
+  const success = { status: 0, signal: null, stdout: 'deadbeef', stderr: '', output: 'deadbeef', error: null }
+  const runCase = async definition => {
+    const stdout = JSON.stringify({
+      command: 'check',
+      file: null,
+      revision: 'deadbeef',
+      ok: false,
+      status: definition.exitCode,
+      diagnostics: definition.diagnosticCodes.map(code => ({
+        code,
+        message: 'declared rejection',
+        file: 'Billing.crk',
+        line: 1,
+        column: 1,
+      })),
+    })
+    const crash = {
+      status: definition.exitCode,
+      signal: null,
+      stdout,
+      stderr: message,
+      output: [stdout, message].filter(Boolean).join('\n').trim(),
+      error: null,
+    }
+    const context = {
+      dir: '/tmp/cork-conformance-injected',
+      writeFiles() {},
+      runCork() { return { ...crash } },
+      runGit() { return { ...success } },
+    }
+    const observation = await definition.execute(context)
+    if (!observation || typeof observation.pass !== 'boolean')
+      throw new Error('case ' + definition.id + ' did not return a boolean pass result')
+    return { pass: observation.pass, diagnostic: observation.diagnostic }
+  }
+  const stdout = sink(), stderr = sink()
+  const status = await main(['--json'], { cases: exitOneFailCases, runCase, stdout, stderr, baseline })
+  assert.equal(stderr.read(), '')
+  return { status, report: JSON.parse(stdout.read()) }
+}
+
 test('baseline metadata pins preview.3 and records parked preview.4', () => {
   assert.equal(baseline.schema, 'cork.conformance.baseline/1')
   assert.equal(baseline.architectureOwner, 'CSTMR-AI maintainers')
@@ -97,10 +141,16 @@ test('case catalog covers every M0 guarantee, missing guarantee and known gap', 
     assert.ok(entry.description.length > 0)
     assert.equal(typeof entry.execute, 'function', entry.id)
     if (entry.expected === 'fail') {
-      assert.ok(Array.isArray(entry.diagnosticCodes), entry.id + ' declares diagnostic codes')
-      assert.ok(entry.diagnosticCodes.length > 0, entry.id + ' declares at least one diagnostic code')
-      assert.ok(entry.diagnosticCodes.every(code => typeof code === 'string' && code.length > 0), entry.id)
       assert.equal(typeof entry.exitCode, 'number', entry.id + ' declares an exit code')
+      if (entry.exitCode === 0) {
+        assert.ok(Array.isArray(entry.warningCodes), entry.id + ' declares warning codes')
+        assert.ok(entry.warningCodes.length > 0, entry.id + ' declares at least one warning code')
+        assert.ok(entry.warningCodes.every(code => typeof code === 'string' && code.length > 0), entry.id)
+      } else {
+        assert.ok(Array.isArray(entry.diagnosticCodes), entry.id + ' declares diagnostic codes')
+        assert.ok(entry.diagnosticCodes.length > 0, entry.id + ' declares at least one diagnostic code')
+        assert.ok(entry.diagnosticCodes.every(code => typeof code === 'string' && code.length > 0), entry.id)
+      }
     }
     if (entry.expected === 'gap') {
       assert.equal(typeof entry.gap, 'string', entry.id)
@@ -350,6 +400,132 @@ test('expected-fail cases reject an injected "cannot read private member" TypeEr
     assert.equal(item.kind, 'runner-error')
     assert.ok(item.diagnostic.includes(message), item.id + ' diagnostic includes the injected TypeError')
   }
+})
+
+test('expected-fail cases with a declared stdout diagnostic reject a stderr TypeError as a runner error', async () => {
+  const message = 'TypeError: Unexpected argument type'
+  const { status, report } = await runInjectedExitOneTypeError(message)
+  assert.equal(status, 1)
+  assert.equal(report.ok, false)
+  assert.equal(report.exitCode, 1)
+  assert.equal(report.summary.runnerErrors, report.summary.expectedFail)
+  assert.equal(report.summary.missingGuarantees, 0)
+  for (const item of report.cases) {
+    assert.equal(item.kind, 'runner-error')
+    assert.ok(item.diagnostic.includes(message), item.id + ' diagnostic includes the injected TypeError')
+  }
+})
+
+test('m1-catchall-warning without the declared warning is a missing guarantee', async () => {
+  const catchall = { ...cases.find(entry => entry.id === 'm1-catchall-warning'), expected: 'fail' }
+  assert.equal(catchall.expected, 'fail')
+  assert.equal(catchall.exitCode, 0)
+  assert.deepEqual(catchall.warningCodes, ['CATCHALL_WARNING'])
+  const result = {
+    status: 0,
+    signal: null,
+    stdout: JSON.stringify({ command: 'check', ok: true, status: 0, diagnostics: [] }),
+    stderr: '',
+    output: '',
+    error: null,
+  }
+  const context = {
+    dir: '/tmp/cork-conformance-injected',
+    writeFiles() {},
+    runCork() { return { ...result } },
+    runGit() { return { ...result } },
+  }
+  const stdout = sink(), stderr = sink()
+  const runCase = async definition => {
+    const observation = await definition.execute(context)
+    return { pass: observation.pass, diagnostic: observation.diagnostic }
+  }
+  const status = await main(['--json'], { cases: [catchall], runCase, stdout, stderr, baseline })
+  assert.equal(status, 0)
+  assert.equal(stderr.read(), '')
+  const report = JSON.parse(stdout.read())
+  assert.equal(report.ok, true)
+  assert.equal(report.exitCode, 0)
+  assert.equal(report.summary.missingGuarantees, 1)
+  assert.equal(report.summary.runnerErrors, 0)
+  assert.equal(report.cases[0].kind, 'missing-guarantee')
+  assert.match(report.cases[0].diagnostic, /did not emit the declared warning code/)
+})
+
+test('exit 0 without declared warning codes is a runner error', async () => {
+  const catchall = { ...cases.find(entry => entry.id === 'm1-catchall-warning'), expected: 'fail' }
+  const withoutWarningCodes = { ...catchall, id: 'exit-0-without-warning-codes', warningCodes: undefined }
+  const result = {
+    status: 0,
+    signal: null,
+    stdout: JSON.stringify({ command: 'check', ok: true, status: 0, diagnostics: [] }),
+    stderr: '',
+    output: '',
+    error: null,
+  }
+  const context = {
+    dir: '/tmp/cork-conformance-injected',
+    writeFiles() {},
+    runCork() { return { ...result } },
+    runGit() { return { ...result } },
+  }
+  const stdout = sink(), stderr = sink()
+  const runCase = async definition => {
+    const observation = await definition.execute(context)
+    return { pass: observation.pass, diagnostic: observation.diagnostic }
+  }
+  const status = await main(['--json'], { cases: [withoutWarningCodes], runCase, stdout, stderr, baseline })
+  assert.equal(status, 1)
+  assert.equal(stderr.read(), '')
+  const report = JSON.parse(stdout.read())
+  assert.equal(report.ok, false)
+  assert.equal(report.exitCode, 1)
+  assert.equal(report.summary.missingGuarantees, 0)
+  assert.equal(report.summary.runnerErrors, 1)
+  assert.equal(report.cases[0].kind, 'runner-error')
+  assert.match(report.cases[0].diagnostic, /without a declared warning code/)
+})
+
+test('exit 0 with the declared warning present is an unexpected pass', async () => {
+  const catchall = { ...cases.find(entry => entry.id === 'm1-catchall-warning'), expected: 'fail' }
+  assert.equal(catchall.expected, 'fail')
+  assert.equal(catchall.exitCode, 0)
+  assert.deepEqual(catchall.warningCodes, ['CATCHALL_WARNING'])
+  const result = {
+    status: 0,
+    signal: null,
+    stdout: JSON.stringify({
+      command: 'check',
+      ok: true,
+      status: 0,
+      diagnostics: [],
+      warnings: [{ code: 'CATCHALL_WARNING', message: 'catch-all module' }],
+    }),
+    stderr: '',
+    output: '',
+    error: null,
+  }
+  const context = {
+    dir: '/tmp/cork-conformance-injected',
+    writeFiles() {},
+    runCork() { return { ...result } },
+    runGit() { return { ...result } },
+  }
+  const stdout = sink(), stderr = sink()
+  const runCase = async definition => {
+    const observation = await definition.execute(context)
+    return { pass: observation.pass, diagnostic: observation.diagnostic }
+  }
+  const status = await main(['--json'], { cases: [catchall], runCase, stdout, stderr, baseline })
+  assert.equal(status, 1)
+  assert.equal(stderr.read(), '')
+  const report = JSON.parse(stdout.read())
+  assert.equal(report.ok, false)
+  assert.equal(report.exitCode, 1)
+  assert.equal(report.summary.unexpectedPasses, 1)
+  assert.equal(report.summary.runnerErrors, 0)
+  assert.equal(report.cases[0].kind, 'unexpected-pass')
+  assert.match(report.notices[0], /promote/i)
 })
 
 test('signal termination and null exit status are runner errors with non-zero suite exit', async () => {

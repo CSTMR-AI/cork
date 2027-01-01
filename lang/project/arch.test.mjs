@@ -69,7 +69,7 @@ test('fanIn counts distinct importers and warns on catch-all names at the lower 
   ]
   const counts = fanIn(modules)
   assert.equal(counts.get('Shared').size,5)
-  assert.deepEqual(fanInWarnings(modules),['warning: high fan-in module Shared (5 importers)'])
+  assert.deepEqual(fanInWarnings(modules),[{ code: 'CATCHALL_WARNING', message: 'warning: high fan-in module Shared (5 importers)' }])
   assert.deepEqual(fanInWarnings([{name:'Solo',dependencies:[]}]),[])
 })
 
@@ -77,7 +77,7 @@ test('fanIn warns ordinary modules at eight importers and counts distinct import
   const consumers = Array.from({length:8},(_,i)=>({name:'C'+(i+1),dependencies:['Ledger']}))
   const modules = [{name:'Ledger',dependencies:[]},...consumers,
     {name:'C1',dependencies:['Ledger']},{name:'C1',dependencies:['Ledger']}]
-  assert.deepEqual(fanInWarnings(modules),['warning: high fan-in module Ledger (8 importers)'])
+  assert.deepEqual(fanInWarnings(modules),[{ code: 'CATCHALL_WARNING', message: 'warning: high fan-in module Ledger (8 importers)' }])
 })
 
 test('diff reports added and removed modules, exports and dependencies',()=>{

@@ -153,7 +153,7 @@ export function fanInWarnings(modules) {
   for (const [name,importers] of fanIn(modules)) {
     const shortName = name.split('.').at(-1)
     if (importers.size >= 8 || catchAllNames.has(shortName) && importers.size >= 5) {
-      warnings.push(`warning: high fan-in module ${name} (${importers.size} importer${importers.size === 1 ? '' : 's'})`)
+      warnings.push({ code: 'CATCHALL_WARNING', message: `warning: high fan-in module ${name} (${importers.size} importer${importers.size === 1 ? '' : 's'})` })
     }
   }
   return warnings.sort(compare)
