@@ -12,10 +12,55 @@ export function findImport(file,id,paths,hasSource = existsSync) {
     .map(dir => resolve(dir,id.split('.')[0]+'.crk')).find(hasSource)
 }
 
-// Match listing's precedence before dependency resolution checks privacy.
-export function exportsModule(entries = [],items,id) {
-  return entries.some(e => e.id === id && !e.expose) &&
-    !items.some(d => d.id === id && ['data','error','interface'].includes(d.kind))
+// Types and modules occupy the same slot. A lookup must still request the
+// right kind of declaration (a module alone cannot be used as a type).
+function slot(space,id) {
+  return space === 'type' || space === 'module' ? id : space+':'+id
+}
+
+export function lookupBinding(table,space,id) {
+  const item = table.get(slot(space,id))
+  if (item?.space === space) return item
+  if (space === 'module') return item?.qualifier
+}
+
+// Resolve without mutating the graph so searches can use the same paths as
+// the linker. Keep both the direct qualifier and the owner after re-exports.
+export function resolveName(scope,space,id) {
+  const parts = id.split('.')
+  if (parts.length === 1) return {entry:lookupBinding(scope,space,id)}
+  const name = parts.at(-1)
+  let cut = parts.length-1, prefix, qualifier
+  for (; cut >= 1; cut--) {
+    prefix = parts.slice(0,cut).join('.')
+    qualifier = lookupBinding(scope,'module',prefix)?.owner
+    if (qualifier) break
+  }
+  if (!qualifier) {
+    if (parts[0] === 'Prelude') return {prelude:parts.slice(1).join('.')}
+    if (space === 'value' && parts.length === 2) {
+      const service = lookupBinding(scope,'service',parts[0])
+      return {entry:{key:(service?.key || parts[0])+'.'+name}}
+    }
+    return {missing:{space,id}}
+  }
+  let dep = qualifier
+  for (let i = cut; i < parts.length-1; i++) {
+    const child = lookupBinding(dep.exports,'module',parts[i])
+    if (!child) {
+      const path = parts.slice(0,i+1).join('.')
+      if (space !== 'value' || i !== parts.length-2) return {missing:{space:'module',id:path}}
+      const service = lookupBinding(dep.exports,'service',parts[i])
+      if (!service) return {missing:{space:'service',id:path}}
+      return {entry:{key:service.key+'.'+name,owner:service.owner},qualifier}
+    }
+    dep = child.owner
+  }
+  const entry = lookupBinding(dep.exports,space,name)
+  if (entry) return {entry,qualifier}
+  // Only fall back to the implicit prelude after checking the explicit export.
+  if (prefix === 'Prelude' && parts.length === 2) return {prelude:name}
+  return {missing:{space,id,dep,prefix,name}}
 }
 
 // Linking runs before the type checker's diagnostic handler. Keep the
@@ -57,8 +102,7 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
     const name = parent ? parent.name+'.'+header.id : header?.id || 'Main'
     if (name === 'Prelude' || names.has(name)) error(header || entry.body[0],'duplicate module '+name)
     const items = parent ? header.items : entry.body
-    const visible = parent ? parent.visible && exportsModule(parent.header?.entries,parent.items,header.id) : true
-    const m = {name,shortName:parent ? header.id : name,parent,visible,file,text,header,items,
+    const m = {name,shortName:parent ? header.id : name,parent,file,text,header,items,
       decls:items.filter(checkable),imports:new Map(),uses:new Set(),scope:new Map(),exports:new Map(),
       records:new Set(),children:[],qualifiers:new Set(),qualifiedOwners:new Set(),qualifierAt:new Map(),state:'new'}
     names.set(name,m)
@@ -94,11 +138,6 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
     }
     const dep = id.includes('.') ? entry.modules.get(id) : entry.root
     if (!dep) error(d,'cannot find module '+id)
-    if (!dep.visible && !inside(record,dep.parent)) {
-      const owner = dep.parent
-      const exported = (owner?.header?.entries || []).map(e => e.id).join(', ')
-      error(d,`cannot import private module ${dep.name} (owner ${owner?.name || 'Main'} exports (${exported}))`)
-    }
     if (fresh) for (const child of entry.records) visit(child,[...stack,record.name])
     else visit(dep,[...stack,record.name])
     return dep
@@ -237,27 +276,38 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
   }
   function declare(m) {
     if (m.header) context.set(m.header,m)
+    function bind(table,item,pos,local = false) {
+      const {id,space} = item
+      const key = slot(space,id)
+      const previous = table.get(key)
+      if (previous) {
+        const qualifier = lookupBinding(table,'module',id)
+        if (space === 'module' && qualifier && qualifier.owner !== item.owner)
+          error(pos,'ambiguous qualifier '+id)
+        // A flat import only reserves its qualified path in the pinned
+        // language. Keep that path local when a type occupies the slot.
+        if (space === 'type' && previous.space === 'module' && previous.qualifiedOnly)
+          item.qualifier = previous
+        else if (local && previous.space === space) error(pos,'duplicate declaration '+id)
+        else error(pos,'name collision '+id)
+      }
+      table.set(key,item)
+    }
+    function bindQualifier(id,owner,pos,qualifiedOnly = false) {
+      bind(m.scope,{space:'module',id,key:owner.name,owner,d:owner.header,qualifiedOnly},pos)
+    }
     // Children shadow siblings. Imports, uses and listed modules must
     // agree with that lexical scope before any member is looked up.
-    function bindQualifier(id,owner,pos) {
-      const key = 'module:'+id
-      const previous = m.scope.get(key)
-      if (previous && previous.owner !== owner) error(pos,'ambiguous qualifier '+id)
-      if (previous) error(pos,'name collision '+id)
-      m.scope.set(key,{id,key:owner.name,owner,d:owner.header})
-    }
     for (const child of m.children) bindQualifier(child.shortName,child,child.header)
     for (const sibling of m.parent?.children || []) {
-      if (sibling !== m && !m.scope.has('module:'+sibling.shortName))
+      if (sibling !== m && !lookupBinding(m.scope,'module',sibling.shortName))
         bindQualifier(sibling.shortName,sibling,sibling.header)
     }
-    for (const {dep,d} of m.imports.values()) bindQualifier(dep.name,dep,d)
+    for (const {dep,d,uses} of m.imports.values()) bindQualifier(dep.name,dep,d,!uses && !dep.parent)
     m.key = id => linked ? id+sep+m.name.replaceAll('.',sep) : id
     function add(space,id,d,parent) {
-      const key = space+':'+id
-      if (m.scope.has(key)) error(d,'duplicate declaration '+id)
-      const entry = {id,key:m.key(id),owner:m,d,parent}
-      m.scope.set(key,entry)
+      const entry = {space,id,key:m.key(id),owner:m,d,parent}
+      bind(m.scope,entry,d,true)
       origins.set(entry.key,m.name+'.'+id)
     }
     for (const d of m.decls) {
@@ -273,37 +323,24 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
     }
     function listing(pos,entries,from,to) {
       for (const {id,expose} of entries || []) {
-        const moduleEntry = from.get('module:'+id)
-        const type = from.get('type:'+id)
-        let found = false
-        // A flat declaration takes precedence over a same-named qualifier.
-        if (moduleEntry && !type && !from.has('interface:'+id)) {
-          if (expose) error(pos,'hidden or unavailable representation '+id)
-          if (moduleEntry.owner && !moduleEntry.owner.visible && moduleEntry.owner.parent !== m)
-            error(pos,'cannot re-export private module '+moduleEntry.owner.name)
-          if (to === m.scope) bindQualifier(id,moduleEntry.owner,pos)
-          else {
-            if (to.has('module:'+id)) error(pos,'name collision '+id)
-            to.set('module:'+id,{...moduleEntry,exposed:true})
-          }
-          found = true
-          // A sibling re-export must install its target even when no
-          // declaration in this module refers to it directly.
-          if (to === m.exports && m.parent && moduleEntry.owner.parent === m.parent)
-            recordQualifier(m,moduleEntry.owner,pos)
-        }
+        const type = lookupBinding(from,'type',id)
         if (expose && (type?.d.kind !== 'data' || type.d.opaque || from !== m.scope && !type.exposed))
           error(pos,'hidden or unavailable representation '+id)
-        for (const [key,item] of from) {
-          if (key.startsWith('module:')) continue
+        let found = false
+        for (const item of from.values()) {
           const member = item.parent
           if (member) {
             if (member.id !== id) continue
             if (member.kind !== 'interface' && !(expose && member.kind === 'data')) continue
           } else if (item.id !== id) continue
-          if (to.has(key)) error(pos,'name collision '+item.id)
-          to.set(key,{...item,exposed:expose})
+          const module = item.space === 'module'
+          if (module && from.has('interface:'+id)) continue
+          // Qualifier-only imports never travel with a type or re-export.
+          const {qualifier,qualifiedOnly,...entry} = item
+          bind(to,{...entry,exposed:module || expose},pos)
           found = true
+          if (module && to === m.exports && m.parent && item.owner.parent === m.parent)
+            recordQualifier(m,item.owner,pos)
         }
         if (!found) error(pos,'unknown or private name '+id)
       }
@@ -311,14 +348,31 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
     if (m.header) listing(m.header,m.header.entries,m.scope,m.exports)
     for (const {d,dep,imported,entries} of m.imports.values())
       if (imported) listing(d,entries,dep.exports,m.scope)
-    const modules = [...m.scope.keys()].filter(key => key.startsWith('module:')).map(key => key.slice(7))
-    for (const id of [m.name,'Prelude',...modules])
-      if (m.scope.has('service:'+id)) error(m.header || m.items[0],'module and service collide '+id)
+    for (const item of m.scope.values()) {
+      if (item.space === 'service' && (item.id === m.name || item.id === 'Prelude' || lookupBinding(m.scope,'module',item.id)))
+        error(m.header || m.items[0],'module and service collide '+item.id)
+    }
   }
+
+  // Every parent has finished binding its exports, irrespective of visit order.
+  function visible(m) {
+    return m.visible ??= !m.parent || visible(m.parent) && lookupBinding(m.parent.exports,'module',m.shortName)?.owner === m
+  }
+  for (const m of order) visible(m)
   for (const m of order) inModule(m.file,m.text,()=>recordVisibility(m))
   function recordVisibility(m) {
-    for (const {dep} of m.imports.values())
+    for (const {dep,d} of m.imports.values()) {
+      if (!dep.visible && !inside(m,dep.parent)) {
+        const owner = dep.parent
+        const exported = (owner.header?.entries || []).map(e => e.id).join(', ')
+        error(d,`cannot import private module ${dep.name} (owner ${owner.name} exports (${exported}))`)
+      }
       for (const item of dep.exports.values()) if (item.exposed) m.records.add(item.key)
+    }
+    for (const item of m.exports.values()) {
+      if (item.space === 'module' && !item.owner.visible && item.owner.parent !== m)
+        error(m.header,'cannot re-export private module '+item.owner.name)
+    }
     const exposed = new Set()
     function exposeRecords(module) {
       if (!module || exposed.has(module)) return
@@ -329,14 +383,15 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
         else if (item.d?.kind === 'module' && item.owner) exposeRecords(item.owner)
       }
     }
-    for (const [key,item] of m.scope) {
-      if (key.startsWith('module:') && item.owner && item.owner !== m) exposeRecords(item.owner)
+    for (const item of m.scope.values()) {
+      const module = item.space === 'module' ? item : item.qualifier
+      if (module && module.owner !== m) exposeRecords(module.owner)
     }
   }
 
   for (const m of order) inModule(m.file,m.text,()=>link(m))
   function link(m) {
-    function missing(space,id,pos,dep,key,prefix,name) {
+    function missing({space,id,dep,prefix,name},pos) {
       const message = 'unknown or private '+space+' '+id
       if (space==='value' && dep && pos.kind==='ref' && pos.text===prefix) {
         // Preserve the qualifier and any intervening trivia. A real private
@@ -344,65 +399,29 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
         const [dot,member] = tokenize(m.text).slice(pos.index+1).filter(t=>t.kind==='token')
         if (dot?.text==='.' && member?.text===name) {
           const names = [...dep.exports].filter(([k])=>k.startsWith('value:')).map(([,item])=>item.id)
-          error(member,message,dep.scope.has(key) ? undefined : {actual:name,names})
+          error(member,message,lookupBinding(dep.scope,space,name) ? undefined : {actual:name,names})
         }
       }
       error(pos,message)
     }
     function find(space,id,pos) {
-      const parts = id.split('.')
-      if (parts.length === 1) return m.scope.get(space+':'+id)
-      // Start at the longest bound prefix (including dotted imports),
-      // then follow only exported children. A final service can own a method.
-      let cut = parts.length-1, prefix, binding
-      for (; cut >= 1; cut--) {
-        prefix = parts.slice(0,cut).join('.')
-        binding = m.scope.get('module:'+prefix)
-        if (binding) break
+      const result = resolveName(m.scope,space,id)
+      if (result.missing) missing(result.missing,pos)
+      if (result.prelude && pos.kind === 'ref') pos.prelude = true
+      if (result.qualifier) {
+        recordQualifier(m,result.qualifier,pos)
+        if (result.entry.owner !== m) m.qualifiedOwners.add(result.entry.owner)
       }
-      const name = parts.at(-1)
-      // A nested Prelude can supply a value. Other names still reach
-      // the implicit prelude, including explicitly qualified builtins.
-      if (parts[0] === 'Prelude' && (!binding || space !== 'value' ||
-          parts.length === 2 && !binding.owner.exports.has('value:'+name))) {
-        if (pos.kind === 'ref') pos.prelude = true
-        return
-      }
-      if (!binding) {
-        if (space === 'value' && parts.length === 2)
-          return {key:use('service',parts[0],pos)+'.'+name}
-        return missing(space,id,pos)
-      }
-      let dep = binding.owner
-      function member(namespace,memberName,path) {
-        const key = namespace+':'+memberName
-        const entry = dep.exports.get(key)
-        if (!entry) missing(namespace,path,pos,dep,key,prefix,memberName)
-        recordQualifier(m,binding.owner,pos)
-        // Re-exports can lead to a different owner from the direct build edge.
-        if (entry.owner !== m) m.qualifiedOwners.add(entry.owner)
-        return entry
-      }
-      for (let i = cut; i < parts.length-1; i++) {
-        const child = dep.exports.get('module:'+parts[i])
-        if (!child) {
-          const path = parts.slice(0,i+1).join('.')
-          if (space === 'value' && i === parts.length-2)
-            return {key:member('service',parts[i],path).key+'.'+name}
-          error(pos,'unknown or private module '+path)
-        }
-        dep = child.owner
-      }
-      return member(space,name,id)
+      return result
     }
     function use(space,id,pos,pub = false) {
-      const item = find(space,id,pos)
+      const {entry:item,prelude} = find(space,id,pos)
       if (pub && item?.owner) {
-        const local = item.owner === m && !m.exports.has(space+':'+item.id)
+        const local = item.owner === m && !lookupBinding(m.exports,space,item.id)
         const privateNested = m.visible && item.owner !== m && !item.owner.visible
         if (local || privateNested) error(pos,'public signature mentions private '+space+' '+id)
       }
-      return item?.key || id.replace(/^Prelude\./,'')
+      return item?.key || prelude || id
     }
     const visited = new WeakSet()
     function walk(x,pub = false,pattern = false) {
@@ -432,8 +451,8 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
       const id = d.id
       const pub = [...m.exports.values()].some(e => e.d === d && (d.kind !== 'data' || e.exposed))
       if (d.kind === 'impl') {
-        const iface = find('interface',id,d)
-        const target = find('type',d.target,d)
+        const iface = find('interface',id,d).entry
+        const target = find('type',d.target,d).entry
         if (iface?.owner !== m && target?.owner !== m && linked) error(d,'implementation must own interface or outer constructor')
         d.id = use('interface',id,d)
         if (iface) for (const method of d.methods) method.id = iface.owner.key(method.id)

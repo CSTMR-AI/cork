@@ -124,13 +124,13 @@ item      = header | import | data | error | sig | eq | interface | impl
           | service | provider | foreign | test | law | contract
 header    = "module" U "export" "(" [list(export)] ")"
 export    = n | U ["(..)"]
-import    = "import" U ["(" list(n | U ["(..)"]) ")"]
+import    = "import" Q ["(" list(n | U ["(..)"]) ")"]
 data      = ["opaque"] "type" head ("=" "{" list(field) "}" | "do" lines(ctor) "end")
 head      = U ["(" list(n) ")"]
 field     = n ":" T
 ctor      = U ["(" list(T) ")"]
 error     = "error" ctor
-Q         = [U "."] U
+Q         = {U "."} U
 T         = atomT ["->" T]
 atomT     = Q ["(" ("_" | T) ["," list(T)] ")"] | n ["(" list(T) ")"]
           | "(" T ")" | "(" T "," T ")"
@@ -152,13 +152,13 @@ test      = ["integration"] "test" str [supply] "do" lines(check) "end"
 contract  = ["integration"] "contract" Q supply
 law       = "law" str "for" list(field) ["when" E] "do" lines(check) "end"
 check     = step | "expect" E ["fails" P | "succeeds"]
-supply    = "with" list(Q "=" [U "."] n)
+supply    = "with" list(Q "=" {U "."} n)
 step      = [P "=" | n ":" T "="] E
 body      = "do" lines(step) "end"
 E         = lambda | "if" E "then" E "else" E | "fail" E | pipeline
 lambda    = (lp | "(" [list(lp)] ")") "->" E
 lp        = n | "_"
-pipeline  = disj { "|>" [U "."] (n | U) args }
+pipeline  = disj { "|>" {U "."} (n | U) args }
 disj      = conj { "or" conj }
 conj      = neg { "and" neg }
 neg       = "not" neg | compare
@@ -282,7 +282,7 @@ The checker requires equations and match arms to cover every input. It considers
 
 A named module occupies one file whose stem is the module name with the same letter case, so `Shopping` lives in `Shopping.crk`. The header comes first, followed by imports. A standalone file without a header forms a private module called Main. Module names are unique within a build.
 
-A module may contain private or exported inner modules. An inner module header is indented inside its parent and its body ends with `end`; a top-level `end` is optional. `module Billing export (Refunds)` may contain `module Refunds export (total) ... end`, and other files address it as `Billing.Refunds`. An inner module is public only when its parent lists it in the header. A parent may re-export an inner module name. When a type and an inner module share a name, both `T` and `T(..)` export the type and leave the module private.
+A module may contain private or exported inner modules. An inner module header is indented inside its parent and its body ends with `end`. A top-level `end` is optional. `module Billing export (Refunds)` may contain `module Refunds export (total) ... end`, and other files address it as `Billing.Refunds`. An inner module is public only when its parent lists it in the header. A parent may re-export an inner module name. A private ancestor makes all of its descendants private outside that branch.
 
 The header group may include `uses A, B.C` to declare allowed dependencies. When a module has at least one `uses`, every `import` must name a declared dependency, and a dependency may be imported only behind a qualifier. Privacy and cycle checks apply to `uses` exactly as they apply to imports. Nested modules are not flattened into their parent's declarations.
 
@@ -296,7 +296,7 @@ Exports are explicit. An import makes every public name of a module available be
 
 A child module is in scope by its short name and takes precedence over a sibling of the same name. An `import`, a `uses` declaration or a module named in an import list cannot bind that qualifier to a different module. Reject the ambiguity even if the qualifier is unused. For a qualified reference, start with the longest module prefix bound in scope, then follow exported modules. A service can qualify its own methods.
 
-Types, values (including constructors), services and modules have separate namespaces. A module and a service in scope may not share a spelling, because both qualify a name with a dot.
+Types and modules share one name table per scope. Reject a type and an inner module with the same name even if neither is exported. This rule also covers names introduced by import lists. A flat file import still permits a local type of the same name because it only supplies a qualified path. An interface keeps its own namespace. When an interface and a module share a name, listing it exports the interface. Values (including constructors) and services have separate namespaces. A module and a service in scope may not share a spelling, because both qualify a name with a dot.
 
 * An export or import entry `U` covers every public item with that spelling: a type, a service, an interface, or an error with its constructor. `T(..)` also exposes or imports a type's constructors or record fields. Bare `T` hides the representation. A constructor with the same spelling as its type occupies the value namespace.
 * A service carries its methods and contracts. Call a method as `Service.method`.
@@ -307,7 +307,7 @@ Types, values (including constructors), services and modules have separate names
 
 Two unqualified names with one spelling in one namespace collide when both come from import lists, or one comes from an import list and the other from the file's own declarations. Remove one entry from its list and qualify its uses.
 
-The prelude is a module named Prelude that every file imports implicitly with all its names unqualified. It supplies the built-in types, the interfaces of §4 and the operations of §5. Its names never collide. A declaration, listed import or local with the same spelling takes precedence throughout its scope, and `Prelude.count` reaches the prelude's version.
+The prelude is a module named Prelude that every file imports implicitly with all its names unqualified. It supplies the built-in types, the interfaces of §4 and the operations of §5. Its names never collide. A declaration, listed import or local with the same spelling takes precedence throughout its scope, and `Prelude.count` reaches the prelude's version. If a nested module binds `Prelude`, resolve each qualified name against its exports first. The implicit prelude supplies remaining names.
 
 **Opaque types**
 
@@ -1184,7 +1184,7 @@ One-shot commands offer `--json` with revision, locations, diagnostic codes, exp
 | `cork build --check` | compare managed project outputs without writing files |
 | `cork learn [TOPIC]`, `cork examples [TERM]` | read the guide and search numbered examples |
 | `cork explore [DIR]` | inspect modules, services, imports, exports and declared checks |
-| `cork arch diff --base REF [DIR]` | compare modules, exports and dependencies with a git ref |
+| `cork arch diff --base REF [DIR]` | compare modules, visibility, exports and dependencies with a git ref |
 | `cork check --suggest` | check without loading foreign code and explain common repairs |
 | `cork format`, `cork build`, `cork run FILE` | format, compile, execute main() and print its result with `show` |
 | `cork verify` | check affected definitions, laws and ordinary tests |

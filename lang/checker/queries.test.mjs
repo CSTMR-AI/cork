@@ -39,6 +39,22 @@ test('show, why and search follow references through the shopping pipeline',asyn
   const [match] = (await json('search','Item -> Int',shopping)).matches
   assert.equal(match.name,'Shopping.cost')
 })
+test('search resolves a listed Prelude type like the checker',async t=>{
+  const file = fixture(t,`module Shopping export (price)
+import Billing (Prelude)
+price : Prelude.Int -> Prelude.Int
+price(x) = x
+`)
+  writeFileSync(join(file,'..','Billing.crk'),`module Billing export (Prelude)
+  module Prelude export (Int)
+    type Int do Token end
+  end
+end
+`)
+  const result = await json('search','Prelude.Int -> Prelude.Int',file)
+  assert.deepEqual(result.matches.map(match=>match.name),['Shopping.price'])
+})
+
 test('structured command results include locations, expected types and effects',async t=>{
   const file = fixture(t,'main : () -> Int\nmain() = true')
   const [d] = (await json('check',file)).diagnostics
@@ -161,13 +177,13 @@ test('a check named for a function cannot replace its API or redirect structural
   }
 })
 
-test('a type export keeps the same-named nested module private in explore and check',async t=>{
+test('a type export leaves an unlisted nested module private in explore and check',async t=>{
   const dir = join(fixture(t,'module Shopping export ()\n'),'..')
   const billing = join(dir,'Billing.crk')
   const consumer = join(dir,'Consumer.crk')
-  for (const entry of ['Internal(..)','Internal']) {
+  for (const entry of ['Token(..)','Token']) {
     writeFileSync(billing,`module Billing export (${entry})
-  type Internal do Box(Int) end
+  type Token do Box(Int) end
   module Internal export (secret)
     secret : () -> Int
     secret() = 1

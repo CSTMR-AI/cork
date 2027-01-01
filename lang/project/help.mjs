@@ -53,7 +53,7 @@ define('find','Search library operations by task and get runnable tests','WORDS'
 define('arch','Compare architecture snapshots','diff --base REF [DIR]',
   ['arch diff --base main~1','arch diff --base HEAD src'],
   {'--base REF':'Compare against this git ref.'},
-  ['Compares modules, exports and dependencies between the working tree and the base ref.',
+  ['Compares modules, visibility, exports and dependencies between the working tree and the base ref.',
    'Dependencies include qualified types and services in nested module signatures.'])
 define('explore','Map imports, exports, services and declared checks','[FILE | DIR]',['explore --json'],paths,
   ['Private nested modules remain visible for inspection. Only public signatures count as exports.'])

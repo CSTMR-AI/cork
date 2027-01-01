@@ -1,5 +1,5 @@
 import { checkLaws } from './law-check.mjs'
-import { load } from './modules.mjs'
+import { load, lookupBinding } from './modules.mjs'
 import { readFileSync } from 'node:fs'
 import { textValue } from './source.mjs'
 import { parse, error } from './parser.mjs'
@@ -648,7 +648,7 @@ function checkFile(source,tree,library,runnable = false,graph) {
       if (!sig[key].includes(n)) {
         const m = graph?.context.get(sig)
         const short = graph?.origins.get(n)?.split('.').at(-1)
-        const local = short && m?.scope.get((key === 'fails' ? 'type:' : 'service:')+short)?.key === n
+        const local = short && m && lookupBinding(m.scope,key === 'fails' ? 'type' : 'service',short)?.key === n
         error(sig,`${sig.id} omits ${key} ${n}`,{code:'MISSING_EFFECT',effect:key,
           actual:local ? short : (graph?.display(n) || n)})
       }

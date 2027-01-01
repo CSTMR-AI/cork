@@ -23,19 +23,30 @@ function unique(values) {
 }
 
 function architecture(m) {
-  const exports = [], exposed = []
+  const exposed = [], bindings = new Map()
   const dependencies = [...m.imports.values()].map(({dep}) => dep.name)
   for (const dep of m.qualifiers) dependencies.push(dep.name)
   for (const dep of m.qualifiedOwners) dependencies.push(dep.name)
-  for (const [key,item] of m.exports) {
-    // Constructors and interface methods belong to the exported declaration.
-    if (item.parent) continue
-    exports.push(item.id)
-    if (key.startsWith('module:')) dependencies.push(item.owner.name)
-    else if (item.exposed) exposed.push(item.id)
+  // Group exported members under their declaration. Use source names and
+  // resolved owners, since linker keys can differ between snapshots.
+  const declarations = new Map([...m.exports.values()].map(item => [item.d,item.id]))
+  for (const item of m.exports.values()) {
+    const id = declarations.get(item.parent) ?? item.id
+    if (!bindings.has(id)) bindings.set(id,[])
+    const entries = bindings.get(id)
+    entries.push([item.space,item.d.kind,item.owner.name,item.id].join(':'))
+    if (item.space === 'module') dependencies.push(item.owner.name)
+    else if (!item.parent && item.exposed) {
+      exposed.push(id)
+      for (const field of item.d.fields || []) entries.push('field:'+field.id)
+    }
+    if (item.space === 'service')
+      for (const method of item.d.methods) if (method.kind === 'sig') entries.push('method:'+method.id)
   }
+  const exports = unique(bindings.keys())
+  const identities = Object.fromEntries(exports.map(id => [id,unique(bindings.get(id)).join('|')]))
   return {name:m.name,shortName:m.shortName,file:m.file,visible:m.visible,parent:m.parent?.name || null,
-    exports:unique(exports),exposed:unique(exposed),dependencies:unique(dependencies)}
+    exports,identities,exposed:unique(exposed),dependencies:unique(dependencies)}
 }
 
 function diskSource(file) {
@@ -84,6 +95,7 @@ export function diff(baseModules,currentModules) {
   const current = new Map(currentModules.map(m=>[m.name,m]))
   const modules = []
   const exports = {added:[],removed:[]}
+  const visibility = {public:[],private:[]}
   const dependencies = {added:[],removed:[]}
   const exposed = {added:[],removed:[]}
   for (const [name,module] of current) if (!base.has(name)) {
@@ -108,12 +120,18 @@ export function diff(baseModules,currentModules) {
     const afterExports = new Set(module.exports)
     for (const id of module.exports) if (!beforeExports.has(id)) moduleExports.added.push(name+'.'+id)
     for (const id of before.exports) if (!afterExports.has(id)) moduleExports.removed.push(name+'.'+id)
+    const visibilityChanged = before.visible !== module.visible
+    if (visibilityChanged) visibility[module.visible ? 'public' : 'private'].push(name)
     const beforeDependencies = new Set(before.dependencies)
     const afterDependencies = new Set(module.dependencies)
     for (const dep of module.dependencies) if (!beforeDependencies.has(dep)) moduleDependencies.added.push(name+' -> '+dep)
     for (const dep of before.dependencies) if (!afterDependencies.has(dep)) moduleDependencies.removed.push(name+' -> '+dep)
     const beforeExposed = new Set(before.exposed || [])
     const afterExposed = new Set(module.exposed || [])
+    // A switch between T and T(..) already has its own representation delta.
+    const changed = module.exports.filter(id => beforeExports.has(id) &&
+      beforeExposed.has(id) === afterExposed.has(id) && before.identities?.[id] !== module.identities?.[id])
+    for (const id of changed) (exports.changed ??= []).push(name+'.'+id)
     for (const id of module.exposed || []) if (!beforeExposed.has(id)) moduleExposed.added.push(name+'.'+id+'(..)')
     for (const id of before.exposed || []) if (!afterExposed.has(id)) moduleExposed.removed.push(name+'.'+id+'(..)')
     exports.added.push(...moduleExports.added)
@@ -122,7 +140,7 @@ export function diff(baseModules,currentModules) {
     dependencies.removed.push(...moduleDependencies.removed)
     exposed.added.push(...moduleExposed.added)
     exposed.removed.push(...moduleExposed.removed)
-    if (moduleExports.added.length + moduleExports.removed.length +
+    if (visibilityChanged || changed.length || moduleExports.added.length + moduleExports.removed.length +
         moduleDependencies.added.length + moduleDependencies.removed.length +
         moduleExposed.added.length + moduleExposed.removed.length > 0)
       modules.push({...module,kind:'changed'})
@@ -134,7 +152,7 @@ export function diff(baseModules,currentModules) {
   dependencies.removed = unique(dependencies.removed)
   exposed.added = unique(exposed.added)
   exposed.removed = unique(exposed.removed)
-  return {modules:moduleSection,exports,dependencies,exposed}
+  return {modules:moduleSection,visibility,exports,dependencies,exposed}
 }
 
 export function fanIn(modules) {
@@ -199,10 +217,17 @@ export function formatDiff(result) {
   lines.push('modules')
   for (const name of result.modules.added) lines.push('+ module '+name)
   for (const name of result.modules.removed) lines.push('- module '+name)
-  for (const name of result.modules.changed) lines.push('~ module '+name)
+  const visibility = new Map()
+  for (const [access,names] of Object.entries(result.visibility || {}))
+    for (const name of names) visibility.set(name,access)
+  for (const name of result.modules.changed) {
+    const access = visibility.get(name)
+    lines.push('~ module '+name+(access ? ' (now '+access+')' : ''))
+  }
   lines.push('exports')
   for (const name of result.exports.added) lines.push('+ export '+name)
   for (const name of result.exports.removed) lines.push('- export '+name)
+  for (const name of result.exports.changed || []) lines.push('~ export '+name)
   lines.push('representations')
   for (const name of result.exposed?.added || []) lines.push('+ representation '+name)
   for (const name of result.exposed?.removed || []) lines.push('- representation '+name)

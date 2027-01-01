@@ -40,14 +40,13 @@ function read(tokens, raw, parts) {
     if (reserved.has(peek()) && !at().field) error(at(),'reserved name ' + peek())
     return name(/^[a-z]/)
   }
-  function qualified() {
-    const first = upper()
-    let id = first
-    while (eat('.')) {
-      if (!/^[A-Z]/.test(peek())) error(at(),'expected a name')
-      id += '.' + upper()
+  function qualified(member = upper) {
+    let prefix = ''
+    while (/^[A-Z]/.test(peek()) && peek(1) === '.') {
+      prefix += upper() + '.'
+      take('.')
     }
-    return id
+    return prefix + member()
   }
   function constraint() {
     const pos = at(), id = qualified()
@@ -254,12 +253,7 @@ function read(tokens, raw, parts) {
       const pos = at()
       const service = qualified()
       take('=')
-      let qualifier = ''
-      if (/^[A-Z]/.test(peek())) {
-        qualifier = upper() + '.'
-        take('.')
-      }
-      return { ...pos, service, provider:qualifier + lower() }
+      return { ...pos, service, provider:qualified(lower) }
     })
   }
   function atom() {
@@ -354,16 +348,8 @@ function read(tokens, raw, parts) {
       take('->')
       return node('lambda',{ params:[id],body:expr() })
     }
-    let id = name(/^[a-zA-Z]/)
-    if (/^[A-Z]/.test(id) || id === 'state') {
-      while (eat('.')) {
-        if (/^[A-Z]/.test(peek())) id += '.' + upper()
-        else {
-          id += '.' + name()
-          break
-        }
-      }
-    }
+    let id = qualified(name)
+    if (id === 'state' && eat('.')) id += '.' + qualified(name)
     if (id === 'Clock.timeout') {
       take('(')
       const duration = expr()

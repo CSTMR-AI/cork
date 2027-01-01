@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { spawnSync } from 'node:child_process'
 import { cli } from '../compiler/cli.mjs'
-import { diff, extract, fanIn, fanInWarnings } from './arch.mjs'
+import { diff, extract, fanIn, fanInWarnings, formatDiff } from './arch.mjs'
 
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(),'crk-arch-'))
@@ -453,12 +453,10 @@ end
   assert.deepEqual(report.modules.changed,[])
 })
 
-test('only module exports add edges to same-named children',()=>{
-  const snapshot = (entry,type = '') => extract({
+test('only module exports add edges to children',()=>{
+  const snapshot = (entry,declaration = 'module Internal export ()\n  end') => extract({
     'Billing.crk':`module Billing export (${entry})
-  ${type}
-  module Internal export ()
-  end
+  ${declaration}
 end
 `,
   }).modules
@@ -472,4 +470,89 @@ end
   assert.deepEqual(exposed.exports.added,['Billing.Internal'])
   assert.deepEqual(exposed.exposed.added,['Billing.Internal(..)'])
   assert.deepEqual(exposed.dependencies.added,[])
+})
+
+test('arch diff reports visibility through every level even when the dependency remains',async t=>{
+  const billing = `module Billing export (Charge, pay)
+  module Charge export (Rate, rate)
+    module Rate export ()
+    end
+    rate : () -> Int
+    rate() = 42
+  end
+  pay : () -> Int
+  pay() = Charge.rate()
+end
+`
+  const hidden = billing.replace('Charge, pay','pay')
+  const report = await checkedArchDiff(t,billing,hidden)
+  const children = ['Billing.Charge','Billing.Charge.Rate']
+  assert.deepEqual(report.modules.changed,['Billing',...children])
+  assert.deepEqual(report.visibility,{public:[],private:children})
+  assert.deepEqual(report.exports.removed,['Billing.Charge'])
+  assert.deepEqual(report.dependencies.removed,[])
+  assert.match(formatDiff(report),/module Billing\.Charge\.Rate \(now private\)/)
+  const snapshot = source => extract({'Billing.crk':source}).modules
+  assert.deepEqual(diff(snapshot(hidden),snapshot(billing)).visibility,{public:children,private:[]})
+  assert.throws(()=>snapshot(billing.replace('  pay :','  type Charge do Token end\n  pay :')),/name collision Charge/)
+})
+
+test('arch diff follows a resolved interface export even with an unchanged header and call',async t=>{
+  const before = `module Billing export (Charge, pay)
+  module Charge export (rate)
+    rate : () -> Int
+    rate() = 42
+  end
+  pay : () -> Int
+  pay() = Charge.rate()
+end
+`
+  const after = before.replace('  pay :',`  interface Charge(a) do
+    charge : a -> a
+  end
+  pay :`)
+  const report = await checkedArchDiff(t,before,after)
+  assert.deepEqual(report.exports.changed,['Billing.Charge'])
+  assert.deepEqual(report.visibility.private,['Billing.Charge'])
+  assert.deepEqual(report.modules.changed,['Billing','Billing.Charge'])
+  assert.deepEqual(report.dependencies,{added:[],removed:[]})
+})
+
+test('arch diff detects changes behind the same export spelling',()=>{
+  const snapshot = body => extract({'Billing.crk':'module Billing export (Charge)\n'+body+'\n'}).modules
+  const report = diff(snapshot('type Charge do Token end'),snapshot('service Charge do rate : () -> Int end'))
+  assert.deepEqual(report.modules.changed,['Billing'])
+  assert.deepEqual(report.exports.changed,['Billing.Charge'])
+  assert.match(formatDiff(report),/~ export Billing\.Charge/)
+})
+
+test('arch diff compares exported members and ignores private constructors',()=>{
+  const snapshot = (entry,body) => extract({'Billing.crk':`module Billing export (${entry})
+type Charge do ${body} end
+`}).modules
+  const compare = entry => diff(snapshot(entry,'Token'),snapshot(entry,'Receipt'))
+  assert.deepEqual(compare('Charge(..)').exports.changed,['Billing.Charge'])
+  assert.deepEqual(compare('Charge').modules.changed,[])
+})
+
+test('a listed Prelude contributes a dependency for a type alone, even for Int',()=>{
+  const snapshot = type => extract({
+    'Billing.crk':`module Billing export (Prelude)
+  module Prelude export (Amount, Int)
+    type Amount do Price end
+    type Int do Token end
+  end
+end
+`,
+    'Consumer.crk':`module Consumer export (identity)
+import Billing (Prelude)
+identity : ${type} -> ${type}
+identity(x) = x
+`,
+  }).modules
+  const base = snapshot('Int')
+  for (const name of ['Prelude.Amount','Prelude.Int','Billing.Prelude.Amount']) {
+    assert.deepEqual(diff(base,snapshot(name)).dependencies.added,['Consumer -> Billing.Prelude'])
+  }
+  assert.deepEqual(diff(base,snapshot('Prelude.Text')).dependencies.added,[])
 })

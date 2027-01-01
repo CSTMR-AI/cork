@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- A type and a nested module in the same scope must have different names. Rename one and update its references before rebuilding M1 projects.
+- Qualified types resolve through a nested `Prelude` like values do. Provider bindings accept dotted module paths on both sides.
+- `cork arch diff` reports visibility changes and changes to exports that keep the same spelling.
 - The checker reports `ambiguous qualifier` when an import and a nested module bind the same qualifier to different modules.
 - `cork interop` and `cork explore` respect nested module privacy when listing exports. `cork interop FILE --stub` uses the file’s root module.
 - `cork arch diff` reports dependencies introduced by qualified types and services in nested module signatures. It also tracks sibling re-exports and distinguishes local service calls from module references.

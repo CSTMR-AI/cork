@@ -269,6 +269,70 @@ test('qualifier conflicts with siblings are diagnosed even before use',t => {
   }
 })
 
+test('a type and a nested module cannot both declare Charge in the same scope',t => {
+  const p = project(t)
+  const billing = `module Billing export (Charge, pay)
+  module Charge export (rate)
+    rate : () -> Int
+    rate() = 42
+  end
+  pay : () -> Int
+  pay() = Charge.rate()
+end
+`
+  p.write('Billing',billing)
+  const consumer = 'import Billing.Charge\nmain : () -> Int\nmain() = Billing.Charge.rate()'
+  p.check(consumer)
+  for (const entry of ['Charge, pay','Charge(..), pay','pay']) {
+    const source = billing.replace('Charge, pay',entry).replace('  pay :','  type Charge do Token end\n  pay :')
+    const filename = p.write('Billing',source)
+    assert.throws(() => check(source,{filename}),/name collision Charge/)
+    assert.throws(() => p.check(consumer),/name collision Charge/)
+    assert.throws(() => build(filename),/name collision Charge/)
+  }
+})
+
+test('listed types and modules collide in either order and with local declarations',t => {
+  const p = project(t,{
+    Billing:'module Billing export (Charge)\n  module Charge export ()\n  end\n',
+    Types:'module Types export (Charge)\ntype Charge do Token end\n',
+  })
+  for (const source of [
+    'import Billing (Charge)\nimport Types (Charge)',
+    'import Types (Charge)\nimport Billing (Charge)',
+    'import Billing (Charge)\ntype Charge do Token end',
+    'import Types (Charge)\nmodule Charge export ()\nend',
+  ]) assert.throws(() => p.check(source+'\n'),/name collision Charge/)
+})
+
+test('a listed Prelude resolves its types and values together, including a nested Int',async t => {
+  const p = project(t,{Billing:`module Billing export (Prelude)
+  module Prelude export (Amount, amount, Int, token)
+    type Amount do Price end
+    amount : () -> Amount
+    amount() = Price
+    type Int do Token end
+    token : () -> Int
+    token() = Token
+  end
+end
+`})
+  const source = `import Billing (Prelude)
+price : () -> Prelude.Amount
+price() = Prelude.amount()
+token : () -> Prelude.Int
+token() = Prelude.token()
+main : () -> Bool
+main() = do
+  _ = price()
+  _ = token()
+  Prelude.abs(-1) == 1
+end
+`
+  assert.equal(await p.run(source),true)
+  assert.throws(() => p.check(source.replace('Prelude.token()', '1')),/Billing\.Prelude\.Int/)
+})
+
 test('a nested Prelude value keeps its explicit module binding',async t => {
   const p = project(t)
   assert.equal(await p.run(`main : () -> Int
@@ -881,6 +945,25 @@ main : () -> Int
 main() = T.x
 `
   check(y,{filename:p.write('Y',y),paths:[p.dir]})
+})
+
+test('with resolves a dotted provider and its service through the same import',async t => {
+  const p = project(t,{Billing:`module Billing export (Payments)
+  module Payments export (Charge, fixed)
+    service Charge do read : () -> Int end
+    provider fixed : Charge do read() = 42 end
+  end
+end
+`})
+  const source = `uses Billing.Payments
+import Billing.Payments
+main : () -> Int
+main() = with Billing.Payments.Charge = Billing.Payments.fixed do
+  Billing.Payments.Charge.read()
+end
+`
+  assert.equal(await p.run(source),42n)
+  assert.throws(() => p.check(source.replace('Payments.fixed','Payments.hidden')),/unknown or private value Billing\.Payments\.hidden/)
 })
 
 test('nested service paths of any depth resolve behind uses',t => {

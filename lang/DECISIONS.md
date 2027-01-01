@@ -576,3 +576,23 @@ This corrects unreleased nested module behaviour. The pinned preview has no
 nested modules. For an affected M1 project, rename the nested module and update
 its callers, or remove the unused import. Check and rebuild before upgrading.
 Keep the previous compiler and generated files together for rollback.
+
+## 53. Share type and module names in M1
+
+Adding a type named `Charge` beside a nested module named `Charge` used to
+redirect the export and make `Billing.Charge` private. Reject the collision
+at binding time, including names brought into scope by a list. A flat
+`import T` still supplies the path in `T.x` beside a local `type T`, as in
+the pinned preview. Derive visibility from the resolved parent export and
+compare export owners, kinds and public members in architecture diffs.
+
+Use the same qualified lookup for types, values, services and providers.
+An explicit nested `Prelude` supplies its exported members first. This also
+prevents an exported `Prelude.Int` from silently selecting the built-in type.
+
+These changes affect unreleased M1 sources. For a collision, rename one
+declaration and update its exports, imports and references. For a built-in
+type hidden by a nested `Prelude`, use the unqualified type where it is
+available or rename the nested module. Check, review the architecture diff
+between valid revisions and rebuild. Keep the prior M1 compiler and generated
+files together for rollback. The pinned preview has no nested modules.
