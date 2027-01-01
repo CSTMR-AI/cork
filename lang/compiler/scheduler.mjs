@@ -13,6 +13,9 @@ export class FrameLimit extends Error {
   }
 }
 class Cancelled extends Error {}
+// JavaScript can throw any value, including undefined. Only this private
+// sentinel resumes a frame normally or marks a successful completion.
+const noError = Symbol('no error')
 export const call = (fn, args, env, tail = false, blocks = []) =>
   ({ op:'call', fn, args, env, tail, blocks })
 export const sleep = (ms, hold = false) => ({ op:'sleep', ms, hold })
@@ -100,7 +103,7 @@ function leaving(err, unwind) {
 function* operation(fn, args, options) {
   const { maxFrames = 1000000, real = false, print = console.log } = options
   if (!Number.isSafeInteger(maxFrames) || maxFrames < 1) throw new RangeError('invalid --max-frames')
-  let now = 0n, order = 0, head = 0, result, defect
+  let now = 0n, order = 0, head = 0, result, defect = noError
   const ready = [], timers = new Set()
   const clock = () => real ? performance.now() : now
   let active = 0, foreignWaits = 0
@@ -116,7 +119,7 @@ function* operation(fn, args, options) {
     active++
     const task = { stack:[], base, parent, index, mask:0, started:false }
     task.entry = call(fn,args,env)
-    enqueue(task)
+    enqueue(task,undefined,noError)
     return task
   }
   const root = create(fn,env,args,1)
@@ -166,11 +169,11 @@ function* operation(fn, args, options) {
   // Record the first defect before unwinding. Cleanup can suspend, yield
   // to a sibling, or raise a second defect before its task completes.
   function crash(task,error) {
-    if (!error || error instanceof Failure || error instanceof Cancelled) return
-    defect ??= error
+    if (error === noError || error instanceof Failure || error instanceof Cancelled) return
+    if (defect === noError) defect = error
     for (let child = task; child.parent; child = child.parent.owner) {
       const g = child.parent
-      if (g.chosen?.error === defect) break
+      if (g.chosen && Object.is(g.chosen.error,defect)) break
       choose(g,undefined,defect)
       for (const sibling of g.children) if (sibling !== child) cancel(sibling)
     }
@@ -184,15 +187,15 @@ function* operation(fn, args, options) {
     const { mode, branches } = group.request
     if (!group.chosen) {
       if (mode === 'race') {
-        if (!error) decide(group,value)
+        if (error === noError) decide(group,value,noError)
         else group.errors[task.index] = error
       } else if (mode === 'timeout') {
         decide(group,value,group.expired && error instanceof Cancelled ? new Failure(tag('Timeout')) : error)
-      } else if (error) decide(group,undefined,error)
+      } else if (error !== noError) decide(group,undefined,error)
       else group.values[task.index] = value
       launch(group)
       if (!group.chosen && !group.children.size && group.next === branches.length)
-        decide(group,group.values,group.errors[0])
+        decide(group,group.values,mode === 'race' ? group.errors[0] : noError)
     }
     if (group.chosen && !group.children.size)
       enqueue(group.owner,group.chosen.value,group.chosen.error)
@@ -209,8 +212,8 @@ function* operation(fn, args, options) {
       const frame = task.stack.at(-1)
       let step
       try {
-        step = error ? frame.iterator.throw(error) : frame.iterator.next(value)
-        error = undefined
+        step = error === noError ? frame.iterator.next(value) : frame.iterator.throw(error)
+        error = noError
       } catch (e) {
         crash(task,e)
         leaving(e,frame.unwind)
@@ -250,7 +253,7 @@ function* operation(fn, args, options) {
           foreignWaits--
           if (controller.signal.aborted) enqueue(task,undefined,new Cancelled())
           else if (failed) enqueue(task,undefined,foreignFailure(value))
-          else enqueue(task,value)
+          else enqueue(task,value,noError)
           options.control.wake?.()
         }
         let returned
@@ -275,7 +278,7 @@ function* operation(fn, args, options) {
       }
       if (r.op === 'sleep') {
         task.wait = { hold:r.hold, timer:timer(r.ms,false,() =>
-          enqueue(task,null,task.cancelled && !task.mask ? new Cancelled() : undefined)) }
+          enqueue(task,null,task.cancelled && !task.mask ? new Cancelled() : noError)) }
         return
       }
       if (r.op === 'fork') {
@@ -312,9 +315,9 @@ function* operation(fn, args, options) {
     timers.delete(first)
     first.fire()
   }
-  if (defect) throw defect
+  if (defect !== noError) throw defect
   if (active || foreignWaits || timers.size || head < ready.length) throw new Error('scheduler leaked children, timers or continuations')
-  if (result.error) throw result.error
+  if (result.error !== noError) throw result.error
   return result.value
 }
 

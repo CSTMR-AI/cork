@@ -211,6 +211,85 @@ test('the adapter receives the declared tables and rolls back defects including 
   await assert.rejects(reader.lookup(0),/expected Int/)
 })
 
+test('transactions and migrations reject every thrown commit value and discard staged changes', async t => {
+  const p = project(t)
+  writeFileSync(p.filename,`module Orders export (save, setup)
+  owns table rows
+  transaction update(rows)
+  done : () -> Unit
+  done() = ()
+  save : () -> Unit needs Database
+  save() = transaction update do
+    rows.write(1, 7)
+    done()
+  end
+  migration rows 1 do
+    rows.write(1, 7)
+    done()
+  end
+  setup : () -> Unit needs Database
+  setup() = rows.migrate()
+end`)
+  build(p.filename)
+  const R = await p.load('crk_runtime')
+  const {start} = await p.load('Orders')
+  const rows = 'Orders.rows'
+  const success = Symbol('success')
+  for (const [kind,method,version] of [['transaction','save',0],['migration','setup',1]]) {
+    for (const value of [null,undefined,false,0,'',new Error('commit failed'),success]) {
+      const commits = value === success
+      const action = commits ? 'succeeds' : 'throws ' + (value === '' ? '""' : String(value))
+      await t.test(kind + ' commit ' + action, async t => {
+        const store = R.simulatedStore()
+        let rollbacks = 0
+        const adapter = {...store, begin(keys) {
+          const tx = store.begin(keys)
+          return {...tx,
+            commit() { if (!commits) throw value; tx.commit() },
+            rollback() { rollbacks++; tx.rollback() }
+          }
+        }}
+        const app = await start({Database:R.database(adapter)})
+        t.after(() => app.stop())
+        if (commits) assert.equal((await app[method]()).tag,'Ok')
+        else await assert.rejects(app[method](),{name:'CrkDefect',cause:value})
+        assert.equal(rollbacks,commits ? 0 : 1)
+        assert.equal(store.read(rows,1n),commits ? 7n : undefined)
+        const tx = store.begin([rows])
+        assert.equal(tx.version(rows),commits ? version : 0)
+        tx.rollback()
+      })
+    }
+  }
+})
+
+test('falsy exceptions from other database operations reach the caller as defects', async t => {
+  const p = project(t)
+  build(p.filename)
+  const R = await p.load('crk_runtime')
+  const owner = await p.load('Billing.Refunds')
+  const reader = await p.load('Orders')
+  for (const [operation,run] of [
+    ['read',app => app.lookup(1)],
+    ['write',app => app.save(1,7)],
+    ['begin',app => app.setup()],
+    ['version',app => app.setup()],
+    ['setVersion',app => app.setup()],
+    ['rollback',app => app.settle(1,false)],
+  ]) {
+    const store = R.simulatedStore()
+    const fail = () => { throw undefined }
+    const adapter = operation in store ? {...store,[operation]:fail} :
+      {...store,begin:keys => ({...store.begin(keys),[operation]:fail})}
+    const module = operation === 'read' ? reader : owner
+    const app = await module.start({Database:R.database(adapter)})
+    t.after(() => app.stop())
+    await assert.rejects(run(app),{name:'CrkDefect',cause:undefined},operation)
+    assert.equal(store.read('Billing.Refunds.refunds',0n),undefined)
+    assert.equal(store.read('Billing.Refunds.refunds',1n),undefined)
+  }
+})
+
 test('table diagnostics survive listed imports and structured checks', async t => {
   const p = project(t)
   assert.throws(() => p.check('import Billing.Refunds (refunds)'),/Billing\.Refunds owns table refunds.*refunds_view/)
