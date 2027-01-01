@@ -1,6 +1,7 @@
 import { summarize,printSummary } from './summary.mjs'
 import { resolve } from 'node:path'
 import { fileSettings } from '../project/project.mjs'
+import { reportError } from '../checker/diagnostics.mjs'
 import { changed } from './selection.mjs'
 import { audited } from './cache.mjs'
 import { decode } from './runner.mjs'
@@ -79,9 +80,7 @@ export async function verificationCli([command,...argv],output = console,interna
     else print(report,output)
     return report.ok ? 0 : 1
   } catch (e) {
-    // Worker failures are classified from text alone, without a checker node or details.
-    if (e.diagnosticMessage) output.error(e.message,{messageOnly:true,diagnosticMessage:e.diagnosticMessage})
-    else output.error(e.message)
+    reportError(output,e.message,e.messageOnly ? e : undefined)
     return 2
   }
 }

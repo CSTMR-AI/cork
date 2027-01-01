@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url'
 import { isDeepStrictEqual } from 'node:util'
 import { check, checkPrelude } from './check.mjs'
 import { checkJSON } from './resolved.mjs'
+import { reportError } from './diagnostics.mjs'
 import { format } from './format.mjs'
 import { sourceTree, printSource } from './parser.mjs'
 import { printChecked } from './print.mjs'
@@ -43,7 +44,7 @@ export function main(argv, output = console) {
       else if (command === 'library' && !output.json) output.log(libraryText(result))
       else output.log(command === 'explore' && !output.json ? projectText(result) : JSON.stringify(result,null,2))
       return 0
-    } catch (e) { output.error((e.file ? e.file+':' : '')+e.message,e); return 1 }
+    } catch (e) { reportError(output,(e.file ? e.file+':' : '')+e.message,e); return 1 }
   }
   if (command === 'prelude' && !files.length) {
     output.log(JSON.stringify(checkPrelude(),null,2))
@@ -83,7 +84,7 @@ export function main(argv, output = console) {
       }
     } catch (err) {
       if (!(err instanceof SyntaxError || err.code)) throw err
-      output.error((err.file || file) + ':' + err.message,err)
+      reportError(output,(err.file || file) + ':' + err.message,err)
       status = 1
     }
   }

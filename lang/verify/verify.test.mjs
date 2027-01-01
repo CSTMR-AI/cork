@@ -7,6 +7,7 @@ import { verify } from './runner.mjs'
 import { isolated } from './watch.mjs'
 import { mutate } from './mutate.mjs'
 import { cli } from '../compiler/cli.mjs'
+import { verificationCli } from './cli.mjs'
 
 const programs = [...readFileSync(new URL('../SAMPLES.md',import.meta.url),'utf8')
   .matchAll(/~~~crk\n([\s\S]*?)~~~/g)].map(m => m[1])
@@ -42,6 +43,20 @@ for (const i of [1,2,4,5,8,9]) test('run the checks in Sample '+i,async t => {
 
 test('an omitted expect is a static error',async t => {
   await assert.rejects(verify(file(t,'test "empty" do () end'),quick),/top-level expect/)
+})
+
+test('verification keeps worker classification private on the default console',async t=>{
+  const path = file(t,'let x = 1\n# unrelated trailing comment')
+  await assert.rejects(isolated(path,quick),e=>{
+    assert.equal(e.diagnosticMessage,'expected =, found x')
+    assert.deepEqual(Object.keys(e),[])
+    return true
+  })
+  const stderr = t.mock.method(console,'error',()=>{})
+  assert.equal(await verificationCli(['verify',path,'--fresh']),2)
+  assert.deepEqual(stderr.mock.calls.map(c=>c.arguments),[
+    ['1:5: expected =, found x. Cork has no let. Write x = value inside do … end.']
+  ])
 })
 
 test('worker diagnostics classify the original text before rendering newlines and hints',async t=>{

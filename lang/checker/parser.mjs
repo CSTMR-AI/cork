@@ -20,7 +20,7 @@ export function sourceTree(source, {recover = true} = {}) {
   catch (e) {
     if (!(e instanceof SyntaxError)) throw e
     if (!recover) {
-      e.source = source
+      Object.defineProperty(e,'source',{value:source,writable:true})
       throw e
     }
     diagnostic = e.message
@@ -31,7 +31,6 @@ export function sourceTree(source, {recover = true} = {}) {
 }
 
 const arrowHint = 'Write x -> value, not =>.'
-const bracesHint = 'Cork has no braces around code. Write f(x) = value, if c then a else b, or do … end.'
 const bindingName = text => /^[a-z]\w*$/.test(text) && !reserved.has(text)
 
 function read(tokens, raw, parts) {
@@ -40,24 +39,47 @@ function read(tokens, raw, parts) {
   const peek = (n = 0) => tokens[i+n]?.text
   const eat = text => peek() === text && !!tokens[i++]
   const fatArrow = (j = i) => tokens[j]?.text === '=' && tokens[j+1]?.text === '>' && tokens[j].end === tokens[j+1].start
-  function bindingHint(pos) {
-    if (['let','const'].includes(pos.text) && pos.line === at().line &&
-        bindingName(peek()) && peek(1) === '=' && !fatArrow(i+1))
+  function bracesHint() {
+    if (peek() !== '{') return
+    // Layout removes trivia. Record fields (including reserved names) start
+    // with name ':' and updates with name '|'. Leave unfinished prefixes alone.
+    if (peek(1) === '<eof>' || peek(1) !== '}' && [':','|','<eof>'].includes(peek(2))) return
+    return 'Cork has no braces around code. Write f(x) = value, if c then a else b, or do … end.'
+  }
+  function bindingHint(pos, local = false) {
+    if (!['let','const'].includes(pos.text) || pos.line !== at().line || !bindingName(peek())) return
+    const equal = local && peek(1) === ':' && /^[A-Z]/.test(peek(2)) ? 3 : 1
+    if (peek(equal) === '=' && !fatArrow(i+equal))
       return 'Cork has no '+pos.text+'. Write x = value inside do … end.'
   }
+  // Grouping can hide nested parentheses in the AST. Require a flat list
+  // of parameter names before suggesting a lambda for a group or pattern.
+  function parenthesizedParams() {
+    if (peek(-1) !== ')') return false
+    if (peek(-2) === '(') return true
+    let j = -2
+    while (bindingName(peek(j)) || peek(j) === '_') {
+      if (peek(j-1) === '(') return true
+      if (peek(j-1) !== ',') break
+      j -= 2
+    }
+    return false
+  }
   function lambdaHint(value) {
-    if (fatArrow() && value?.kind === 'ref' && !value.grouped && bindingName(value.id)) return arrowHint
+    if (!fatArrow()) return
+    if (value?.kind === 'ref' && !value.grouped && bindingName(value.id)) return arrowHint
+    if ((value?.grouped || value?.kind === 'pair' || value?.type === 'Unit') && parenthesizedParams()) return arrowHint
   }
   function lineHint(item, steps) {
     if (peek() === '\n') return
     if (item.kind === 'bind') return lambdaHint(item.value)
     const value = item.kind === 'eq' ? item.body : item
-    if (value.kind !== 'ref' || value.grouped) return
-    if (!steps && item.kind !== 'eq' || peek() === '=') return lambdaHint(value)
+    if (peek() === '=') return lambdaHint(value)
+    if (value.kind !== 'ref' || value.grouped || !steps && item.kind !== 'eq') return
     if (value.id === 'return' && value.line === at().line && peek(1) !== '=' &&
         (bindingName(peek()) || /^[A-Z0-9"]/.test(peek()) || ['true','false','if','match','do','[','{'].includes(peek())))
       return 'Cork has no return. The last expression is the result.'
-    if (steps) return bindingHint(value)
+    if (steps) return bindingHint(value,true)
   }
   function syntax(message, hint) {
     const display = message.replaceAll('\n','a new line') + (hint ? '. '+hint : '')
@@ -241,6 +263,12 @@ function read(tokens, raw, parts) {
     const id = /^[A-Z]/.test(peek()) ? qualified() : name(/^[a-z_0-9"]/)
     return { ...pos, name:id, args:/^[A-Z]/.test(id) && eat('(') ? nonempty(pattern) : [] }
   }
+  function bindingValue(arrow) {
+    // A step consumes the '=' as a binding. Keep the error on the unexpected '>'.
+    take('=')
+    if (arrow) syntax('expected a name',arrowHint)
+    return expr()
+  }
   function step() {
     const pos = at()
     if (eat('expect')) {
@@ -252,24 +280,23 @@ function read(tokens, raw, parts) {
       const start = i
       let pat
       try { pat = pattern() } catch (e) { if (!(e instanceof SyntaxError)) throw e }
-      if (pat && eat('=')) return { ...pos, kind:'bind', pat, value:expr() }
+      if (pat && peek() === '=') {
+        const arrow = pos.text === '(' && fatArrow() && parenthesizedParams()
+        return { ...pos, kind:'bind', pat, value:bindingValue(arrow) }
+      }
       i = start
     }
     if (peek(1) === '=' || peek(1) === ':') {
       if (peek() === '_' && peek(1) === ':') error(at(),'expected named binding')
       const id = eat('_') ? '_' : lower()
       const annotation = eat(':') ? type() : null
-      // A step consumes the '=' as a binding. Keep the error on the unexpected '>'.
-      const arrow = !annotation && fatArrow()
-      take('=')
-      if (arrow) syntax('expected a name',arrowHint)
-      return { ...pos, kind:'bind', id, annotation, value:expr() }
+      return { ...pos, kind:'bind', id, annotation, value:bindingValue(!annotation && fatArrow()) }
     }
     return expr()
   }
   function body(end = 'end', checks = false) {
     const pos = at()
-    take('do', peek() === '{' && bracesHint)
+    take('do', bracesHint())
     const steps = lines(() => {
       const leading = tokens[i-1]?.text === '\n' && Object.hasOwn(precedence,peek())
       if (leading && peek() !== '-') error(at(),'move the operator to the end of the previous line')
@@ -338,14 +365,14 @@ function read(tokens, raw, parts) {
     }
     if (eat('if')) {
       const test = expr()
-      take('then', peek() === '{' && bracesHint)
+      take('then', bracesHint())
       const yes = expr()
       take('else')
       return node('if', { test, branches:[yes, expr()] })
     }
     if (eat('match')) {
       const value = expr()
-      take('do', peek() === '{' && bracesHint)
+      take('do', bracesHint())
       const arms = lines(() => {
         const pat = pattern()
         take('->', fatArrow() && arrowHint)
@@ -579,7 +606,7 @@ function read(tokens, raw, parts) {
       return { ...pos, kind:'sig', id, type:t, requirements, needs, fails }
     }
     const params = eat('(') ? group(pattern) : null
-    take('=', params ? peek() === '{' && bracesHint : bindingHint(pos))
+    take('=', params ? bracesHint() : bindingHint(pos))
     return { ...pos, kind:'eq', id, params, body:expr() }
   }
   const stack = []

@@ -2,7 +2,7 @@ import { appendAll } from './arrays.mjs'
 
 export function error(at, message, details, display = message) {
   const err = new SyntaxError(`${at.line}:${at.column}: ${display}`)
-  if (display !== message) err.diagnosticMessage = message
+  if (display !== message) Object.defineProperty(err,'diagnosticMessage',{value:message})
   err.offset = at.start
   err.node = at
   err.details = details
