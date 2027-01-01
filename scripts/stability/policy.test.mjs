@@ -1,10 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync,mkdtempSync,readFileSync,renameSync,rmSync,symlinkSync,writeFileSync } from 'node:fs'
+import { copyFileSync,cpSync,mkdirSync,mkdtempSync,readFileSync,renameSync,rmSync,symlinkSync,writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { compare,probeMinimums } from './contract.mjs'
+import history from './history.json' with {type:'json'}
+import { compare,probeMinimums as minimums } from './contract.mjs'
 import { policy,reviewDiff,reviewRecords } from './policy.mjs'
+const probeMinimums=(base,current)=>minimums(base,current,history)
 const base=JSON.parse(readFileSync(new URL('baselines/ce0e59f.json',import.meta.url)))
 test('removing a contract, changing a wire value or renumbering diagnostics blocks compatibility',()=>{
   for (const section of Object.keys(base.contracts)) {
@@ -45,6 +48,8 @@ function fixture(t) {
   const folder=join(root,'scripts/stability')
   for (const dir of ['changes','decisions']) mkdirSync(join(folder,dir),{recursive:true})
   mkdirSync(join(root,'lang'))
+  copyFileSync(new URL('history.json',import.meta.url),join(folder,'history.json'))
+  writeFileSync(join(folder,'approvers.json'),JSON.stringify([approved.approved_by],null,2)+'\n')
   const ledger=text=>writeFileSync(join(root,'lang/DECISIONS.md'),text)
   const link='[approval](../scripts/stability/decisions/change.json)'
   ledger('## 55. Earlier\nNo change.\n## 56. Privacy\n### Impact (class D)\n'+link+'\n## 57. Later\nClass E\n'+link)
@@ -57,7 +62,7 @@ const approved={
   class:'D',assessment:'new.json#1',section:56,
   affected_consumers:'Flat imports',deprecation:'Immediate on upgrade',
   migration:'Replace literals with a factory',verification:'Check both pins',rollback:'Restore the old tree',
-  approved_by:'Test reviewer',approved_at:'2027-01-01T18:44+11:00'
+  approved_by:'Daniel Groch (architecture owner)',approved_at:'2027-01-01T18:44+11:00'
 }
 const correction={...breaking,supersedes:['old.json#1']}
 
@@ -118,7 +123,7 @@ test('D and E need a matching, scoped approval and complete migration details',t
 })
 
 test('only the frozen rows may omit structured impact fields',()=>{
-  reviewRecords([legacy],process.cwd(),'cycle-01.json')
+  assert.throws(()=>reviewRecords([legacy],process.cwd(),'cycle-01.json'),/decision_sections/)
   for (const key of ['decision_sections','rejects_previously_accepted_programs','changes_runtime_behaviour_of_accepted_programs']) {
     const row={...example}
     delete row[key]
@@ -209,7 +214,7 @@ test('old probe observations set D for rejected checks and starts, E for runtime
 test('unrelated approvals cannot cover a probe and flags cannot lower its minimum',t=>{
   const {root,rows,approve}=fixture(t)
   const check=(probe,minimum)=>policy(root,undefined,[{probe,minimum}])
-  rows('m1-record-privacy-and-export-heads',legacy)
+  rows('m1-record-privacy-and-export-heads',example)
   rows('new',breaking)
   approve(approved)
   assert.throws(()=>check('diagnostics.hiddenRead','D'),/hiddenRead.*class D/)
@@ -225,8 +230,8 @@ test('unrelated approvals cannot cover a probe and flags cannot lower its minimu
 test('both prior service records need coverage even if one has a correction',t=>{
   const {root,rows,approve}=fixture(t)
   const supersedes=['m1-visibility-and-dependencies.json#1']
-  rows('m1-visibility-and-dependencies',legacy)
-  rows('m1-supply-keys',legacy)
+  rows('m1-visibility-and-dependencies',example)
+  rows('m1-supply-keys',example)
   rows('new',{...breaking,supersedes})
   approve({...approved,supersedes})
   const check=()=>policy(root,undefined,[{probe:'behaviour.shortA',minimum:'D'}])
@@ -270,7 +275,7 @@ test('approval must name exactly the corrected rows across files',t=>{
   check()
 })
 
-for (const path of ['decisions','changes','decisions/change.json','changes/new.json','..','decisions/unused.json']) {
+for (const path of ['decisions','changes','decisions/change.json','changes/new.json','..','decisions/unused.json','approvers.json','history.json']) {
   test('reject linked compatibility paths: '+path,t=>{
     const {root,folder,rows,approve,check}=fixture(t)
     rows('new',breaking)
@@ -286,7 +291,9 @@ for (const path of ['decisions','changes','decisions/change.json','changes/new.j
 }
 
 for (const bad of [...['','\u200b','\u2800','NOT APPROVED','not approved',' Not  \t Approved ','TBD','none',
-  'n/a','N/A',' pending ','unapproved','todo','na','-','N / A','T.B.D.','not-approved'].map(approved_by=>({approved_by})),
+  'n/a','N/A',' pending ','unapproved','todo','na','-','N / A','T.B.D.','not-approved',
+  'NOT APPROVED YET','NOT APPROVED\u2800','Approval pending','<TBD>','REJECTED',
+  'daniel Groch (architecture owner)','Test reviewer'].map(approved_by=>({approved_by})),
   {approved_at:'2027-02-29T18:44+11:00'}]) {
   test('reject invalid '+JSON.stringify(bad),t=>{
     const {rows,approve,check}=fixture(t)
@@ -299,7 +306,7 @@ for (const bad of [...['','\u200b','\u2800','NOT APPROVED','not approved',' Not 
 }
 
 test('decisions and probe inputs are also append-only',()=>{
-  for (const path of ['decisions/change.json','probes.mjs','history.json'])
+  for (const path of ['decisions/change.json','probes.mjs','history.json','approvers.json'])
     assert.throws(()=>reviewDiff([],['scripts/stability/'+path]),/Protected history changed/)
 })
 
@@ -318,4 +325,113 @@ test('the breaking preview freezes both hidden accesses, both mixed supplies and
   const warning=structuredClone(snapshot)
   warning.contracts.diagnostics.hiddenRead.status=0
   assert.equal(compare(snapshot,warning).ok,false)
+})
+
+test('a decision cannot add or replace its own approver',t=>{
+  const {folder,approve,rows,check}=fixture(t)
+  rows('new',breaking)
+  approve(approved)
+  check()
+  const approved_by='Another reviewer'
+  approve({...approved,approved_by})
+  for (const names of [[approved.approved_by,approved_by],[approved_by]]) {
+    writeFileSync(join(folder,'approvers.json'),JSON.stringify(names,null,2)+'\n')
+    assert.throws(check,/approvers.json/)
+  }
+})
+
+test('only unchanged unstructured rows from the Git base get defaults',t=>{
+  const {root,rows}=fixture(t)
+  const git=(...args)=>execFileSync('git',args,{cwd:root,encoding:'utf8'}).trim()
+  git('init','-q')
+  rows('prior',legacy,example)
+  git('add','scripts/stability/changes')
+  // An isolated test commit needs no local or global Git configuration.
+  const identity={GIT_AUTHOR_NAME:'Test',GIT_AUTHOR_EMAIL:'test@example.invalid',
+    GIT_COMMITTER_NAME:'Test',GIT_COMMITTER_EMAIL:'test@example.invalid'}
+  execFileSync('git',['commit','-qm','prior assessments'],{cwd:root,env:{...process.env,...identity}})
+  const sha=git('rev-parse','HEAD')
+  const check=()=>policy(root,sha)
+  check()
+  rows('prior',legacy,legacy)
+  assert.throws(check,/decision_sections|Protected history/)
+  rows('prior',legacy,example,legacy)
+  assert.throws(check,/decision_sections|Protected history/)
+  rows('prior',legacy,example)
+  rows('compatibility-markdown',legacy)
+  assert.throws(check,/decision_sections/)
+})
+
+function preview(t) {
+  const {root,folder}=fixture(t)
+  for (const dir of ['changes','decisions']) cpSync(new URL(dir,import.meta.url),join(folder,dir),{recursive:true})
+  copyFileSync(new URL('../../lang/DECISIONS.md',import.meta.url),join(root,'lang/DECISIONS.md'))
+  const snapshot=JSON.parse(readFileSync(new URL('baselines/bcf8df0.json',import.meta.url)))
+  const check=()=>policy(root,undefined,probeMinimums(base,snapshot))
+  const edit=(file,change)=>{
+    const path=join(folder,file)
+    const value=JSON.parse(readFileSync(path))
+    change(value)
+    writeFileSync(path,JSON.stringify(value,null,2)+'\n')
+  }
+  check()
+  return {folder,edit,check}
+}
+
+test('adding a history exemption cannot grandfather compatibility-markdown',t=>{
+  const {edit,check}=preview(t)
+  edit('changes/compatibility-markdown.json',([row])=>{
+    delete row.decision_sections
+    delete row.rejects_previously_accepted_programs
+    delete row.changes_runtime_behaviour_of_accepted_programs
+  })
+  assert.throws(check,/decision_sections/)
+  edit('history.json',history=>{history.legacy_sections={'compatibility-markdown.json#1':[]}})
+  assert.throws(check,/history.json/)
+})
+
+test('throwNull still requires the original scheduler row after a coverage edit',t=>{
+  const {edit,check}=preview(t)
+  edit('changes/breaking-preview-3.json',rows=>delete rows[2].supersedes)
+  edit('decisions/thrown-null.json',decision=>delete decision.supersedes)
+  assert.throws(check,/m2-scheduler-defects.json#1 behaviour.throwNull requires at least class E/)
+  edit('history.json',history=>{history.coverage['behaviour.throwNull']=['breaking-preview-3.json#3']})
+  assert.throws(check,/history.json/)
+})
+
+test('a candidate observation cannot replace the old throwNull result',t=>{
+  const {edit,check}=preview(t)
+  edit('history.json',history=>{history.observations.behaviour.throwNull=['rejected','CrkDefect',{causeIsNull:true}]})
+  assert.throws(check,/history.json/)
+})
+
+for (const [index,name,probe] of [
+  [0,'hidden-records',/hiddenLiteral requires at least class D/],
+  [1,'service-keys',/shortA requires at least class D/],
+  [2,'thrown-null',/throwNull requires at least class E/]
+]) {
+  test('the preview requires the '+name+' decision',t=>{
+    const {folder,check}=preview(t)
+    rmSync(join(folder,'decisions',name+'.json'))
+    assert.throws(check,/Missing or linked compatibility record/)
+  })
+  test('the probe catches a downgraded '+name+' correction with both flags false',t=>{
+    const {edit,check}=preview(t)
+    edit('changes/breaking-preview-3.json',rows=>{
+      const row=rows[index]
+      row.class='C'
+      row.rejects_previously_accepted_programs=false
+      row.changes_runtime_behaviour_of_accepted_programs=false
+      delete row.supersedes
+      delete row.decision
+    })
+    assert.throws(check,probe)
+  })
+}
+
+test('unreferenced decisions also require a listed approver',t=>{
+  const {rows,approve,check}=fixture(t)
+  rows('new',example)
+  approve({...approved,approved_by:'Approval pending'})
+  assert.throws(check,/approved_by/)
 })

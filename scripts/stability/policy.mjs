@@ -1,5 +1,5 @@
 import MarkdownIt from 'markdown-it'
-import history from './history.json' with {type:'json'}
+import { createHash } from 'node:crypto'
 import { assessRecord,checkDecision } from '../../lang/feedback/compatibility.mjs'
 import { execFileSync } from 'node:child_process'
 import { lstatSync,readFileSync,readdirSync,realpathSync } from 'node:fs'
@@ -9,10 +9,31 @@ import { isDeepStrictEqual } from 'node:util'
 const records='scripts/stability/changes/'
 const baseline='scripts/stability/baselines/'
 const decisions='scripts/stability/decisions/'
+const approverFile='scripts/stability/approvers.json'
+const historyFile='scripts/stability/history.json'
+const sha256=data=>createHash('sha256').update(data).digest('hex')
+
+// Neither file existed at introduction. Pin both even without a Git base.
+// Subsequent PRs must also leave the base copies untouched (reviewDiff).
+function readApprovers(root) {
+  const seed=['Daniel Groch (architecture owner)']
+  const source=readFileSync(recordPath(root,approverFile),'utf8')
+  if (source!==JSON.stringify(seed,null,2)+'\n') throw Error('Expected seeded '+approverFile)
+  return JSON.parse(source)
+}
+
+export function readHistory(root) {
+  const source=readFileSync(recordPath(root,historyFile))
+  if (sha256(source)!=='8e8ca7ef897508ca825ed89fb536c675cd2ce355bfba5619387d5f9d9602f994')
+    throw Error('Expected pinned '+historyFile)
+  return JSON.parse(source)
+}
+
 export function reviewDiff(added,modified) {
   for (const path of modified) {
     if (path.startsWith(baseline) || path.startsWith(records) || path.startsWith(decisions) ||
-        path==='scripts/stability/history.json' || path==='scripts/stability/Adapter.crk' || path==='scripts/stability/probes.mjs')
+        path===historyFile || path===approverFile ||
+        path==='scripts/stability/Adapter.crk' || path==='scripts/stability/probes.mjs')
       throw Error('Protected history changed: '+path)
   }
   const surfaces=[...added,...modified].filter(p=>/^(lang\/|site\/|package\.json$|docs\/|AGENTS.md$)/.test(p))
@@ -67,10 +88,21 @@ function ledgerEntries(source) {
   return entries
 }
 
-function checkApproval(root,id,row,section) {
+function readDecisions(root) {
+  const approvers=readApprovers(root)
+  const approvals=new Map()
+  if (lstatSync(resolve(root,decisions),{throwIfNoEntry:false})) {
+    for (const file of recordFiles(root,decisions))
+      approvals.set(file,checkDecision(readRecord(root,decisions,file),approvers))
+  }
+  return approvals
+}
+
+function checkApproval(approvals,id,row,section) {
   if (!row.decision) throw Error(id+' requires an approved compatibility decision')
   const file=row.decision+'.json'
-  const approval=checkDecision(readRecord(root,decisions,file))
+  const approval=approvals.get(file)
+  if (!approval) throw Error('Missing or linked compatibility record '+decisions+file)
   if (!isDeepStrictEqual(approval.supersedes?.toSorted(),row.supersedes?.toSorted()))
     throw Error(id+' supersedes list does not match decision '+row.decision)
   const entry=section(approval.section)
@@ -79,7 +111,42 @@ function checkApproval(root,id,row,section) {
     throw Error(id+' does not match decision '+row.decision)
 }
 
-function reviewFiles(files,root,probes=[]) {
+// These four citations preserve the old ledger checks. They grant no exemptions.
+const citations=new Map([
+  ['m1-qualifier-binding.json#1',52],['m1-shared-names.json#1',53],
+  ['m1-prelude-and-export-signatures.json#1',54],['m1-record-privacy-and-export-heads.json#1',56]
+])
+
+function unstructuredRows(files) {
+  const rows=new Map()
+  for (const [file,values] of files) {
+    if (!Array.isArray(values) || !values.length) throw Error('Expected compatibility assessments in '+file)
+    for (const [i,row] of values.entries()) {
+      if (row && typeof row==='object' && !('decision_sections' in row) &&
+          !('rejects_previously_accepted_programs' in row) && !('changes_runtime_behaviour_of_accepted_programs' in row))
+        rows.set(file+'#'+(i+1),row)
+    }
+  }
+  return rows
+}
+
+function legacyRows(root,base,files) {
+  if (base===undefined) {
+    // Archives have no Git history. Verify the entire set of [id, row] pairs
+    // from fc34e15 in filename/row order before granting any defaults.
+    const rows=unstructuredRows(files)
+    if (rows.size && sha256(JSON.stringify([...rows]))!=='6825eafc9ae2d15b8c8bbb25438c6bce96063226231fd508665d14e0e8a96a5f')
+      throw Error('Missing compatibility.decision_sections outside the frozen assessments')
+    return rows
+  }
+  const git=(...args)=>execFileSync('git',args,{cwd:root,encoding:'utf8'})
+  const paths=git('ls-tree','-z','--name-only',base,'--',records).split('\0')
+  return unstructuredRows(paths.filter(path=>path.endsWith('.json')).map(path=>
+    [path.slice(records.length),JSON.parse(git('show',base+':'+path))]))
+}
+
+function reviewFiles(files,root,{legacy=new Map(),probes=[],coverage={}}={}) {
+  const approvals=readDecisions(root)
   const all=new Map(),corrections=new Map()
   const ledger=ledgerEntries(readFileSync(recordPath(root,'lang/DECISIONS.md'),'utf8'))
   function section(number) {
@@ -92,9 +159,9 @@ function reviewFiles(files,root,probes=[]) {
     if (!Array.isArray(rows) || !rows.length) throw Error('Expected compatibility assessments in '+file)
     for (const [index,value] of rows.entries()) {
       const id=file+'#'+(index+1)
-      const legacy=history.legacy_sections[id]
-      const row=assessRecord(legacy ? {
-        decision_sections:legacy,rejects_previously_accepted_programs:false,
+      const row=assessRecord(legacy.has(id) && isDeepStrictEqual(legacy.get(id),value) ? {
+        decision_sections:citations.has(id) ? [citations.get(id)] : [],
+        rejects_previously_accepted_programs:false,
         changes_runtime_behaviour_of_accepted_programs:false,...value
       } : value)
       all.set(id,row)
@@ -103,7 +170,7 @@ function reviewFiles(files,root,probes=[]) {
         if (row.decision || row.supersedes) throw Error(id+' needs a D or E correction')
         continue
       }
-      checkApproval(root,id,row,section)
+      checkApproval(approvals,id,row,section)
       for (const prior of row.supersedes??[]) {
         if (prior.startsWith(file+'#') && !all.has(prior)) throw Error(id+' cannot supersede '+prior)
         if (corrections.has(prior)) throw Error('Already superseded: '+prior)
@@ -126,7 +193,7 @@ function reviewFiles(files,root,probes=[]) {
     else if (row.rejects_previously_accepted_programs) requireClass(id,'D','rejection')
   }
   for (const {probe,minimum} of probes) {
-    const targets=history.coverage[probe]
+    const targets=coverage[probe]
     if (!targets?.length) throw Error(probe+' requires class '+minimum+' coverage')
     for (const id of targets) requireClass(id,minimum,probe)
   }
@@ -137,16 +204,16 @@ export function reviewRecords(rows,root=process.cwd(),file='assessment.json') {
 }
 
 export function policy(root,base,probes=[]) {
-  if (base) {
+  const {coverage}=readHistory(root)
+  if (base!==undefined) {
     if (!/^[a-f0-9]{40}$/.test(base)) throw Error('Expected full base commit')
     const paths=filter=>execFileSync('git',['diff','--no-renames','--name-only','-z','--diff-filter='+filter,base,'HEAD','--'],
       {cwd:root,encoding:'utf8'}).split('\0').filter(Boolean)
     reviewDiff(paths('A'),paths('a'))
   }
-  // Check even decisions that no assessment references yet.
-  if (lstatSync(resolve(root,decisions),{throwIfNoEntry:false})) recordFiles(root,decisions)
   const files=recordFiles(root,records)
   if (!files.length) throw Error('Missing compatibility assessments')
-  reviewFiles(files.map(file=>[file,readRecord(root,records,file)]),root,probes)
+  const assessments=files.map(file=>[file,readRecord(root,records,file)])
+  reviewFiles(assessments,root,{legacy:legacyRows(root,base,assessments),probes,coverage})
   return files
 }

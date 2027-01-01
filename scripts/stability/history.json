@@ -44,47 +44,5 @@
     "behaviour.throwNull": [
       "m2-scheduler-defects.json#1"
     ]
-  },
-  "legacy_sections": {
-    "conformance-clean-results.json#1": [],
-    "conformance-exact-outcomes.json#1": [],
-    "conformance-pending-status.json#1": [],
-    "conformance-process-result.json#1": [],
-    "conformance-structured-diagnostics.json#1": [],
-    "cycle-01.json#1": [],
-    "cycle-01.json#2": [],
-    "cycle-01.json#3": [],
-    "homepage.json#1": [],
-    "m0-baseline.json#1": [],
-    "m1-arch-linked-dependencies.json#1": [],
-    "m1-conformance-outcomes.json#1": [],
-    "m1-import-owners-and-resolved-types.json#1": [],
-    "m1-import-owners-and-resolved-types.json#2": [],
-    "m1-module-resolution.json#1": [],
-    "m1-nested-modules.json#1": [],
-    "m1-prelude-and-export-signatures.json#1": [
-      54
-    ],
-    "m1-prelude-and-export-signatures.json#2": [],
-    "m1-qualifier-binding.json#1": [
-      52
-    ],
-    "m1-record-privacy-and-export-heads.json#1": [
-      56
-    ],
-    "m1-record-privacy-and-export-heads.json#2": [],
-    "m1-shared-names.json#1": [
-      53
-    ],
-    "m1-shared-names.json#2": [],
-    "m1-supply-keys.json#1": [],
-    "m1-visibility-and-dependencies.json#1": [],
-    "m2-conformance-messages.json#1": [],
-    "m2-scheduler-defects.json#1": [],
-    "m2-table-ownership.json#1": [],
-    "m2-table-ownership.json#2": [],
-    "m3-todo-proof.json#1": [],
-    "preview-3.json#1": [],
-    "preview-3.json#2": []
   }
 }

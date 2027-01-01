@@ -48,15 +48,12 @@ const decisionFields={
   affected_consumers:text,deprecation:text,migration:text,verification:text,rollback:text,
   approved_by:text,approved_at:text
 }
-export function checkDecision(value) {
+export function checkDecision(value,approvers) {
   const schema=object({...decisionFields,isolation:text,supersedes:list(reference)},
     value?.class==='E' ? [...Object.keys(decisionFields),'isolation'] : Object.keys(decisionFields))
   nonempty(validate(schema,value,'decision'))
   if (value.supersedes && !value.supersedes.length) throw Error('Empty decision.supersedes')
-  const name=value.approved_by.normalize('NFKC').trim().toLowerCase()
-    .replace(/[\s\p{P}\p{Default_Ignorable_Code_Point}]+/gu,'')
-  if (['','notapproved','notyetapproved','tbd','tobedetermined','none','na','pending','pendingapproval','unapproved','todo'].includes(name))
-    throw Error('Invalid decision.approved_by')
+  if (!approvers.includes(value.approved_by)) throw Error('Invalid decision.approved_by')
   // Date.parse normalizes days past the end of a month. Check the local date
   // separately so an offset crossing midnight cannot affect this comparison.
   const date=value.approved_at.slice(0,10)

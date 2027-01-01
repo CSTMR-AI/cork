@@ -7,7 +7,6 @@ import { pathToFileURL } from 'node:url'
 import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
 import { isDeepStrictEqual } from 'node:util'
-import history from './history.json' with {type:'json'}
 import { previewProbes } from './probes.mjs'
 
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex')
@@ -98,11 +97,11 @@ export function compare(base,current) {
 
 // A failed check or startup rejects a program. Once started, even a rejected
 // Promise is a runtime outcome. Keep this separate from exact contract checks.
-export function probeMinimums(base,current) {
+export function probeMinimums(base,current,history) {
   const extra=Object.values(history.pins).includes(base.compiler) ? history.observations : {}
   const changes=[]
   for (const surface of ['diagnostics','behaviour']) {
-    const expected={...extra[surface],...base.contracts[surface]}
+    const expected={...base.contracts[surface],...extra[surface]}
     for (const [key,before] of Object.entries(expected)) {
       const probe=surface+'.'+key
       const after=current.contracts[surface][key]
