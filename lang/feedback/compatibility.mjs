@@ -10,7 +10,7 @@ export const assessment=object({
 
 function nonempty(value) {
   for (const [key,field] of Object.entries(value)) {
-    if (typeof field==='string' && !/[^\s\p{C}\p{M}\p{Default_Ignorable_Code_Point}]/u.test(field))
+    if (typeof field==='string' && !/[^\s\u2800\p{C}\p{M}\p{Default_Ignorable_Code_Point}]/u.test(field))
       throw Error('Empty compatibility field '+key)
   }
   return value

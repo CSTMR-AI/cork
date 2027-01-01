@@ -1,0 +1,10 @@
+[
+  {
+    "class": "B",
+    "impact": "Read formatted declarations and numbered references in the offline compatibility gate. Compiler behaviour, pins and decision fields stay unchanged.",
+    "evidence": "A heading in a fenced example could hide a later breaking declaration. The gate now checks the whole entry and accepts ordinary abbreviations in compatible assessments.",
+    "migration": "Install the pinned development tools before running the gate. Cite each ledger entry by number and record the highest applicable change class.",
+    "rollback": "Keep all assessments and decisions. Use the previous checkout for comparison and review formatted declarations and references manually.",
+    "regression": "scripts/stability/policy.test.mjs"
+  }
+]

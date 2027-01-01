@@ -39,15 +39,17 @@ Use the highest applicable class for each change. For mixed work, record each de
 
 For D and E, a passing gate permits review on the breaking preview path only. It does not certify a compatible upgrade or authorize publication.
 
-1. Add a numbered entry to `lang/DECISIONS.md` declaring the class, for example `(class D)`. Link the decision file from that entry. Reference the entry as `lang/DECISIONS.md §56` or `decision 56` in the assessment. The gate reads the whole numbered entry, including subheadings. It follows numbered Markdown fragments and checks every entry in lists and inclusive ranges such as `decisions 55 and 61` or `lang/DECISIONS.md §§55–61`.
+1. Add a numbered entry to `lang/DECISIONS.md` declaring the class, for example `(class D)`. Link the decision file from that entry. Reference the entry as `lang/DECISIONS.md §56` or `decision 56` in the assessment. A subsection such as `decision 56.3` refers to the whole numbered entry, including subheadings and code examples. Only a numbered top-level heading starts another entry. The gate follows numbered Markdown fragments and checks every entry in lists and inclusive ranges such as `decisions 55 and 61` or `lang/DECISIONS.md §§55–61`. Use a number for each explicit ledger reference. An unresolved section or range blocks review. A lone `§` can refer to the specification when the ledger is unnamed.
 2. For each D or E assessment, set `decision` to a lowercase file stem in `scripts/stability/decisions/`. Use letters, digits and hyphens. The separate JSON file must name the same `class`, the exact `assessment` as `file.json#1` (rows start at 1) and the numbered `section`. Include `affected_consumers`, `deprecation`, `migration` with before and after code, `verification`, `rollback`, `approved_by` and `approved_at` with a time zone. Class E also requires `isolation`. Reviewers verify the authority, scope and substance of approval.
 3. Correct an understatement by adding a higher D or E row. Keep the originals. Put the same set of prior row references in a `supersedes` array on both the correction and its decision. For example, the host defect decision covers only `m2-scheduler-defects.json#1`. Omit the array on both sides for a new change. The gate rejects duplicate or missing targets and forward references within a file. Reviewers must check that every named row concerns the approved change.
 
-Keep the assessment and decision files and their directories in the repository as ordinary files and directories. The gate rejects symbolic links. It checks all assessment prose and linked entries for explicit classes, ignoring negations such as “not class D”. Prose checks cannot identify unmentioned breaks. Exercise the before and after cases independently.
+Keep the assessment and decision files and their directories in the repository as ordinary files and directories. The gate rejects symbolic links. It reads class declarations in all assessment prose and linked entries, including link labels and lists. A qualification about pinned builds does not cancel a declaration. Negations such as “not class D” do not raise the class. Prose checks cannot identify unmentioned breaks. Exercise the before and after cases independently.
 
 The breaking `0.2.0-preview.3` line separates these decisions from the `0.1.0-preview.3` pin. See the [hidden record](../scripts/stability/decisions/hidden-records.json), [service key](../scripts/stability/decisions/service-keys.json) and [host defect](../scripts/stability/decisions/thrown-null.json) decisions and the [upgrade guide](migration.md#upgrade-to-020-preview3).
 
 ## Executable gates
+
+Install the pinned development tools once with `npm ci --ignore-scripts`. The offline gate uses the same Markdown parser as the documentation site.
 
 ~~~sh
 npm run test:compat

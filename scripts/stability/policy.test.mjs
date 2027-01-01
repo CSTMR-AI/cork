@@ -178,7 +178,86 @@ test('negations, unrelated words and separate sentences do not raise the class',
   }
 })
 
+for (const impact of [
+  'Class E (does not apply to pinned builds). This changes the result of integer division.',
+  'Class E does not apply to pinned builds.',
+  'This change is reclassified as E.', 'Reclassification is now E.',
+  'Class: [E](../../../docs/stability.md#change-classes).',
+  'Class E (does not apply).', 'Class: ![E][ref]', 'Class C\n- E.',
+  'Class: ![**E**](badge.svg).', 'Class: [`E`][level].\n\n[level]: docs/stability.md',
+  '[**Class**](guide) ([E](guide)).', 'Classes C through E.', 'Class C nor E.'
+]) test('read the affirmative class in '+impact,()=>{
+  assert.throws(()=>reviewRecords([{...example,impact}]),/declares class E/)
+})
+
+for (const impact of ['Class C, e.g. a compiler optimization.', 'Class C, i.e. a compatible change.',
+  'Class C, with D as a type parameter.', 'No reclassification as E.', 'not reclassified as E']) {
+  test('allow ordinary prose: '+impact,()=>reviewRecords([{...example,impact}]))
+}
+
+for (const impact of ['Class D & E.', 'Class D - E.', 'Class D; E.', 'Class D to E.',
+  'Class D E.', 'Class D, E.', 'Class D — E.', 'Class D, & E.']) {
+  test('a correction needs approval for every declared class: '+impact,t=>{
+    const {rows,approve,check}=fixture(t)
+    rows('old',example)
+    rows('new',{...correction,impact})
+    approve({...approved,supersedes:correction.supersedes})
+    assert.throws(check,/new.json#1 declares class E/)
+  })
+}
+
+test('an approved correction cannot hide a second class in a subheading',t=>{
+  const {rows,approve,check,ledger}=fixture(t)
+  rows('old',example)
+  rows('new',correction)
+  approve({...approved,supersedes:correction.supersedes})
+  ledger('## 56. Change\n### Impact (class D & E)\n[approval](../scripts/stability/decisions/change.json)')
+  assert.throws(check,/new.json#1 declares class E in §56/)
+})
+
+for (const reference of ['decision 56.3', 'lang/DECISIONS.md §56.3', 'decisions 55 and 56.3',
+  '[impact](lang/DECISIONS.md#56.3)', '[decision 56.3](details)']) {
+  test('read the entire parent entry for '+reference,t=>{
+    const {rows,check,ledger}=fixture(t)
+    ledger('## 55. Earlier\nUnchanged\n## 56. Change\n### Impact (class E)')
+    rows('old',{...example,impact:'See '+reference+'.'})
+    assert.throws(check,/declares class E in §56/)
+  })
+}
+
+for (const body of ['~~~md\n## Example\n~~~', '```md\n## Example\n```',
+  '~~~~ other info\n~~~\n## 63. Example\n~~~~~', '    ## 63. Example']) {
+  test('code cannot end a decision: '+JSON.stringify(body),t=>{
+    const {rows,check,ledger}=fixture(t)
+    ledger('## 62. Integer division\n\n'+body+'\n\nClass E. Division now rounds to nearest.')
+    rows('old',{...example,impact:'See lang/DECISIONS.md §62.'})
+    assert.throws(check,/declares class E in §62/)
+  })
+}
+
+test('read declarations inside fences without treating examples as duplicate entries',t=>{
+  const {rows,check,ledger}=fixture(t)
+  ledger('## 62. Integer division\n~~~md\n## 62. Example\nClass: [E](guide)\n~~~')
+  rows('old',{...example,impact:'See decision 62.'})
+  assert.throws(check,/declares class E in §62/)
+})
+
+for (const impact of ['See decision 55 and lang/DECISIONS.md#unknown.',
+  'See lang/DECISIONS.md section 55 and section unknown.', 'See lang/DECISIONS.md §§55–unknown.',
+  'See [earlier](lang/DECISIONS.md#55) and [more](lang/DECISIONS.md#unknown).']) {
+  test('reject an unresolved ledger reference even after a valid one: '+impact,t=>{
+    const {rows,check}=fixture(t)
+    rows('old',{...example,impact})
+    assert.throws(check,/Expected numbered/)
+  })
+}
+
 for (const reference of ['lang/DECISIONS.md §§55, 61','lang/DECISIONS.md §§55 and 61',
+  'lang/DECISIONS.md section 55 and section 61','lang/DECISIONS.md §§55, 57, & 61',
+  'lang/DECISIONS.md §§55; 61','lang/DECISIONS.md sections 55 through section 62',
+  'decisions 55 through decision 62', '[earlier](lang/DECISIONS.md#55-earlier) and 61',
+  '[decision 55](lang/DECISIONS.md#61-later)', '[decision 61](lang/DECISIONS.md#55-earlier)',
+  '[start](lang/DECISIONS.md#55-earlier)–[end](lang/DECISIONS.md#62-later)',
   'lang/DECISIONS.md §§55–61','decisions 55 and 61','decisions 55, 56, and 61',
   '§§55–62 of lang/DECISIONS.md','decisions 55-62','§§55, 61','§§55 and 61','§§55–61']) {
   test('check every decision in '+reference,t=>{
@@ -189,11 +268,30 @@ for (const reference of ['lang/DECISIONS.md §§55, 61','lang/DECISIONS.md §§5
   })
 }
 
+test('a named ledger fragment can identify a compatible decision',t=>{
+  const {rows,check}=fixture(t)
+  for (const impact of ['See lang/DECISIONS.md#55-earlier.',
+    'See [lang/DECISIONS.md](lang/DECISIONS.md#55-earlier).','See [§55](lang/DECISIONS.md).']) {
+    rows('old',{...example,impact})
+    check()
+  }
+})
+
+test('an example link inside a fence cannot establish approval',t=>{
+  const {rows,check,approve,ledger}=fixture(t)
+  rows('new',{...example,class:'D',decision:'change'})
+  approve(approved)
+  ledger('## 56. Change (class D)\n~~~md\n[approval](../scripts/stability/decisions/change.json)\n~~~')
+  assert.throws(check,/does not match decision/)
+})
+
 test('do not skip missing sections inside a range',t=>{
   const {ledger,rows,check}=fixture(t)
   ledger('## 55. Earlier\nUnchanged\n## 57. Later\nUnchanged')
-  rows('old',{...example,impact:'See decisions 55–57.'})
-  assert.throws(check,/Missing .*§56/)
+  for (const impact of ['See decisions 55–57.', 'See decisions 55–9007199254740991.']) {
+    rows('old',{...example,impact})
+    assert.throws(check,/Missing .*§56/)
+  }
 })
 
 test('the host defect correction cannot cover a later integer division change',t=>{
@@ -244,7 +342,7 @@ for (const path of ['decisions','changes','decisions/change.json','changes/new.j
   })
 }
 
-for (const bad of [{approved_by:'\u200b'},{approved_at:'2027-02-29T18:44+11:00'}]) {
+for (const bad of [{approved_by:'\u200b'},{approved_by:'\u2800'},{approved_at:'2027-02-29T18:44+11:00'}]) {
   test('reject invalid '+Object.keys(bad)[0],t=>{
     const {rows,approve,check}=fixture(t)
     rows('new',{...example,class:'D',decision:'change'})

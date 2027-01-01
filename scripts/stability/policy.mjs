@@ -1,3 +1,4 @@
+import { assessmentProse,ledgerEntries } from './prose.mjs'
 import { assess,checkDecision } from '../../lang/feedback/compatibility.mjs'
 import { execFileSync } from 'node:child_process'
 import { lstatSync,readFileSync,readdirSync,realpathSync } from 'node:fs'
@@ -43,75 +44,6 @@ function recordFiles(root,dir) {
   return files.sort()
 }
 
-// Keep subsections (including §56's migration decision) with their numbered heading.
-function readLedger(root) {
-  const entries=new Map()
-  const source=readFileSync(recordPath(root,'lang/DECISIONS.md'),'utf8')
-  for (const part of source.split(/^##\s+/m)) {
-    const number=Number(part.match(/^(\d+)\./)?.[1])
-    if (!number) continue
-    if (entries.has(number)) throw Error('Duplicate decision §'+number)
-    entries.set(number,part)
-  }
-  return entries
-}
-
-// Yield as we go so even a very large range stops at the first missing entry.
-function* linkedSections(text) {
-  const plain=text.replace(/[*_`]/g,'')
-  const ledger=/\bdecisions\.md\b/i.test(plain)
-  const refs=/\bdecisions?(?:\.md)?\b|§+/gi
-  const first=/[\s#§:,-]*(?:sections?\s+)?(\d+)\b(?!\.\d)/iy
-  const next=/\s*(,\s*(?:and\b|or\b)?|and\b|or\b|&|[-–—]|to\b|through\b)\s*[§#]*\s*(\d+)\b(?!\.\d)/iy
-  let found=false
-  for (let match; (match=refs.exec(plain));) {
-    // A standalone § may refer to the specification unless the ledger is named.
-    if (!ledger && match[0]==='§') continue
-    first.lastIndex=refs.lastIndex
-    const start=first.exec(plain)
-    if (!start) continue
-    found=true
-    let number=Number(start[1])
-    yield number
-    refs.lastIndex=next.lastIndex=first.lastIndex
-    for (let item; (item=next.exec(plain));) {
-      refs.lastIndex=next.lastIndex
-      const end=Number(item[2])
-      if (/^(?:[-–—]|to|through)$/i.test(item[1])) {
-        if (!Number.isSafeInteger(end) || end<number) throw Error('Invalid decision range §'+number+'–'+end)
-        while (number<end) yield ++number
-      } else {
-        number=end
-        yield number
-      }
-    }
-  }
-  if (ledger && !found) throw Error('Expected numbered lang/DECISIONS.md reference')
-}
-
-// Recognize affirmative class labels in both assessments and ledger entries.
-// Keep the words between a label and its value bounded to declaration grammar.
-function declarations(text) {
-  const plain=text.replace(/[*_`"'“”‘’]/g,'').replace(/[()\s]+/g,' ')
-  const levels=new Set()
-  const labels=/\b(?:class(?:es|ification)?|classified as)\b[ :=–—-]+(?:(?:is|are|was|becomes|now|currently|explicitly|as)\b[ :=–—-]+)*(?:an? )?([A-E])\b/gi
-  const next=/ *(?:, *(?:(?:and|or)\b)?|(?:\/|and\b|or\b|nor\b) *(?:class )?) *([A-E])\b/iy
-  for (let match; (match=labels.exec(plain));) {
-    const values=[match[1]]
-    next.lastIndex=labels.lastIndex
-    for (let item; (item=next.exec(plain));) {
-      values.push(item[1])
-      labels.lastIndex=next.lastIndex
-    }
-    const prefix=plain.slice(0,match.index)
-    const suffix=plain.slice(labels.lastIndex)
-    if (/\b(?:not|no|neither|nor|isnt|without) (?:classified as )?(?:an? )?$/i.test(prefix) ||
-        /^ (?:does not apply|is not applicable)\b/i.test(suffix)) continue
-    for (const value of values) levels.add(value.toUpperCase())
-  }
-  return levels
-}
-
 function approvalFor(root,id,row,section) {
   if (!row.decision) throw Error(id+' requires an approved compatibility decision')
   const file=row.decision+'.json'
@@ -120,7 +52,7 @@ function approvalFor(root,id,row,section) {
     throw Error(id+' supersedes list does not match decision '+row.decision)
   const entry=section(approval.section)
   if (approval.class!==row.class || approval.assessment!==id ||
-      !declarations(entry).has(row.class) || !entry.includes('](../'+decisions+file+')'))
+      !entry.levels.has(row.class) || !entry.links.has('../'+decisions+file))
     throw Error(id+' does not match decision '+row.decision)
   return approval
 }
@@ -129,7 +61,7 @@ function reviewFiles(files,root) {
   const all=new Map(),corrections=new Map(),approvals=new Map()
   let ledger
   function section(number) {
-    ledger??=readLedger(root)
+    ledger??=ledgerEntries(readFileSync(recordPath(root,'lang/DECISIONS.md'),'utf8'))
     if (!ledger.has(number)) throw Error('Missing lang/DECISIONS.md §'+number)
     return ledger.get(number)
   }
@@ -158,16 +90,17 @@ function reviewFiles(files,root) {
   }
   for (const [id,row] of all) {
     const approval=approvals.get(corrections.get(id)??id)
-    const check=(text,number)=>{
-      for (const level of declarations(text)) {
+    const check=({levels},number)=>{
+      for (const level of levels) {
         if (level>row.class && !(approval?.class===level && (!number || approval.section===number)))
           throw Error(id+' declares class '+level+(number?' in §'+number:'')+' but is labelled '+row.class)
       }
     }
     for (const [key,text] of Object.entries(row)) {
       if (['decision','supersedes','class'].includes(key)) continue
-      check(text)
-      for (const number of linkedSections(text)) check(section(number),number)
+      const prose=assessmentProse(text)
+      check(prose)
+      for (const number of prose.sections) check(section(number),number)
     }
     const own=approvals.get(id)
     if (own) check(section(own.section),own.section)
