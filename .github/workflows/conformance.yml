@@ -40,3 +40,8 @@ jobs:
 
       - name: Run full non-browser tests
         run: npm test
+
+      - name: Check the built site and its browser interactions
+        run: |
+          node --test --test-isolation=none site/test.mjs
+          CHROMIUM="$(command -v google-chrome || command -v chromium)" npm run test:browser
