@@ -97,7 +97,7 @@ Deep law checking and roundtrip comparison can overflow the stack, and
 branching recursive evidence can grow exponentially. These also occur on
 develop and are outside the pass count. The two diagnostic differences for
 `Lookup(Maybe(Errors(Bad)))` and polymorphic recursion through `loop`
-remain deferred to M5.
+are covered by the M5 checks below.
 
 ## Round 10 wide recursive types
 
@@ -121,3 +121,18 @@ Both `test:conformance` and `test:all` run it. The check covers all checker
 modules and the other M4 passes listed in `scripts/call-spreads.test.mjs`.
 It permits each documented fixed-size call once. Pass larger arrays as
 values or use `appendAll` to preserve order without hitting the argument limit.
+
+## M5 diagnostic precision (issue #49)
+
+The same cumulative command runs the original 100 tests and three more.
+Both reproductions remain rejected. The develop differential counts above
+are unchanged.
+
+| Reproduction | Before (4640f0c) | After |
+| --- | --- | --- |
+| Demanded Lookup over Maybe of a concrete error union | Missing | Denied |
+| Recursive push of x and Box(x), switching left and right | Denied | Missing on left |
+| Three-operation cycle with two wrappers per step | Denied | Missing on left |
+
+The recursive controls also check a reachable read, and the first two
+tests check that replacing the read with a pure operation still succeeds.
