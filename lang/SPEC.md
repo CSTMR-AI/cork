@@ -280,13 +280,17 @@ The checker requires equations and match arms to cover every input. It considers
 
 A named module occupies one file whose stem is the module name with the same letter case, so `Shopping` lives in `Shopping.crk`. The header comes first, followed by imports. A standalone file without a header forms a private module called Main. Module names are unique within a build.
 
+A module may contain private or exported inner modules. An inner module header is indented inside its parent and its body ends with `end`; a top-level `end` is optional. `module Billing export (Refunds)` may contain `module Refunds export (total) ... end`, and other files address it as `Billing.Refunds`. An inner module is public only when its parent lists it in the header. A parent may re-export an inner module name.
+
+The header group may include `uses A, B.C` to declare allowed dependencies. When a module has at least one `uses`, every `import` must name a declared dependency, and a dependency may be imported only behind a qualifier. Privacy and cycle checks apply to `uses` exactly as they apply to imports. Nested modules are not flattened into their parent's declarations.
+
 The compiler looks for an imported module in the directory of the importing file, then in each directory given by `--path`, in order. The CLI then searches the project source directory and manifest `paths` in order, followed by the bundled library. A command on a single source file takes its project paths from the nearest enclosing `crk.json`. It follows the imports of the entry without requiring other project files to check. A dependency is a directory of source files added the same way.
 
 The run command calls a nullary `main` in the selected file. Its result type must have Show (§4.3). A named module must export this entry point.
 
 **Visibility**
 
-Exports are explicit. An import makes every public name of a module available behind its qualifier, as in `Shopping.total(cart)`, the type `Shopping.Money` and the clause `needs Orders.Payments`. An import with a list also brings the listed names into scope unqualified. `import Shopping` alone gives qualified access only. The checker rejects import cycles.
+Exports are explicit. An import makes every public name of a module available behind its qualifier, as in `Shopping.total(cart)`, the type `Shopping.Money` and the clause `needs Orders.Payments`. An import with a list also brings the listed names into scope unqualified. `import Shopping` alone gives qualified access only. The checker rejects import cycles, including cycles through nested module names such as `Billing.Refunds`.
 
 Types, values (including constructors), services and modules have separate namespaces. A module and a service in scope may not share a spelling, because both qualify a name with a dot.
 
@@ -1176,6 +1180,7 @@ One-shot commands offer `--json` with revision, locations, diagnostic codes, exp
 | `cork build --check` | compare managed project outputs without writing files |
 | `cork learn [TOPIC]`, `cork examples [TERM]` | read the guide and search numbered examples |
 | `cork explore [DIR]` | inspect modules, services, imports, exports and declared checks |
+| `cork arch diff --base REF [DIR]` | compare modules, exports and dependencies with a git ref |
 | `cork check --suggest` | check without loading foreign code and explain common repairs |
 | `cork format`, `cork build`, `cork run FILE` | format, compile, execute main() and print its result with `show` |
 | `cork verify` | check affected definitions, laws and ordinary tests |
@@ -1194,6 +1199,8 @@ One-shot commands offer `--json` with revision, locations, diagnostic codes, exp
 | `cork watch`, `cork lsp` | repeat project checks on save or serve editor requests over stdio |
 
 `cork build`, `cork run` and `cork verify` accept `--path DIR` for module lookup (§3.2) and `--max-frames N` (§9.1). `cork build` accepts `--out DIR`. When `main` ends in a typed failure, `cork run` prints the error with `show` on the error stream and exits with status 1. A defect or startup failure exits with status 2.
+
+`cork check` on a project emits a non-fatal warning when a module reaches high fan-in: eight or more distinct importers, or five or more for a short name in `Common`, `Shared`, `Core` or `Utils`. The warning names the module and the exit status stays zero.
 
 For `map(cart.items, ?calculate)` expected to produce List(Int), suggest the pure `cost : Item -> Int` in Sample 2 with its definition location.
 

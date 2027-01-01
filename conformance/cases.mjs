@@ -75,7 +75,7 @@ read = hidden
   {
     id: 'm1-nested-modules',
     milestone: 'M1',
-    expected: 'fail',
+    expected: 'pass',
     description: 'Nested module syntax inside a module file parses and checks.',
     execute(ctx) {
       ctx.writeFiles({
@@ -95,7 +95,7 @@ end
   {
     id: 'm1-private-internals',
     milestone: 'M1',
-    expected: 'fail',
+    expected: 'pass',
     description: 'A private inner module cannot be imported from outside its parent module.',
     execute(ctx) {
       ctx.writeFiles({
@@ -122,7 +122,7 @@ leak = Billing.Internal.rate
   {
     id: 'm1-nested-cycle',
     milestone: 'M1',
-    expected: 'fail',
+    expected: 'pass',
     description: 'A cycle involving nested modules is rejected.',
     execute(ctx) {
       ctx.writeFiles({
@@ -147,7 +147,7 @@ end
   {
     id: 'm1-declared-dependencies',
     milestone: 'M1',
-    expected: 'fail',
+    expected: 'pass',
     description: 'An undeclared cross-module import is rejected when allowed dependencies are declared.',
     execute(ctx) {
       ctx.writeFiles({
@@ -169,7 +169,7 @@ end
   {
     id: 'm1-catchall-warning',
     milestone: 'M1',
-    expected: 'fail',
+    expected: 'pass',
     description: 'A high fan-in catch-all common/shared module emits a warning.',
     execute(ctx) {
       const files = {
@@ -202,7 +202,7 @@ total() = ${values.join(' + ')}
   {
     id: 'm1-arch-diff',
     milestone: 'M1',
-    expected: 'fail',
+    expected: 'pass',
     description: 'cork arch diff produces an architecture diff against a base ref.',
     execute(ctx) {
       ctx.writeFiles({

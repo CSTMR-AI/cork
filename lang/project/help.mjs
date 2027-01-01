@@ -50,6 +50,10 @@ define('find','Search library operations by task and get runnable tests','WORDS'
     '--limit N':'Return 1 to 50 matches, default 5.',
     '--offset N':'Skip this many matches, default 0.'
   })
+define('arch','Compare architecture snapshots','diff --base REF [DIR]',
+  ['arch diff --base main~1','arch diff --base HEAD src'],
+  {'--base REF':'Compare against this git ref.'},
+  ['Compares modules, exports and dependencies between the working tree and the base ref.'])
 define('explore','Map imports, exports, services and declared checks','[FILE | DIR]',['explore --json'],paths)
 define('context','Get focused source, types, callers, checks and edit paths','[NAME] [FILE | DIR]',
   ['context Main.twice --max-bytes 4096','context Text.words --library'],{

@@ -1,0 +1,191 @@
+import { spawnSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
+import { relative, sep } from 'node:path'
+import { parse } from '../checker/parser.mjs'
+import { project } from './project.mjs'
+
+const catchAllNames = new Set(['Common','Shared','Core','Utils'])
+const compare = (a,b) => a < b ? -1 : a > b ? 1 : 0
+const gitPath = path => path.split(sep).join('/')
+
+function git(root,args) {
+  return spawnSync('git',['-C',root,...args],{encoding:'utf8'})
+}
+
+function unique(values) {
+  return [...new Set(values)].sort(compare)
+}
+
+// Parse-only architecture snapshot. No typecheck and no adapter loading.
+export function extract(files = {}) {
+  const modules = []
+  function add(parent, header, items, file) {
+    const name = parent ? parent.name + '.' + header.id : header?.id || 'Main'
+    const record = {
+      name,
+      file,
+      visible: parent ? parent.visible && !!header && parent.exports.includes(header.id) : true,
+      parent: parent?.name || null,
+      exports: header?.entries?.map(entry => entry.id) || [],
+      dependencies: [],
+    }
+    modules.push(record)
+    for (const decl of items || []) {
+      if (decl.kind === 'module') add(record,decl,decl.items,file)
+      else if (decl.kind === 'import') record.dependencies.push(decl.id)
+      else if (decl.kind === 'uses') record.dependencies.push(...(decl.ids || []))
+    }
+    record.dependencies = unique(record.dependencies)
+    record.exports = unique(record.exports)
+    return record
+  }
+  for (const [file,text] of Object.entries(files)) {
+    if (text == null) continue
+    const items = parse(text)
+    const header = items[0]?.kind === 'module' ? items[0] : null
+    add(null,header,header ? items.slice(1) : items,file)
+  }
+  modules.sort((a,b) => compare(a.name,b.name))
+  return {modules}
+}
+
+function section(modules) {
+  const added = [], removed = [], changed = []
+  for (const module of modules) {
+    if (module.kind === 'added') added.push(module.name)
+    else if (module.kind === 'removed') removed.push(module.name)
+    else if (module.kind === 'changed') changed.push(module.name)
+  }
+  return {added,removed,changed}
+}
+
+export function diff(baseModules,currentModules) {
+  const base = new Map(baseModules.map(m=>[m.name,m]))
+  const current = new Map(currentModules.map(m=>[m.name,m]))
+  const modules = []
+  for (const [name,module] of current) if (!base.has(name)) modules.push({...module,kind:'added'})
+  for (const [name,module] of base) if (!current.has(name)) modules.push({...module,kind:'removed'})
+  const exports = {added:[],removed:[]}
+  const dependencies = {added:[],removed:[]}
+  for (const [name,module] of current) {
+    const before = base.get(name)
+    if (!before) continue
+    const moduleExports = {added:[],removed:[]}
+    const moduleDependencies = {added:[],removed:[]}
+    const beforeExports = new Set(before.exports)
+    const afterExports = new Set(module.exports)
+    for (const id of module.exports) if (!beforeExports.has(id)) moduleExports.added.push(name+'.'+id)
+    for (const id of before.exports) if (!afterExports.has(id)) moduleExports.removed.push(name+'.'+id)
+    const beforeDependencies = new Set(before.dependencies)
+    const afterDependencies = new Set(module.dependencies)
+    for (const dep of module.dependencies) if (!beforeDependencies.has(dep)) moduleDependencies.added.push(name+' -> '+dep)
+    for (const dep of before.dependencies) if (!afterDependencies.has(dep)) moduleDependencies.removed.push(name+' -> '+dep)
+    exports.added.push(...moduleExports.added)
+    exports.removed.push(...moduleExports.removed)
+    dependencies.added.push(...moduleDependencies.added)
+    dependencies.removed.push(...moduleDependencies.removed)
+    if (moduleExports.added.length + moduleExports.removed.length +
+        moduleDependencies.added.length + moduleDependencies.removed.length > 0)
+      modules.push({...module,kind:'changed'})
+  }
+  const moduleSection = section(modules)
+  exports.added = unique(exports.added)
+  exports.removed = unique(exports.removed)
+  dependencies.added = unique(dependencies.added)
+  dependencies.removed = unique(dependencies.removed)
+  return {modules:moduleSection,exports,dependencies}
+}
+
+export function fanIn(modules) {
+  const importers = new Map()
+  for (const module of modules) {
+    for (const dependency of module.dependencies || []) {
+      if (!importers.has(dependency)) importers.set(dependency,new Set())
+      importers.get(dependency).add(module.name)
+    }
+  }
+  return importers
+}
+
+export function fanInWarnings(modules) {
+  const warnings = []
+  for (const [name,importers] of fanIn(modules)) {
+    const shortName = name.split('.').at(-1)
+    if (importers.size >= 8 || catchAllNames.has(shortName) && importers.size >= 5) {
+      warnings.push(`warning: high fan-in module ${name} (${importers.size} importer${importers.size === 1 ? '' : 's'})`)
+    }
+  }
+  return warnings.sort(compare)
+}
+
+function currentSnapshot(config) {
+  const files = {}
+  for (const file of config.files) files[gitPath(relative(config.root,file))] = readFileSync(file,'utf8')
+  return extract(files).modules
+}
+
+function baseSnapshot(config,ref) {
+  const source = gitPath(relative(config.root,config.source))
+  const args = ['ls-tree','-r','--name-only',ref]
+  if (source && source !== '.') args.push('--',source)
+  const tree = git(config.root,args)
+  if (tree.status !== 0) throw new Error((tree.stderr || tree.stdout).trim() || 'cannot read git ref '+ref)
+  const files = {}
+  for (const file of tree.stdout.trim().split('\n')) {
+    if (!file.endsWith('.crk')) continue
+    const shown = git(config.root,['show',ref+':'+file])
+    if (shown.status !== 0) throw new Error((shown.stderr || shown.stdout).trim() || 'cannot read '+file+' at '+ref)
+    files[file] = shown.stdout
+  }
+  return extract(files).modules
+}
+
+export function formatDiff(result) {
+  const lines = [`Architecture diff --base ${result.base}`]
+  const changed = result.dependencies.added.length || result.dependencies.removed.length ||
+    result.exports.added.length || result.exports.removed.length ||
+    result.modules.added.length || result.modules.removed.length || result.modules.changed.length
+  if (!changed) {
+    lines.push('No architecture changes.')
+    return lines.join('\n')
+  }
+  lines.push('modules')
+  for (const name of result.modules.added) lines.push('+ module '+name)
+  for (const name of result.modules.removed) lines.push('- module '+name)
+  for (const name of result.modules.changed) lines.push('~ module '+name)
+  lines.push('exports')
+  for (const name of result.exports.added) lines.push('+ export '+name)
+  for (const name of result.exports.removed) lines.push('- export '+name)
+  lines.push('dependencies')
+  for (const name of result.dependencies.added) lines.push('+ dependency '+name)
+  for (const name of result.dependencies.removed) lines.push('- dependency '+name)
+  return lines.join('\n')
+}
+
+export function archCli(argv,output) {
+  const json = output.json || argv.includes('--json')
+  const args = argv.filter(argument => argument !== '--json')
+  try {
+    const [command,...rest] = args
+    if (command !== 'diff') throw new Error('usage: cork arch diff --base REF [DIR]')
+    let base, target
+    while (rest.length) {
+      const argument = rest.shift()
+      if (argument === '--base') {
+        if (!rest.length || rest[0].startsWith('--')) throw new Error('missing value for --base')
+        base = rest.shift()
+      } else if (argument.startsWith('-')) throw new Error('unexpected argument '+argument)
+      else if (target === undefined) target = argument
+      else throw new Error('expected one project directory')
+    }
+    if (!base) throw new Error('usage: cork arch diff --base REF [DIR]')
+    const config = project(target)
+    const result = {base,root:config.root,diff:diff(baseSnapshot(config,base),currentSnapshot(config))}
+    if (json) output.log(JSON.stringify({...result,...result.diff},null,2))
+    else output.log(formatDiff({base:result.base,...result.diff}))
+    return 0
+  } catch (error) {
+    output.error((error.file ? error.file + ':' : '') + error.message,error)
+    return error instanceof SyntaxError ? 1 : 2
+  }
+}

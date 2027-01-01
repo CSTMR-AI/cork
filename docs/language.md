@@ -85,3 +85,5 @@ end
 ~~~
 
 A file without a header acts as `Main`. Give other files unique module names. Use `cork format FILE` to preview formatting or `cork format --write` to apply it. Now [choose data types for a card order](types.md).
+
+A larger module can declare indented inner modules. `module Billing export (Refunds)` may contain `module Refunds export (total) ... end`, and other files use `Billing.Refunds.total()`. Only inner modules listed in the parent header are public. A module can also declare `uses Billing.Refunds` to make that dependency available for qualified references; when `uses` is present, each `import` must be declared there. `cork check` warns when a module has high fan-in, and `cork arch diff --base REF` compares modules, exports and dependencies against a git ref.

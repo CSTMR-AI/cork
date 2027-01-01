@@ -133,8 +133,9 @@ export function plan(project,{readSource = read,holes = false} = {}) {
       return {file,...result}
     } catch (e) { e.file ??= file; throw e }
   })
+  const moduleGraph = checked.flatMap(({graph}) => graph.order.map(m => ({name:m.name,dependencies:[...m.imports.keys()]})))
   const revision = fingerprint('crk-project-1',[...modules.keys()].map(file=>[relative(project.root,file),texts.get(file)]))
-  return {project,revision,modules,roots,checked}
+  return {project,revision,modules,roots,checked,moduleGraph}
 }
 
 export function summary({project,revision,modules,roots}) {

@@ -319,3 +319,34 @@ test('starter instructions reflect a single module and keep installed dependenci
   init(other.root)
   assert.equal(readFileSync(other.file('.gitignore'),'utf8'),'keep this\n')
 })
+
+test('project check warns about a high fan-in shared module without failing',async t=>{
+  const {root,write} = fixture(t)
+  write('crk.json','{"version":1,"source":"src","out":"generated"}\n')
+  write('src/Shared.crk','module Shared export (value)\nvalue : Int\nvalue = 7\n')
+  const imports = [], values = []
+  for (let index = 1; index <= 5; index++) {
+    write('src/Consumer'+index+'.crk',`module Consumer${index} export (value)
+import Shared
+value : Int
+value = Shared.value
+`)
+    imports.push('import Consumer'+index)
+    values.push('Consumer'+index+'.value')
+  }
+  write('src/Main.crk',`module Main export (total)
+${imports.join('\n')}
+total : () -> Int
+total() = ${values.join(' + ')}
+`)
+
+  const rows = [], errors = []
+  const status = await cli(['check',root],{log:s=>rows.push(s),error:s=>errors.push(s)})
+  assert.equal(status,0)
+  assert.match(rows.join('\n'),/Checked 7 modules from 1 entry/)
+  assert.match(errors.join('\n'),/warning: high fan-in module Shared \(5 importers\)/)
+
+  const json = await run('check',root)
+  assert.equal(json.ok,true)
+  assert.deepEqual(json.warnings,['warning: high fan-in module Shared (5 importers)'])
+})
