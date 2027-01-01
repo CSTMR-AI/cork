@@ -1,7 +1,7 @@
 import { checkLaws } from './law-check.mjs'
 import { load, lookupBinding } from './modules.mjs'
 import { baseArities, prelude } from './prelude.mjs'
-import { textValue } from './source.mjs'
+import { textValue, textWarnings } from './source.mjs'
 import { parse, error } from './parser.mjs'
 import { type, appliedType, fn, fresh, union, resolve, solve, accept, instantiate, substitute, members, show, payloadTypes } from './types.mjs'
 import { resolved } from './resolved.mjs'
@@ -25,7 +25,8 @@ export function checkPrelude({ tree = false } = {}) {
 }
 
 export function check(source, options = {}) {
-  const graph = load(source,options)
+  const collector = options.textWarnings ?? textWarnings()
+  const graph = load(source,{...options,scanSource:collector.scan})
   if (options.holes) graph.holes = []
   if (options.localTypes) graph.localTypes = new Map()
   let report
@@ -52,6 +53,7 @@ export function check(source, options = {}) {
     d.needs = d.needs.map(graph.display)
     d.fails = d.fails.map(graph.display)
   }
+  if (!options.textWarnings && collector.warnings.length) report.warnings = collector.warnings
   if (options.graph) report.graph = graph
   else if (options.tree && graph.linked) report.tree = resolved(graph.entry,graph)
   return report
