@@ -59,12 +59,16 @@ async function generate(dest,sourceArchive) {
   // Only linked source and known example formats are included. Never serve the
   // checkout, caches, manifests containing credentials or arbitrary directories.
   for (const [source,path] of files) {
-    if (!/^(lang|assets)(?:\/|$)/.test(source) || source.includes('..') || lstatSync(source).isSymbolicLink())
+    const decision = /^scripts\/stability\/decisions\/[a-z0-9-]+\.json$/.test(source) && lstatSync(source).isFile()
+    const example = /^examples\/recipes\/(?:src\/\w+\.crk|[\w.-]+\.mjs|index\.html|crk\.json)$/.test(source) ||
+      ['examples/m3-todo/cli.mjs','examples/m3-todo/demo.mjs'].includes(source)
+    if ((!decision && !example && !/^(lang|assets)(?:\/|$)/.test(source)) || source.includes('..') || lstatSync(source).isSymbolicLink())
       throw new Error('Unsupported source link '+source)
     const label = basename(source)
     const ext = label.split('.').pop()
     let body
-    if (statSync(source).isDirectory()) {
+    const directory = statSync(source).isDirectory()
+    if (directory) {
       const names = readdirSync(source).filter(n=>/^[\w.-]+\.(?:crk|js|mjs|mts|json|html|svg)$/.test(n)).sort()
       body = '<ul>'+names.map(n=>{
         const file = posix.join(source,n)
@@ -73,7 +77,7 @@ async function generate(dest,sourceArchive) {
         return '<li><a href="'+linkFrom(path,target)+'">'+escape(n)+'</a></li>'
       }).join('')+'</ul>'
     } else body = codeBox(file(source),{title:source,lang:ext})
-    write({path,title:label,active:'docs',description:'Source for '+source,body:sourceBody({path,label},body)})
+    write({path,title:label,active:'docs',description:'Source for '+source,body:sourceBody({path,label,file:directory?'site/build.mjs':source},body)})
   }
   for (const name of ['mark.svg','cork.svg','social-preview.png']) copy('assets/'+name,'assets/'+name)
   for (const font of ['bricolage-grotesque','dm-sans','jetbrains-mono']) {

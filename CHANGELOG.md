@@ -1,14 +1,26 @@
 # Changelog
 
-## Unreleased
+## 0.2.0-preview.3 (unreleased)
+
+### Breaking changes
+
+Preview 2 and `0.1.0-preview.3` accepted all four cases. Read [Upgrade Cork](docs/upgrading.md) and keep your pin until you have tested the migration.
+
+- [Move hidden record access into the defining module](docs/migration.md#move-hidden-record-access-into-the-defining-module). A constructor with the same name no longer exposes another type’s fields.
+- [Qualify colliding service keys](docs/migration.md#qualify-colliding-service-keys). JavaScript startup rejects a short key shared by two services even when the other key is fully qualified. [Check both keys on each pin](docs/upgrading.md#ambiguous-service-keys).
+- [Handle rejected application calls](docs/migration.md#handle-rejected-application-calls). A falsy value thrown by a console callback or database adapter now triggers `CrkDefect`. A rolled-back commit could previously return `Ok`.
+- Error payloads containing opaque values now fail to compile, including values nested in records, containers or error unions. [Use transparent data or a safe projection from the owner](docs/migration.md#use-transparent-error-payloads).
+
+### Other changes
 
 - [Export bounds](docs/services.md#limit-the-services-an-export-can-use) check the services a function may require. Architecture diffs report changes to those bounds.
 - [Money](docs/services.md#convert-currencies-explicitly) adds currency-indexed minor units, same-currency arithmetic and explicit conversion with ties to even.
-
-- Generated applications now reject with `CrkDefect` when a database adapter or console callback throws a falsy value. A rolled-back commit could previously return `Ok`.
+- Look up [diagnostic codes](docs/diagnostics.md) with checked reproductions and fixes.
+- Run [npm recipes](docs/recipes.md) against generated modules and use the page links to suggest edits or report documentation problems.
+- The npm archive includes the [M3 to-do example and TypeScript comparison](docs/examples.md). The documentation site identifies the package version and build commit when available.
+- The [compatibility gate](docs/stability.md#review-a-breaking-change) checks impact flags, behavioural probes and decisions that name an assessment or declare one of its listed sections. Ledger links are optional. The gate rejects misplaced decision references, placeholder approvals, duplicate JSON keys and references to missing decisions or assessments.
 - Private module diagnostics name the module and its owner for import lists, dotted imports and `uses`.
-- `cork arch diff` distinguishes built-in types from same-named user types and ignores equivalent spellings of the same resolved type.
-- An exported constructor no longer exposes the fields of a separate record with the same name. [Move direct field access into the defining module](docs/migration.md#move-hidden-record-access-into-the-defining-module) before upgrading.
+- `cork arch diff` distinguishes built-in types from same-named user types and recognises equivalent spellings in common cases. See [known exceptions](docs/modules.md#what-to-review-by-hand).
 - `cork arch diff` reports changes to exported type parameters, opacity and interface requirements, even when the public members stay the same.
 - A type and a nested module in the same scope must have different names. Rename one and update its references before rebuilding M1 projects.
 - Cork reserves `Prelude` for the implicit module. [Rename any preview module called Prelude](docs/migration.md#rename-a-preview-module-called-prelude) before upgrading.
@@ -18,10 +30,7 @@
 - `cork interop` and `cork explore` respect nested module privacy when listing exports. `cork interop FILE --stub` uses the file’s root module.
 - `cork arch diff` reports dependencies introduced by qualified types and services in nested module signatures. It also tracks sibling re-exports and distinguishes local service calls from module references.
 - [Owned tables](docs/services.md#give-one-module-permission-to-write) support read-only views, owner migrations, declared transactions and a simulated database adapter.
-
-### Breaking changes
-
-- Error payloads containing opaque values now fail to compile, including values nested in records, containers or error unions. [Use transparent data or a safe projection from the owner](docs/migration.md#use-transparent-error-payloads).
+- The M3 to-do app in `examples/m3-todo` demonstrates nested modules and owned tables in a source checkout. Four active conformance cases check the working app and three rejected edits involving a direct table write, a dependency cycle and a private import.
 
 ## 0.1.0-preview.3
 

@@ -1,6 +1,9 @@
 [
   {
     "class": "C",
+    "decision_sections": [62],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
     "impact": "A value export can opt into a service bound. Previously pay needs Writer was invalid in an export list. It now rejects a declared or inferred Database requirement with CAPABILITY_EXCEEDED. Unannotated exports keep the existing signature and provider rules.",
     "evidence": "The M4 conformance pins cover accepted, pure and over-budget exports. Compiler tests exercise opaque approvals, provider substitution, transitive calls, re-exports, table access and both printers. Architecture tests distinguish a changed grant from reordered names.",
     "migration": "No source changes are required. To opt in, list the permitted services on an export, check callers and review the architecture diff. Continue to supply the services required by the signature.",
@@ -9,6 +12,9 @@
   },
   {
     "class": "B",
+    "decision_sections": [63],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
     "impact": "The bundled Money module adds opaque amounts indexed by currency and explicit positive rational conversion rates. A local Money type or file keeps its prior meaning. Programs that opt in cannot add AUD and NZD directly.",
     "evidence": "Library tests cover local declarations and modules, mixed currency arithmetic and comparison, raw construction, direction of conversion, signed ties, large integers and invalid rates. The M4 cases pin both the type error and successful explicit conversion.",
     "migration": "No source changes are required. To opt in, import Money, choose currency markers and handle InvalidRate when constructing rates. Verify conversion examples against expected minor units.",

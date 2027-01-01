@@ -1,0 +1,15 @@
+module Identity export (welcome)
+
+opaque type User do
+  Verified(Text)
+end
+
+foreign "host:auth" do
+  subject : Text -> Text needs Js fails JsError, BadData
+end
+
+greet : User -> Text
+greet(Verified(name)) = "Welcome, " <> name
+
+welcome : Text -> Text needs Js fails JsError, BadData
+welcome(token) = greet(Verified(subject(token)))

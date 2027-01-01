@@ -10,7 +10,8 @@ import { fileURLToPath } from 'node:url'
 const root = fileURLToPath(new URL('.', import.meta.url))
 const tests = ['checker', 'compiler', 'verify', 'project', 'stdlib', 'editor', 'agent', 'feedback'].flatMap(dir =>
   readdirSync(join(root, dir)).filter(name => name.endsWith('.test.mjs')).sort().map(name => join(dir, name)))
-// Top-level examples live in the checkout only, outside the npm archive.
+tests.push('docs-examples.test.mjs', 'docs-guides.test.mjs')
+// Also exercise the proof app when the examples directory is present.
 const todo = join(root, '../examples/m3-todo')
 if (existsSync(todo)) {
   tests.push(join(todo, 'm3-todo.test.mjs'), join(todo, 'ts-baseline/app.test.mjs'))

@@ -1,0 +1,16 @@
+module Reports export (Orders, postgres, popular)
+
+service Orders do
+  repeated : Text -> List(Text) fails JsError, BadData
+end
+
+foreign "host:orders" do
+  repeat_items : Text -> List(Text) needs Js fails JsError, BadData
+end
+
+provider postgres : Orders needs Js do
+  repeated(region) = repeat_items(region)
+end
+
+popular : Text -> List(Text) needs Orders fails JsError, BadData
+popular(region) = Orders.repeated(region)

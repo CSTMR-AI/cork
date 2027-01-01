@@ -83,7 +83,13 @@ test('Markdown links and docs coverage work independently of the web renderer',(
       }
     }
   }
-  assert(read('docs/getting-started.md').includes(state.download.filename))
+  for (const file of ['docs/getting-started.md','lang/README.md','RELEASING.md']) {
+    const archives=read(file).match(/cstmr-ai-cork-\d[\w.-]+\.tgz/g)
+    assert.deepEqual([...new Set(archives)],[state.download.filename],file)
+  }
+  assert(read('RELEASING.md').includes('release/cork-'+pkg.version+'/'+state.download.filename))
+  assert(read('CHANGELOG.md').includes('## '+pkg.version))
+  assert(html('downloads.html').includes(state.download.filename))
   assert.equal(state.download.version,pkg.version)
 })
 
@@ -185,4 +191,59 @@ test('the homepage connects upgrade control to the charter and a local feedback 
   assert.match(content(cycle),/opt-in and local/)
   assert.match(content(cycle),/decode/)
   assert.match(content(cycle),/regression test/)
+})
+
+test('the searchable index matches diagnostic identifiers in the compiler sources',()=>{
+  // Include the hint table, fallback codes, default parameters and codes passed
+  // to helpers (e.g. reject). Do not rely on the spelling of a code property.
+  const other = new Set(['NFC','NFKD','ENOENT','SIGINT','SIGTERM','CI','WORDS','FILE','TOKEN'])
+  const codes = new Set()
+  for (const file of globSync('lang/{checker,compiler,project,verify}/**/*.{js,mjs,ts}')) {
+    if (file.endsWith('.test.mjs')) continue
+    for (const [,code] of read(file).matchAll(/['"`]([A-Z][A-Z_0-9]+)['"`]/g))
+      if (!other.has(code)) codes.add(code)
+  }
+  const headings = state.search.filter(([,,path])=>path.startsWith('docs/diagnostics.html#')).map(([title])=>title)
+  assert.deepEqual(headings.sort(),[...codes].sort())
+})
+
+test('each article and source viewer links to its editable source and identifies its build on GitHub',()=>{
+  const repo = pkg.repository.url.replace(/^git\+/,'').replace(/\.git$/,'')
+  const sources = new Map(guides.map(g=>[g.path,g.file]))
+  sources.set('docs/cli.html','lang/project/help.mjs')
+  sources.set('docs/diagnostics.html','site/diagnostics.mjs')
+  sources.set('docs/starter-guide.html','lang/project/agent.md')
+  sources.set('library/index.html','site/pages.mjs')
+  for (const {path,key} of state.modules.slice(1)) sources.set(path,'lang/examples/reference/'+key+'Examples.crk')
+  for (const [source,path] of state.files) sources.set(path,path.endsWith('/index.html')?'site/build.mjs':source)
+  for (const [path,{all}] of pages) {
+    if (!/^(docs|library|source)\//.test(path)) continue
+    const source = sources.get(path)
+    assert(source && existsSync(source),path)
+    const main = all.find(n=>n.tagName==='main')
+    const links = [...nodes(main)].filter(n=>n.tagName==='a')
+    const href = label=>attr(links.find(n=>content(n)===label),'href')
+    assert.equal(href('Edit this page'),repo+'/edit/develop/'+source,path)
+    const url = new URL(href('Report a documentation problem'))
+    assert.equal(url.origin+url.pathname,repo+'/issues/new')
+    const edition = [...nodes(main)].filter(n=>attr(n,'class')==='crumb').map(content).find(s=>s.startsWith('Cork '))
+    assert.match(edition,/ · commit (?:unavailable|[0-9a-f]{12,})$/)
+    assert(edition?.includes(pkg.version),path)
+    for (const key of ['title','body']) {
+      assert(url.searchParams.get(key).includes(path),path)
+      assert(url.searchParams.get(key).includes(edition),path)
+    }
+  }
+})
+
+test('the npm recipes link offline source views and show the tested Vitest example',()=>{
+  const path = 'docs/recipes.html'
+  const links = pages.get(path).all.filter(n=>n.tagName==='a').map(n=>attr(n,'href'))
+  assert.ok(links.includes('deployment.html#render-the-same-page-with-react'))
+  for (const name of globSync('examples/recipes/{*.mjs,*.html,crk.json,src/*.crk}')) {
+    const file = name.replaceAll('\\','/')
+    assert.ok(links.includes('../source/'+file+'.html'),file)
+  }
+  const sample = fences('docs/recipes.md').find(t=>t.info==='js')
+  assert.ok(read('examples/recipes/recipes.test.mjs').includes(sample.content))
 })

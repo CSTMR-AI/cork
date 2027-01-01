@@ -1,7 +1,7 @@
 {
   "class": "D",
   "assessment": "m4-opaque-error-payloads.json#1",
-  "section": 62,
+  "section": 64,
   "approved_by": "Daniel Groch (architecture owner)",
   "approved_at": "2027-01-01T19:47+11:00",
   "affected_consumers": "Projects declaring an error with an opaque payload, directly or inside another type. This includes users of error unions in JSON and foreign adapters. The number of affected projects is unknown.",

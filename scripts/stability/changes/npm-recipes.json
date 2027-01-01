@@ -1,0 +1,10 @@
+[
+  {
+    "class": "B",
+    "impact": "Ship optional host examples and add a contributor test script. All new npm dependencies are pinned development tools.",
+    "evidence": "A checkout previously lacked a runnable HTTP boundary recipe. A loopback request now exercises the generated decoder and maps a blank name to HTTP 422. Offline package checks still require zero runtime dependencies.",
+    "migration": "Keep application pins. In a checkout run npm ci --ignore-scripts to install the example dependencies.",
+    "rollback": "Use the previous archive and contributor lockfile together.",
+    "regression": "examples/recipes/recipes.test.mjs"
+  }
+]

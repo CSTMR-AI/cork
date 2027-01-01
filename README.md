@@ -17,6 +17,8 @@
   <a href="docs/getting-started.md">Get started</a> ·
   <a href="lang/playground/README.md">Playground</a> ·
   <a href="docs/README.md">Docs</a> ·
+  <a href="docs/syntax.md">Syntax reference</a> ·
+  <a href="docs/idioms.md">Cork idioms</a> ·
   <a href="docs/stability.md">Stability Charter</a> ·
   <a href="docs/adoption.md">Use with TypeScript</a> ·
   <a href="CONTRIBUTING.md">Contribute</a>
@@ -56,9 +58,9 @@ Starting fresh? Open this checkout in your coding agent and paste the prompt bel
 
 ~~~prompt first
 Build a greeting-card preview in Cork on Node.js 24. Use the local
-Cork checkout or clone https://github.com/CSTMR-AI/cork.git into a
-new folder. If you lack access, ask me for the source ZIP. Skip npm
-installs. Work from the folder containing lang/cork.
+Cork checkout or get the released line in a fresh directory with
+git clone --branch main https://github.com/CSTMR-AI/cork.git
+Skip npm installs. Work from the folder containing lang/cork.
 
 Run node lang/cork learn and node lang/cork init cards --agent.
 Use a fresh cards directory. Read cards/AGENTS.md and cards/crk.json.
@@ -81,7 +83,7 @@ Look for `"Dear Ada"` and three passing examples. [Compare a working answer](doc
 
 **Developer preview** · Node.js 24 · ISC · Zero npm dependencies to run the compiler
 
-Open the `cork` directory from the preview ZIP or [clone the repository](docs/getting-started.md#from-a-checkout). The compiler runs directly from source.
+[Clone the released line](docs/getting-started.md#from-a-checkout) (`main`, 0.1.0-preview.2). This checkout includes unreleased changes for 0.2.0-preview.3. The compiler runs directly from source.
 
 ~~~sh
 node lang/cork init hello
@@ -149,6 +151,8 @@ tea 2
 
 Cork emits ES modules, TypeScript declarations and a shared runtime. `Int` arrives in JavaScript as `bigint`. For I/O, the [TypeScript starter](docs/javascript.md) shows a cancellable callback, typed results and a per-call replacement for tests. The [adoption guide](docs/adoption.md) covers build scripts, deployment and rolling back.
 
+On `develop`, run the [to-do app](examples/m3-todo/README.md) to see nested modules and table ownership together. [Compare the same edits in strict TypeScript](examples/m3-todo/COMPARISON.md).
+
 ## Keep your editor and your agent
 
 - **In your editor** · [VS Code](lang/editor/vscode/README.md) and [stdio LSP](lang/editor/README.md) provide live diagnostics and navigation. Write `?calculate` where an expression belongs to see the expected type and possible matches.
@@ -168,14 +172,14 @@ TypeScript can model failures with discriminated unions and dependencies with ex
 <details>
 <summary><strong>Is this ready to bet the whole application on?</strong></summary>
 
-This is a developer preview. Syntax, libraries and generated interfaces can change. Pin the compiler, generate code in CI and compare old and new results on representative inputs. [Start with something reversible](docs/adoption.md). See [what the checker can guarantee](docs/why-cork.md).
+This is a developer preview. Syntax, libraries and generated interfaces can change. Pin the compiler, generate code in CI and compare old and new results on representative inputs. [Start with something reversible](docs/adoption.md). See [what the checker can guarantee](docs/guarantees.md).
 
 </details>
 
 <details>
 <summary><strong>Can the compiler prevent every side effect or prove my app correct?</strong></summary>
 
-No. It checks declared services and failures in Cork. A JavaScript adapter can still do something its author did not describe. Sampled laws can miss a bug. Use focused adapters, tests of the actual boundary and ordinary production safeguards.
+No. It checks declared services and failures in Cork. Privacy checks apply to Cork source. On affected compiler revisions, including `fc34e15`, decoding an error payload can bypass opaque record construction rules. Check the [known issues for your pin](docs/guarantees.md#opaque-records). A JavaScript adapter can still do something its author did not describe. Sampled laws can miss a bug. Use focused adapters, tests of the actual boundary and ordinary production safeguards.
 
 </details>
 

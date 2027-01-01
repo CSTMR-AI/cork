@@ -1,6 +1,9 @@
 [
   {
     "class": "C",
+    "decision_sections": [62],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
     "impact": "M4 export bounds now check private names in grants and forwarded signatures from the exporting module. Bounds also account for undeclared dependencies of local providers.",
     "evidence": "On 0a3e136 a bounded re-export could expose a private nested service, and a provider write reported only MISSING_EFFECT. The export now reports a private signature or CAPABILITY_EXCEEDED respectively. Both fc34e15 and 0a3e136 already reject unbounded listed-import forwarding.",
     "migration": "Existing pins need no edits. For opt-in bounds, expose the nested module or use public signature types. Declare provider dependencies and supply them locally or include them in the grant and signature.",

@@ -1,0 +1,12 @@
+module Main export (main, receipt)
+import Pricing
+
+receipt : Int -> Text
+receipt(n) = "Total: " <> show(Pricing.charge(n)) <> " cents"
+
+main : () -> Text
+main() = receipt(3)
+
+test "receipt for three cards" do
+  expect main() == "Total: 500 cents"
+end

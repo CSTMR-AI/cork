@@ -1,0 +1,14 @@
+{
+  "class": "E",
+  "assessment": "breaking-preview-3.json#3",
+  "supersedes": ["m2-scheduler-defects.json#1"],
+  "section": 61,
+  "approved_by": "Daniel Groch (architecture owner)",
+  "approved_at": "2027-01-01T18:44+11:00",
+  "affected_consumers": "Applications whose Console callbacks, provider initializers or database adapters throw null or other falsy values. A caller could observe success even after a rollback. The number of affected applications is unknown.",
+  "deprecation": "The breaking preview propagates these defects immediately. Callers must handle rejection when opting in.",
+  "migration": "Before, consume(await app.log()) received Ok(42) even with print() { throw null }. After, use async function logOnce(app) { let result; try { result = await app.log() } catch (error) { if (error?.name !== 'CrkDefect') throw error; return reportFailure(error.cause) } consume(result) }. Keep ordinary Err handling in consume. Throw Error objects in adapters on both pins. Reconcile persisted rows and migration versions before any retry.",
+  "verification": "With isolated test data, inject throw null after entering the callback. Confirm the old build returns Ok(42) and the new build rejects with CrkDefect whose cause is null. A successful print still returns Ok(42). Check rollback and cleanup on a failed commit.",
+  "isolation": "Keep the old compiler, lockfile, generated modules and runtime in the pinned application. Build 0.2.0-preview.3 in a separate directory and run it in a separate process with its own test database. Never share generated files, provider tokens or live writes. Opt in by replacing the complete deployment after verification.",
+  "rollback": "Stop and drain the new application. Inspect durable effects before replaying work. Restore the previous deployment and lockfile as a unit, retain Error throws to prevent false success and repeat host and persistence tests."
+}

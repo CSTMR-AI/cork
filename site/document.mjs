@@ -1,9 +1,32 @@
+import { spawnSync } from 'node:child_process'
+import pkg from '../package.json' with {type:'json'}
 import MarkdownIt from 'markdown-it'
 import { posix } from 'node:path'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { catalog, commandInfo } from '../lang/project/help.mjs'
 import { escape, icon, slug, linkFrom, rootFor, codeBox, highlight, promptBox } from './markup.mjs'
 import { guides, playground, libraryStart } from './pages.mjs'
+
+// An extracted archive may itself be inside an unrelated Git checkout.
+const root = new URL('../',import.meta.url)
+const revision = existsSync(new URL('.git',root)) &&
+  spawnSync('git',['rev-parse','--short=12','HEAD'],{cwd:root,encoding:'utf8'}).stdout?.trim()
+const buildLabel = 'Cork '+pkg.version+' · commit '+(revision || 'unavailable')
+const edition = '<div class="crumb">'+escape(buildLabel)+'</div>'
+const repository = pkg.repository.url.replace(/^git\+/,'').replace(/\.git$/,'')
+
+function feedback({path,editFile,file}) {
+  const source = editFile || file
+  const edit = repository+'/edit/develop/'+source.split('/').map(encodeURIComponent).join('/')
+  const issue = new URL(repository+'/issues/new')
+  issue.searchParams.set('title','Docs feedback for '+path+' ('+buildLabel+')')
+  issue.searchParams.set('body',[
+    'Page — '+path, 'Source — '+source, buildLabel, '',
+    'What was unclear or incorrect?', '', 'What did you expect to find?', ''
+  ].join('\n'))
+  return '<p class="page-feedback">'+link(edit,'Edit this page')+
+    link(issue.href,'Report a documentation problem')+'</p>'
+}
 
 const md = new MarkdownIt({html:false,typographer:false,linkify:false})
 const docs = new Map(guides.map(p=>[p.file,p.path]))
@@ -181,11 +204,11 @@ export function article(page,pages,{html,toc=[],label=page.label},library=false)
   return '<div class="frame columns">'+
     '<details class="mobile-nav"><summary>'+icon('menu')+trail+' menu</summary><nav aria-label="Browse chapters">'+sidebar+'</nav></details>'+
     '<aside class="side"><nav aria-label="Chapters">'+sidebar+'</nav></aside>'+
-    '<main id="main" tabindex="-1" class="prose"><div class="crumb">'+link(base+index,trail)+icon('next')+escape(page.group)+'</div>'+html+next+'</main>'+
+    '<main id="main" tabindex="-1" class="prose"><div class="crumb">'+link(base+index,trail)+icon('next')+escape(page.group)+'</div>'+edition+html+feedback(page)+next+'</main>'+
     '<aside class="toc">'+(links?'<nav aria-label="On this page"><b>On this page</b>'+links+'</nav>':'')+'</aside></div>'
 }
 
 export function sourceBody(page,body) {
   return '<main class="frame prose source-view" id="main" tabindex="-1"><div class="crumb">'+link(rootFor(page.path)+'docs/index.html','Documentation')+icon('next')+
-    'Source</div><h1>'+escape(page.label)+'</h1>'+body+'</main>'
+    'Source</div>'+edition+'<h1>'+escape(page.label)+'</h1>'+body+feedback(page)+'</main>'
 }

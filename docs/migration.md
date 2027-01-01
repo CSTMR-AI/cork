@@ -1,4 +1,8 @@
-# Move from Crk
+# Move from Crk (historical)
+
+For version changes, follow [Upgrade Cork](upgrading.md). This page preserves the original tooling and migration notes.
+
+## Move from Crk
 
 Cork now has its own distribution. The compiler still reads the same source files and manifests. Switch the toolchain separately from changes to application logic.
 
@@ -12,6 +16,16 @@ Cork now has its own distribution. The compiler still reads the same source file
 | Generated code | Keep imports of `crk_runtime.js` and existing host conventions. Rebuild the entire output together. |
 | Tools | Existing `crk_` MCP tool names and the `CRK_TSC` validation override are retained. |
 
+## Upgrade to 0.2.0-preview.3
+
+This is a breaking preview. The earlier preview 3 pin was `0.1.0-preview.3`.
+Both that pin and preview 2 accepted the four cases below. Check your
+[record access](#move-hidden-record-access-into-the-defining-module),
+[service keys](#qualify-colliding-service-keys),
+[handling of host defects](#handle-rejected-application-calls) and
+[error payloads](#use-transparent-error-payloads).
+Keep the previous compiler, lockfile and output available while testing.
+
 ## Rename a preview module called Prelude
 
 Some M1 development builds accepted a nested module named `Prelude`. Cork now reports `reserved module name Prelude` at any such declaration. The pinned preview 3 already rejected that name at the top level.
@@ -24,11 +38,73 @@ To roll back, restore the previous source, compiler pin and generated files toge
 
 ## Move hidden record access into the defining module
 
-Preview 3 could accept direct access to a hidden record when another type exported a constructor with the same name. This affects flat imports as well as nested imports in M1. Check for `hidden record` diagnostics with `cork check --suggest --json`.
+The `0.1.0-preview.3` pin could accept direct access to a hidden record when another type exported a constructor with the same name. This affects flat imports as well as nested imports in M1. Check for `hidden record` diagnostics with `cork check --suggest --json`.
 
-Keep the constructor for its own type. Move record literals, updates, field reads and record patterns into the module that defines the record. Export functions that create valid values and return the information callers need. For example, replace a caller's `{ amount: 42 }` with `Billing.Payments.make(42)` after defining and exporting `make` there.
+Keep the constructor for its own type. Move record literals, updates, field reads and record patterns into the module that defines the record. Export functions that create valid values and return the information callers need. For a flat import, define and export these functions inside `Billing` alongside `Secret` and `Tag(..)`.
+
+~~~text
+make : Int -> Secret
+make(n) = { amount: n }
+read : Secret -> Int
+read(x) = x.amount
+~~~
+
+In the caller, replace `{ amount: 42 }` with `Billing.make(42)` and `x.amount` with `Billing.read(x)`.
 
 You can make these edits on the previous compiler. Run `cork check`, `cork verify --all --fresh` and `cork build` on both versions. Retain the prior pin until migration is complete. To roll back, restore the prior source, compiler and generated files together.
+
+## Qualify colliding service keys
+
+If two services end in `Charge`, the short key is ambiguous even when the
+other key is fully qualified. Include dependencies introduced by providers
+when checking uniqueness. A unique short key still works.
+
+~~~js
+// Before, either mixed supply could start.
+// await start({'A.Charge': a, Charge: b})
+// await start({Charge: a, 'B.Charge': b})
+
+// After, name both services in full.
+const app = await start({'A.Charge': a, 'B.Charge': b})
+~~~
+
+Rebuild the modules and declarations. On both pins, start the application
+with both full keys, check that each provider receives the expected calls
+and await `app.stop()`. On the new pin, both mixed supplies must reject
+with `ambiguous service key Charge. Use A.Charge and B.Charge`.
+To roll back, restore the previous host, lockfile, compiler and generated tree.
+
+## Handle rejected application calls
+
+Suppose `app.log()` prints a line and returns 42. A host with
+`print() { throw null }` could receive `Ok(42)` from `await app.log()`.
+The new runtime rejects the promise with `CrkDefect` and a null cause.
+Keep handling typed failures as `Err`. Handle defects at the promise boundary.
+
+~~~js
+// Before
+// consume(await app.log())
+
+// After
+async function logOnce(app) {
+  let result
+  try {
+    result = await app.log()
+  } catch (error) {
+    if (error?.name !== 'CrkDefect') throw error
+    reportFailure(error.cause)
+    return
+  }
+  consume(result)
+}
+~~~
+
+Run the two builds in separate processes with their own runtime and test
+data. Check a successful print and a throw on each. A database adapter
+could also have rolled back despite apparent success. Inspect rows and
+migration versions before retrying. To roll back, drain the new application
+and restore the previous deployment and lockfile together. Have callbacks
+throw `Error` objects to avoid false success on the old pin.
 
 ## Use transparent error payloads
 
@@ -56,6 +132,8 @@ round trip and host response. For rollback, restore the previous source,
 compiler, lockfile, generated files, adapters and matching data together.
 
 ## Evaluate preview 3
+
+These steps cover the earlier `0.1.0-preview.3` pin.
 
 Keep existing source and manifests unchanged for the first comparison. Record the exact compiler digest with `cork version --json`, especially for preview 2 and research builds that share a version. Compare both toolchains on identical inputs in separate copies. Run fresh verification and independent application tests. Check generated host bindings, failure results and the order of external calls. The fix for a foreign method named `decode` keeps the JavaScript callback name intact.
 
