@@ -5,6 +5,7 @@ import { textValue } from './source.mjs'
 import { parse, error } from './parser.mjs'
 import { type, fn, fresh, union, resolve, solve, accept, instantiate, substitute, members, show, payloadTypes } from './types.mjs'
 import { resolved } from './resolved.mjs'
+import { inferNeeds } from './needs.mjs'
 import { instances } from './interfaces.mjs'
 import { coverage } from './patterns.mjs'
 
@@ -105,6 +106,10 @@ function checkGeneratedNames(graph) {
   }
 }
 
+// Check prelude equations in their own scope once. Keep their typed calls
+// separate from application declarations, evidence and generated code.
+let preludeBodies
+
 function checkFile(source,tree,library,runnable = false,graph) {
   const globals = new Map(), errors = new Map(), services = new Set()
   const data = new Map()
@@ -114,7 +119,7 @@ function checkFile(source,tree,library,runnable = false,graph) {
   const moduleName = items[0].kind === 'module' ? items[0].id : 'Main'
   const localNames = new Set(items.flatMap(d => [d.id,...(d.constructors || []).map(c => c.id)]))
   const dependencies = new Map()
-  const callers = graph?.bounds.size ? new Map() : null
+  const bodies = library || graph?.bounds.size ? new Map() : null
   let owner
   let nextSlot = 0
   const arities = new Map(baseArities)
@@ -166,26 +171,16 @@ function checkFile(source,tree,library,runnable = false,graph) {
 
   function setOwner(id) {
     owner = id
-    if (owner && !dependencies.has(owner)) dependencies.set(owner,new Set())
+    if (!owner) return
+    if (!dependencies.has(owner)) dependencies.set(owner,new Set())
+    if (bodies && !bodies.has(owner)) bodies.set(owner,{needs:new Set(),calls:[]})
   }
-  function recordCall(callee,supplies,caller = owner) {
-    if (!callers || !caller) return
-    if (!callers.has(callee)) callers.set(callee,[])
-    callers.get(callee).push({caller,supplies})
+  function recordCall(callee,supplies,vars) {
+    if (bodies && owner) bodies.get(owner).calls.push({callee,supplies,vars})
   }
   function checkBounds() {
-    if (omitted.length) algebra.implementationCalls(recordCall)
-    // Calls already contribute their signature needs. Propagate any omitted
-    // needs back through callers too, stopping at a local supply or a cycle.
-    for (const [callee,service] of omitted) {
-      for (const {caller,supplies} of callers.get(callee) || []) {
-        if (!required.has(caller)) required.set(caller,new Set())
-        const needs = required.get(caller)
-        if (supplies?.has(service) || needs.has(service)) continue
-        needs.add(service)
-        omitted.push([caller,service])
-      }
-    }
+    if (!preludeBodies) checkPrelude()
+    const required = inferNeeds(new Map([...preludeBodies,...bodies]),algebra)
     for (const [sig,targets] of graph.bounds) for (const {module:m,entry,granted} of targets) {
       const denied = [...required.get(sig.id)].filter(id=>!granted.includes(id))
       if (!denied.length) continue
@@ -369,10 +364,7 @@ function checkFile(source,tree,library,runnable = false,graph) {
     const origin = graph?.origins.get(root)
     node.ref = origin ? origin+node.id.slice(root.length) :
       (localNames.has(root) ? moduleName : 'Prelude') + '.' + node.id
-    if (owner) {
-      dependencies.get(owner).add(node.id)
-      recordCall(node.id,ctx.supplies)
-    }
+    if (owner) dependencies.get(owner).add(node.id)
     if (!g) {
       const m = graph?.context.get(node)
       const names = new Set([...ctx.locals.keys(),...[...globals.keys()].filter(id=>!graph?.origins.has(id.split('.')[0]))])
@@ -394,8 +386,9 @@ function checkFile(source,tree,library,runnable = false,graph) {
     for (const r of g.requirements || []) {
       const arg = instantiate(r.type,vars)
       arg.args = arg.args.filter(a => a.name !== '_')
-      algebra.request(node,ctx,r.id,arg,node.id,r.type.name)
+      algebra.request(node,ctx,r.id,arg,node.id)
     }
+    recordCall(node.id,ctx.supplies,vars)
     node.inferred = instantiated
     return { ...g, type:instantiated, params:g.type.params }
   }
@@ -504,6 +497,13 @@ function checkFile(source,tree,library,runnable = false,graph) {
     const vars = new Map(d.vars.map((n,i) => [n,t.args[i]]))
     return new Map(d.fields.map(f => [f.id,substitute(f.value,vars)]))
   }
+  function operator(x,ctx,id,t,operation) {
+    algebra.request(x,ctx,id,t,operation)
+    if (bodies) {
+      const receiver = globals.get(operation).requirements[0].type.name
+      recordCall(operation,ctx.supplies,new Map([[receiver,t]]))
+    }
+  }
   function expression(x,ctx,expected) {
     const checkAt = (v,t) => infer(v,ctx,t)
     if (ctx.atomic && (['parallel','race','timeout','with'].includes(x.kind) || x.kind === 'retry' && x.delay))
@@ -582,7 +582,7 @@ function checkFile(source,tree,library,runnable = false,graph) {
         if (['==','!='].includes(x.op)) {
           const left = checkAt(x.left)
           checkAt(x.right,left)
-          if (!ctx.law) algebra.request(x,ctx,'Eq',left,'equal')
+          if (!ctx.law) operator(x,ctx,'Eq',left,'equal')
           return bool
         }
         const t = checkAt(x.left,['and','or'].includes(x.op) ? bool : undefined)
@@ -593,8 +593,8 @@ function checkFile(source,tree,library,runnable = false,graph) {
             error(x,'expected nonzero Int literal divisor')
         }
         if (x.op === '/' && t.name !== 'Float') error(x,'division requires Float')
-        if (x.op === '<>') algebra.request(x,ctx,'Semigroup',t,'concat')
-        else if (['<','>','<=','>='].includes(x.op)) algebra.request(x,ctx,'Ord',t,'lte')
+        if (x.op === '<>') operator(x,ctx,'Semigroup',t,'concat')
+        else if (['<','>','<=','>='].includes(x.op)) operator(x,ctx,'Ord',t,'lte')
         else if (!['and','or'].includes(x.op) && !['Int','Decimal','Float'].includes(t.name)) error(x,'expected number')
         return ['<','>','<=','>='].includes(x.op) ? bool : t
       }
@@ -693,9 +693,8 @@ function checkFile(source,tree,library,runnable = false,graph) {
     const { type:t, value } = provider.state
     validate(t)
     const actual = effects()
-    // Initializers and methods share a provider's node in the bounds graph.
-    setOwner(callers && provider.id)
-    infer(value,{ owner, locals:new Map(), effects:actual },t)
+    setOwner(bodies && provider.id)
+    infer(value,{ locals:new Map(), effects:actual },t)
     setOwner(null)
     if (actual.needs.size || actual.fails.size) error(value,'state initializer must be pure')
   }
@@ -706,13 +705,15 @@ function checkFile(source,tree,library,runnable = false,graph) {
     error(sig,`${sig.id} omits ${key} ${n}`,{code:'MISSING_EFFECT',effect:key,
       actual:local ? short : (graph?.display(n) || n)})
   }
-  const checked = [], required = new Map(), omitted = []
+  const checked = []
   let missing
   for (const [sig,eqs] of definitions) {
-    // Providers supply all methods together. Interface operations dispatch
-    // individually, so each specialized signature is its own graph node.
-    const implementation = sig.provider?.id || (sig.implementation && sig)
-    setOwner(implementation ? callers && implementation : sig.id)
+    // Methods have distinct bodies even when their names coincide.
+    if (bodies && sig.provider) {
+      setOwner(sig.provider.id)
+      recordCall(sig)
+    }
+    setOwner(sig.provider || sig.implementation ? bodies && sig : sig.id)
     if (library && !eqs.length && primitives.has(sig.id)) continue
     if (!eqs.length) error(sig,'missing equation ' + sig.id)
     const constant = eqs[0].params === null
@@ -725,29 +726,30 @@ function checkFile(source,tree,library,runnable = false,graph) {
     const actual = effects()
     for (const eq of eqs) {
       nextSlot = 0
-      const ctx = { owner, locals:new Map(), effects:actual, state:sig.provider?.state, providerService:sig.provider?.service, given:sig.requirements }
+      const ctx = { locals:new Map(), effects:actual, state:sig.provider?.state, providerService:sig.provider?.service, given:sig.requirements }
       if (constant !== (eq.params === null)) error(eq,'inconsistent equations')
       const row = eq.params || []
       matrix.add(row,(p,t) => bind(ctx,p.name,t,p,!!sig.type.params?.[row.indexOf(p)]?.block))
       infer(eq.body,ctx,constant ? t : t.args.at(-1))
     }
     matrix.finish()
-    if (callers && owner) {
-      if (!required.has(owner)) required.set(owner,new Set(sig.needs))
-      for (const service of actual.needs) required.get(owner).add(service)
+    if (bodies) {
+      const {needs} = bodies.get(owner)
+      for (const n of sig.needs) needs.add(n)
+      for (const n of actual.needs) needs.add(n)
     }
     for (const key of ['needs','fails']) for (const n of actual[key]) {
       if (sig[key].includes(n)) continue
-      if (!callers || !owner) missingEffect(sig,key,n)
+      if (!graph?.bounds.size) missingEffect(sig,key,n)
       missing ??= [sig,key,n]
-      if (key === 'needs') omitted.push([owner,n])
     }
     const name = sig.provider ? sig.provider.id + '.' + sig.id : sig.id
     const blocks = (t.params || []).flatMap((p,i) => p.block ? [i+1] : [])
     checked.push({ name, type:show(t), blocks, needs:[...actual.needs], fails:[...actual.fails] })
   }
   setOwner(null)
-  if (callers) checkBounds()
+  // A grant violation takes precedence over omissions anywhere on the path.
+  if (graph?.bounds.size) checkBounds()
   if (missing) missingEffect(...missing)
   for (const [sig,eqs] of definitions) {
     if (!eqs.length || eqs[0].params !== null) continue
@@ -831,6 +833,7 @@ function checkFile(source,tree,library,runnable = false,graph) {
       algebra.request(main,{},'Show',main.type.args[0],'show')
   }
   algebra.finish()
+  if (library) preludeBodies = bodies
   const report = { definitions:checked, tests, evidence:algebra.evidence }
   if (tree) report.tree = resolved(items)
   if (!library && items.some(d=>['impl','contract','law'].includes(d.kind)))

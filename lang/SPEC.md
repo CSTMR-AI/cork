@@ -330,11 +330,15 @@ exporting its methods. Built-in service names include Clock, Database and
 Random. A same-named local service has a distinct identity.
 
 Both the signature needs and the body's remaining service needs (§6.1) must
-be subsets of the grant. Calls include transitive requirements. Owned table
+be subsets of the grant. Include transitive requirements after instantiating
+generic calls, including operations used by callbacks and prelude helpers.
+A constraint alone does not invoke an operation. Owned table
 operations, view reads and transactions require Database (§6.4). A local
 supply discharges a need and contributes its provider dependencies. A bound
 neither changes the signature nor handles failures. A violation reports
-`CAPABILITY_EXCEEDED` at the export. A listed import, including a function
+`CAPABILITY_EXCEEDED` at the export, even if a callee omitted the service.
+If all requirements fit the grant, an omitted service still reports
+`MISSING_EFFECT` at the incomplete declaration. A listed import, including a function
 from a nested module, can be re-exported with a bound. Check each such
 export against the original declaration. Check public visibility of the
 signature and grants from the exporting module. A private nested service
@@ -350,7 +354,7 @@ Every file implicitly imports `Prelude` with all its names unqualified. The modu
 
 **Opaque types**
 
-Hidden constructors cannot be used for pattern coverage. An opaque declaration can export only the type name. This preview permits outside construction of opaque records through [error payload decoding (#9)](https://github.com/CSTMR-AI/cork/issues/9). Tools cannot derive anything from hidden data, so only the defining module can implement the following prelude interfaces for it (§4.3). The compiler derives all but Observe for transparent types.
+Hidden constructors cannot be used for pattern coverage. An opaque declaration can export only the type name. Error payloads must be transparent at every depth (§6.1). Tools cannot derive anything from hidden data, so only the defining module can implement the following prelude interfaces for it (§4.3). The compiler derives all but Observe for transparent types.
 
 | Facility | Interface and operations |
 |---|---|

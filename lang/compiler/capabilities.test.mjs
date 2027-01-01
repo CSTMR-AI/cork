@@ -402,3 +402,144 @@ implement Lookup(Wrapper(a)) given Lookup(a) do
 end`)
   omittedLookup(source)
 })
+
+const lookup = `interface Lookup(a) do find : a -> Maybe(Int) end
+implement Lookup(Int) do
+  find(id) = refunds.read(id)
+end`
+const wrapped = `${lookup}
+implement Lookup(Maybe(a)) given Lookup(a) do
+  find(None) = None
+  find(Some(id)) = find(id)
+end
+fetch : a -> Maybe(Int) given Lookup(a)
+fetch(id) = find(Some(id))`
+const ordering = `type Key do Key(Int) end
+implement Ord(Key) do
+  lte(Key(x), Key(y)) = refunds.read(x) == refunds.read(y)
+end`
+
+for (const [path,definitions,expression] of [
+  ['direct','','refunds.read(id)'],
+  ['interface',lookup,'find(id)'],
+  ['provider',`service Store do read : Int -> Maybe(Int) end
+provider disk : Store do read(id) = refunds.read(id) end`,
+    'with Store = disk do Store.read(id) end'],
+  ['generic wrapper',wrapped,'fetch(id)'],
+  ['provider calling a generic helper',`${wrapped}
+service Store do read : Int -> Maybe(Int) end
+provider disk : Store do read(id) = fetch(id) end`,
+    'with Store = disk do Store.read(id) end'],
+  ['prelude min',ordering,'match min(Key(id), Key(2)) do Key(n) -> Some(n) end'],
+  ['prelude sort',ordering,'Some(length(sort([Key(id), Key(2)])))'],
+  ['closure',wrapped,'default_to(first(each([id], x -> fetch(x))), None)'],
+  ['higher-order argument',wrapped,'default_to(first(map([id], fetch)), None)'],
+  ['nested re-export','','refunds.read(id)']
+]) test('export diagnostics follow the inferred service through '+path,t=>{
+  const filename = fixture(t,{Payments:''})
+  const body = `owns table refunds
+${definitions}
+pay : Int -> Maybe(Int)
+pay(id) = ${expression}`
+  const source = `module Payments export (pay needs ())
+` + (path === 'nested re-export' ? `import Payments.Inner (pay)
+module Inner export (pay)
+${body}
+end
+end` : body)
+  exceeded(source,/Export pay requires Database, .*\(none\)/,filename)
+  const granted = source.replace('needs ()','needs Database')
+  assert.throws(()=>check(granted,{filename}),e=>{
+    assert.equal(e.details?.code,'MISSING_EFFECT',e.message)
+    assert.match(e.message,/omits needs Database/)
+    return true
+  })
+  check(source.replaceAll('refunds.read','Some'),{filename})
+  if (!definitions) check(granted.replace('Int -> Maybe(Int)','Int -> Maybe(Int) needs Database'),{filename})
+})
+
+test('recursive generic calls keep distinct instantiations and ignore unused constraints',()=>{
+  const source = `module App export (pay needs ())
+owns table refunds
+${wrapped}
+implement Lookup(Text) do find(text) = None end
+loop : (a, Int) -> Maybe(Int) given Lookup(a)
+loop(x, n) = if n == 0 then fetch(x) else loop(x, n - 1)
+ignore : a -> Maybe(Int) given Lookup(a)
+ignore(x) = None
+other : Int -> Maybe(Int)
+other(id) = loop(id, 1)
+pay : Int -> Maybe(Int)
+pay(id) = if id == 0 then ignore(id) else loop("ok", 1)`
+  assert.throws(()=>check(source),e=>e.details?.code === 'MISSING_EFFECT')
+  exceeded(source.replace('loop("ok", 1)','loop(id, 1)'),/Export pay requires Database, .*\(none\)/)
+})
+
+test('the full bound includes direct and instantiated effects regardless of omission order',()=>{
+  const source = `module App export (pay needs Random)
+owns table refunds
+${wrapped}
+pay : Int -> Maybe(Int)
+pay(id) = fetch(Clock.now())`
+  exceeded(source,/Export pay requires Clock, Database, .*\(Random\)/)
+  exceeded(source.replace('needs Random','needs Database'),/Export pay requires Clock, .*\(Database\)/)
+})
+
+test('polymorphic recursion can grow a wrapper without hiding a selected method',()=>{
+  const source = `module App export (pay needs ())
+owns table refunds
+${wrapped.replace('find(None) = None','find(None) = refunds.read(0)').replace('refunds.read(id)','Some(id)')}
+loop : (a, Int) -> Maybe(Int) given Lookup(a)
+loop(x, n) = if n == 0 then find(x) else loop(Some(x), n - 1)
+pay : Int -> Maybe(Int)
+pay(id) = loop(id, 2)`
+  exceeded(source,/Export pay requires Database, .*\(none\)/)
+  check(source.replace('refunds.read(0)','None'))
+})
+
+test('local supplies inside a wrapper discharge only the supplied operation needs',()=>{
+  const source = `module App export (pay needs ())
+service Store do read : Int -> Maybe(Int) end
+provider disk : Store do read(id) = Some(id) end
+${wrapped.replace('refunds.read(id)','Store.read(id)').replace('= find(Some(id))','= with Store = disk do find(Some(id)) end')}
+pay : Int -> Maybe(Int)
+pay(id) = fetch(id)`
+  assert.throws(()=>check(source),e=>e.details?.code === 'MISSING_EFFECT')
+  exceeded(source.replace('with Store = disk do find(Some(id)) end','find(Some(id))'),/Export pay requires Store, .*\(none\)/)
+})
+
+test('method type parameters are instantiated only for the selected implementation',()=>{
+  const source = `module App export (pay needs ())
+owns table refunds
+${wrapped}
+interface Route(k) do
+  route : (k, b) -> Maybe(Int) given Lookup(b)
+end
+implement Route(Text) do route(label, x) = find(x) end
+implement Route(Int) do route(n, x) = None end
+send : (k, v) -> Maybe(Int) given Route(k), Lookup(v)
+send(key, value) = route(key, Some(value))
+pay : Int -> Maybe(Int)
+pay(id) = send("ok", id)`
+  exceeded(source,/Export pay requires Database, .*\(none\)/)
+  assert.throws(()=>check(source.replace('send("ok", id)','send(0, id)')),e=>e.details?.code === 'MISSING_EFFECT')
+  check(source.replace('refunds.read(id)','Some(id)'))
+})
+
+test('generic service calls use the supplied provider and the called method’s type arguments',()=>{
+  const source = `module App export (pay needs ())
+owns table refunds
+${wrapped}
+implement Lookup(Text) do find(text) = None end
+service Store do read : a -> Maybe(Int) given Lookup(a) end
+provider disk : Store do read(x) = fetch(x) end
+provider fake : Store do read(x) = None end
+load : a -> Maybe(Int) given Lookup(a) needs Store
+load(x) = Store.read(x)
+pay : Int -> Maybe(Int)
+pay(id) = with Store = disk do load(id) end`
+  exceeded(source,/Export pay requires Database, .*\(none\)/)
+  for (const pure of [source.replace('Store = disk','Store = fake'),source.replace('load(id)','load("ok")')])
+    assert.throws(()=>check(pure),e=>e.details?.code === 'MISSING_EFFECT')
+  check(source.replace('refunds.read(id)','Some(id)'))
+})

@@ -138,9 +138,12 @@ pay(refund) = PaymentGateway.send(Approval.amount(refund))
 Keep the constructor of `ApprovedRefund(c)` private in `Approval`. Pass the
 result of approval to `pay`. Reading a table inside `pay` or
 calling a helper that requires `Database` reports `CAPABILITY_EXCEEDED`.
-The checker follows calls through the selected interface implementation,
-including calls to private helpers. A grant does not excuse a missing
-`needs` declaration or allow an effectful interface method.
+The checker follows private helpers, callbacks and the interface methods
+selected at each call. For example, `min` and `sort` use the `Ord`
+implementation for the values being compared. If that implementation
+reads a table, the checker reports the bound violation on `pay` first.
+Granting `Database` leaves a `MISSING_EFFECT` error on the undeclared
+read. Interface methods must stay pure.
 The test can supply just the gateway with `with PaymentGateway = fake_gateway`.
 If a local provider writes to a table, the bound still counts `Database`,
 even when the provider omits it from its declared needs. This includes calls
