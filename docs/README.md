@@ -36,11 +36,13 @@ These guides describe the **0.1.0-preview.3** package on `develop`, including un
 
 - [Nested modules and architecture diffs](modules.md) covers exports, dependencies and comparing a Git revision.
 - [Security and capabilities](security.md) explains where Cork checks end and host responsibilities begin.
+- [Document your modules](documenting.md) pairs comments on exports with executable examples.
 - [Share code](sharing.md) explains vendoring and import search order.
 - [Deploy a Cork build](deployment.md) covers Vite, React, Node, CommonJS and npm libraries.
 - [Owned tables](tables.md) covers read-only views, transactions, migrations and a JavaScript adapter.
 - [Editors and coding agents](tooling.md) covers completions, structured diagnostics and draft checks.
 - [Development evidence](feedback.md) covers opt-in research, privacy, proposals and trials.
+- [Debug a Cork program](debugging.md) covers inspecting values, recording calls, replaying failures and reading stacks.
 - [Troubleshooting](troubleshooting.md) covers setup, type errors, generated files and runtime surprises.
 - [Contributing](../CONTRIBUTING.md) explains the repository and its tests.
 - [Upgrade Cork](upgrading.md) covers preview pins, breaking changes and rollback.

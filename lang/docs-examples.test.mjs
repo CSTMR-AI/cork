@@ -317,3 +317,24 @@ test('the sharing guide resolves the imported pricing rule by flag and by manife
   assert.match(cork('explore'),/vendor[/\\]cards[/\\]Pricing\.crk/)
   assert.equal(cork('run'),'"Total: 500 cents"')
 })
+
+test('the debugging guide shrinks the wrong price and replays the reduced claim',async t => {
+  const dir = mkdtempSync(join(tmpdir(),'cork-shrink-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const file = join(dir,'Charges.crk')
+  const rule = fences('debugging').find(b=>b.info==='crk' && b.content.startsWith('charge :'))
+  writeFileSync(file,rule.content.replace('* 250','* 200'))
+  async function failed(...args) {
+    const lines = []
+    const status = await cli([...args,'--json'],{log:s=>lines.push(s),error:assert.fail})
+    assert.equal(status,1)
+    return JSON.parse(lines.join('\n')).checks.find(c=>c.status==='Failed')
+  }
+  const law = await failed('verify',file,'--seed','7','--cases','100')
+  assert.deepEqual(law.original,['2n'])
+  assert.deepEqual(law.smallest,['1n'])
+  assert.deepEqual(law.comparison,{operator:'==',left:'200',right:'250'})
+  const replay = await failed('replay',law.replay)
+  assert.deepEqual(replay.smallest,law.smallest)
+  assert.deepEqual(replay.location,law.location)
+})
