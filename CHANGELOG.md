@@ -4,7 +4,7 @@
 
 ### Breaking changes
 
-Preview 2 and `0.1.0-preview.3` accepted the first four cases. Read [Upgrade Cork](docs/upgrading.md) and keep your pin until you have tested the migration.
+Preview 2 and `0.1.0-preview.3` accepted all five cases. Read [Upgrade Cork](docs/upgrading.md) and keep your pin until you have tested the migration.
 
 - [Move hidden record access into the defining module](docs/migration.md#move-hidden-record-access-into-the-defining-module). A constructor with the same name no longer exposes another type’s fields.
 - [Qualify colliding service keys](docs/migration.md#qualify-colliding-service-keys). JavaScript startup rejects a short key shared by two services even when the other key is fully qualified. [Check both keys on each pin](docs/upgrading.md#ambiguous-service-keys).
