@@ -733,6 +733,21 @@ The [opaque error payload decision](../scripts/stability/decisions/opaque-error-
 covers the rejection of previously accepted declarations. Before upgrading,
 [project opaque values into transparent error data](../docs/migration.md#use-transparent-error-payloads).
 
+## 66. Let a table list its database failures
+
+Adding typed failures to every table would reject functions that omit them, so
+let each table opt in. Put the clause on the table rather than on a
+transaction, so single reads, single writes and migrations are covered too. Name
+the errors in a library module that the owner imports, which reserves no names.
+Keep unlisted failures as defects so that a change of adapter never hides one.
+
+End the transaction on any listed failure, even inside `attempt`. Databases such
+as PostgreSQL reject every later statement in a failed transaction, so a handler
+inside the block could not continue. The first database error decides the
+outcome, so cleanup cannot turn a defect into an error a caller might handle.
+Keep a commit whose answer was lost
+distinct from one that failed, and never retry it automatically.
+
 ## 75. Keep zone rules in the host and report both readings
 
 `Date` stays a civil date with UTC conversions. Named zones depend on data that
@@ -780,6 +795,19 @@ Use `Clock.timeout` for time limits. A second setting would give two answers
 to the same question and would not follow simulated time. Map an exception
 or invalid data from the callback to a fixed reason, since a host message
 can quote a URL or a credential.
+
+## 76. Make randomness a built-in service
+
+A function that draws a value says `needs Random`, so signatures and export
+bounds show it (§3.2 already names the service). It sits in the prelude like
+`Clock`, so no import is needed and a program's own `Random` service or
+`InvalidRange` error takes precedence. A program that had one of these names
+first, and does not use `Random`, is checked without the service, so its
+generated files do not change. The host generator is cryptographic.
+Checks draw from their seed, which makes failures replayable. One stream per
+check is the simplest rule under the deterministic scheduler, although a new
+draw in one task changes what later draws return. `seeded_random` gives
+JavaScript tests the same property and is predictable by design. See §5.
 
 ## 71. Count a call as in flight before it runs host code (class E)
 

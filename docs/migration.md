@@ -212,7 +212,7 @@ end
 
 In a test that only needs simulated time or printed lines, remove the provider. Tests already start with a simulated clock, and `snapshot(Console)` returns the lines printed.
 
-To roll back, restore the previous compiler pin and its generated files.
+To roll back, restore the previous source, compiler pin, lockfile and generated files together.
 
 ## Evaluate preview 3
 

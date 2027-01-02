@@ -1,0 +1,15 @@
+[
+  {
+    "class": "C",
+    "decision_sections": [
+      66
+    ],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "Accept an optional fails clause on owned tables that names errors from the new DatabaseErrors library module. Operations, transactions, migrations and view reads on such a table add those errors. Cards and architecture diffs show them. An adapter reports one by throwing an Error with a databaseFailure field.",
+    "evidence": "Before, owns table stock : Int fails WriteConflict was a syntax error. It now checks after importing DatabaseErrors. Tables without the clause keep their signatures, cards, architecture records, adapter calls and defects, and the runtime never inspects their adapter errors. crk_runtime.d.ts is unchanged, so a consumer that re-exports it beside a module with its own DatabaseFailure still compiles. fails was already reserved, so no accepted program could follow a table declaration with it.",
+    "migration": "None. Add the clause to handle a failure, then declare or handle it in callers as with any typed failure.",
+    "rollback": "Remove the clause and the handlers, or restore the earlier compiler pin. Failures that are not listed remain defects.",
+    "regression": "lang/compiler/table-failures.test.mjs"
+  }
+]

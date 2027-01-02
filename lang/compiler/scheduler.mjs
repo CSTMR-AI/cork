@@ -30,11 +30,15 @@ export function* attempt(body) {
   }
 }
 
+// A database failure that ended its transaction is marked with that scope.
+// Nothing inside the block can handle it, repeat it or run past it.
+const endsTransaction = e => e instanceof Failure && e.boundary?.ended === e
+
 export function* retry(count, delay, body) {
   for (;;) {
     try { return yield* body() }
     catch (e) {
-      if (!(e instanceof Failure) || --count === 0n) throw e
+      if (!(e instanceof Failure) || endsTransaction(e) || --count === 0n) throw e
       if (delay !== undefined) yield sleep(delay)
     }
   }
@@ -47,17 +51,22 @@ export function* ensure(acquire, body, cleanup) {
     try { resource = yield* acquire() }
     finally { yield { op:'mask', delta:-1 } }
   }
-  let status = 'Completed', recover = false
+  let status = 'Completed', recover = false, pending = noError
   try {
     if (acquire) yield { op:'checkpoint' }
     return yield* body(resource)
   } catch (e) {
+    pending = e
     recover = e instanceof FrameLimit
     status = e instanceof Failure ? 'Failed' : e instanceof Cancelled ? 'Cancelled' : 'Crashed'
     throw e
   } finally {
     yield { op:'mask', delta:1, recover }
     try { yield* cleanup(resource,tag(status)) }
+    catch (e) {
+      // A later database failure must not make a defect or cancellation catchable.
+      throw endsTransaction(e) && pending !== noError && !(pending instanceof Failure) ? pending : e
+    }
     finally { yield { op:'mask', delta:-1, recover } }
   }
 }
@@ -107,7 +116,10 @@ function* operation(fn, args, options) {
   const ready = [], timers = new Set()
   const clock = () => real ? performance.now() : now
   let active = 0, foreignWaits = 0
-  const env = { host:options.host, applicative:options.applicative,report:options.report, dictionary:options.dictionary, typeArguments:options.typeArguments, pending:() => BigInt(active-1), now:() => BigInt(real ? Date.now() : now), print, providers:options.providers ?? new Map() }
+  // One stream per check, shared by its tasks in the order they run (§7.2).
+  const report = options.report
+  const random = options.random ?? (report ? (report.random ??= seededBytes(report.seed)) : real ? secureBytes : seededBytes(1))
+  const env = { random, host:options.host, applicative:options.applicative,report:options.report, dictionary:options.dictionary, typeArguments:options.typeArguments, pending:() => BigInt(active-1), now:() => BigInt(real ? Date.now() : now), print, providers:options.providers ?? new Map() }
   env.database = {adapter:env.providers.get(databaseKey)}
   const enqueue = (task, value, error) => {
     task.wait = null

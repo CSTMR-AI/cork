@@ -3,7 +3,7 @@
   "assessment": "builtin-providers.json#1",
   "section": 86,
   "affected_consumers": "Cork programs and libraries that declare a provider for the built-in Clock or Console. The provider never took effect. None is known in this repository; the number of affected projects is unknown.",
-  "deprecation": "None. Every such provider hides a use of the host service from needs, so the checker refuses it immediately.",
+  "deprecation": "None. Every such provider can hide a use of the host service from needs, so the checker refuses it immediately.",
   "migration": "Before, provider fixed : Clock do now() = 42 ... end, used in a with Clock = fixed do block, was accepted and read the host clock. After, declare service Time do now : () -> Int end, a provider system_time : Time needs Clock do now() = Clock.now() end for the application and a fixed provider for tests.",
   "verification": "Run cork check on both pins. Confirm that only providers of Clock or Console are newly refused. After migrating, run cork verify --all --fresh and cork build.",
   "rollback": "Restore the previous compiler, lockfile, source and generated runtime together. Repeat the application checks."

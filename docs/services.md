@@ -170,6 +170,21 @@ The checker follows the operations called at each concrete type. Passing
 a constraint alone does not use its implementation. Review changes with `cork arch diff`. In the JSON
 from `cork explore` and `cork interop`, compare `capabilities` with `needs`.
 
+## Draw random values and identifiers
+
+`Random` works like `Clock`: a function that uses it says `needs Random`.
+
+~~~crk
+order_id : () -> Text needs Random
+order_id() = Random.uuid()
+
+test "an order ID is a UUID" do
+  expect text_length(order_id()) == 36
+end
+~~~
+
+`Random.int(low, high)` includes both bounds and fails with `InvalidRange` when they are reversed. `Random.short_id()` returns 16 lower-case letters and digits. A host supplies `real_random`, which uses the cryptographic generator. Tests draw a sequence fixed by their seed, so a failure replays. A JavaScript test can supply `seeded_random(7)` instead. Never use it where a value must be hard to guess.
+
 ## Convert currencies explicitly
 
 `Money.of` takes a currency marker and an integer number of minor units.
