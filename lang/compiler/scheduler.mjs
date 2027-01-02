@@ -15,7 +15,7 @@ export class FrameLimit extends Error {
 class Cancelled extends Error {}
 // A host can throw anything, and even asking what it is can throw. Classifying
 // a thrown value must never stop the unwinding, so one that cannot say is a defect.
-export const isA = (value,type) => { try { return value instanceof type } catch { return false } }
+const isA = (value,type) => { try { return value instanceof type } catch { return false } }
 // JavaScript can throw any value, including undefined. Only this private
 // sentinel resumes a frame normally or marks a successful completion.
 const noError = Symbol('no error')
@@ -242,7 +242,6 @@ function* operation(fn, args, options) {
       if (step.done) { task.stack.pop(); continue }
       const r = value
       value = undefined
-      if (r.op === 'crash') { crash(task,r.error); continue }
       if (r.op === 'call') {
         try { enter(task,r,maxFrames) } catch (e) { crash(task,e); error = e }
         continue
