@@ -1,0 +1,13 @@
+[
+  {
+    "class": "C",
+    "decision_sections": [],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "Syntax errors with a hint about Cork's spelling keep SOURCE_ERROR and their location at the parser's nesting limit. A few syntax errors without a hint also fit at that limit. For example, a missing else inside 2,266 nested lambdas now reports SOURCE_ERROR with its location, where COMMAND_ERROR reported a stack overflow. Messages, codes and locations at other depths are unchanged, and programs can nest as deeply as before.",
+    "evidence": "With 2,265 nested lambdas around map(xs, x => x), check reported COMMAND_ERROR without a location on Node's default stack because building the hint used up the stack. It now reports SOURCE_ERROR at 2:11342 with the hint.",
+    "migration": "No action.",
+    "rollback": "Restore the previous compiler pin.",
+    "regression": "lang/checker/frontend.test.mjs"
+  }
+]
