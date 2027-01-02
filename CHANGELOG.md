@@ -4,17 +4,19 @@
 
 ### Breaking changes
 
-Preview 2 and `0.1.0-preview.3` accepted all six cases. Read [Upgrade Cork](docs/upgrading.md) and keep your pin until you have tested the migration.
+Preview 2 and `0.1.0-preview.3` accepted all seven cases. Read [Upgrade Cork](docs/upgrading.md) and keep your pin until you have tested the migration.
 
 - [Move hidden record access into the defining module](docs/migration.md#move-hidden-record-access-into-the-defining-module). A constructor with the same name no longer exposes another type’s fields.
 - [Qualify colliding service keys](docs/migration.md#qualify-colliding-service-keys). JavaScript startup rejects a short key shared by two services even when the other key is fully qualified. [Check both keys on each pin](docs/upgrading.md#ambiguous-service-keys).
 - [Handle rejected application calls](docs/migration.md#handle-rejected-application-calls). A falsy value thrown by a console callback or database adapter now triggers `CrkDefect`. A rolled-back commit could previously return `Ok`.
 - Error payloads containing opaque values now fail to compile, including values nested in records, containers or error unions. [Use transparent data or a safe projection from the owner](docs/migration.md#use-transparent-error-payloads).
 - [Stop an application from its own callback](docs/migration.md#stop-an-application-from-its-own-callback). `app.stop()` now requests cancellation of a call and joins it even when it runs before that call first waits. The call could previously return `Ok` after `stop()` had resolved.
+- A defect inside `ensure` now cancels sibling work before the cleanup runs and stays the reported error even if the cleanup or a database rollback throws. [Check calls that rely on sibling writes during cleanup](docs/migration.md#stop-relying-on-sibling-work-after-a-defect).
 - A provider for the built-in `Clock` or `Console` now fails to compile. It was accepted and then ignored, so calls reached the host without appearing in `needs`. [Declare your own service](docs/migration.md#replace-a-provider-for-clock-or-console) and [check both pins](docs/upgrading.md#providers-for-built-in-services).
 
 ### Other changes
 
+- [Answer web requests](lang/stdlib/README.md#answer-a-web-request) with a Cork function through `requestHandler`, which works on standard `Request` and `Response` objects ([#61](https://github.com/CSTMR-AI/cork/issues/61)).
 - The [`HttpServer`](lang/stdlib/README.md) library module describes web requests and replies and decodes JSON bodies with a typed failure ([#61](https://github.com/CSTMR-AI/cork/issues/61)).
 - Hosts can [cancel one application call](lang/compiler/README.md#application-supplied-callbacks) with an `AbortSignal` through `withSignal`. `app.stop()` still cancels every call ([#61](https://github.com/CSTMR-AI/cork/issues/61)).
 - A [React sample](https://github.com/CSTMR-AI/cork/blob/develop/examples/react/README.md) calls Cork from a component, shows loading, success and a typed failure, and cancels pending work on unmount ([#64](https://github.com/CSTMR-AI/cork/issues/64)).
