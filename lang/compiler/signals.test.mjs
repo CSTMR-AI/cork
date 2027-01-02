@@ -116,7 +116,8 @@ test('a signal cancels its own calls and leaves others running',async t => {
   assert.deepEqual(await other,ok(null))
   const fresh = runtime.withSignal(app,new AbortController().signal)
   assert.deepEqual([await fresh.next(),await app.next()],[ok(1n),ok(2n)])
-  for (const bad of [[{},controller.signal],[app,undefined],[app,{}]]) assert.throws(() => runtime.withSignal(...bad),TypeError)
+  const fake = {aborted:false,addEventListener() {},removeEventListener() {}}
+  for (const bad of [[{},controller.signal],[app,undefined],[app,{}],[app,fake]]) assert.throws(() => runtime.withSignal(...bad),TypeError)
   await app.stop()
   await assert.rejects(fresh.next(),runtime.CrkStopped)
 })
@@ -215,6 +216,19 @@ test('signal views keep host callbacks and combine their signals',async t => {
   assert.deepEqual(gate.events,[])
 })
 
+// Anything else that holds the signal may stop its event from propagating.
+test('an earlier listener cannot keep a call from being cancelled',async t => {
+  const {runtime,open} = await setup(t)
+  const {app,gate} = await open()
+  const controller = new AbortController()
+  controller.signal.addEventListener('abort',event => event.stopImmediatePropagation())
+  const call = outcome(runtime.withSignal(app,controller.signal).pause('x'))
+  await gate.entered('x')
+  controller.abort()
+  gate.release('x')
+  assert.equal(await call,'CrkCancelled')
+})
+
 test('a long-lived signal collects no listeners',async t => {
   const {runtime,open} = await setup(t)
   const {app,gate} = await open()
@@ -223,10 +237,13 @@ test('a long-lived signal collects no listeners',async t => {
   process.on('warning',warn)
   t.after(() => process.off('warning',warn))
   const {signal} = new AbortController()
+  const any = AbortSignal.any.bind(AbortSignal), own = []
+  t.mock.method(AbortSignal,'any',signals => own[own.push(any(signals))-1])
   const view = runtime.withSignal(app,signal)
   const held = Array.from({length:50},() => view.pause('held'))
   await gate.entered('held')
-  assert.equal(getEventListeners(signal,'abort').length,50)
+  // The listeners sit on a signal that only the view holds.
+  assert.deepEqual([signal,own[0]].map(s => getEventListeners(s,'abort').length),[0,50])
   gate.release('held')
   await Promise.all(held)
   for (let i=0;i<500;i++) {
@@ -237,7 +254,7 @@ test('a long-lived signal collects no listeners',async t => {
   // A synchronous throw in the host is a typed failure of pause.
   const broken = runtime.withSignal(app.withHost({gate:{enter() { throw new Error('broken') }}}),signal)
   assert.equal((await broken.pause('x')).tag,'Err')
-  assert.equal(getEventListeners(signal,'abort').length,0)
+  assert.deepEqual(own.map(s => getEventListeners(s,'abort').length),[0,0])
   await turn()
   assert.deepEqual(warnings,[])
 })
@@ -255,6 +272,8 @@ withSignal(app.withHost({ gate: { enter: () => null } }), AbortSignal.timeout(5)
 view.stop()
 // @ts-expect-error A signal is required.
 withSignal(app)
+// @ts-expect-error The application must have started.
+withSignal(start({ Js: real_js, Counter: memory, Database: database() }), AbortSignal.timeout(5))
 `)
   execFileSync(process.env.CRK_TSC,['--strict','--noEmit','--target','ES2022','--module','NodeNext','types.mts'],{cwd:root,stdio:'inherit'})
 })
@@ -271,7 +290,10 @@ end
   build(join(root,'Plain.crk'))
   writeFileSync(join(root,'client.mts'),`import { withSignal } from './out/crk_runtime.js'
 const app = { one: async () => 1n }
-export const view = withSignal(app,{ aborted: false })
+declare const signal: { aborted: boolean; addEventListener(): void; removeEventListener(): void }
+export const view = withSignal(app,signal)
+// @ts-expect-error The runtime listens to the signal.
+withSignal(app,{ aborted: false })
 `)
   const options = ['--strict','--noEmit','--target','ES2022','--module','NodeNext','--lib','ES2022']
   execFileSync(process.env.CRK_TSC,[...options,join(root,'client.mts')],{cwd:root,encoding:'utf8'})

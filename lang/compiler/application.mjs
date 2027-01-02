@@ -63,9 +63,12 @@ const signalViews = new WeakMap()
 export function withSignal(app,signal) {
   const view = signalViews.get(app)
   if (!view) throw new TypeError('expected an application started by this runtime')
-  if (typeof signal?.addEventListener !== 'function' || typeof signal.aborted !== 'boolean')
-    throw new TypeError('expected an AbortSignal')
-  return view(signal)
+  // Listen on a private copy. A listener on the caller's signal can stop its
+  // event before it reaches the ones added after it.
+  let own
+  try { own = AbortSignal.any([signal]) }
+  catch { throw new TypeError('expected an AbortSignal') }
+  return view(own)
 }
 
 export function application(functions,methods,declarations,limit,load,hostKeys = []) {
