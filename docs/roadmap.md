@@ -46,6 +46,10 @@ This checkout includes the [Money library](services.md#convert-currencies-explic
 
 This checkout checks [constant initialization](syntax.md#constants-and-equations) through interface implementations and providers. The [migration guide](upgrading.md#constant-initialization-cycles) explains how to break a cycle on the previous pin.
 
+### M8 · HTTP client and request handler — In progress
+
+[Call an HTTP service](http.md) over Node’s built-in `fetch` with typed failures, a list of allowed origins and a test fake. The client is in this checkout and in no release. A handler for incoming web requests is planned next.
+
 ## Later
 
 Other directions include impact queries, a searchable index of policies and types, and typed background jobs. There is no release date for these proposals.
