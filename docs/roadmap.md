@@ -44,7 +44,7 @@ This checkout includes the [Money library](services.md#convert-currencies-explic
 
 ### M8 · HTTP client and request handler — In progress
 
-[Call an HTTP service](http.md) over Node’s built-in `fetch` with typed failures, a list of allowed origins and a test fake. The client is in this checkout and in no release. A handler for incoming web requests is planned next.
+[Call an HTTP service](http.md) over Node’s built-in `fetch` with typed failures, a list of allowed origins and a test fake. [Answer web requests](requests.md) with a Cork function on plain Node or in a web framework. Both are in this checkout and in no release.
 
 ## Later
 
