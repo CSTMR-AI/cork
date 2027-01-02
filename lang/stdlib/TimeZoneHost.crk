@@ -1,0 +1,63 @@
+module TimeZoneHost export (host_zones)
+import TimeZone (
+  Zones,
+  LocalTime(..),
+  Zoned(..),
+  Resolution(..),
+  Shape(..),
+  UnknownZone,
+  UnknownLocale,
+  InvalidTime,
+  ZoneFailure
+)
+
+type Answer(a) do
+  Done(a)
+  NoZone
+  NoLocale
+  Invalid(Text)
+end
+
+foreign "host:time_zone" do
+  to_zone : (Int, Text) -> Answer(Zoned) needs Js fails JsError, BadData
+  resolve : (LocalTime, Text) -> Answer(Resolution) needs Js fails JsError, BadData
+  format : (Int, Text, Text, Shape) -> Answer(Text) needs Js fails JsError, BadData
+end
+
+provider host_zones : Zones needs Js do
+  to_zone(instant, zone) = do
+    result = attempt do
+      to_zone(instant, zone)
+    end
+    match result do
+      Ok(Done(zoned)) -> zoned
+      Ok(NoZone) -> fail UnknownZone(zone)
+      Ok(Invalid(reason)) -> fail InvalidTime(reason)
+      # A host message can quote its input, so replace it with a fixed phrase.
+      _ -> fail ZoneFailure("time zone adapter failed")
+    end
+  end
+  resolve(local, zone) = do
+    result = attempt do
+      resolve(local, zone)
+    end
+    match result do
+      Ok(Done(resolution)) -> resolution
+      Ok(NoZone) -> fail UnknownZone(zone)
+      Ok(Invalid(reason)) -> fail InvalidTime(reason)
+      _ -> fail ZoneFailure("time zone adapter failed")
+    end
+  end
+  format(instant, zone, locale, shape) = do
+    result = attempt do
+      format(instant, zone, locale, shape)
+    end
+    match result do
+      Ok(Done(text)) -> text
+      Ok(NoZone) -> fail UnknownZone(zone)
+      Ok(NoLocale) -> fail UnknownLocale(locale)
+      Ok(Invalid(reason)) -> fail InvalidTime(reason)
+      _ -> fail ZoneFailure("time zone adapter failed")
+    end
+  end
+end

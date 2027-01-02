@@ -745,3 +745,13 @@ Use `Clock.timeout` for time limits. A second setting would give two answers
 to the same question and would not follow simulated time. Map an exception
 or invalid data from the callback to a fixed reason, since a host message
 can quote a URL or a credential.
+
+## 75. Keep zone rules in the host and report both readings
+
+`Date` stays a civil date with UTC conversions. Named zones depend on data that
+changes with the host, so `TimeZone` is a service and `TimeZoneHost` connects
+it to host callbacks. A local time can be skipped or repeated. `resolve`
+returns both instants, because only the program knows which one it means.
+
+Formats never print a zone name. The work is synchronous, so there is nothing
+to cancel.
