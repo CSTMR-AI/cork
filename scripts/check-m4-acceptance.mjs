@@ -9,11 +9,12 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import ts from 'typescript'
 import * as candidate from '../lang/checker/check.mjs'
 
-const base = '3655ede94a48070f1a0b892452686692792a9637'
+const m6 = process.argv.includes('--m6')
+const base = m6 ? '9c77c013b9d5415a0fd4ab340f74c76208929012' : '3655ede94a48070f1a0b892452686692792a9637'
 const root = fileURLToPath(new URL('../',import.meta.url))
 const dir = mkdtempSync(join(tmpdir(),'cork-m4-'))
 const counts = new Map(), rejected = new Map()
-const failures = []
+const failures = [], cycles = []
 
 function outcome(compiler,source,filename) {
   try {
@@ -52,6 +53,12 @@ try {
       if (expected === 'opaque') {
         assert.ok(result instanceof SyntaxError)
         assert.match(result.message,/error payload requires transparent data/)
+        return
+      }
+      // The two guide tests that pinned #36 on develop must now fail
+      // at the constant. Check their identities and paths below (§65).
+      if (result instanceof SyntaxError && /constant initialization cycle/.test(result.message)) {
+        cycles.push([name,result.message])
         return
       }
       assert.ok(!(result instanceof SyntaxError),result.message)
@@ -151,7 +158,9 @@ pay(id) = send(Some("ok"), id)`,
   const clock = 'module App export (pay)\npay : () -> Int needs Clock\npay() = Clock.now()'
   compare('controls','App.crk',clock)
   assert.throws(()=>candidate.check(clock.replace('(pay)','(pay needs ())')),e=>e.details?.code === 'CAPABILITY_EXCEEDED')
-  compare('controls','App.crk','opaque type Secret = { x: Int }\nerror Bad(Secret)','opaque')
+  const opaque = 'opaque type Secret = { x: Int }\nerror Bad(Secret)'
+  if (m6) compare('opaque','App.crk',opaque)
+  else compare('controls','App.crk',opaque,'opaque')
 
   for (const pair of ['Nest(List(a)), Nest(a)','Nest(a), Nest(List(a))']) {
     compare('recursive','Pair('+pair+').crk',`type Nest(a) do
@@ -166,12 +175,24 @@ same(x) = x == x`)
   const {bounded,...accepted} = Object.fromEntries(counts)
   console.log('Develop accepted',accepted)
   console.log('Additional bounded variants accepted',bounded)
-  console.log('Controls include one opt-in denial on edited source and one approved opaque payload rejection.')
+  console.log('Newly rejected initialization cycles',cycles)
+  // The pins identify test literals by source offset in each immutable archive.
+  assert.deepEqual(cycles,[
+    ['lang/docs-examples.test.mjs-'+(m6 ? 3171 : 3163)+'/Main.crk','3:1: constant initialization cycle through x -> read -> x'],
+    ['lang/docs-examples.test.mjs-'+(m6 ? 3286 : 3278)+'/Main.crk','3:1: constant initialization cycle through x -> local.read -> x']
+  ])
   // A silently reduced corpus must not make the comparison pass.
-  assert.deepEqual(accepted,{other:5,examples:37,stdlib:12,guides:16,conformance:38,tests:252,controls:6})
-  assert.deepEqual(Object.fromEntries(rejected),{conformance:14,tests:496,recursive:2})
+  if (m6) {
+    assert.deepEqual(accepted,{other:5,examples:38,stdlib:13,guides:16,conformance:39,tests:295,controls:5})
+    assert.deepEqual(Object.fromEntries(rejected),{conformance:16,tests:617,opaque:1,recursive:2})
+    assert.equal(bounded,142)
+  } else {
+    console.log('Controls include one opt-in denial on edited source and one approved opaque payload rejection.')
+    assert.deepEqual(accepted,{other:5,examples:37,stdlib:12,guides:16,conformance:38,tests:252,controls:6})
+    assert.deepEqual(Object.fromEntries(rejected),{conformance:14,tests:496,recursive:2})
+    assert.equal(bounded,135)
+  }
   assert.deepEqual(failures,[])
-  assert.equal(bounded,135)
 } finally {
   rmSync(dir,{recursive:true,force:true})
 }
