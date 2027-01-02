@@ -83,7 +83,8 @@ export function project(target,options = {}) {
 
 // Snapshot source once. Checking and code generation must see exactly the
 // same bytes even while a file is being edited. The editor can overlay buffers.
-export function plan(project,{readSource = read,holes = false} = {}) {
+// `decisions` asks the checker for the records that impact queries read.
+export function plan(project,{readSource = read,holes = false,decisions = false} = {}) {
   const texts = new Map(), names = new Map(), imported = new Set()
   const output = new Map()
   const snapshot = file => {
@@ -140,7 +141,7 @@ export function plan(project,{readSource = read,holes = false} = {}) {
   const collector = textWarnings()
   const checkFile = file => {
     try {
-      const result = check(snapshot(file),{filename:file,paths:project.paths,projectSeparator,tree:true,graph:true,readSource:snapshot,holes,textWarnings:collector})
+      const result = check(snapshot(file),{filename:file,paths:project.paths,projectSeparator,tree:true,graph:true,decisions,readSource:snapshot,holes,textWarnings:collector})
       return {file,...result}
     } catch (e) { e.file ??= file; throw e }
   }

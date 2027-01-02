@@ -121,12 +121,16 @@ test('an asynchronous store commits, rolls back and migrates the same program',a
 
 test('generated TypeScript checks asynchronous adapters',{skip:!process.env.CRK_TSC},t => {
   const p = project(t,{Stock:stock})
-  const fake = fileURLToPath(new URL('../adapters/fake.mjs',import.meta.url))
+  const shipped = name => fileURLToPath(new URL('../adapters/'+name+'.mjs',import.meta.url))
   build(p.file('Stock'))
   writeFileSync(join(p.dir,'usage.mts'),`import { start } from './out/Stock.js'
 import { asyncDatabase, database, simulatedStore } from './out/crk_runtime.js'
-import { asyncStore, DatabaseError } from ${JSON.stringify(fake.replaceAll('\\','/'))}
+import { asyncStore, DatabaseError } from ${JSON.stringify(shipped('fake').replaceAll('\\','/'))}
+import { pgStore } from ${JSON.stringify(shipped('pg').replaceAll('\\','/'))}
 const store = asyncStore({size:2})
+asyncDatabase(pgStore({connect:async () => ({})},{schema:'app'}))
+// @ts-expect-error a connection string is not a pool
+pgStore('postgres://localhost/app')
 const lost: 'conflict' | 'unique' | 'unavailable' | 'unknown' = new DatabaseError('unknown','lost').databaseFailure
 const app = await start({Database:asyncDatabase(store)})
 const result = await app.put(1,2)

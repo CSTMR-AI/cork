@@ -1,0 +1,14 @@
+[
+  {
+    "class": "B",
+    "decision_sections": [],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "Add pgStore, which keeps Cork-managed tables in PostgreSQL 14 or later through a pg.Pool that the application supplies. Run the shared suite on PostgreSQL in the required conformance job.",
+    "evidence": "Before, an application had to write its own adapter. It can now start with asyncDatabase(pgStore(pool)). The compiler, generated files and runtime dependencies are unchanged. pg is a pinned development dependency.",
+    "migration": "None. To opt in, install pg, run setup() with a role that may create a schema and supply the store.",
+    "rollback": "Supply the previous adapter. Older programs ignore the cork schema.",
+    "regression": "lang/adapters/adapters.test.mjs",
+    "notes": "PostgreSQL coverage is in lang/adapters/postgres.integration.mjs, run by npm run test:postgres."
+  }
+]
