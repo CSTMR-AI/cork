@@ -10,6 +10,6 @@
     "migration": "Replace the recursive read in the selected method or state initializer with an independent input. Check and build on both pins, verify fresh and exercise the first read. See docs/upgrading.md.",
     "rollback": "Restore the previous compiler pin, lockfile and generated tree including its runtime. Retain the repaired source.",
     "regression": "lang/compiler/initialization.test.mjs",
-    "notes": "Run node scripts/check-m4-acceptance.mjs with and without --m6 for the exact fixture and diagnostic comparisons. Run node conformance/run.mjs --strict for both CLI commands. Approved under the architecture owner's standing approval of 2 January 2027 for develop."
+    "notes": "Run node scripts/check-m4-acceptance.mjs with and without --m6 for the exact fixture and diagnostic comparisons. Run node conformance/run.mjs --strict for both CLI commands. In a file with a constant, an evidence error in a definition is now reported before an error in a law, contract or test, where develop reported the other first. The same programs are accepted."
   }
 ]

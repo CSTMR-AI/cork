@@ -3,9 +3,7 @@
   "assessment": "m6-constant-initialization.json#1",
   "section": 65,
   "affected_consumers": "Programs whose constant initializers reach themselves through a selected interface implementation, a supplied provider method or provider state, including through imported helpers. The develop corpus contains two affected literals in lang/docs-examples.test.mjs, the Read(Bool) and local : Read examples. The number of affected external projects is unknown.",
-  "approved_by": "Daniel Groch (architecture owner)",
-  "approved_at": "2027-01-02T23:34:00+11:00",
-  "deprecation": "The breaking preview rejects possible cycles during checking and building. Migrate on the previous pin before upgrading. No warning period is proposed because evaluating a cycle can exhaust the language frame limit.",
+  "deprecation": "The proposed breaking preview rejects possible cycles during checking and building. Migrate on the previous pin before upgrading. No warning period is proposed because evaluating a cycle can exhaust the language frame limit.",
   "migration": "Follow the reported path to the read of the unfinished constant. For x = read(true), replace read(_) = x with read(_) = seed backed by an independent seed : Int and seed = 42. For x = with Read = local do Read.read() end, change the provider equation from read() = x to read() = seed. Use the intended input for the application and remove any dependency on x from the provider state initializer too.",
   "verification": "Run node scripts/check-m4-acceptance.mjs --m6 and node conformance/run.mjs --strict. Compare cork check --suggest --json and cork build on both pins. Confirm the cycle paths, then check, verify --all --fresh, build and exercise the first read of the repaired program on both pins.",
   "rollback": "Restore the previous compiler pin, lockfile, generated modules and runtime together. Keep the acyclic source on the old pin to avoid exhausting the language frame limit."
