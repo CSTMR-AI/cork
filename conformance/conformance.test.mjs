@@ -37,6 +37,7 @@ const expectedCases = [
   ['m4-valid-capabilities', 'M4', false],
   ['m4-pure-export', 'M4', false],
   ['m4-convert-money', 'M4', false],
+  ['m10-random-ids', 'M10', false],
   ['m5-module-cards', 'M5', false],
   ['m7a-async-transactions', 'M7a', false],
   ['m11-identity-use', 'M11', false],
