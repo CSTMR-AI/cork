@@ -188,7 +188,8 @@ test('the reference uses the current CLI and every library operation',()=>{
     assert(state.search.some(([name,,path])=>name===row.name && path.startsWith(page+'#')),row.name)
   }
   for (const page of state.modules.slice(1))
-    assert.equal(pages.get(page.path).all.filter(n=>attr(n,'class')==='run').length,page.entries.length)
+    assert.equal(pages.get(page.path).all.filter(n=>attr(n,'class')==='run').length,page.key==='SignIn'?0:page.entries.length)
+  assert(!pages.get('library/SignIn.html').all.some(n=>attr(n,'href')?.includes('playground.html#')))
 })
 
 test('the README, playground and homepage teach the same diagnostic, contract and repair',async ()=>{

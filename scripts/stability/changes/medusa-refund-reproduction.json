@@ -1,0 +1,13 @@
+[
+  {
+    "class": "A",
+    "decision_sections": [],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "Add a contributor study that reproduces a published Medusa refund bug before and after its fix. It is outside the published package. Cork commands, language, runtime and application contracts stay unchanged.",
+    "evidence": "Before the fix an interrupted refund of 25 is recorded with the later refund's 10. After the fix it is recorded as 25.",
+    "migration": "Keep the existing application pin. No action is needed.",
+    "rollback": "Delete the study directory. No application rollback is needed.",
+    "regression": "npm test in evaluation/medusa-18437 runs both revisions on the same engine and stores."
+  }
+]

@@ -1,0 +1,97 @@
+module SignIn export (
+  Identity,
+  Tokens,
+  subject,
+  host_tokens,
+  unavailable,
+  TokenExpired,
+  BadSignature,
+  UnsignedToken,
+  WrongIssuer,
+  WrongAudience,
+  RefusedAlgorithm,
+  InvalidToken,
+  SignInFailure
+)
+
+# Proof that the host verified a token. Only this module can make one.
+opaque type Identity do
+  Subject(Text)
+end
+
+error TokenExpired
+
+error BadSignature
+
+error UnsignedToken
+
+error WrongIssuer
+
+error WrongAudience
+
+error RefusedAlgorithm
+
+error InvalidToken
+
+error SignInFailure(Text)
+
+# Who the token was issued to, as named by the configured issuer.
+subject : Identity -> Text
+subject(Subject(name)) = name
+
+service Tokens do
+  verify : Text -> Identity
+    fails TokenExpired, BadSignature, UnsignedToken, WrongIssuer, WrongAudience, RefusedAlgorithm, InvalidToken, SignInFailure
+end
+
+type Answer do
+  Verified(Text)
+  Stale
+  Forged
+  NoSignature
+  OtherIssuer
+  OtherAudience
+  OtherAlgorithm
+  Unacceptable
+  NoKeys
+end
+
+foreign "host:sign_in" do
+  verify_token : Text -> Answer needs Js fails JsError, BadData
+end
+
+provider host_tokens : Tokens needs Js do
+  verify(token) = do
+    result = attempt do
+      verify_token(token)
+    end
+    match result do
+      Ok(Verified(name)) -> Subject(name)
+      Ok(Stale) -> fail TokenExpired
+      Ok(Forged) -> fail BadSignature
+      Ok(NoSignature) -> fail UnsignedToken
+      Ok(OtherIssuer) -> fail WrongIssuer
+      Ok(OtherAudience) -> fail WrongAudience
+      Ok(OtherAlgorithm) -> fail RefusedAlgorithm
+      Ok(Unacceptable) -> fail InvalidToken
+      Ok(NoKeys) -> fail SignInFailure("sign-in keys unavailable")
+      # A host message can quote the token, so replace it with a fixed phrase.
+      Err(JsError(_)) -> fail SignInFailure("sign-in adapter failed")
+      Err(BadData(_)) -> fail SignInFailure("sign-in adapter returned invalid data")
+    end
+  end
+end
+
+# Verifies nobody. Supply it where there is no host.
+provider unavailable : Tokens do
+  verify(_) = fail SignInFailure("no sign-in host")
+end
+
+test "a provider can stand in for the host" with Tokens = unavailable do
+  expect Tokens.verify("token") fails SignInFailure("no sign-in host")
+end
+
+# Only this module can write an identity out by hand.
+test "the subject of an identity can be read" do
+  expect subject(Subject("ada")) == "ada"
+end

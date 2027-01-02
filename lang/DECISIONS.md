@@ -757,3 +757,14 @@ cancellation rules of §7.1 alone, so calls that are never stopped are unchanged
 The [early stop decision](../scripts/stability/decisions/early-stop.json)
 covers the changed result. Before upgrading,
 [stop an application without awaiting it in a callback](../docs/migration.md#stop-an-application-from-its-own-callback).
+
+## 77. Give verified identities one maker
+
+`SignIn.Identity` is opaque, and its provider lives in the same module, so the
+host callback is the only way to obtain one. There is no separate host module,
+because another module could not construct the type. The callback returns an
+outcome name and the subject, never the token or its other claims.
+
+No fake provider is exported. A Cork fake would let any module issue
+identities, and no construct limits a provider to tests. Tests supply a fake
+host callback from JavaScript.
