@@ -34,7 +34,7 @@ export function inputs({runtime:R,definitions:g,data},options) {
     if (t.name === 'Maybe') return [{id:'None',args:[]},{id:'Some',args:t.args}]
     if (t.name === 'Result') return [{id:'Ok',args:[t.args[0]]},{id:'Err',args:[t.args[1]]}]
     if (t.name === 'Exit') return ['Failed','Crashed','Cancelled','Completed'].map(id => ({id,args:[]}))
-    if (t.name === 'Errors') return t.args.map(a => defs.get(a.name) || {id:a.name,args:a.name==='Timeout'?[]:[Text]})
+    if (t.name === 'Errors') return t.args.map(a => defs.get(a.name) || {id:a.name,args:a.name==='Timeout'?[]:a.name==='InvalidRange'?[Int,Int]:[Text]})
     const d = defs.get(t.name)
     if (!d || d.opaque) return []
     const vars = new Map((d.vars || []).map((v,i) => [v,t.args[i]]))
