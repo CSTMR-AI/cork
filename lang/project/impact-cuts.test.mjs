@@ -90,7 +90,7 @@ implement Generate(Token) do
   generate(size, n) = Token(seed)
 end
 implement Generate(Box(a)) given Show(a), Generate(a) do
-  generate(size, n) = Box(generate(size, n))
+  generate(seed, size) = Box(generate(seed: seed, size: size))
 end
 `+law('needs','Box(Token)'))
   has(reach('Main.seed'),'Main.needs')
