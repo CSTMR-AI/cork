@@ -765,6 +765,8 @@ its request, or it is a `ZoneFailure`:
 - Each resolved instant is a whole number of seconds, under a day, from the
   requested reading, and a pair is in order. The reading must exist.
 - A formatted text is not blank, and its instant is in the supported years.
+- A refusal is possible only for a reading that does not exist, or an instant
+  that is unsupported or within a day of either end of the supported years.
 
 Calendar arithmetic cannot check the rest. Whether the offset is the zone's,
 whether a time was unique, skipped or repeated, and what a formatted text says

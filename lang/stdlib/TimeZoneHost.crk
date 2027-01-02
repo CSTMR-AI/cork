@@ -75,6 +75,11 @@ fits(Unique(at), reading) = near(at, reading)
 fits(Skipped(a, b), reading) = a < b and near(a, reading) and near(b, reading)
 fits(Repeated(a, b), reading) = a < b and near(a, reading) and near(b, reading)
 
+# A host may refuse an instant that is not supported, or within a day of either
+# end, where the offset decides.
+edge : Int -> Bool
+edge(instant) = instant < -62135510400000 or instant > 253402214399999
+
 # Only a supported instant can be formatted, and no format is blank. The words
 # depend on zone rules and locale data, so nothing else can be checked.
 real_text : (Text, Int) -> Bool
@@ -97,7 +102,13 @@ provider host_zones : Zones needs Js do
       ) then zoned else fail ZoneFailure("time zone adapter failed")
       Ok(NoZone) -> fail UnknownZone(zone)
       # A host message can quote its input, so use a fixed phrase.
-      Ok(Invalid(_)) -> fail InvalidTime("instant out of range")
+      Ok(
+        Invalid(_)
+      ) -> if edge(
+        instant
+      ) then fail InvalidTime(
+        "instant out of range"
+      ) else fail ZoneFailure("time zone adapter failed")
       _ -> fail ZoneFailure("time zone adapter failed")
     end
   end
@@ -113,7 +124,13 @@ provider host_zones : Zones needs Js do
         local
       ) then resolution else fail ZoneFailure("time zone adapter failed")
       Ok(NoZone) -> fail UnknownZone(zone)
-      Ok(Invalid(_)) -> fail InvalidTime("no such date or time")
+      Ok(
+        Invalid(_)
+      ) -> if real_reading(
+        local
+      ) then fail ZoneFailure(
+        "time zone adapter failed"
+      ) else fail InvalidTime("no such date or time")
       _ -> fail ZoneFailure("time zone adapter failed")
     end
   end
@@ -127,7 +144,13 @@ provider host_zones : Zones needs Js do
       ) -> if real_text(text, instant) then text else fail ZoneFailure("time zone adapter failed")
       Ok(NoZone) -> fail UnknownZone(zone)
       Ok(NoLocale) -> fail UnknownLocale(locale)
-      Ok(Invalid(_)) -> fail InvalidTime("instant out of range")
+      Ok(
+        Invalid(_)
+      ) -> if edge(
+        instant
+      ) then fail InvalidTime(
+        "instant out of range"
+      ) else fail ZoneFailure("time zone adapter failed")
       _ -> fail ZoneFailure("time zone adapter failed")
     end
   end
