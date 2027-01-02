@@ -805,6 +805,11 @@ to the same question and would not follow simulated time. Map an exception
 or invalid data from the callback to a fixed reason, since a host message
 can quote a URL or a credential.
 
+The Node adapter requires a list of origins and checks it on every redirect.
+It drops unfamiliar headers when the origin changes, since any of them could
+hold a credential. The test fake replaces only `fetch`, so the same contract
+tests cover both.
+
 ## 68. Give asynchronous databases a separate contract
 
 PostgreSQL drivers return promises, while the adapter in §58 completes within
@@ -816,7 +821,6 @@ Observe a commit once it has been sent. Reporting cancellation at that point
 could hide stored changes. Report a defect to the scheduler before waiting for
 rollback, so a sibling cannot write in the meantime. The general problem in
 [#23](https://github.com/CSTMR-AI/cork/issues/23) is unchanged.
-
 
 ## 69. Cancel one application call through a signal view
 
@@ -876,7 +880,35 @@ it, so an implicit `Log` could change the meaning of existing programs. One
 logged and redaction needs no type information at run time. The compiler
 records the calling module, because a value that a program passes itself could
 name any module. The runtime replaces `Sensitive` values before the host sink.
-A Cork provider is part of the program and receives them. See §5.
+A Cork provider is part of the program and receives them.
+
+A program can declare its own `Logging.Log`, so the runtime marks the service
+it implements and the host providers satisfy that one alone. That mark is
+internal. No key or message that a person reads or writes has it, and the public
+names work wherever the service can arrive, also through a provider that the
+application was built without. An entry becomes
+one line of text. Escaping the characters that JSON escapes is not enough,
+since a reader can break a line at others. Escape every control and separator
+character in the finished line. See §5.
+
+## 84. Record a defect before its cleanup runs (class E)
+
+A transaction and `ensure` share their caller's frame, so the scheduler learned
+of a failed commit only after cleanup finished. A cleanup that waited let a
+racing sibling write, and one that threw replaced the original error. `ensure`
+now reports a defect first, which cancels siblings before cleanup starts.
+Typed failures and cancellation are unchanged.
+
+A transaction reports a defect before it rolls back, so a rollback that also
+throws no longer replaces the exception from a commit or an operation.
+
+A host can throw a value that cannot even be inspected. The runtime treats it
+as a defect and keeps unwinding, so rollback and cleanup still run.
+
+This does not cover a sibling that runs while an asynchronous commit is still
+awaited, because no defect exists yet. The
+[inline transaction defect decision](../scripts/stability/decisions/inline-transaction-defects.json)
+records the approval.
 
 ## 86. Refuse providers for built-in services (class D)
 

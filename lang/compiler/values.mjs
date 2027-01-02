@@ -208,19 +208,33 @@ function parseDecimal(s) {
 }
 // A provider in the program takes the call. Otherwise the entry goes to the
 // host, and this is where sensitive values stop.
-export const logger = (env,id,module) => env.providers.get(id) ?? function* (env,level,message,fields) {
+// Generated code calls this. No Cork name has a $, so no export can clash with it.
+export const $logger = (env,id,module) => env.providers.get(id) ?? function* (env,level,message,fields) {
   // A linked name has a suffix. These constructor names have no underscore.
   const kind = value => value.tag.split('_')[0]
-  env.log({level:kind(level).toLowerCase(),module,message,fields:array(fields).map(field => {
+  const entry = {level:kind(level).toLowerCase(),module,message,fields:array(fields).map(field => {
     const [name,value] = field.args, type = kind(field)
     return {name,value:type === 'Sensitive' ? '[redacted]' : type === 'DecimalField' ? show(value).replace(/d$/,'') : value}
-  })})
+  })}
+  let sent
+  // Whatever the sink throws is a defect, never a failure of the program.
+  try { sent = env.log(entry) }
+  catch (cause) { throw new Error(cause?.message,{cause}) }
+  // Nothing waits for the sink, so a later failure would reach no caller.
+  if (typeof sent?.then === 'function') {
+    sent.then(null,() => {})
+    throw new Error('the log sink must not return a promise')
+  }
   return null
 }
-const logLine = ({level,module,message,fields}) => [level,module,show(message),...fields.map(({name,value}) =>
+// A reader may break a line at, or act on, any control or separator character.
+// Escape every one in the finished line, so no part of an entry can start another.
+const oneLine = text => text.replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu,c => '\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'))
+const logLine = ({level,module,message,fields}) => oneLine([level,module,show(message),...fields.map(({name,value}) =>
   // Quote a name that could read as another field or entry.
-  (/^[\w.-]+$/.test(name) ? name : show(name))+'='+(value === '[redacted]' ? value : show(value)))].join(' ')
-const writeLog = entry => console.error(JSON.stringify(entry,(_,v) => typeof v === 'bigint' ? String(v) : v))
+  (/^[\w.-]+$/.test(name) ? name : show(name))+'='+(value === '[redacted]' ? value : show(value)))].join(' '))
+// An escape inside a JSON string reads back as the same character.
+const writeLog = entry => console.error(oneLine(JSON.stringify(entry,(_,v) => typeof v === 'bigint' ? String(v) : v)))
 export function primitives() {
   const p = Object.create(null)
   for (const id of ['Failed','Completed','Cancelled','Crashed','None','Timeout']) p[id] = tag(id)

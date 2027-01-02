@@ -146,7 +146,7 @@ The simulated store never raises these errors. To test a handler, wrap an adapte
 
 ## Supply an asynchronous adapter
 
-Most database drivers return promises. Pass such an adapter to `asyncDatabase` from the generated runtime instead of `database`. The Cork source stays the same. See the [asynchronous contract](../lang/compiler/README.md#asynchronous-adapters).
+Most database drivers return promises. Pass such an adapter to `asyncDatabase` from the generated runtime instead of `database`. The Cork source stays the same. See the [asynchronous contract](../lang/compiler/README.md#asynchronous-adapters), and use [`asyncStore`](../lang/adapters/fake.mjs) in tests.
 
 **Operations can now interleave.** Other work can run between two operations outside a transaction. Put a read and the write that depends on it in the same transaction. Cancelling a call before commit rolls its transaction back.
 
