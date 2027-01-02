@@ -222,3 +222,30 @@ implement Lifted(Box) do
 end
 `,['Main.step','Main.Functor(Box)'],'Main.Lifted same')
 })
+
+// A generator or comparison a law's values use rests on the parents of what it
+// requires, as its dictionary does.
+for (const [what,impl] of [
+  ['generator',`keep : a -> a given Eq(a)
+keep(x) = if x == x then x else x
+implement Generate(Box(a)) given Generate(a), Ord(a) do
+  generate(seed, size) = Box(keep(generate(seed: seed, size: size)))
+end
+law "made" for x: Box(Coin) do
+  expect true
+end
+`],
+  ['comparison',`implement Generate(Box(a)) given Generate(a) do
+  generate(seed, size) = Box(generate(seed: seed, size: size))
+end
+implement Observe(Box(a)) given Ord(a) do
+  same(Box(x), Box(y), seed, size) = reflexive(x)
+end
+law "made" for x: Box(Coin) do
+  expect x == x
+end
+`]])
+  test('a built-in parent of what a '+what+' requires reaches the law',t=>{
+    reaches(t,head+equality+order+reflexive+'opaque type Box(a) do\n  Box(a)\nend\n'+impl,
+      ['Main.exact','Main.Eq(Coin)'],'Main.made')
+  })
