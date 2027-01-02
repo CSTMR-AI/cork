@@ -57,7 +57,11 @@ test('merge queue, push and dispatch runs always select the full suite', () => {
 test('evaluation slices select their own suites', () => {
   assert.deepEqual(
     project(selectTests({ changedPaths: ['evaluation/refund-slice/check.test.mjs'] })),
-    flags({ refund: true }),
+    flags({ refund: true, refund_typescript: true }),
+  )
+  assert.deepEqual(
+    project(selectTests({ changedPaths: ['evaluation/refund-slice/expectations.json'] })),
+    flags({ refund: true, refund_typescript: true }),
   )
   assert.deepEqual(
     project(selectTests({ changedPaths: ['evaluation/refund-slice/typescript/src/refund.ts'] })),
@@ -69,12 +73,26 @@ test('evaluation slices select their own suites', () => {
   )
 })
 
-test('root documents and shipped assets select site and package checks', () => {
-  assert.deepEqual(project(selectTests({ changedPaths: ['README.md'] })), flags({ site: true, package: true }))
+test('root documents and shipped assets select their consumers', () => {
+  assert.deepEqual(project(selectTests({ changedPaths: ['README.md'] })), flags({ docs: true, site: true, package: true }))
+  assert.deepEqual(project(selectTests({ changedPaths: ['CHANGELOG.md'] })), flags({ docs: true, site: true, package: true }))
+  assert.deepEqual(project(selectTests({ changedPaths: ['NOTICE.md'] })), flags({ docs: true, site: true, package: true }))
+  assert.deepEqual(project(selectTests({ changedPaths: ['CONTRIBUTING.md'] })), flags({ docs: true, site: true, package: true }))
   assert.deepEqual(project(selectTests({ changedPaths: ['LICENSE'] })), flags({ site: true, package: true }))
   assert.deepEqual(project(selectTests({ changedPaths: ['AGENTS.md'] })), flags({ package: true, stability: true }))
   assert.deepEqual(project(selectTests({ changedPaths: ['assets/mark.svg'] })), flags({ site: true, package: true }))
   assert.deepEqual(project(selectTests({ changedPaths: ['conformance/baseline.json'] })), flags({ site: true, package: true }))
+})
+
+test('docs the CLI serves at runtime select the strict compiler suite', () => {
+  assert.deepEqual(
+    project(selectTests({ changedPaths: ['docs/prompts.md'] })),
+    flags({ strict: true, docs: true, site: true, package: true, stability: true }),
+  )
+  assert.deepEqual(
+    project(selectTests({ changedPaths: ['docs/idioms.md'] })),
+    flags({ strict: true, docs: true, site: true, package: true, stability: true }),
+  )
 })
 
 test('classifyPath attributes each example path to its consumers', () => {

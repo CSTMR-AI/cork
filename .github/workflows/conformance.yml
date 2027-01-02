@@ -33,6 +33,9 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: node scripts/ci/select-tests.mjs --event "$EVENT_NAME" --base "$BASE_SHA" --head "$HEAD_SHA" >> "$GITHUB_OUTPUT"
 
+      - name: Test the selector itself
+        run: node --test scripts/ci/select-tests.test.mjs
+
       - name: Install development tools
         run: npm ci --ignore-scripts
 

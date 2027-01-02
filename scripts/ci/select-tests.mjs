@@ -40,17 +40,20 @@ export function classifyPath(path) {
   if (FULL_ROOTS.has(file)) return 'full'
   if (file.startsWith('lang/')) return [STEP.strict, STEP.site, STEP.package, STEP.stability]
   if (file.startsWith('examples/')) return [STEP.strict, STEP.site, STEP.package]
+  if (file === 'docs/prompts.md' || file === 'docs/idioms.md')
+    return [STEP.strict, STEP.docs, STEP.site, STEP.package, STEP.stability]
   if (file.startsWith('docs/')) return [STEP.docs, STEP.site, STEP.package, STEP.stability]
   if (file.startsWith('site/')) return [STEP.docs, STEP.site, STEP.package, STEP.stability]
   if (file.startsWith('assets/')) return [STEP.site, STEP.package]
   if (file.startsWith('conformance/')) return [STEP.site, STEP.package]
   if (file.startsWith('evaluation/refund-slice/typescript/')) return [STEP.refund_typescript]
-  if (file.startsWith('evaluation/refund-slice/')) return [STEP.refund]
+  if (file.startsWith('evaluation/refund-slice/')) return [STEP.refund, STEP.refund_typescript]
   if (file.startsWith('evaluation/medusa-18437/')) return [STEP.medusa]
   if (file.startsWith('evaluation/')) return 'full'
   if (!file.includes('/')) {
     if (file === 'AGENTS.md') return [STEP.package, STEP.stability]
-    if (file.endsWith('.md') || file === 'LICENSE') return [STEP.site, STEP.package]
+    if (file.endsWith('.md')) return [STEP.docs, STEP.site, STEP.package]
+    if (file === 'LICENSE') return [STEP.site, STEP.package]
     return 'full'
   }
   return 'full'
@@ -121,6 +124,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     }
   }
   const selection = selectTests({ event: options.event, changedPaths: paths })
+  stderr.write(`selector: ${selection.reason}\n`)
   if (options.json) {
     console.log(JSON.stringify(selection))
   } else {
