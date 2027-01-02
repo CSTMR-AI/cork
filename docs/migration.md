@@ -139,7 +139,10 @@ has waited for anything. The old runtime resolved `stop()` while the call was
 still running, so a host could close resources that were in use. The new one
 requests cancellation of the call and resolves `stop()` only after the call and
 its cleanup end. The request takes effect at the next wait. A call that reaches
-no further wait keeps its result.
+no further wait keeps its result, with two exceptions that end in
+`CrkCancelled`. A body that has not started does not run, as when reading an
+argument stops the application. A resource that is being acquired is released at
+once, without running its body.
 
 ~~~js
 // Before: the callback waited for a stop that ignored its own call
