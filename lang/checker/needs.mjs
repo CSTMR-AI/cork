@@ -2,9 +2,13 @@ import { appendAll } from './arrays.mjs'
 import { dictionary, givenEntry } from './interfaces.mjs'
 import { evaluateGoals, foldType } from './types.mjs'
 
+const stepLimit = 10000
+
 // Follow the proofs attached to references and operators by instances.finish.
 // Passing a dictionary to a helper does not itself invoke any operation.
-export function inferNeeds(bodies,algebra,bounds) {
+// complete says that every body declares the services it uses. Operations
+// declare none, so no implementation can then use one.
+export function inferNeeds(bodies,algebra,bounds,complete = false) {
   const ops = new Set(algebra.operations.map(op=>op.id))
   const methods = new Map()
   for (const sig of bodies.keys()) if (sig.provider) {
@@ -12,23 +16,17 @@ export function inferNeeds(bodies,algebra,bounds) {
     methods.get(sig.provider).set(sig.provider.service+'.'+sig.id,sig)
   }
 
-  // Every body a call could run, by the name it is called with. Dictionaries
-  // only choose among these.
-  const named = new Map()
-  for (const [key,body] of bodies) {
-    // A provider calls its own methods by signature, everything else by name.
-    const names = typeof key === 'string' ? [key] :
-      [key,key.id,...key.provider ? [key.provider.service+'.'+key.id] : []]
-    for (const name of names) {
-      if (!named.has(name)) named.set(name,[])
-      named.get(name).push(body)
-    }
+  // The methods an operation could dispatch to, whatever their types.
+  const implementations = new Map()
+  for (const [key,body] of bodies) if (key.implementation) {
+    if (!implementations.has(key.id)) implementations.set(key.id,[])
+    implementations.get(key.id).push(body)
   }
 
   const scopeOf = supplies=>JSON.stringify([...supplies.values()].map(p=>p.id).sort())
 
-  // No fewer services than collect finds, without looking at types. Providers
-  // stay in scope as they do there, so one that nothing installs adds nothing.
+  // No fewer services than collect finds, without looking at types. Calls and
+  // providers resolve as they do there, so when complete it finds no more.
   function possible(root) {
     const needs = new Set(), seen = new Map(), work = []
     const reach = (body,supplies)=>{
@@ -44,14 +42,15 @@ export function inferNeeds(bodies,algebra,bounds) {
       for (const service of body.needs) if (!supplies.has(service)) needs.add(service)
       for (const {callee,service,supplies:local} of body.calls) {
         const scope = local ? new Map([...supplies,...local]) : supplies
-        if (service) reach(bodies.get(methods.get(scope.get(service))?.get(callee)),scope)
-        else for (const target of named.get(callee) || []) reach(target,scope)
+        if (ops.has(callee)) for (const target of implementations.get(callee) || []) reach(target,scope)
+        else reach(bodies.get(service ? methods.get(scope.get(service))?.get(callee) : callee),scope)
       }
     }
     return needs
   }
 
-  // Follow types and proofs, until every service in wanted is found.
+  // Follow types and proofs, until every service in wanted is found. Growing
+  // type arguments can keep this going, so the number of steps is limited.
   function collect(root,wanted) {
     const needs = new Set(), visited = new Map(), work = []
     const entries = new Map()
@@ -221,17 +220,18 @@ export function inferNeeds(bodies,algebra,bounds) {
 
     const given = algebra.exportProofs(root).map(p=>p && bind(p,[],new Map()))
     visit(bodies.get(root.id),given,new Map(),new Map())
-    for (const run of work) {
-      // Growing type arguments can keep this going. Stop at a complete answer.
+    for (let step = 0;step < work.length && step < stepLimit;step++) {
       if (wanted.every(service=>needs.has(service))) break
-      run()
+      work[step]()
     }
     return needs
   }
-  // A bound that admits every possible service needs no closer look.
+  // A bound that admits every possible service needs no closer look. Otherwise
+  // an incomplete program is already rejected, and the closer look only chooses
+  // which error to report.
   return new Map([...bounds].map(([sig,targets])=>{
     const all = possible(sig)
     const refused = [...all].filter(service=>targets.some(({granted})=>!granted.includes(service)))
-    return [sig.id,refused.length ? collect(sig,refused) : all]
+    return [sig.id,refused.length && !complete ? collect(sig,refused) : all]
   }))
 }
