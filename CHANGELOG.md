@@ -21,7 +21,7 @@ Preview 2 and `0.1.0-preview.3` accepted all four cases. Read [Upgrade Cork](doc
 - `cork learn habits` lists [spellings from other languages](docs/idioms.md#habits-to-drop) and the Cork form of each. Agents can request the same topic through MCP.
 - The documentation site publishes a Markdown copy of each guide and library page for agents. `llms.txt` links to them with their sizes and `llms-full.txt` holds the language documentation in one file. [Read the documentation as Markdown](docs/tooling.md#read-the-documentation-as-markdown).
 
-- [Module cards](docs/modules.md#read-a-module-card) describe public boundaries, required services, resolved dependencies, declared checks, commentary and omissions. Use `cork card --json` for a project snapshot or name one public module.
+- [Module cards](docs/modules.md#read-a-module-card) describe public boundaries, required services, resolved dependencies, declared checks, commentary and omissions. Use `cork card --json` for a project snapshot or name one public module. When an unknown name or field stops a project from checking, `cork card` now suggests a specific repair.
 
 - Bounded exports now distinguish a database read reached through a concrete error-union constraint from an unrelated read in a recursive implementation ([#49](https://github.com/CSTMR-AI/cork/issues/49)).
 - [Export bounds](docs/services.md#limit-the-services-an-export-can-use) check the services a function may require. Architecture diffs report changes to those bounds.
