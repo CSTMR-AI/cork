@@ -22,7 +22,7 @@ function project(t,source,files = {}) {
     const {facts,checks} = JSON.parse(stdout)
     const names = items=>items.map(i=>i.name).sort()
     return {callers:names([...facts.callers.direct,...facts.callers.transitive]),tables:names(facts.tables),
-      laws:names(checks.laws),tests:names(checks.tests)}
+      laws:names(checks.laws),tests:names(checks.tests),capabilities:names(facts.capabilities)}
   }
 }
 const includes = (list,...names)=>{
@@ -187,6 +187,17 @@ test('declarations that share a name are named the same way in either order',t=>
     includes(impact('Main.Gate').callers,'Main.number')
     impact('Main.Gate (service)')
   }
+})
+
+test('a required service that shares its name with a type is named as the service',t=>{
+  const impact = project(t,`type Gate = { n: Int }
+service Gate do
+  permit : Int -> Bool
+end
+allowed : Int -> Bool needs Gate
+allowed(n) = Gate.permit(n)
+`)
+  assert.deepEqual(impact('Main.allowed').capabilities,['Main.Gate (service)'])
 })
 
 test('every syntax node kind of the parser is listed',()=>{

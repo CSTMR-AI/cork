@@ -110,6 +110,8 @@ export function impactGraph(checked) {
     ids.set(decl,id)
     for (const key of entry.keys) index.set(key,id)
   }
+  // Report a required service by the identity its declaration was given.
+  for (const node of nodes.values()) node.needs = node.needs.map(service=>index.get('service '+service) ?? service)
 
   // One pair of declarations can be related in more than one way, and each
   // way is followed by its own rule.
