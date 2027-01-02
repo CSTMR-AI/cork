@@ -64,7 +64,15 @@ jobs:
 
       - name: Check stability compatibility on merge queue and dispatch
         if: steps.select.outputs.stability == 'true' && github.event_name != 'pull_request'
-        run: npm run test:compat
+        env:
+          MERGE_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+        run: |
+          node --test --test-isolation=none scripts/stability/policy.test.mjs
+          if [ -n "$MERGE_BASE_SHA" ]; then
+            node scripts/stability/check.mjs --base "$MERGE_BASE_SHA"
+          else
+            node scripts/stability/check.mjs
+          fi
 
       - name: Run full non-browser tests
         if: steps.select.outputs.strict == 'true'

@@ -33,9 +33,9 @@ test('a shared or unknown change runs the full suite', () => {
   }
 })
 
-test('a docs-only change runs documentation and site checks, not the full compiler suite', () => {
+test('a docs-only change runs the strict compiler suite, docs and site checks, not the full suite', () => {
   const selection = selectTests({ changedPaths: ['docs/getting-started.md'] })
-  assert.deepEqual(project(selection), flags({ docs: true, site: true, package: true, stability: true }))
+  assert.deepEqual(project(selection), flags({ strict: true, docs: true, site: true, package: true, stability: true }))
 })
 
 test('deletion and rename paths keep the same selection as a modification', () => {
@@ -79,7 +79,7 @@ test('root documents and shipped assets select their consumers', () => {
   assert.deepEqual(project(selectTests({ changedPaths: ['NOTICE.md'] })), flags({ docs: true, site: true, package: true }))
   assert.deepEqual(project(selectTests({ changedPaths: ['CONTRIBUTING.md'] })), flags({ docs: true, site: true, package: true }))
   assert.deepEqual(project(selectTests({ changedPaths: ['LICENSE'] })), flags({ site: true, package: true }))
-  assert.deepEqual(project(selectTests({ changedPaths: ['AGENTS.md'] })), flags({ package: true, stability: true }))
+  assert.deepEqual(project(selectTests({ changedPaths: ['AGENTS.md'] })), flags({ site: true, package: true, stability: true }))
   assert.deepEqual(project(selectTests({ changedPaths: ['assets/mark.svg'] })), flags({ site: true, package: true }))
   assert.deepEqual(project(selectTests({ changedPaths: ['conformance/baseline.json'] })), flags({ site: true, package: true }))
 })
@@ -95,9 +95,26 @@ test('docs the CLI serves at runtime select the strict compiler suite', () => {
   )
 })
 
+test('every docs application page selects the strict compiler suite', () => {
+  for (const page of ['benchmarks', 'internationalization', 'performance', 'typescript', 'glossary', 'http']) {
+    const selection = selectTests({ changedPaths: [`docs/${page}.md`] })
+    assert.equal(selection.full, false, page)
+    assert.equal(selection.strict, true, page)
+    assert.equal(selection.docs, true, page)
+    assert.equal(selection.site, true, page)
+    assert.equal(selection.package, true, page)
+    assert.equal(selection.stability, true, page)
+  }
+})
+
+test('site changes select the strict compiler suite alongside docs and site checks', () => {
+  const selection = selectTests({ changedPaths: ['site/diagnostics.mjs'] })
+  assert.deepEqual(project(selection), flags({ strict: true, docs: true, site: true, package: true, stability: true }))
+})
+
 test('classifyPath attributes each example path to its consumers', () => {
   assert.deepEqual(classifyPath('lang/compiler/cli.mjs'), ['strict', 'site', 'package', 'stability'])
   assert.deepEqual(classifyPath('examples/recipes/src/Feed.crk'), ['strict', 'site', 'package'])
-  assert.deepEqual(classifyPath('site/pages.mjs'), ['docs', 'site', 'package', 'stability'])
+  assert.deepEqual(classifyPath('site/pages.mjs'), ['strict', 'docs', 'site', 'package', 'stability'])
   assert.equal(classifyPath('.gitignore'), 'full')
 })
