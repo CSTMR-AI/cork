@@ -330,6 +330,7 @@ export async function runReal(fn,args = [],options = {}) {
   const control = {}
   const loop = operation(fn,args,{ ...options,real:true,control })
   const abort = () => { control.cancel?.(); control.wake?.() }
+  const untrack = options.track?.(abort)
   options.signal?.addEventListener('abort',abort,{once:true})
   try {
     for (;;) {
@@ -345,7 +346,10 @@ export async function runReal(fn,args = [],options = {}) {
         control.wake = wake
       })
     }
-  } finally { options.signal?.removeEventListener('abort',abort) }
+  } finally {
+    untrack?.()
+    options.signal?.removeEventListener('abort',abort)
+  }
 }
 
 export class FailedClaim extends Error {}

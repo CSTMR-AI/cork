@@ -781,6 +781,18 @@ to the same question and would not follow simulated time. Map an exception
 or invalid data from the callback to a fixed reason, since a host message
 can quote a URL or a credential.
 
+## 71. Count a call as in flight before it runs host code (class E)
+
+A call runs synchronously until its first wait. The application used to record
+it only after that stretch, so a callback that stopped the application there
+left its own call running on discarded state. Record the call before it can
+reach any host code (§9.3). Keep the first stretch synchronous and leave the
+cancellation rules of §7.1 alone, so calls that are never stopped are unchanged.
+
+The [early stop decision](../scripts/stability/decisions/early-stop.json)
+covers the changed result. Before upgrading,
+[stop an application without awaiting it in a callback](../docs/migration.md#stop-an-application-from-its-own-callback).
+
 ## 77. Give verified identities one maker
 
 `SignIn.Identity` is opaque, and its provider lives in the same module, so the

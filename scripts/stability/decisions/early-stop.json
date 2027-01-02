@@ -1,0 +1,13 @@
+{
+  "class": "E",
+  "assessment": "early-stop.json#1",
+  "section": 71,
+  "approved_by": "Daniel Groch (architecture owner)",
+  "approved_at": "2027-01-02T17:17:00+11:00",
+  "affected_consumers": "JavaScript hosts that call app.stop() from a foreign callback, the print option a synchronous database adapter or argument conversion, such as a proxy or getter in an argument, before the call first waits. The number of affected hosts is unknown.",
+  "deprecation": "The breaking preview requests cancellation of these calls at once. It takes effect at a cancellation point, so a call that reaches none can still return Ok. Move the wait for stop() out of callbacks on the old pin before upgrading.",
+  "migration": "Before, async lookup(id) { await app.stop(); throw new Error('fatal') } could finish because stop() ignored its own call. After, declare let stopped outside the callback, use async lookup(id) { stopped = app.stop(); throw new Error('fatal') } and await stopped outside the callback. Expect CrkCancelled from a stopped call that waits again, where the old build could return Ok.",
+  "verification": "With isolated test data, call app.stop() in the first callback and return a promise that settles 100 ms later. Confirm that the old build resolves stop() first and returns Ok, and that the new build rejects with CrkCancelled and then resolves stop(). Confirm that an unstopped call still returns Ok on both.",
+  "isolation": "Keep the old compiler, lockfile, generated modules and runtime in the pinned application. Build 0.2.0-preview.3 in a separate directory and run it in a separate process with its own test data. Never share generated files or provider tokens. Opt in by replacing the complete deployment after verification.",
+  "rollback": "Stop and drain the new application. Restore the previous deployment and lockfile as a unit and call stop() outside callbacks. Repeat the host tests."
+}
