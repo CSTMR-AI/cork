@@ -25,14 +25,28 @@ export function inferNeeds(bodies,algebra,bounds) {
     }
   }
 
-  // No fewer services than collect finds, without looking at types.
+  const scopeOf = supplies=>JSON.stringify([...supplies.values()].map(p=>p.id).sort())
+
+  // No fewer services than collect finds, without looking at types. Providers
+  // stay in scope as they do there, so one that nothing installs adds nothing.
   function possible(root) {
-    const needs = new Set(), seen = new Set(), work = [bodies.get(root.id)]
-    for (const body of work) {
-      if (!body || seen.has(body)) continue
-      seen.add(body)
-      for (const service of body.needs) needs.add(service)
-      for (const {callee} of body.calls) appendAll(work,named.get(callee) || [])
+    const needs = new Set(), seen = new Map(), work = []
+    const reach = (body,supplies)=>{
+      if (!body) return
+      const key = scopeOf(supplies)
+      if (!seen.has(body)) seen.set(body,new Set())
+      if (seen.get(body).has(key)) return
+      seen.get(body).add(key)
+      work.push([body,supplies])
+    }
+    reach(bodies.get(root.id),new Map())
+    for (const [body,supplies] of work) {
+      for (const service of body.needs) if (!supplies.has(service)) needs.add(service)
+      for (const {callee,service,supplies:local} of body.calls) {
+        const scope = local ? new Map([...supplies,...local]) : supplies
+        if (service) reach(bodies.get(methods.get(scope.get(service))?.get(callee)),scope)
+        else for (const target of named.get(callee) || []) reach(target,scope)
+      }
     }
     return needs
   }
@@ -150,8 +164,6 @@ export function inferNeeds(bodies,algebra,bounds) {
       visited.get(target).add(key)
       return false
     }
-    const scopeOf = supplies=>JSON.stringify([...supplies.values()].map(p=>p.id).sort())
-
     function visit(body,given,vars,supplies,path) {
       if (!body) return
       const scope = scopeOf(supplies)
