@@ -98,8 +98,10 @@ function requestHeaders(pairs) {
 // decompressor, or the system call that failed.
 function classify(error) {
   const code = typeof error?.cause?.code === 'string' ? error.cause.code : ''
+  // Some bad responses have no code of their own, only a fixed undici message.
   if (error?.cause?.name === 'HTTPParserError' ||
-      /^(HPE_|Z_|ZSTD_|ERR__ERROR_|UND_ERR_HEADERS_OVERFLOW$)/.test(code))
+      /^(HPE_|Z_|ZSTD_|ERR__ERROR_|UND_ERR_RES_|UND_ERR_HEADERS_OVERFLOW$)/.test(code) ||
+      /^(bad response$|bad upgrade$|too many content-encodings )/.test(error?.cause?.message))
     return new Outcome('Malformed','invalid HTTP response')
   return new Outcome('Unreachable',/^[A-Z][A-Z0-9_]*$/.test(code) ? code : 'network error')
 }
