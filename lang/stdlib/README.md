@@ -88,6 +88,16 @@ Import `HttpClient` to call `Http.send`. Import `HttpFetch` too, so that the bui
 
 The adapter is tested on Node.js 24 and does not support browsers.
 
+## Answer a web request
+
+Write a handler from `HttpServer.Incoming` to `HttpServer.Reply`. Leave out `fails`, so the checker rejects any failure you forgot to turn into a status. In the host, `requestHandler` from `@cstmr-ai/cork/lang/adapters/http-handler.mjs` turns it into a function from a standard `Request` to a `Response`. Pass `handle: (incoming, signal) => withSignal(app, signal).handle(incoming)`, so that a client that leaves cancels its own call.
+
+* Unreadable requests never reach Cork. The client gets 400 for a broken path, query, UTF-8 or `Content-Length`, 413 for a body over `maxBytes` (1 MiB by default), 415 for a compressed body, another charset or a `Content-Type` that is not a media type, and 501 for a method outside `Method`. A stopping application answers 503.
+* A reply is invalid when its status is outside 200 to 599, HTTP cannot carry one of its headers, or it sets `Connection`, `Content-Length`, `Expect`, `Host`, `Keep-Alive`, `Proxy-Connection`, `TE`, `Trailer`, `Transfer-Encoding` or `Upgrade`, which belong to the server. A defect, an invalid reply or a failure that `handle` still declares becomes a plain 500 with no details. The required `report` callback receives the cause, which can contain private data.
+* Path segments are decoded after splitting. The URL parser first resolves whole `.` and `..` segments, also when written `%2E`. A decoded segment can still contain `/`, `..` or a null character, for example from `..%2Fx`, so never use a segment as a file path without checking it.
+* `decode_body` does not check `content-type`. An application that signs users in with cookies needs its own CSRF defence.
+* To test without a server, call the handler with `new Request(...)`. In a Cork test, call `handle` with a record.
+
 ## Check the library
 
 **Verification** runs the ordinary Cork tests and laws of imported modules. In the source repository use `./lang/cork verify lang/stdlib --fresh --all` for the complete library. The release suite also compares supported dates with UTC, stresses collection operations and tests custom ordering through the compiler.
