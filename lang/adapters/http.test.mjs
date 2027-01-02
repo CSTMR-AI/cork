@@ -228,6 +228,13 @@ test('rejects answers that are not HTTP or expand past the limit',async t => {
     ['hello\r\n\r\n',['BadResponse','invalid HTTP response']],
     ['HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nzz\r\n',['BadResponse','invalid HTTP response']],
     ['HTTP/1.1 200 OK\r\nX: '+'a'.repeat(70000)+'\r\n\r\n',['BadResponse','invalid HTTP response']],
+    ['HTTP/1.1 200 OK\r\nContent-Length: 5\r\nContent-Length: 6\r\n\r\nhello',['BadResponse','invalid HTTP response']],
+    ['HTTP/1.1 200 OK\r\nContent-Length: 5\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n0\r\n\r\n',
+      ['BadResponse','invalid HTTP response']],
+    ['HTTP/1.1 100 Continue\r\n\r\n',['BadResponse','invalid HTTP response']],
+    ['HTTP/1.1 101 Switching Protocols\r\nUpgrade: x\r\nConnection: upgrade\r\n\r\n',['BadResponse','invalid HTTP response']],
+    ['HTTP/1.1 200 OK\r\nContent-Encoding: '+Array(10).fill('gzip').join(', ')+'\r\nContent-Length: 2\r\n\r\nhi',
+      ['BadResponse','invalid HTTP response']],
     [gzip(Buffer.from('not gzip')),['BadResponse','invalid HTTP response']],
     [gzip(gzipSync('x'.repeat(1e6))),['BadResponse','response too large']],
     ['HTTP/1.1 200 OK\r\nContent-Length: 50\r\n\r\ncut',['NetworkFailure','UND_ERR_SOCKET']]
@@ -235,6 +242,12 @@ test('rejects answers that are not HTTP or expand past the limit',async t => {
     answer = bytes
     assert.deepEqual(await app.call(get(origin)),failed(...failure))
   }
+})
+
+test('the fake can report a response that broke its framing',async t => {
+  const fetch = fakeFetch(() => { throw Object.assign(new Error('secret'),{code:'UND_ERR_RES_CONTENT_LENGTH_MISMATCH'}) })
+  const app = await start(t,httpClient({origins:['http://a.test'],fetch}))
+  assert.deepEqual(await app.call(get('http://a.test')),failed('BadResponse','invalid HTTP response'))
 })
 
 test('the fake runs a program with the network disabled',async t => {
