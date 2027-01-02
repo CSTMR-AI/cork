@@ -29,7 +29,7 @@ Try `cork verify --all --fresh --summary` separately. Preserve the ordinary outp
 
 ## The unreleased breaking preview on develop
 
-The [changelog](../CHANGELOG.md#breaking-changes) lists the breaking changes in **0.2.0-preview.3**. Check all four cases even when moving straight from preview 2.
+The [changelog](../CHANGELOG.md#breaking-changes) lists the breaking changes in **0.2.0-preview.3**. Check all five cases even when moving straight from preview 2.
 
 ### Hidden records
 
@@ -79,6 +79,13 @@ async function logOnce(app, consume, reportFailure) {
 **Class D · newly rejected source.** At `fc34e15`, the fix for [opaque error payloads, #9](https://github.com/CSTMR-AI/cork/issues/9) was pending in [PR #31](https://github.com/CSTMR-AI/cork/pull/31). This checkout rejects `error Bad(Secret)` when `Secret` is opaque, even inside a container or another error union.
 
 [Project the value into a transparent record](migration.md#use-transparent-error-payloads) in the owning module. Update handlers and adapters, then test JSON round trips and host responses on both pins. To roll back, restore the previous source, compiler, lockfile, generated files, adapters and matching data together.
+
+### Stopping from a callback
+
+**Class E · changed behaviour.** A callback can call `app.stop()` before its call has waited for anything. Previously `stop()` resolved at once and the call ran on, often to `Ok`. The call is now cancelled at its next wait, and `stop()` resolves after it settles. [Update the host](migration.md#stop-an-application-from-its-own-callback) if it awaits `stop()` inside a callback or expects `Ok` from that call.
+
+- **Verify** · Call `app.stop()` from the first callback of a test call, then return a promise that settles later. The old build resolves `stop()` first. The new one rejects the call with `CrkCancelled` and resolves `stop()` afterwards.
+- **Rollback** · Drain the candidate and restore the previous deployment and lockfile as a unit. Call `stop()` outside callbacks to get the same result on both pins.
 
 ## Projects using early M1 builds
 

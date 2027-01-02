@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
+import { runInNewContext } from 'node:vm'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -150,6 +151,27 @@ database(store)
     {cwd:p.dir,stdio:'inherit'})
 })
 
+// A consumer may compile without DOM or Node declarations.
+test('generated TypeScript needs no ambient AbortSignal',{skip:!process.env.CRK_TSC},t => {
+  const p = project(t,{Plain:plain})
+  build(p.file('Plain'))
+  const compile = (file,lib) => execFileSync(process.env.CRK_TSC,['--strict','--noEmit','--target','ES2022',
+    '--module','NodeNext','--lib',lib,'--typeRoots',join(p.dir,'none'),file],{cwd:p.dir,stdio:'inherit'})
+  writeFileSync(join(p.dir,'bare.mts'),`import { start } from './out/Plain.js'
+import { database, simulatedStore } from './out/crk_runtime.js'
+await start({Database:database(simulatedStore())})
+`)
+  compile('bare.mts','ES2022')
+  // Where AbortSignal exists, adapters receive exactly that type.
+  writeFileSync(join(p.dir,'dom.mts'),`import type { AsyncDatabaseAdapter } from './out/crk_runtime.js'
+type Signal = Parameters<AsyncDatabaseAdapter['read']>[2]
+type Same<A,B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false
+const same: Same<Signal,AbortSignal> = true
+console.log(same)
+`)
+  compile('dom.mts','ES2022,DOM')
+})
+
 test('synchronous and asynchronous adapters cannot be confused',async t => {
   const p = project(t,{Plain:plain})
   build(p.file('Plain'))
@@ -261,4 +283,80 @@ test('a commit that is cancelled after it was sent is observed',async t => {
   await stopped
   assert.equal(await store.read('Plain.rows',1n),1n)
   assert.equal(store.active(),0)
+})
+
+test('a stop requested while begin is still running waits for the rollback',async t => {
+  let stopped, commits = 0, resolved = false
+  const {store,app} = await plainApp(t,store => ({...store,begin(...args) {
+    stopped = app.stop().then(() => { resolved = true; return store.active() })
+    return new Promise(done => setTimeout(done,5)).then(async () => {
+      const transaction = await store.begin(...args)
+      return {...transaction,commit() { commits++; return transaction.commit() }}
+    })
+  }}))
+  await assert.rejects(app.put(1),{name:'CrkCancelled'})
+  assert.equal(await stopped,0)
+  assert.deepEqual([resolved,commits,await store.read('Plain.rows',1n)],[true,0,undefined])
+})
+
+// A native promise from another realm is not an instance of this Promise.
+const foreignPromise = runInNewContext('source => new Promise((resolve,reject) => source.then(resolve,reject))')
+
+test('promises from another realm are observed like any other',async t => {
+  const {store,app} = await plainApp(t,store => ({...store,
+    read:(...args) => foreignPromise(store.read(...args)),
+    begin:(...args) => foreignPromise(store.begin(...args).then(transaction => ({...transaction,
+      write:(...args) => foreignPromise(transaction.write(...args)),
+      commit:() => foreignPromise(new Promise(done => setTimeout(done,2)).then(() => transaction.commit()))})))
+  }))
+  assert.equal((await app.put(1)).tag,'Ok')
+  assert.deepEqual(await app.get(1),{tag:'Ok',args:[{tag:'Some',args:[1n]}]})
+  assert.equal(store.active(),0)
+})
+
+test('an object that only inherits from Promise is not a promise',async t => {
+  const {store,app} = await plainApp(t,store => ({...store,async begin(...args) {
+    return {...await store.begin(...args),commit:() => Object.create(Promise.prototype)}
+  }}))
+  await assert.rejects(app.put(1),/must return a Promise from commit/)
+  assert.equal(store.active(),0)
+})
+
+test('cancellation outranks an error thrown before a promise is returned',async t => {
+  let stopped, aborted
+  const {store,app} = await plainApp(t,store => ({...store,async begin(...args) {
+    return {...await store.begin(...args),write(...args) {
+      stopped = app.stop()
+      aborted = args.at(-1).aborted
+      throw Object.assign(new Error('busy'),{databaseFailure:'conflict'})
+    }}
+  }}))
+  await assert.rejects(app.put(1),{name:'CrkCancelled'})
+  await stopped
+  assert.deepEqual([aborted,store.active()],[true,0])
+})
+
+test('commit and rollback receive no arguments',async t => {
+  const counts = []
+  const {app} = await open(t,'Stock',stock,store => ({...store,async begin(...args) {
+    const transaction = await store.begin(...args)
+    const counted = name => (...args) => { counts.push([name,args.length]); return transaction[name]() }
+    return {...transaction,commit:counted('commit'),rollback:counted('rollback')}
+  }}))
+  await app.move(1)
+  await app.refuse(1)
+  assert.deepEqual(counts,[['commit',0],['rollback',0]])
+})
+
+test('a write that resolves with a value is not reported as complete',async t => {
+  for (const name of ['write','setVersion']) {
+    const {store,app} = await open(t,'Stock',stock,store => ({...store,async begin(...args) {
+      return {...await store.begin(...args),[name]:async () => false}
+    }}))
+    await assert.rejects(name === 'write' ? app.move(1) : app.setup(),
+      {name:'CrkDefect',message:new RegExp('resolve to undefined from '+name)})
+    assert.equal(store.active(),0)
+  }
+  const {app} = await plainApp(t,store => ({...store,write:async () => false}))
+  await assert.rejects(app.both(),{name:'CrkDefect'})
 })
