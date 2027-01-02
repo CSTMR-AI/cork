@@ -64,7 +64,7 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory lang/examples/todos
 
 Visit http://127.0.0.1:8000/ to see `1 of 2 done`. The page creates a Store application, adds two items, toggles the first, reads the status and stops the application. Each start creates fresh state. Pass host service tokens from the runtime beside the generated module. Use the full service name as the supply key, such as `Billing.Payments.Charge`. TypeScript also accepts `Charge` when only one required service has that name. If the application needs both `Billing.Payments.Charge` and `Billing.Refunds.Charge`, supply both full keys. Partial paths such as `Payments.Charge` are invalid.
 
-Effectful wrappers resolve to Ok or Err. Invalid inputs reject with TypeError. Stop cancels active calls and waits for cleanup. Calls reject with CrkCancelled on cancellation, CrkDefect on a runtime fault and CrkStopped after shutdown. For exported concrete transparent data, encodeTodo and decodeTodo illustrate the JSON helpers. The encoder returns text and the decoder returns a copied value or throws on invalid input.
+Effectful wrappers resolve to Ok or Err. Invalid inputs reject with TypeError. Stop requests cancellation of active calls, including one whose own callback requested it, and waits for them and their cleanup. Cancellation takes effect at a wait. Do not await `stop()` inside a callback, because it waits for that callback. Calls reject with CrkCancelled on cancellation, CrkDefect on a runtime fault and CrkStopped after shutdown. For exported concrete transparent data, encodeTodo and decodeTodo illustrate the JSON helpers. The encoder returns text and the decoder returns a copied value or throws on invalid input.
 
 ## Foreign imports
 
