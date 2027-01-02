@@ -36,6 +36,7 @@ function moduleCard(m,{display,origins},constants,services) {
   const types = [], tables = [], views = []
   const required = new Set(), granted = new Set()
   const type = t=>display(ty(t))
+  const failures = d=>d.storage.failures ? {fails:Object.values(d.storage.failures).map(display).sort()} : {}
   const short = id=>(origins.get(id) || id).split('.').at(-1)
   function comment(name,d) {
     const block = []
@@ -89,9 +90,9 @@ function moduleCard(m,{display,origins},constants,services) {
         types.push({name,visibility:'public',args:d.args.map(type)})
         break
       case 'view':
-        views.push({name,table:d.table,row:d.storage.row})
+        views.push({name,table:d.table,row:d.storage.row,...failures(d)})
         entry.needs = ['Database']
-        entry.methods = [{name:'read',type:'Int -> Maybe('+d.storage.row+')',needs:entry.needs,given:[],fails:[]}]
+        entry.methods = [{name:'read',type:'Int -> Maybe('+d.storage.row+')',needs:entry.needs,given:[],fails:failures(d).fails || []}]
         break
     }
     for (const signature of [entry,...(entry.methods || [])])
@@ -105,7 +106,7 @@ function moduleCard(m,{display,origins},constants,services) {
       owner,integration:!!d.integration,status:'not run'})
   }
   for (const d of m.decls) {
-    if (d.kind === 'table') tables.push({name:short(d.id),row:d.storage.row})
+    if (d.kind === 'table') tables.push({name:short(d.id),row:d.storage.row,...failures(d)})
     if (d.kind === 'law' || d.kind === 'test') claim(d)
     if (d.kind === 'contract' && services.has(d.id)) claim(d)
     if (published.has(d) && ['service','interface'].includes(d.kind))
@@ -142,6 +143,8 @@ export function moduleCards({project,revision,checked,moduleGraph},target) {
   return {revision,cards,warnings}
 }
 
+const fails = d=>d.fails ? ' fails '+d.fails.join(', ') : ''
+
 function signature(entry) {
   let text = entry.name+' : '+entry.type
   for (const key of ['given','needs','fails'])
@@ -174,8 +177,8 @@ export function cardText({revision,cards}) {
       if (shape.constructors) text += ' = '+shape.constructors.map(c=>c.name+args(c.args)).join(' | ')
       lines.push('    '+shape.visibility+' '+text)
     }
-    for (const table of data.tables) lines.push('    owns table '+table.name+' : '+table.row)
-    for (const view of data.views) lines.push('    publishes view '+view.name+' from '+view.table+' : '+view.row+' needs Database')
+    for (const table of data.tables) lines.push('    owns table '+table.name+' : '+table.row+fails(table))
+    for (const view of data.views) lines.push('    publishes view '+view.name+' from '+view.table+' : '+view.row+' needs Database'+fails(view))
     lines.push('  Dependencies')
     for (const [kind,names] of Object.entries(dependencies)) lines.push('    '+kind+' '+list(names))
     lines.push('  Capabilities','    required '+list(capabilities.required),'    granted '+list(capabilities.granted),

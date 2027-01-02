@@ -3,7 +3,7 @@ import { basename, dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseTokens, error } from './parser.mjs'
 import { preludeNames } from './prelude.mjs'
-import { declareTables, denyTable, linkTables } from './tables.mjs'
+import { declareTables, denyTable, linkTableFailures, linkTables } from './tables.mjs'
 import { tokenize } from './source.mjs'
 
 // Load once per physical file. Resolve imports relative to the importer, even
@@ -13,6 +13,9 @@ export function findImport(file,id,paths,hasSource = existsSync) {
   return [dirname(file || '.'),...paths,standardDirectory]
     .map(dir => resolve(dir,id.split('.')[0]+'.crk')).find(hasSource)
 }
+
+// A local module can have the same name. Compare with the path an import tries.
+const bundled = m => !!m.file && resolve(m.file) === resolve(standardDirectory,m.name+'.crk')
 
 // Types and modules occupy the same slot. A lookup must still request the
 // right kind of declaration (a module alone cannot be used as a type).
@@ -401,7 +404,9 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
   }
   for (const m of order) visible(m)
   for (const bind of bindImports) bind()
-  for (const m of order) inModule(m.file,m.text,()=>recordVisibility(m))
+  // Every table failure clause resolves here, before any module links. Do not
+  // add a loop or function to load: that deepens the stack under the parser.
+  for (const m of order) inModule(m.file,m.text,()=>{ recordVisibility(m); link(m,true) })
   function recordVisibility(m) {
     for (const item of m.exports.values()) {
       if (item.space === 'module' && !item.owner.visible && item.owner.parent !== m)
@@ -437,7 +442,7 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
     }
   }
   for (const m of order) inModule(m.file,m.text,()=>link(m))
-  function link(m) {
+  function link(m,failuresOnly) {
     function missing({space,id,dep,prefix,name},pos) {
       const hidden = dep && lookupBinding(dep.scope,space,name)
       if (hidden?.d.kind === 'table') denyTable(pos,hidden)
@@ -463,6 +468,7 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
       }
       return result
     }
+    if (failuresOnly) return linkTableFailures(m,(id,pos) => find('type',id,pos).entry,bundled)
     function use(space,id,pos,pub = false) {
       const {entry:item,prelude} = find(space,id,pos)
       if (pub && item?.owner) for (const {module:exporter,entry} of pub) {

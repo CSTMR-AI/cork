@@ -93,4 +93,55 @@ Expect `1n 2n`. Cork integers arrive as JavaScript bigint values. Pass the same 
 
 A persistent adapter must implement the [synchronous database contract](../lang/compiler/README.md#database-adapter), including atomic commit of rows and versions, and rollback after a failed commit. Storage keys include the full module name, such as `Counter.counts`. Plan a data move before renaming an owner. Test against the real adapter with isolated data.
 
+## Handle database failures
+
+A database failure is a defect unless the table lists it. Import the errors from `DatabaseErrors` and add them after `fails`. Save this example as `Seats.crk`.
+
+~~~crk
+module Seats export (reserve, Busy, main)
+  import DatabaseErrors (WriteConflict, DatabaseUnavailable, CommitUnknown)
+  owns table seats : Int fails WriteConflict, DatabaseUnavailable, CommitUnknown
+  transaction change(seats)
+  error Busy
+
+  reserve : Int -> Int needs Database fails Busy, DatabaseUnavailable, CommitUnknown
+  reserve(show_id) = do
+    result = attempt do
+      transaction change do
+        taken = match seats.read(show_id) do
+          None -> 1
+          Some(n) -> n + 1
+        end
+        seats.write(show_id, taken)
+        taken
+      end
+    end
+    match result do
+      Ok(taken) -> taken
+      Err(WriteConflict) -> fail Busy
+      Err(problem) -> fail problem
+    end
+  end
+
+  main : () -> Int needs Database fails Busy, DatabaseUnavailable, CommitUnknown
+  main() = reserve(1)
+
+  test "each reservation takes the next seat" do
+    expect reserve(7) == 1
+    expect reserve(7) == 2
+  end
+end
+~~~
+
+| Error | What happened | What to do |
+| --- | --- | --- |
+| `WriteConflict` | A competing transaction won. Nothing was written. | Run the whole transaction again. |
+| `UniqueViolation(name)` | A write broke the named unique constraint. Nothing was written. | Report the duplicate. |
+| `DatabaseUnavailable` | There was no connection, or it was lost before commit. Nothing was written. | Try later. |
+| `CommitUnknown` | The connection was lost during commit. The change may or may not be stored. | Read the data before deciding. |
+
+Handle these errors outside the transaction. A listed failure inside the block ends the transaction, even within `attempt` or `retry`. Cork never retries by itself. A `retry` around a transaction repeats it after **any** typed failure, including `CommitUnknown`, so handle that error first if the change must not happen twice.
+
+The simulated store never raises these errors. To test a handler, wrap an adapter and throw an `Error` whose `databaseFailure` field is `"conflict"`, `"unique"`, `"unavailable"` or `"unknown"`. The [adapter contract](../lang/compiler/README.md#database-adapter) has the details.
+
 See [§6.4](../lang/SPEC.md#64-owned-tables) and the [known limitations](guarantees.md).
