@@ -9,9 +9,10 @@ import { isDeepStrictEqual } from 'node:util'
 
 const approverFile='scripts/stability/approvers.json'
 const historyFile='scripts/stability/history.json'
+const manifestFile='scripts/stability/legacy-manifest.json'
 const sha256=data=>createHash('sha256').update(data).digest('hex')
 
-// Neither file existed at introduction. Pin both even without a Git base.
+// Pin these inputs even when the Git base predates their introduction.
 // Subsequent PRs must also leave the base copies untouched (reviewDiff).
 function readApprovers(root) {
   const seed=['Daniel Groch (architecture owner)']
@@ -20,18 +21,21 @@ function readApprovers(root) {
   return seed
 }
 
+function readPinned(root,file,digest) {
+  const source=readFileSync(recordPath(root,file))
+  if (sha256(source)!==digest) throw Error('Expected pinned '+file)
+  return parseJSON(decode(source),file.startsWith(records))
+}
+
 export function readHistory(root) {
-  const source=readFileSync(recordPath(root,historyFile))
-  if (sha256(source)!=='8e8ca7ef897508ca825ed89fb536c675cd2ce355bfba5619387d5f9d9602f994')
-    throw Error('Expected pinned '+historyFile)
-  return parseJSON(decode(source))
+  return readPinned(root,historyFile,'8e8ca7ef897508ca825ed89fb536c675cd2ce355bfba5619387d5f9d9602f994')
 }
 
 export function reviewDiff(added,modified) {
   for (const path of [...added,...modified]) checkPath(path)
   for (const path of modified) {
     if (path.startsWith(baseline) || path.startsWith(records) || path.startsWith(decisions) ||
-        path===historyFile || path===approverFile ||
+        path===historyFile || path===approverFile || path===manifestFile ||
         path==='scripts/stability/Adapter.crk' || path==='scripts/stability/probes.mjs')
       throw Error('Protected history changed: '+path)
   }
@@ -118,11 +122,12 @@ function targetHistory(root,base) {
   return commits
 }
 
-function legacyRows(root,commits,files) {
-  const pending=unstructuredRows(files)
+function legacyRows(root,commits,files,manifest) {
+  const pinned=file=>Object.hasOwn(manifest,file)
+  const legacy=new Set(unstructuredRows(files.filter(([file])=>pinned(file))).keys())
+  const pending=unstructuredRows(files.filter(([file])=>!pinned(file)))
   if (pending.size && !commits.size)
     throw Error('Missing compatibility.decision_sections without target history. Fetch the target branch or use --base in a Git checkout.')
-  const legacy=new Set()
   const git=(...args)=>decode(execFileSync('git',args,{cwd:root}))
   for (const commit of commits) {
     if (!pending.size) break
@@ -226,6 +231,11 @@ export function reviewRecords(rows,root=process.cwd(),file='assessment.json') {
 }
 
 export function policy(root,base,probes=[]) {
+  const manifest=readPinned(root,manifestFile,'c19789d11315fd3266937ede053ad1ce43191df1eecbd2f44b971e03a3641f3d')
+  return reviewTree(root,manifest,base,probes)
+}
+
+export function reviewTree(root,manifest,base,probes=[]) {
   checkDirectories(root)
   const {coverage}=readHistory(root)
   if (base!==undefined && (typeof base!=='string' || !/^[a-f0-9]{40}$/.test(base))) throw Error('Expected full base commit')
@@ -237,7 +247,12 @@ export function policy(root,base,probes=[]) {
   }
   const files=recordFiles(root,records)
   if (!files.length) throw Error('Missing compatibility assessments')
-  const assessments=files.map(file=>[file,readRecord(root,records,file)])
-  reviewFiles(assessments,root,{legacy:legacyRows(root,commits,assessments),probes,coverage})
+  // Enforce every pin before granting defaults, even for fully structured rows.
+  for (const file of Object.keys(manifest)) {
+    if (!files.includes(file)) throw Error('Missing pinned '+records+file)
+  }
+  const assessments=files.map(file=>[file,Object.hasOwn(manifest,file)
+    ? readPinned(root,records+file,manifest[file]) : readRecord(root,records,file)])
+  reviewFiles(assessments,root,{legacy:legacyRows(root,commits,assessments,manifest),probes,coverage})
   return files
 }
