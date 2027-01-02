@@ -744,6 +744,8 @@ The adapter reads offsets from `Intl`, to the second. `tzOffset` in
 `@date-fns/tz` 1.5.0 drops the sign of offsets between -01:00 and 00:00 and
 accepts any text that contains an offset. `reads historical offsets exactly`
 and the unknown-zone test in `lang/adapters/time-zone.test.mjs` cover both.
+`Intl` also takes ICU names that IANA does not have, such as `BST` for Dhaka,
+so the adapter refuses them.
 `date-fns` and `TZDate` format a wall clock already shifted to the zone, so the
 system zone cannot change it.
 

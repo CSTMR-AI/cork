@@ -118,3 +118,40 @@ test('does not depend on the system time zone',() => {
   assert.match(expected,/03\/10\/2027, 3:30 AM/)
   for (const zone of ['Australia/Melbourne','America/New_York','Pacific/Apia']) assert.equal(run(zone),expected)
 })
+
+test('refuses names outside the IANA database in every callback and keeps its aliases',async t => {
+  const app = await client(t,timeZones({locales:{de}}))
+  // ICU reads these as zones of its own choosing: BST as Dhaka, IST as Calcutta.
+  for (const zone of ['BST','CST','IST','PST','bst','SystemV/PST8','US/Pacific-New']) {
+    assert.deepEqual(await app.convert(0n,zone),failed('UnknownZone',zone))
+    assert.deepEqual(await app.find(local(1,1,0),zone),failed('UnknownZone',zone))
+    assert.deepEqual(await app.show_time(0n,zone,'de',variant('TimeOnly')),failed('UnknownZone',zone))
+  }
+  for (const zone of ['UTC','GMT','Etc/GMT+5','EST','Asia/Kolkata','US/Pacific','europe/london'])
+    assert.equal((await app.convert(0n,zone)).tag,'Ok',zone)
+})
+
+test('a non-ASCII name stays unknown after its ASCII twin is cached',() => {
+  const offsets = intlOffsets()
+  const kelvin = 'Asia/\u212Aolkata'
+  assert.equal(offsets(kelvin,0),undefined)
+  assert.equal(offsets('Asia/Kolkata',0),19800)
+  assert.equal(offsets(kelvin,0),undefined)
+})
+
+test('the fake refuses schedules that resolve could misread',() => {
+  const schedule = (...changes) => () => fakeOffsets({Test:{initial:0,changes}})
+  // One hour at +01:00 fits between the samples resolve takes.
+  assert.throws(schedule([0,3600],[3600000,0]),/four days/)
+  assert.throws(schedule([4*86400000,0],[0,3600]),/four days/)
+  assert.throws(schedule([0,86400]),/under a day/)
+  assert.throws(() => fakeOffsets({Test:{initial:-86400}}),/under a day/)
+})
+
+test('the fake resolves changes four days apart',() => {
+  const apart = 4*86400000
+  const zones = timeZones({offsets:fakeOffsets({Test:{initial:0,changes:[[0,3600],[apart,0]]}})})
+  const time = (date,hour,minute) => ({year:1970,month:1,day:date,hour,minute,second:0,millisecond:0})
+  assert.deepEqual(zones.resolve(time(1,0,30),'Test'),{tag:'Done',args:[{tag:'Skipped',args:[-1800000,1800000]}]})
+  assert.deepEqual(zones.resolve(time(5,0,30),'Test'),{tag:'Done',args:[{tag:'Repeated',args:[apart-1800000,apart+1800000]}]})
+})

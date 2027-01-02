@@ -10,17 +10,23 @@ const day = 86400000
 const done = value => ({tag:'Done',args:[value]})
 const invalid = reason => ({tag:'Invalid',args:[reason]})
 const noZone = {tag:'NoZone',args:[]}
+// Intl also takes names that are not in the IANA database. ICU reads BST as
+// Dhaka and IST as Calcutta, so these are refused. EST, MST and HST are IANA's.
+const notIana = new Set(('act aet agt art ast bet bst cat cnt cst ctt eat ect iet ist jst mit net nst plt pnt prt '+
+  'pst sst vst canada/east-saskatchewan us/pacific-new').split(' '))
 
 // Offsets come from Intl. tzOffset in @date-fns/tz 1.5.0 drops the sign of
 // offsets between -01:00 and 00:00 and accepts any text containing one.
 export function intlOffsets() {
   const formats = new Map()
   return (zone,instant) => {
-    // Intl names are case insensitive, so the cache holds one entry per zone.
+    // IANA names are ASCII and start with a letter, so a bare offset is refused.
+    // Intl ignores their case, and the cache holds one entry per zone.
+    if (!/^[a-z][a-z0-9_+\/-]*$/i.test(zone)) return
     const key = zone.toLowerCase()
+    if (notIana.has(key) || key.startsWith('systemv/')) return
     let zoneFormat = formats.get(key)
     if (!zoneFormat) {
-      if (/^[+-]/.test(zone)) return
       try { zoneFormat = new Intl.DateTimeFormat('en-US',{timeZone:zone,timeZoneName:'longOffset'}) }
       catch { return }
       formats.set(key,zoneFormat)
@@ -65,7 +71,8 @@ export function timeZones({locales = {},offsets = intlOffsets()} = {}) {
       const naive = wall(time), actual = reading(naive)
       if (!supported(naive) || fields.some(name => actual[name] !== Number(time[name])))
         return invalid('no such date or time')
-      // No zone changes its offset twice within these four days in practice.
+      // No zone changes its offset twice within these four days in practice, and
+      // the fake refuses such a schedule.
       const near = [-2*day,0,2*day].map(step => offsets(zone,naive+step))
       const found = [...new Set(near.map(offset => naive - offset*1000)
         .filter(at => at + offsets(zone,at)*1000 === naive))].sort((a,b) => a-b)
