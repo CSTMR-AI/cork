@@ -1,0 +1,13 @@
+[
+  {
+    "class": "A",
+    "decision_sections": [],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "Add a contributor guide for planned waves and work packets to CONTRIBUTING.md, linked from AGENTS.md. Cork source, compiler and runtime behaviour remain unchanged.",
+    "evidence": "Before this change, AGENTS.md described local checks and compatibility rules but had no guide for planned work packets. After it, CONTRIBUTING.md defines that process and AGENTS.md links to it. No compiler or runtime files changed.",
+    "migration": "Keep existing source and compiler pins. Contributors working on planned packets can follow the new guide.",
+    "rollback": "Restore the previous AGENTS.md and CONTRIBUTING.md.",
+    "regression": "site/test.mjs"
+  }
+]

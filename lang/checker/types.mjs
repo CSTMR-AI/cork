@@ -61,7 +61,7 @@ export function show(t) {
 }
 
 export function typePrinter() {
-  const memo = new Map()
+  const memo = new WeakMap()
   return t=>foldType(t,render,memo)
 }
 
