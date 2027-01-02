@@ -173,7 +173,7 @@ export class Workspace {
     }
     if (qualifier) {
       const [,name,service] = qualifier
-      if (['Prelude','Clock','Console'].includes(name)) {
+      if (['Prelude','Clock','Console','Random'].includes(name)) {
         const qualified = name==='Prelude' ? 'Prelude.' : 'Prelude.'+name+'.'
         for (const f of prelude.exports) if (f.name.startsWith(qualified))
           offer(f.name.slice(qualified.length),signature(f),3,f)
@@ -223,7 +223,7 @@ export class Workspace {
       let f = index?.data.nodes.get(call?.symbol?.name)?.signature
       if (!f) {
         const [owner,member] = name.split('.')
-        if (member && !['Prelude','Clock','Console'].includes(owner)) {
+        if (member && !['Prelude','Clock','Console','Random'].includes(owner)) {
           const paths = this.projectFor(source.file).paths
           const imported = [...source.text.matchAll(/^\s*import\s+([A-Z]\w*)/gm)].some(m=>m[1]===owner)
           const dep = imported && findImport(source.file,owner,paths,p=>this.exists(p))
