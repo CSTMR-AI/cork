@@ -2,6 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -78,4 +79,56 @@ test('an asynchronous commit that rejects with a revoked proxy',async t => {
   assert.deepEqual(seen,['rollback','inner','outer'])
   broken = false
   assert.equal((await app.save()).tag,'Ok')
+})
+
+// A new export can collide with a program's own name where a host re-exports both. Adding one is
+// a change to the public runtime, whatever it is for.
+const exportedNames = `Bool CrkCancelled CrkDefect CrkFailure CrkStopped FailedClaim Failure FrameLimit Int T Text
+Unsupported adapterLoader application asyncDatabase attempt binary call cell claim codecs
+constant database decimalFromString decimalToString ensure equal err errorTags fn fork
+fromNullable hostBindings inputs jsonDecode jsonEncode label library list listValues match
+migrate negate none ok operator pair primitives product program provided provider random
+readRow real_clock real_console real_js real_random record retry run runReal secureBytes
+seededBytes seeded_random select show simulatedStore sleep some substitute suite tag tagNames
+toNullable toSafeNumber transaction unwrap withApp withSignal wrapper writeRow`
+
+test('the runtime exports the same names as before',async t => {
+  const [,runtime] = await ledger(t)
+  assert.deepEqual(Object.keys(runtime).sort(),exportedNames.split(/\s+/).sort())
+})
+
+test('a host can re-export a program and the runtime together',t => {
+  const dir = mkdtempSync(join(tmpdir(),'cork-reexport-'))
+  t.after(() => rmSync(dir,{recursive:true,force:true}))
+  writeFileSync(join(dir,'Data.crk'),'module Data export (isA)\nisA : Int -> Int\nisA(n) = n\n')
+  build(join(dir,'Data.crk'))
+  writeFileSync(join(dir,'index.mjs'),"export * from './out/Data.js'\nexport * from './out/crk_runtime.js'\n")
+  writeFileSync(join(dir,'client.mjs'),"import { isA } from './index.mjs'\nconsole.log(isA(4n))\n")
+  assert.equal(execFileSync(process.execPath,[join(dir,'client.mjs')],{encoding:'utf8'}),'4n\n')
+})
+
+test('a defect inside ensure is reported before a cleanup waits, with no transaction',async t => {
+  const dir = mkdtempSync(join(tmpdir(),'cork-ensure-'))
+  t.after(() => rmSync(dir,{recursive:true,force:true}))
+  writeFileSync(join(dir,'Ledger.crk'),`module Ledger export (save)
+owns table counts : Int
+save : () -> Unit needs Database, Clock
+save() = race do
+  ensure do
+    counts.write(1, 7)
+  cleanup status do
+    Clock.wait(milliseconds(1))
+  end
+  counts.write(2, 8)
+end
+`)
+  build(join(dir,'Ledger.crk'))
+  const load = name => import(pathToFileURL(join(dir,'out',name)))
+  const [program,runtime] = await Promise.all([load('Ledger.js'),load('crk_runtime.js')])
+  const written = [], cause = new Error('write'), store = runtime.simulatedStore()
+  const write = (key,id) => { written.push(id); if (id === 1n) throw cause }
+  const app = await program.start({Database:runtime.database({...store,write}),Clock:runtime.real_clock})
+  t.after(() => app.stop())
+  await assert.rejects(app.save(),error => error.name === 'CrkDefect' && error.cause === cause)
+  assert.deepEqual(written,[1n])
 })
