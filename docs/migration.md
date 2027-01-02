@@ -19,11 +19,12 @@ Cork now has its own distribution. The compiler still reads the same source file
 ## Upgrade to 0.2.0-preview.3
 
 This is a breaking preview. The earlier preview 3 pin was `0.1.0-preview.3`.
-Both that pin and preview 2 accepted the four cases below. Check your
+Both that pin and preview 2 accepted the five cases below. Check your
 [record access](#move-hidden-record-access-into-the-defining-module),
 [service keys](#qualify-colliding-service-keys),
-[handling of host defects](#handle-rejected-application-calls) and
-[error payloads](#use-transparent-error-payloads).
+[handling of host defects](#handle-rejected-application-calls),
+[error payloads](#use-transparent-error-payloads) and
+[stops requested by callbacks](#stop-an-application-from-its-own-callback).
 Keep the previous compiler, lockfile and output available while testing.
 
 ## Rename a preview module called Prelude
@@ -130,6 +131,30 @@ callbacks to use the new fields. Run `cork check --suggest --json`,
 `cork verify --all --fresh` and `cork build` on both pins. Test the JSON
 round trip and host response. For rollback, restore the previous source,
 compiler, lockfile, generated files, adapters and matching data together.
+
+## Stop an application from its own callback
+
+Suppose a foreign callback calls `app.stop()` on a fatal error before its call
+has waited for anything. The old runtime resolved `stop()` while the call was
+still running, so a host could close resources that were in use. The new one
+cancels the call and resolves `stop()` only after the call and its cleanup end.
+
+~~~js
+// Before: the callback waited for a stop that ignored its own call
+// async lookup(id) { await app.stop(); throw new Error('fatal') }
+
+// After: request the stop, then let the callback finish
+async function lookup(id) {
+  stopped = app.stop()
+  throw new Error('fatal')
+}
+// Close resources outside the callback, once stopped has resolved.
+~~~
+
+Do not await `stop()` inside a callback. It waits for that callback, so neither
+can finish. Later callbacks already behaved this way. Expect `CrkCancelled`
+instead of `Ok` from the stopped call. To roll back, drain the new application
+and restore the previous deployment and lockfile together.
 
 ## Evaluate preview 3
 
