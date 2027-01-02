@@ -62,27 +62,35 @@ function completedWrite(result) {
 }
 
 // A table lists the failures it handles. Turn a matching adapter error into
-// that typed error. Every other error keeps its identity and is a defect.
+// that typed error. Leave every other error untouched, including one whose
+// fields cannot be read. It keeps its identity and is a defect.
 function databaseFailure(cause,failures) {
-  const kind = cause instanceof Error ? cause.databaseFailure : undefined
-  if (typeof kind !== 'string' || !failures || !Object.hasOwn(failures,kind)) return cause
-  const args = kind === 'unique' ? [String(cause.constraint ?? '').toWellFormed()] : []
-  return new Failure(tag(failures[kind],...args))
+  if (!failures) return
+  try {
+    const kind = Error.isError(cause) ? cause.databaseFailure : undefined
+    if (typeof kind !== 'string' || !Object.hasOwn(failures,kind)) return
+    const args = kind === 'unique' ? [String(cause.constraint ?? '').toWellFormed()] : []
+    return new Failure(tag(failures[kind],...args))
+  } catch {}
 }
-// A failed transaction cannot continue. Mark its failure so that no handler
-// inside the block catches it, and repeat it without calling the adapter.
+// The first database error decides how a transaction with listed failures
+// ends. Later requests repeat it without calling the adapter. The mark on a
+// typed failure keeps every handler inside the block from catching it.
+function endWith(scope,cause,failures) {
+  const failure = databaseFailure(cause,failures), error = failure ?? cause
+  if (scope?.failures) {
+    scope.ended = error
+    if (failure) failure.boundary = scope
+  }
+  return error
+}
+// Reads and writes pass the failures of their own table. Only begin and
+// commit, which belong to no single table, pass those of the transaction.
 function request(env,failures,operation) {
   const {scope} = env.database
-  if (scope?.ended) throw scope.ended
+  if (scope && Object.hasOwn(scope,'ended')) throw scope.ended
   try { return operation(storeFor(env)) }
-  catch (cause) {
-    const error = databaseFailure(cause,scope ? scope.failures : failures)
-    if (scope && error instanceof Failure) {
-      error.boundary = scope
-      scope.ended = error
-    }
-    throw error
-  }
+  catch (cause) { throw endWith(scope,cause,failures) }
 }
 
 export function writeRow(env,key,id,value,failures) {
@@ -108,7 +116,7 @@ export function* transaction(env,keys,body,failures) {
     return value
   } catch (cause) {
     completedWrite(adapter.rollback())
-    if (cause instanceof Failure && cause.boundary === scope) delete cause.boundary
+    if (scope.failures && endsTransaction(cause)) delete cause.boundary
     throw cause
   }
 }

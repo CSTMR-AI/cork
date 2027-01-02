@@ -898,7 +898,13 @@ errors of every table in its declaration. Operations inside the block add no
 failures of their own, because a listed failure always ends the whole
 transaction. It passes any `attempt` or `retry` inside the block and leaves
 from the transaction after rollback. A failure that is not listed stays a
-defect.
+defect. A read, write or migration step uses the list of its own table. Opening
+or committing a transaction uses the lists of all its tables.
+
+When a declared table lists failures, the first database error ends the
+transaction. Later operations in cleanup repeat it without reaching the
+database. A database failure during cleanup never replaces an earlier defect or
+cancellation.
 
 Transaction and migration bodies may access only their declared tables.
 They may call ordinary helpers without service needs or block parameters.
