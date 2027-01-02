@@ -1,0 +1,15 @@
+[
+  {
+    "class": "B",
+    "decision_sections": [
+      75
+    ],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "Add the TimeZone and TimeZoneHost library modules. TimeZoneHost passes each request to a host callback. Programs that import neither module are unaffected. A local module with either name still takes precedence.",
+    "evidence": "Before this change, import TimeZone failed with an unknown module. A program now receives a declared failure for an exception, for data of the wrong shape and for an answer that calendar arithmetic shows cannot fit its request. A wrong answer that is possible for the request, such as another zone's offset, is not detected.",
+    "migration": "No migration. Import TimeZone and TimeZoneHost, and supply the three callbacks.",
+    "rollback": "Supply another Zones provider, or remove the imports and restore the previous compiler pin with its generated files.",
+    "regression": "lang/stdlib/time-zone.test.mjs"
+  }
+]

@@ -745,3 +745,29 @@ Use `Clock.timeout` for time limits. A second setting would give two answers
 to the same question and would not follow simulated time. Map an exception
 or invalid data from the callback to a fixed reason, since a host message
 can quote a URL or a credential.
+
+## 75. Keep zone rules in the host and report both readings
+
+`Date` stays a civil date with UTC conversions. Named zones depend on data that
+changes with the host, so `TimeZone` is a service and `TimeZoneHost` connects
+it to host callbacks. A local time can be skipped or repeated. `resolve`
+returns both instants, because only the program knows which one it means.
+
+Formats never print a zone name. The work is synchronous, so there is nothing
+to cancel.
+
+The provider does not trust a host answer. A refusal becomes a fixed phrase,
+because a host message can quote its input. An answer must also be possible for
+its request, or it is a `ZoneFailure`:
+
+- A converted reading is a calendar date whose value as UTC is the instant plus
+  its offset, which is under a day.
+- Each resolved instant is a whole number of seconds, under a day, from the
+  requested reading, and a pair is in order. The reading must exist.
+- A formatted text is not blank, and its instant is in the supported years.
+- A refusal is possible only for a reading that does not exist, or an instant
+  that is unsupported or within a day of either end of the supported years.
+
+Calendar arithmetic cannot check the rest. Whether the offset is the zone's,
+whether a time was unique, skipped or repeated, and what a formatted text says
+need the zone rules and locale data that only the host has.
