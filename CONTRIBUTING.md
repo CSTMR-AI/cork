@@ -37,6 +37,7 @@ npm run test:all
 | `npm run test:playground` | Browser compiler and reference cases in worker threads |
 | `npm run test:docs` | Build the static site, check links and run the browser-ready examples in workers |
 | `npm run test:conformance` | Run architecture regression tests and compare compiler outcomes with their pins |
+| `npm run test:postgres` | Run the database contract on the disposable PostgreSQL at `CORK_POSTGRES_URL`. Fails without one |
 | `npm run test:all` | Compatibility, strict, package, playground and docs checks |
 | `npm run test:browser` | Interaction, keyboard, layout and accessibility checks in local Chromium |
 | `npm run test:offline` | All library examples through the offline browser editor |

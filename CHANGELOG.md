@@ -22,6 +22,7 @@ Preview 2 and `0.1.0-preview.3` accepted all seven cases. Read [Upgrade Cork](do
 - Hosts can [cancel one application call](lang/compiler/README.md#application-supplied-callbacks) with an `AbortSignal` through `withSignal`. `app.stop()` still cancels every call ([#61](https://github.com/CSTMR-AI/cork/issues/61)).
 - A [React sample](https://github.com/CSTMR-AI/cork/blob/develop/examples/react/README.md) calls Cork from a component, shows loading, success and a typed failure, and cancels pending work on unmount ([#64](https://github.com/CSTMR-AI/cork/issues/64)).
 - Supply a database adapter that returns promises through the new [`asyncDatabase`](docs/tables.md#supply-an-asynchronous-adapter) provider. Synchronous adapters work as before. An in-memory [`asyncStore`](lang/adapters/fake.mjs) is included for tests.
+- [Keep owned tables in PostgreSQL](docs/tables.md#use-postgresql) with `pgStore` and the `pg` package.
 - An owned table can [list database failures](docs/tables.md#handle-database-failures) after `fails` and handle write conflicts, unique violations, lost connections and unknown commits as typed errors from the new `DatabaseErrors` module.
 - [`Json.read`](lang/stdlib/README.md) decodes ordinary JSON into transparent types with derived decoders, so API payloads need no per-field code.
 - The [`HttpClient` and `HttpFetch`](lang/stdlib/README.md) library modules describe HTTP calls with typed failures and pass them to a host callback ([#60](https://github.com/CSTMR-AI/cork/issues/60)).

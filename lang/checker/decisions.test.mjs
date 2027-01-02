@@ -220,6 +220,19 @@ implement Held(Coin) do
 end
 `)
   assert.equal(new Set(found.map(line=>line.replace(/\?$/,''))).size,found.length,found.join(', '))
+  // The binder draws it for certain, and the implementation's dictionary only may.
+  assert.ok(found.includes('Generate(Coin) -> held dispatch'),found.join(', '))
+  // Here the possible reason is met first, and the certain one still wins.
+  also(coin+`opaque type Bag(a) do
+  Empty
+end
+implement Generate(Bag(a)) given Generate(a) do
+  generate(s, n) = Empty
+end
+law "both" for x: Coin, y: Bag(Coin) do
+  expect true
+end
+`,{},'Generate(Coin) -> both dispatch')
 })
 
 // Every build, editor and project command asks for a graph, so a graph alone
@@ -274,4 +287,18 @@ law "bag" for x: Bag(Coin) do
 end
 `,{},'Generate(Bag) -> bag dispatch','Generate(Coin) -> bag dispatch?')
   assert.ok(!found.includes('Generate(Coin) -> bag dispatch'),found.join(', '))
+})
+
+test('a type verify chooses without a dictionary may take any implementation',()=>{
+  also(coin+`opaque type Pot(a) do Pot(Int) end
+implement Generate(Pot(a)) given Generate(a) do
+  generate(s, n) = Pot(1)
+end
+implement Eq(Coin) do
+  equal(x, y) = true
+end
+law "pot" for x: Pot((Int) -> Int) do
+  expect true
+end
+`,{},'Eq(Coin) -> pot dispatch?')
 })

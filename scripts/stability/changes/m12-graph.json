@@ -1,0 +1,13 @@
+[
+  {
+    "class": "A",
+    "decision_sections": [],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "Adds an internal dependency graph built from the checked program and the recorded decisions. No command or output changes.",
+    "evidence": "lang/project/impact-paths.test.mjs.",
+    "migration": "None.",
+    "rollback": "Remove the module.",
+    "regression": "lang/project/impact-paths.test.mjs"
+  }
+]
