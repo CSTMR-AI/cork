@@ -274,6 +274,80 @@ test "through the requirement" do
 end
 `))
 
+// A decoder that reads the constant being initialized, beside one that does not.
+const item = body=>`type Item do Item(Int) end
+implement Json.FromJson(Item) do
+  from_json(_) = ${body}
+end
+`
+const readsFirst = 'match first do\n    Ok(_) -> Ok(Item(1))\n    Err(problem) -> Err(problem)\n  end'
+const readsOther = 'Ok(Item(other))'
+const constant = (declarations,type,text)=>`${head}${declarations}
+first : Result(${type}, Json.Problem)
+first = Json.read(${quoted(text)})
+
+other : Int
+other = 2
+
+test "initializes" do
+  expect match first do
+    Ok(_) -> true
+    Err(_) -> false
+  end
+end
+`
+const box = `type Box(a) = { inner: a }
+implement Json.FromJson(Box(a)) given Json.FromJson(a) do
+  from_json(json) = map(Json.from_json(json), x -> { inner: x })
+end
+`
+const derivedInto = [
+  ['a record field','type Order = { item: Item }','Order',{item:0}],
+  ['a list','type Order = { items: List(Item) }','Order',{items:[0]}],
+  ['a Maybe','type Order = { item: Maybe(Item) }','Order',{item:0}],
+  ['a sum','type Order do\n  Keep(Item)\nend','Order',{Keep:0}],
+  ['a pair','type Order = { items: (Int, Item) }','Order',{items:[1,0]}],
+  ['a recursive type','type Order = { item: Item, next: List(Order) }','Order',{item:0,next:[]}],
+  ['a growing type','type Nest(a) = { head: a, tail: Maybe(Nest(List(a))) }\ntype Order = { nest: Nest(Item) }','Order',{nest:{head:0}}],
+  ['a generic decoder',box+'type Order = { box: Box(Item) }','Order',{box:0}],
+  ['a generic decoder around a derived record',box+'type Line = { item: Item }\ntype Order = { box: Box(Line) }','Order',{box:{item:0}}],
+]
+
+for (const [name,types,type,text] of derivedInto)
+  test(`a constant cannot reach itself through a decoder derived for ${name}`,t=>{
+    rejects(t,constant(item(readsFirst)+types,type,text),/constant initialization cycle through first/)
+    passes(t,constant(item(readsOther)+types,type,text))
+  })
+
+test('a constant cannot reach itself through an imported type or decoder',t=>{
+  const shelf = `module Shelf export (Box(..), Order(..))
+import Json
+${box}type Order(a) = { item: a }
+`
+  for (const type of ['Shelf.Box(Item)','Shelf.Order(Item)']) {
+    const text = type.includes('Box') ? 0 : {item:0}
+    const source = body=>constant('import Shelf\n'+item(body)+`type Holder = { held: ${type} }\n`,'Holder',{held:text})
+    rejects(t,source(readsFirst),/constant initialization cycle through first/,{'Shelf.crk':shelf})
+    passes(t,source(readsOther),{'Shelf.crk':shelf})
+  }
+  // The decoder and the constant it reads are both in the imported module.
+  const vault = body=>`module Vault export (Pin)
+import Json
+type Pin = { n: Int }
+implement Json.FromJson(Pin) do
+  from_json(_) = ${body}
+end
+type Held = { pin: Pin }
+held : Result(Held, Json.Problem)
+held = Json.read("{\\"pin\\":0}")
+other : Int
+other = 2
+`
+  const app = head+'import Vault\n'
+  rejects(t,app,/constant initialization cycle through .*held/,{'Vault.crk':vault('match held do\n    Ok(h) -> Ok(h.pin)\n    Err(problem) -> Err(problem)\n  end')})
+  passes(t,app+'test "ok" do\n  expect true\nend\n',{'Vault.crk':vault('Ok({ n: other })')})
+})
+
 test('types that ordinary JSON cannot express are rejected',t=>{
   for (const type of ['Maybe(Maybe(Int))','Int -> Int'])
     rejects(t,head+`type Box = { value: ${type} }
