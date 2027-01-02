@@ -1,7 +1,7 @@
 # Cork milestones after M5
 
-**Status:** approved on 2 Jan 2027 at 6:37am AEDT, with the split of M7 into M7a and M7b and the move of #36 into M6. Implementation has not started; M6 begins when M5 merges.
-**Baseline:** `develop` at `b3f20b53a0b625cef69526055cceeb0d98a3c73b` (0.2.0-preview.3). M5 module cards (#52, PR #54) is assumed complete before work starts.
+**Status:** approved on 2 Jan 2027 at 6:37am AEDT, with the split of M7 into M7a and M7b and the move of #36 into M6. M5 has merged and M6 is in progress.
+**Baseline:** `develop` at `b3f20b53a0b625cef69526055cceeb0d98a3c73b` (0.2.0-preview.3). This was the revision the plan was written against. M5 module cards (#52) have since merged in PR #54.
 
 Factory-ready means that agents and teams can build and maintain production applications in Cork reliably: store and migrate data, adopt an existing database, accept and validate external input, call external services, run background work, and review the effect of a change. After fixing the checker crashes in #48 and the initialisation cycles in #36, the first storage milestone puts Cork table ownership on PostgreSQL, including tables whose schema another tool already manages.
 
@@ -43,7 +43,7 @@ The Cork team writes the first bindings and the community can add to them, as #6
 
 ## Rules for every milestone
 
-- A milestone is done when its conformance cases are active and passing, `conformance` CI is green, and both review seats pass on the exact head. Run `npm run test:conformance`, `node conformance/run.mjs --strict`, `npm run test:compat`, `npm run test:spreads`, `npm test` and `npm run test:all`. Add new integration jobs to the required `conformance` check so a skipped or unreachable database fails the check rather than passing it.
+- A milestone is done when its conformance cases are active and passing, `conformance` CI is green, and both required reviews pass on the exact head. Run `npm run test:conformance`, `node conformance/run.mjs --strict`, `npm run test:compat`, `npm run test:spreads`, `npm test` and `npm run test:all`. Add new integration jobs to the required `conformance` check so a skipped or unreachable database fails the check rather than passing it.
 - Case names below are proposed names.
 - Before coding a binding, complete the preparation listed on its issue: Given/When/Then behaviour, including failures, and a design covering the module, public API, data rules, security, observability and rollback.
 - Compatibility follows [the Stability Charter](../stability.md): A is guidance or diagnostics, B is an additive library, test or tool, C is a compatible compiler or runtime change, D makes previously accepted programs invalid, and E changes the meaning of previously accepted programs. New features are additive and opt-in. Record each mixed change separately. D or E stops the affected work until Daniel approves a compatibility decision with migration and rollback notes ([decisions](../../lang/DECISIONS.md) §50, §60–§64).
