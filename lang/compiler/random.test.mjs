@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
@@ -177,6 +177,44 @@ void text
   const compiled = spawnSync(process.execPath,[tsc,'--noEmit','--strict','--target','es2024','--module','nodenext',
     join(out,'host.mts'),join(out,'Mix.d.ts')],{encoding:'utf8'})
   assert.equal(compiled.status,0,compiled.stdout)
+})
+
+// A program without a header keeps its own names in the declarations, as it did
+// before Random joined the prelude.
+const color = 'type Color do\n  Red\n  Green\nend\nf : () -> Color\nf() = Red\n'
+const declared = {
+  'its own InvalidRange':['InvalidRange','error InvalidRange(Text)\ng : () -> Unit fails InvalidRange\ng() = fail InvalidRange("x")\n'],
+  'its own Random service':['Color','service Random do\n  int : (Int, Int) -> Int\nend\ng : () -> Int needs Random\ng() = Random.int(1, 2)\n'],
+  'a type named Random':['Random','type Random = { seed: Int }\ng : () -> Random\ng() = { seed: 1 }\n'],
+  'a constructor named Random':['Color','type Kind do\n  Random\nend\ng : () -> Kind\ng() = Random\n'],
+  'a foreign uuid':['Color','foreign "host:ids" do\n  uuid : () -> Text needs Js fails JsError, BadData\nend\n'],
+  'none of these names':['Color','']
+}
+for (const [what,[type,source]] of Object.entries(declared))
+  test('declarations keep their names for a program with '+what,t => {
+    const {dir,filename} = write(t,color+source)
+    const out = join(dir,'out')
+    build(filename,{out})
+    writeFileSync(join(out,'host.mts'),`import type {Color, ${type} as T} from './App.js'
+export type Both = [Color, T]
+`)
+    const tsc = createRequire(import.meta.url).resolve('typescript/bin/tsc')
+    const compiled = spawnSync(process.execPath,[tsc,'--noEmit','--strict','--target','es2024','--module','nodenext',
+      join(out,'host.mts'),join(out,'App.d.ts')],{encoding:'utf8'})
+    assert.equal(compiled.status,0,compiled.stdout)
+    assert.doesNotMatch(readFileSync(join(out,'App.d.ts'),'utf8'),/__Main/)
+  })
+
+test('cork run does not supply its Random for a program\'s own',async t => {
+  const {filename} = write(t,'service Random do\n  uuid : () -> Text\nend\nmain : () -> Text needs Random\nmain() = Random.uuid()\n')
+  const errors = []
+  assert.equal(await cli(['run',filename],{log(){},error:line => errors.push(line)}),2)
+  assert.match(errors.join('\n'),/missing service Random/)
+})
+
+test('a constructor named Random does not hide the built-in service',t => {
+  const source = 'type Kind do\n  Random\nend\nf : () -> Kind\nf() = Random\ng : () -> Text needs Console, Random\ng() = Random.uuid()\n'
+  assert.doesNotThrow(() => check(source,write(t,source)))
 })
 
 test('a range wider than one random request is still drawn',async t => {
