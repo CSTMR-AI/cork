@@ -77,6 +77,6 @@ Invalid arguments can cause a `TypeError`. Cancellation, runtime defects and cal
 
 ## Keep the boundary small
 
-Use the host for an SDK, network call or browser API. Put pricing, validation and recovery policy in Cork. Forward the abort signal to cancellable work and settle the promise when work ends. A callback that never settles can stall shutdown.
+Use the host for an SDK, network call or browser API. Put pricing, validation and recovery policy in Cork. Forward the abort signal to cancellable work and settle the promise when work ends. A callback that never settles can stall shutdown. To cancel a single call from the host, [pass an `AbortSignal`](../lang/compiler/README.md#application-supplied-callbacks) through `withSignal`.
 
 Use `cork interop shop/src/Prices.crk --stub host:shop` for a starting implementation. For API responses [decode the raw text](data.md) before JavaScript can round an integer. The [interop reference](../lang/compiler/README.md) describes other supported data shapes, error identity and source maps.

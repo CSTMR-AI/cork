@@ -107,6 +107,7 @@ Generated from the library reference, command help, parser, lexer and diagnostic
 - [`Prelude.decode`](../lang/examples/reference/PreludeExamples.crk#L66) · Read the typed Cork JSON representation into a known type. Invalid data gives None.
 - [`Url.decode`](../lang/examples/reference/UrlExamples.crk#L10) · Decode a percent-escaped URL component. Invalid UTF-8 or malformed escapes give None.
 - [`Json.decode_at`](../lang/examples/reference/JsonExamples.crk#L21) · Decode a nested JSON value. Prefix the reader's Missing and Expected errors with the path and pass Invalid through unchanged.
+- [`HttpServer.decode_body`](../lang/examples/reference/HttpServerExamples.crk#L7) · Decode the JSON body of an incoming HTTP request with your own decoder.
 - [`Prelude.decode_component`](../lang/examples/reference/PreludeExamples.crk#L415) · Decode one URL component. Invalid percent escapes give None.
 - [`Prelude.default_to`](../lang/examples/reference/PreludeExamples.crk#L319) · Unwrap Some or return the supplied default for None. Both arguments evaluate eagerly.
 - [`Date.difference`](../lang/examples/reference/DateExamples.crk#L76) · Count days between dates by subtracting the second date from the first.

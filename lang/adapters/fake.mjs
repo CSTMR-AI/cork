@@ -9,6 +9,7 @@ export class DatabaseError extends Error {
 }
 
 export function asyncStore({size = 10,offline = false} = {}) {
+  if (!Number.isSafeInteger(size) || size < 1) throw new RangeError('pool size must be a positive safe integer')
   const tables = new Map(), constraints = new Map(), waiting = []
   let active = 0, gate = null, held = 0, lost = null, migrating = Promise.resolve()
   const watchers = []

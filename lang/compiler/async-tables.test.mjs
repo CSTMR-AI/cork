@@ -125,8 +125,8 @@ test('generated TypeScript checks asynchronous adapters',{skip:!process.env.CRK_
   build(p.file('Stock'))
   writeFileSync(join(p.dir,'usage.mts'),`import { start } from './out/Stock.js'
 import { asyncDatabase, database, simulatedStore } from './out/crk_runtime.js'
-import { asyncStore } from '${shipped('fake')}'
-import { pgStore } from '${shipped('pg')}'
+import { asyncStore } from ${JSON.stringify(shipped('fake').replaceAll('\\','/'))}
+import { pgStore } from ${JSON.stringify(shipped('pg').replaceAll('\\','/'))}
 const store = asyncStore({size:2})
 asyncDatabase(pgStore({connect:async () => ({})},{schema:'app'}))
 // @ts-expect-error a connection string is not a pool
