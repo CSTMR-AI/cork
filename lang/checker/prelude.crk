@@ -193,3 +193,9 @@ service Clock do
   hold : Duration -> Unit
   now : () -> Int
 end
+error InvalidRange(Int, Int)
+service Random do
+  int : (Int, Int) -> Int fails InvalidRange
+  uuid : () -> Text
+  short_id : () -> Text
+end

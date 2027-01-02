@@ -780,6 +780,21 @@ The [constant initialization decision](../scripts/stability/decisions/constant-i
 records the affected fixtures and requires approval before merge. [Break the
 cycle](../docs/upgrading.md#constant-initialization-cycles) on the previous pin.
 
+## 66. Let a table list its database failures
+
+Adding typed failures to every table would reject functions that omit them, so
+let each table opt in. Put the clause on the table rather than on a
+transaction, so single reads, single writes and migrations are covered too. Name
+the errors in a library module that the owner imports, which reserves no names.
+Keep unlisted failures as defects so that a change of adapter never hides one.
+
+End the transaction on any listed failure, even inside `attempt`. Databases such
+as PostgreSQL reject every later statement in a failed transaction, so a handler
+inside the block could not continue. The first database error decides the
+outcome, so cleanup cannot turn a defect into an error a caller might handle.
+Keep a commit whose answer was lost
+distinct from one that failed, and never retry it automatically.
+
 ## 75. Keep zone rules in the host and report both readings
 
 `Date` stays a civil date with UTC conversions. Named zones depend on data that
@@ -787,18 +802,27 @@ changes with the host, so `TimeZone` is a service and `TimeZoneHost` connects
 it to host callbacks. A local time can be skipped or repeated. `resolve`
 returns both instants, because only the program knows which one it means.
 
-Formats never print a zone name. The adapter answers synchronously by design,
-so it has nothing to cancel. A callback may also return a promise, which the
-provider awaits.
+The adapter reads offsets from `Intl`, to the second. `tzOffset` in
+`@date-fns/tz` 1.5.0 drops the sign of offsets between -01:00 and 00:00 and
+accepts any text that contains an offset. `reads historical offsets exactly`
+and the unknown-zone test in `lang/adapters/time-zone.test.mjs` cover both.
+`Intl` also takes ICU names that IANA does not have, such as `BST` for Dhaka,
+so the adapter refuses them.
+`date-fns` and `TZDate` format a wall clock already shifted to the zone, so the
+system zone cannot change it.
 
-The provider checks a request before it calls the host. A zone name starts
-with an ASCII letter. Any other, such as a bare offset, is an `UnknownZone`,
-because a host may accept `+10:00` as a zone. That check comes first. An instant, and a
+The application imports the locales it allows. Formats never print a zone
+name. The adapter answers synchronously by design, so it has nothing to cancel.
+A callback may also return a promise, which the provider awaits.
+
+The provider checks a request before it calls the host. A zone name starts with
+an ASCII letter. Any other, such as a bare offset, is an `UnknownZone`, because
+a host may accept `+10:00` as a zone. That check comes first. An instant, and a
 reading to resolve taken as UTC, must lie at least one full day inside years 1
 to 9999, that is from -62135510400000 to 253402214399999 milliseconds. A
 reading must also be a calendar date. Any other request is an `InvalidTime`,
-and the host is not called. Every offset under a day then gives a
-representable reading.
+and the host is not called. Every offset under a day then gives a representable
+reading.
 
 The provider does not trust a host answer. The host cannot call a checked
 request invalid, and its message is not passed on. An answer must be possible
@@ -812,8 +836,8 @@ for its request, or it is a `ZoneFailure`:
   about what it says.
 
 Calendar arithmetic cannot check the rest. Whether the offset is the zone's and
-whether a time was unique, skipped or repeated need the zone rules that only the
-host has.
+whether a time was unique, skipped or repeated need the zone rules that only
+the host has.
 
 ## 67. Keep the HTTP contract apart from its fetch provider
 
@@ -828,6 +852,31 @@ to the same question and would not follow simulated time. Map an exception
 or invalid data from the callback to a fixed reason, since a host message
 can quote a URL or a credential.
 
+## 76. Make randomness a built-in service
+
+A function that draws a value says `needs Random`, so signatures and export
+bounds show it (§3.2 already names the service). It sits in the prelude like
+`Clock`, so no import is needed and a program's own `Random` service or
+`InvalidRange` error takes precedence. A program that had one of these names
+first, and does not use `Random`, is checked without the service, so its
+generated files do not change. The host generator is cryptographic.
+Checks draw from their seed, which makes failures replayable. One stream per
+check is the simplest rule under the deterministic scheduler, although a new
+draw in one task changes what later draws return. `seeded_random` gives
+JavaScript tests the same property and is predictable by design. See §5.
+
+## 71. Count a call as in flight before it runs host code (class E)
+
+A call runs synchronously until its first wait. The application used to record
+it only after that stretch, so a callback that stopped the application there
+left its own call running on discarded state. Record the call before it can
+reach any host code (§9.3). Keep the first stretch synchronous and leave the
+cancellation rules of §7.1 alone, so calls that are never stopped are unchanged.
+
+The [early stop decision](../scripts/stability/decisions/early-stop.json)
+covers the changed result. Before upgrading,
+[stop an application without awaiting it in a callback](../docs/migration.md#stop-an-application-from-its-own-callback).
+
 ## 77. Give verified identities one maker
 
 `SignIn.Identity` is opaque, and its provider lives in the same module, so the
@@ -838,3 +887,23 @@ outcome name and the subject, never the token or its other claims.
 No fake provider is exported. A Cork fake would let any module issue
 identities, and no construct limits a provider to tests. Tests supply a fake
 host callback from JavaScript.
+
+The adapter over `jose` requires an allowlist of public-key algorithms. Shared
+secrets are refused, so a public key can never serve as one. It reports the
+issuer, audience and expiry only after the signature has verified.
+
+## 86. Refuse providers for built-in services (class D)
+
+Calls to `Clock` and `Console` always reach the host, or the simulation of a
+test. The checker still accepted a provider for either one and then ignored it.
+A `with` block removed the service from `needs`, so a function that declared no
+capability could print to the real console and read the real time.
+
+The checker now refuses the declaration. Honouring such a provider was the other
+choice. It would change what accepted programs do, and the scheduler's timers
+and deadlines would still use the host clock, so a replaced `Clock` would only
+half apply. `Database`, `Random` and `Js` already refuse providers. A program
+that wants a replaceable clock or output declares its own service.
+
+The [built-in provider decision](../scripts/stability/decisions/builtin-providers.json)
+covers the rejection of previously accepted programs.

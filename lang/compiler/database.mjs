@@ -60,42 +60,81 @@ function completedWrite(result) {
   if (result !== undefined) throw new TypeError('database adapter must complete synchronously and return undefined')
   return null
 }
-export function writeRow(env,key,id,value) {
-  return completedWrite(storeFor(env).write(key,id,value))
-}
-export function readRow(env,key,row,id) {
-  const value = storeFor(env).read(key,id)
-  if (value === undefined) return none
-  if (typeof value !== {Int:'bigint',Bool:'boolean',Text:'string'}[row])
+
+function checkRow(value,row,key) {
+  if (value !== undefined && typeof value !== {Int:'bigint',Bool:'boolean',Text:'string'}[row])
     throw new TypeError('database adapter expected '+row+' in '+key)
-  return some(value)
+  return value
+}
+
+// A table lists the failures it handles. Turn a matching adapter error into
+// that typed error. Leave every other error untouched, including one whose
+// fields cannot be read. It keeps its identity and is a defect.
+function databaseFailure(cause,failures) {
+  if (!failures) return
+  try {
+    const kind = Error.isError(cause) ? cause.databaseFailure : undefined
+    if (typeof kind !== 'string' || !Object.hasOwn(failures,kind)) return
+    const args = kind === 'unique' ? [String(cause.constraint ?? '').toWellFormed()] : []
+    return new Failure(tag(failures[kind],...args))
+  } catch {}
+}
+// The first database error decides how a transaction with listed failures
+// ends. Later requests repeat it without calling the adapter. The mark on a
+// typed failure keeps every handler inside the block from catching it.
+function endWith(scope,cause,failures) {
+  const failure = databaseFailure(cause,failures), error = failure ?? cause
+  if (scope?.failures) {
+    scope.ended = error
+    if (failure) failure.boundary = scope
+  }
+  return error
+}
+// Reads and writes pass the failures of their own table. Only begin and
+// commit, which belong to no single table, pass those of the transaction.
+function request(env,failures,operation) {
+  const {scope} = env.database
+  if (scope && Object.hasOwn(scope,'ended')) throw scope.ended
+  try { return operation(storeFor(env)) }
+  catch (cause) { throw endWith(scope,cause,failures) }
+}
+
+export function writeRow(env,key,id,value,failures) {
+  return request(env,failures,store => completedWrite(store.write(key,id,value)))
+}
+export function readRow(env,key,row,id,failures) {
+  // Check the row inside the request, so a wrong type also ends the transaction.
+  const value = request(env,failures,store => checkRow(store.read(key,id),row,key))
+  return value === undefined ? none : some(value)
 }
 
 // Transaction bodies retain their frame until the last call returns. A typed
 // failure or a defect unwinds through here before any caller can handle it.
-export function* transaction(env,keys,body) {
-  const adapter = storeFor(env).begin(keys)
+export function* transaction(env,keys,body,failures) {
+  const adapter = request(env,failures,store => store.begin(keys))
   requireMethods(adapter,['rollback','commit','read','write','version','setVersion'])
+  const scope = {failures}, inner = {...env,database:{adapter,scope}}
   try {
-    const value = yield* body({...env,database:{adapter}})
-    completedWrite(adapter.commit())
+    const value = yield* body(inner)
+    request(inner,failures,() => completedWrite(adapter.commit()))
     return value
   } catch (cause) {
     completedWrite(adapter.rollback())
+    if (scope.failures && endsTransaction(cause)) delete cause.boundary
     throw cause
   }
 }
 
-export function* migrate(env,key,steps) {
+export function* migrate(env,key,steps,failures) {
   return yield* transaction(env,[key],function* (scope) {
     const adapter = storeFor(scope)
-    const version = adapter.version(key)
+    const version = request(scope,failures,() => adapter.version(key))
     if (!Number.isSafeInteger(version) || version < 0 || version > steps.length)
       throw new Error('unsupported migration version for '+key)
     for (let i = version; i < steps.length; i++) {
       yield* steps[i](scope)
-      completedWrite(adapter.setVersion(key,i+1))
+      request(scope,failures,() => completedWrite(adapter.setVersion(key,i+1)))
     }
     return null
-  })
+  },failures)
 }

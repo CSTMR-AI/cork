@@ -64,7 +64,7 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory lang/examples/todos
 
 Visit http://127.0.0.1:8000/ to see `1 of 2 done`. The page creates a Store application, adds two items, toggles the first, reads the status and stops the application. Each start creates fresh state. Pass host service tokens from the runtime beside the generated module. Use the full service name as the supply key, such as `Billing.Payments.Charge`. TypeScript also accepts `Charge` when only one required service has that name. If the application needs both `Billing.Payments.Charge` and `Billing.Refunds.Charge`, supply both full keys. Partial paths such as `Payments.Charge` are invalid.
 
-Effectful wrappers resolve to Ok or Err. Invalid inputs reject with TypeError. Stop cancels active calls and waits for cleanup. Calls reject with CrkCancelled on cancellation, CrkDefect on a runtime fault and CrkStopped after shutdown. For exported concrete transparent data, encodeTodo and decodeTodo illustrate the JSON helpers. The encoder returns text and the decoder returns a copied value or throws on invalid input.
+Effectful wrappers resolve to Ok or Err. Invalid inputs reject with TypeError. Stop requests cancellation of active calls, including one whose own callback requested it, and waits for them and their cleanup. Cancellation takes effect at a wait. Do not await `stop()` inside a callback, because it waits for that callback. Calls reject with CrkCancelled on cancellation, CrkDefect on a runtime fault and CrkStopped after shutdown. For exported concrete transparent data, encodeTodo and decodeTodo illustrate the JSON helpers. The encoder returns text and the decoder returns a copied value or throws on invalid input.
 
 ## Foreign imports
 
@@ -172,9 +172,16 @@ bigint, boolean or string according to the table declaration.
   listed tables. Reads see staged writes. `version(table)` starts at zero and
   `setVersion(table, n)` stages an integer migration version.
 - `commit()` publishes all staged rows and versions atomically. If it throws,
-  the adapter must still allow `rollback()` to discard the changes. Writes,
-  version updates, commit and rollback return `undefined`. Adapter errors
-  propagate as defects.
+  the adapter must still allow `rollback()`, which discards any changes that
+  were not committed. Writes, version updates, commit and rollback return
+  `undefined`. Adapter errors propagate as defects.
+- To report a failure that a table can [list](../SPEC.md#64-owned-tables), throw
+  an `Error` whose `databaseFailure` is `"conflict"`, `"unique"`,
+  `"unavailable"` or `"unknown"`. Use `unknown` only when a commit may have been
+  applied. `rollback()` still follows and must then only release resources,
+  because the changes may already be stored. Add `constraint` to a unique
+  violation. Tables that do not list the failure still report a defect with the
+  original error as its cause.
 
 The simulation rejects a commit when a listed table has changed since
 `begin`. Data lasts only as long as the in-memory store. The compiler checks

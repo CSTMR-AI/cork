@@ -29,7 +29,7 @@ Try `cork verify --all --fresh --summary` separately. Preserve the ordinary outp
 
 ## The unreleased breaking preview on develop
 
-The [changelog](../CHANGELOG.md#breaking-changes) lists the breaking changes in **0.2.0-preview.3**. Check each case even when moving straight from preview 2.
+The [changelog](../CHANGELOG.md#breaking-changes) lists the breaking changes in **0.2.0-preview.3**. Check all seven cases even when moving straight from preview 2.
 
 ### Hidden records
 
@@ -85,6 +85,22 @@ async function logOnce(app, consume, reportFailure) {
 **Class D · newly rejected source.** A constant could pass checking and building on `9c77c01` and then exhaust the frame limit on first use. Follow the [cycle reported by the checker](syntax.md#constants-and-equations) to the method or state initializer that reads the unfinished value. For example, if `x = read(true)` calls `read(_) = x`, change the method to return an independent input such as `read(_) = seed` with `seed = 42`. Moving the same dependency into a helper still creates a cycle.
 
 Run `cork check --suggest --json`, `cork verify --all --fresh` and `cork build` on both pins. Exercise the first read and compare its value. To roll back, restore the previous compiler, lockfile and generated files together. Keep the acyclic source on the old compiler too.
+
+### Stopping from a callback
+
+**Class E · changed behaviour.** A callback can call `app.stop()` before its call has waited for anything. Previously `stop()` resolved at once and the call ran on, often to `Ok`. Cancellation is now requested at once and takes effect at the call's next wait, so a call that reaches none keeps its result. There are two exceptions, which reject with `CrkCancelled`: a body that has not started does not run, as when reading an argument stops the application, and a call that stops while acquiring a resource releases it without running its body. `stop()` resolves after the call settles. [Update the host](migration.md#stop-an-application-from-its-own-callback) if it awaits `stop()` inside a callback or expects `Ok` from that call.
+
+- **Verify** · Call `app.stop()` from the first callback of a test call, then return a promise that settles later. The old build resolves `stop()` first. The new one rejects the call with `CrkCancelled` and resolves `stop()` afterwards.
+- **Rollback** · Drain the candidate and restore the previous deployment and lockfile as a unit. Call `stop()` outside callbacks to get the same result on both pins.
+
+### Providers for built-in services
+
+**Class D · newly rejected source.** Earlier pins accept a provider declared for the built-in `Clock` or `Console` and then ignore it. Calls still reach the host, although the `with` block removes the service from `needs`. This build reports `Clock is built in and the host supplies it, so a program cannot provide it`.
+
+- **Before** · `with Clock = fixed do Clock.now() end` checks with no `needs` and reads the host clock.
+- **After** · Declare a service of your own, give it a provider that `needs Clock` and a fixed provider for tests. The [migration example](migration.md#replace-a-provider-for-clock-or-console) shows both.
+- **Verify** · Run `cork check` on both pins. Only providers of `Clock` or `Console` should be newly refused. After migrating, run `cork verify --all --fresh` and `cork build`.
+- **Rollback** · Restore the previous source, compiler, lockfile and generated files together.
 
 ## Projects using early M1 builds
 

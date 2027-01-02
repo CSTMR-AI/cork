@@ -4,13 +4,15 @@
 
 ### Breaking changes
 
-Preview 2 and `0.1.0-preview.3` accepted all five cases. Read [Upgrade Cork](docs/upgrading.md) and keep your pin until you have tested the migration.
+Preview 2 and `0.1.0-preview.3` accepted all seven cases. Read [Upgrade Cork](docs/upgrading.md) and keep your pin until you have tested the migration.
 
 - [Move hidden record access into the defining module](docs/migration.md#move-hidden-record-access-into-the-defining-module). A constructor with the same name no longer exposes another type’s fields.
 - [Qualify colliding service keys](docs/migration.md#qualify-colliding-service-keys). JavaScript startup rejects a short key shared by two services even when the other key is fully qualified. [Check both keys on each pin](docs/upgrading.md#ambiguous-service-keys).
 - [Handle rejected application calls](docs/migration.md#handle-rejected-application-calls). A falsy value thrown by a console callback or database adapter now triggers `CrkDefect`. A rolled-back commit could previously return `Ok`.
 - Error payloads containing opaque values now fail to compile, including values nested in records, containers or error unions. [Use transparent data or a safe projection from the owner](docs/migration.md#use-transparent-error-payloads).
 - The checker rejects [constant initialization cycles](docs/syntax.md#constants-and-equations) through interface operations, provider methods and provider state. [Break the cycle](docs/upgrading.md#constant-initialization-cycles) before upgrading.
+- [Stop an application from its own callback](docs/migration.md#stop-an-application-from-its-own-callback). `app.stop()` now requests cancellation of a call and joins it even when it runs before that call first waits. The call could previously return `Ok` after `stop()` had resolved.
+- A provider for the built-in `Clock` or `Console` now fails to compile. It was accepted and then ignored, so calls reached the host without appearing in `needs`. [Declare your own service](docs/migration.md#replace-a-provider-for-clock-or-console) and [check both pins](docs/upgrading.md#providers-for-built-in-services).
 
 ### Other changes
 
@@ -18,9 +20,10 @@ Preview 2 and `0.1.0-preview.3` accepted all five cases. Read [Upgrade Cork](doc
 - The [`HttpClient` and `HttpFetch`](lang/stdlib/README.md) library modules describe HTTP calls with typed failures and pass them to a host callback ([#60](https://github.com/CSTMR-AI/cork/issues/60)).
 - Playground lesson titles and new Edit links omit guide section numbers. Existing numbered bookmarks still open the same examples.
 - The [`TimeZone` and `TimeZoneHost`](lang/stdlib/README.md) library modules convert instants to named zones, report skipped and repeated local times and format for a locale through a host callback ([#65](https://github.com/CSTMR-AI/cork/issues/65)).
+- An optional [time zone adapter](lang/adapters/time-zone.mjs) answers those callbacks with `date-fns` and `@date-fns/tz`, and a fake uses fixed zone rules. A host already written against the `format` callback on develop now answers `Done(Formatted(text))` instead of `Done(text)`, and `Done(NoLocale)` instead of `NoLocale`.
 - Syntax errors caused by `let`, `const`, `return`, braces around code or `=>` now name the Cork form to write instead.
 - The home page wraps long headlines and shows one availability badge for the developer preview. Planned milestones keep their own badges.
-- The [`SignIn`](lang/stdlib/README.md) library module turns a host-verified sign-in token into an opaque identity, with a typed failure for each rejection ([#63](https://github.com/CSTMR-AI/cork/issues/63)).
+- The [`SignIn`](lang/stdlib/README.md) library module turns a host-verified sign-in token into an opaque identity, with a typed failure for each rejection ([#63](https://github.com/CSTMR-AI/cork/issues/63)). The optional `lang/adapters/sign-in.mjs` adapter verifies tokens with `jose`, which your application installs, and `sign-in-fake.mjs` stands in for it in tests.
 - The playground lists lessons in the selected guide’s language. Links from [Primeros pasos](docs/getting-started-es.md) open the example with Spanish instructions.
 - `cork check` warns with [`TEXT_INTERPOLATION`](docs/diagnostics.md#text_interpolation) when a Text literal contains `${name}`, which Cork keeps as written. Exit status is unchanged.
 - Law checking and `cork roundtrip` handle deep record chains. Recursive law checks limit the memory they use to remember earlier results. Shared recursive derivations reuse proofs, and [oversized check reports](lang/checker/README.md#shared-evidence-in-check-reports) can refer to an earlier proof by ID ([#48](https://github.com/CSTMR-AI/cork/issues/48)).
@@ -36,6 +39,7 @@ Preview 2 and `0.1.0-preview.3` accepted all five cases. Read [Upgrade Cork](doc
 - Transparent error payloads keep their previous JSON behaviour. Deep or shared error declarations no longer overflow the checker or expand once per path.
 - Checking a `Json` constraint containing a non-error union member no longer crashes the compiler.
 - [Money](docs/services.md#convert-currencies-explicitly) adds currency-indexed minor units, same-currency arithmetic and explicit conversion with ties to even.
+- [Draw random integers, UUIDs and short identifiers](docs/services.md#draw-random-values-and-identifiers) through the built-in `Random` service. Applications use the host's cryptographic generator and checks repeat from their seed ([#67](https://github.com/CSTMR-AI/cork/issues/67)).
 - The homepage and [roadmap](docs/roadmap.md) now show M0–M5 as available in the development build. The web build retains Mida analytics and A/B testing on the same pages as main. The portable documentation ZIP excludes Mida.
 - Browse the [A–Z index](docs/az.md), follow [Primeros pasos](docs/getting-started-es.md) in Spanish and explore the [design thesis](docs/design.md) and [case studies](docs/case-studies.md).
 - The website shows [implementation status](docs/implementation.md) from the architecture suite and runs [standalone samples](lang/SAMPLES.md) in the playground. Building the site now requires Git for the test fixtures. The package includes the conformance runner and its inputs.
@@ -56,6 +60,7 @@ Preview 2 and `0.1.0-preview.3` accepted all five cases. Read [Upgrade Cork](doc
 - `cork interop` and `cork explore` respect nested module privacy when listing exports. `cork interop FILE --stub` uses the file’s root module.
 - `cork arch diff` reports dependencies introduced by qualified types and services in nested module signatures. It also tracks sibling re-exports and distinguishes local service calls from module references.
 - [Owned tables](docs/services.md#give-one-module-permission-to-write) support read-only views, owner migrations, declared transactions and a simulated database adapter.
+- An owned table can [list database failures](docs/tables.md#handle-database-failures) after `fails` and handle write conflicts, unique violations, lost connections and unknown commits as typed errors from the new `DatabaseErrors` module.
 - The M3 to-do app in `examples/m3-todo` demonstrates nested modules and owned tables in a source checkout. Four active conformance cases check the working app and three rejected edits involving a direct table write, a dependency cycle and a private import.
 
 ## 0.1.0-preview.3

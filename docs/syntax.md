@@ -641,9 +641,11 @@ The caller accounts for the block even if it never runs. The block keeps the cal
 
 ### Tables, views and transactions
 
-`owns table name : T` · `publishes view public_name from name` · `transaction action(name, …)` · `transaction action do … end` · [Owned tables](../lang/SPEC.md#64-owned-tables)
+`owns table name : T` · `owns table name : T fails WriteConflict` · `publishes view public_name from name` · `transaction action(name, …)` · `transaction action do … end` · [Owned tables](../lang/SPEC.md#64-owned-tables)
 
 Keys are `Int`. Values are `Int` by default or explicitly `Int`, `Bool` or `Text`. Only the owner accesses the table directly. Export a read-only view. Without `from`, Cork tries the name without `_view`, then the sole local table.
+
+List [database failures](tables.md#handle-database-failures) after `fails` to handle them as typed errors. They come from the library module `DatabaseErrors`.
 
 ~~~crk
 module Notes export (titles, save)
