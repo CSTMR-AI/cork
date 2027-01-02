@@ -1,0 +1,38 @@
+module Stock export (Found(..), Item(..), UnknownItem, StockState, memory, lookup, recent)
+
+type Found = { name: Text, quantity: Int }
+
+type Item = { code: Text, name: Text, quantity: Int }
+
+error UnknownItem
+
+foreign "host:stock" do
+  find : Text -> Maybe(Found) needs Js fails JsError, BadData
+end
+
+service StockState do
+  list : () -> List(Item)
+  add : Item -> Unit
+end
+
+provider memory : StockState do
+  state : List(Item) = []
+  list() = state.get()
+  add(item) = state.put(take([item] <> state.get(), 5))
+end
+
+lookup : Text -> Item needs Js, StockState fails UnknownItem, JsError, BadData
+lookup(code) = match find(code) do
+  None -> fail UnknownItem
+  Some(found) -> record(code, found)
+end
+
+record : (Text, Found) -> Item needs StockState
+record(code, found) = do
+  item = { code: code, name: found.name, quantity: found.quantity }
+  StockState.add(item)
+  item
+end
+
+recent : () -> List(Item) needs StockState
+recent() = StockState.list()

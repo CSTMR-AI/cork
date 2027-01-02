@@ -1,0 +1,13 @@
+[
+  {
+    "class": "B",
+    "decision_sections": [],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "Add a React sample that calls Cork from a component, and its browser check. Cork commands, language, compiler, runtime and application contracts stay unchanged.",
+    "evidence": "A component unmounted while its lookup is pending aborts the host call, and a late answer renders nothing.",
+    "migration": "Keep the existing application pin. No action is needed.",
+    "rollback": "Delete examples/react and its browser check. No application or data rollback is needed.",
+    "regression": "examples/react/react.test.mjs drives the component in Chromium with a controllable fake."
+  }
+]
