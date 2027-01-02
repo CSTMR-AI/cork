@@ -73,6 +73,10 @@ export function instances(items, arities, data, errors) {
     if (!interfaces.has(id)) error(pos,'unknown interface ' + id)
     return interfaces.get(id)
   }
+  // Deriving a decoder, here or in a parent, means generic code needs a type.
+  const decodes = (id,pos)=>external(id) || get(id,pos).parents.some(p=>decodes(p.id,p))
+  const uncarried = (pos,what)=>error(pos,'cannot pass the type a decoder needs to '+what+
+    '. Use a function with `given Json.FromJson(a)` or a Json.FromJson implementation')
   function* kind(d,path) {
     if (path.has(d.id)) error(d,'cyclic interface inheritance')
     if (d.arity !== undefined) return d.arity
@@ -94,6 +98,7 @@ export function instances(items, arities, data, errors) {
       if (m.type.name !== 'Fn' || m.type.params.some(p => p.block) || m.needs.length || m.fails.length)
         error(m,'interface operations require pure ordinary functions')
       if (d.externalJson) externalReads.add(m.id)
+      if (m.requirements.some(r=>decodes(r.id,r))) uncarried(m,'an operation with its own requirement')
       operations.push({ ...m, requirements:[{ id:d.id,type:type(d.variable) },...m.requirements] })
     }
   }
@@ -108,6 +113,8 @@ export function instances(items, arities, data, errors) {
     }
     visit(sig.type)
     for (const r of sig.requirements || []) {
+      if (decodes(r.id,r) && (!value(r.type) || r.type.args.length) && [...parts(r.type)].some(value))
+        uncarried(r,'a requirement that does not name a type variable')
       const k = get(r.id,sig).arity
       if (value(r.type) && !r.type.args.length) record(r.type.name,k)
       else {
@@ -148,6 +155,9 @@ export function instances(items, arities, data, errors) {
       get(r.id,r)
       if (!slots.some(s => s.name === r.type.name) || r.type.args.length) error(r,'expected smaller implementation parameter')
     }
+    // Only a decoder receives type arguments when an operation selects it.
+    if (slots.length && !external(d.id) && (decodes(d.id,d) || d.requirements.some(r=>decodes(r.id,r))))
+      uncarried(d,'this generic implementation')
     explicit.set(key,{...d,slots,written:d})
   }
   const required = []
@@ -369,5 +379,5 @@ export function instances(items, arities, data, errors) {
   // The dictionary this checker would pass for a concrete type, with its
   // parents, derived parts and requirements.
   const dictionary = (id,t,pos)=>prove(id,t,[],pos)
-  return { methods, operations, externalReads, request, finish, evidence, validate, exportProofs, dictionary, prerequisites:required }
+  return { methods, operations, externalReads, decodes, request, finish, evidence, validate, exportProofs, dictionary, prerequisites:required }
 }
