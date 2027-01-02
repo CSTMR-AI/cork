@@ -21,6 +21,13 @@ function* nodes(root) {
   }
 }
 
+// The written implementation verification takes for a law's values: of Eq and
+// Observe the first that exists to compare, and Generate to draw. `has` says
+// whether one is written. A requirement names its interface itself. Impact
+// queries ask here too, so they cannot pick differently.
+export const picked = (id,has) =>
+  (id === 'compare' ? ['Eq','Observe'] : id === 'generate' ? ['Generate'] : [id]).find(has)
+
 export function plan(bundle,options,gen) {
   const {tree,checks,runtime:R,definitions:g,data} = bundle
   const defs = new Map(data.map(d => [d.id,d]))
@@ -29,10 +36,11 @@ export function plan(bundle,options,gen) {
   const run = (f,...args) => R.run(f,args,{...options,report})
   const implemented = (id,t,method) => g[id+'/'+t.name+'/'+method]
   const compare = (t,a,b,meta) => {
-    const eq = implemented('Eq',t,'equal')
-    if (eq) return run(eq,a,b)
-    const same = implemented('Observe',t,'same')
-    if (same) {
+    const method = {Eq:'equal',Observe:'same'}
+    const pick = picked('compare',id => implemented(id,t,method[id]))
+    if (pick === 'Eq') return run(implemented(pick,t,method[pick]),a,b)
+    if (pick) {
+      const same = implemented(pick,t,method[pick])
       for (let i=0;i<20;i++) {
         const seed = (meta.seed+i) >>> 0
         if (!run(same,a,b,BigInt(seed),BigInt(meta.size))) {
