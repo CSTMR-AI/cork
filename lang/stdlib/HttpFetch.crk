@@ -1,0 +1,30 @@
+module HttpFetch export (network)
+import HttpClient (Http, Request(..), Response(..), NetworkFailure, BadResponse, RequestRefused)
+
+type Outcome do
+  Received(Response)
+  Unreachable(Text)
+  Malformed(Text)
+  Refused(Text)
+end
+
+foreign "host:http_client" do
+  exchange : Request -> Outcome needs Js fails JsError, BadData
+end
+
+provider network : Http needs Js do
+  send(outgoing) = do
+    result = attempt do
+      exchange(outgoing)
+    end
+    match result do
+      Ok(Received(response)) -> response
+      Ok(Unreachable(reason)) -> fail NetworkFailure(reason)
+      Ok(Malformed(reason)) -> fail BadResponse(reason)
+      Ok(Refused(reason)) -> fail RequestRefused(reason)
+      # A host message can quote the request, so replace it with a fixed phrase.
+      Err(JsError(_)) -> fail NetworkFailure("HTTP adapter failed")
+      Err(BadData(_)) -> fail BadResponse("HTTP adapter returned invalid data")
+    end
+  end
+end

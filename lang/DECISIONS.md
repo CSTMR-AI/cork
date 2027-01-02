@@ -748,6 +748,19 @@ outcome, so cleanup cannot turn a defect into an error a caller might handle.
 Keep a commit whose answer was lost
 distinct from one that failed, and never retry it automatically.
 
+## 67. Keep the HTTP contract apart from its fetch provider
+
+`HttpClient` holds the service, data and failures without any foreign import.
+Programs that use it can run their checks in simulated time and in the
+playground. `HttpFetch` connects the same service to one host callback.
+Every status is a response because only the program knows which statuses it
+can handle. Return text so Cork decodes numbers exactly.
+
+Use `Clock.timeout` for time limits. A second setting would give two answers
+to the same question and would not follow simulated time. Map an exception
+or invalid data from the callback to a fixed reason, since a host message
+can quote a URL or a credential.
+
 ## 68. Give asynchronous databases a separate contract
 
 PostgreSQL drivers return promises, while the adapter in §58 completes within
