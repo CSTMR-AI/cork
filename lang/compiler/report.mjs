@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { diagnostic, revisionOf } from '../checker/diagnostics.mjs'
-import { checkJSON } from '../checker/resolved.mjs'
+import { reportJSON } from '../checker/resolved.mjs'
 
 export async function jsonCommand(argv,output,execute) {
   const command = argv[0]
@@ -27,6 +27,8 @@ export async function jsonCommand(argv,output,execute) {
     if (!status) envelope.result = stdout.pop()
     envelope.console = stdout
   } else envelope.output = stdout.length === 1 ? stdout[0] : stdout
-  output.log(command === 'check' ? checkJSON(envelope) : JSON.stringify(envelope,null,2))
+  // The command has already chosen between inline and shared evidence. Parsing
+  // leaves no shared nodes, so measuring it again would only cost memory.
+  output.log(command === 'check' ? reportJSON(envelope) : JSON.stringify(envelope,null,2))
   return status
 }

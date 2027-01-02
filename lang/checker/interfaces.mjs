@@ -1,3 +1,4 @@
+import { goalMemo } from './goals.mjs'
 import { appendAll } from './arrays.mjs'
 import { error } from './source.mjs'
 import { type, appliedType, resolve, show, substitute, solve, evaluateGoals, foldType, typePrinter, errorFields, payloadTypes } from './types.mjs'
@@ -183,30 +184,34 @@ export function instances(items, arities, data, errors) {
   }
 
   const demanded = new WeakSet()
-  function scope(assumptions,rules = new Map()) {
-    // Intern solved types bottom up. The printed type deliberately omits
-    // slot origins, but even a mark deep inside a container can change
-    // which recursive rule its proof must discharge. Keep those marks in
-    // the memo key, independent of node sharing and slot insertion order.
-    const types = new Map(), folded = new Map()
-    function memoKey(id,t) {
-      const index = foldType(t,(part,args)=>{
-        const shape = JSON.stringify([part.name,part.slots && [...part.slots].sort(),args])
-        if (!types.has(shape)) types.set(shape,types.size)
-        return types.get(shape)
-      },folded)
-      return id+'/'+index
-    }
-    return {assumptions,rules,path:[],active:new Map(),memo:new Map(),memoKey,cycles:0}
-  }
 
   function prove(id,t,assumptions,pos) {
     const print = typePrinter()
+    // A different path can close recursion at a different goal, or
+    // introduce a slot that triggers a growing rule. Check only the
+    // candidate subtree so independent descendants can still be reused.
+    function reusable(root,active,marks) {
+      if (!active.size && !marks?.size) return true
+      const work = new Set([root])
+      for (const proof of work) {
+        const resolution = resolutions.get(proof)
+        if (!resolution) continue // given, back edge or flat error payload
+        if (marks?.has(proof.key)) return false
+        const id = proof.key.slice(0,proof.key.indexOf('/'))
+        if (active.has(id+'('+print(resolution.t)+')')) return false
+        for (const child of proof.dependencies) work.add(child)
+      }
+      return true
+    }
+    function scope(assumptions,rules = new Map()) {
+      return {assumptions,rules,walk:goalMemo({reusable}),scope}
+    }
     return evaluateGoals((id,t,context)=>derive(id,t,context,pos,print),id,t,scope(assumptions))
   }
 
   function* derive(id,t,context,pos,print) {
-    const {assumptions,path,active,memo} = context
+    const {assumptions,walk} = context
+    const {path,active} = walk
     t = solve(t,pos)
     const key = keyOf(id,t)
     const goal = id + '(' + print(t) + ')'
@@ -223,26 +228,21 @@ export function instances(items, arities, data, errors) {
     // A derived cycle may come back through a built-in container first.
     // Only close an exact goal and only along structural derivation edges.
     if (active.has(goal)) {
-      if (path.slice(active.get(goal)).some(p=>!p.structural)) error(pos,'cyclic evidence for ' + goal)
-      context.cycles++
-      return {key,recursive:true}
+      const index = active.get(goal)
+      if (path.slice(index).some(p=>!p.structural)) error(pos,'cyclic evidence for ' + goal)
+      walk.dependsOn(index)
+      return path[index].marker ??= {key,recursive:true}
     }
-    // Check path-local assumptions first. Only a finished derivation
-    // without a back edge or growing rule can be shared in this scope.
-    const cacheKey = context.memoKey(id,t)
-    if (memo.has(cacheKey)) return memo.get(cacheKey)
-    const cycles = context.cycles
-    active.set(goal,path.length)
-    path.push({key,structural:derived.has(id) && !explicit.has(key)})
+    const structural = derived.has(id) && !explicit.has(key)
+    const cached = walk.enter(goal,id,t,{key,structural})
+    if (cached) return cached
     const proof = yield* prerequisites(id,t,key,goal,context,pos,print)
-    path.pop()
-    active.delete(goal)
-    if (cycles === context.cycles) memo.set(cacheKey,proof)
-    return proof
+    return walk.leave(proof)
   }
 
   function* prerequisites(id,t,key,goal,context,pos,print) {
-    const {path,rules} = context
+    const {walk,rules} = context
+    const {path} = walk
     const dependencies = []
     const impl = explicit.get(key)
     if (impl) {
@@ -276,22 +276,19 @@ export function instances(items, arities, data, errors) {
           // that rule still requires evidence for every new argument.
           const start = rules.has(key) ? 0 : path.findIndex(p=>p.key===key)
           if (path.slice(start).some(p=>!p.structural)) error(pos,'cyclic evidence for '+goal)
-          context.cycles++
           let rule = rules.get(key)
           if (!rule) {
             rule = {vars:d.vars,fields:[]}
             const general = new Map(rules).set(key,rule)
             const given = d.vars.map(n=>({id,type:type(n)}))
-            const local = scope(given,general)
+            const local = context.scope(given,general)
             for (const f of fields) rule.fields.push(yield [id,f,local])
             appendAll(dependencies,rule.fields)
           }
-          // Growth switches from deriving fields to proving arguments.
-          // An earlier field proof can contain this very goal as a child.
-          // Keep the active path for cycle checks, but share completed
-          // proofs only among the new argument obligations.
-          const actual = {...context,memo:new Map()}
-          for (const a of t.args) dependencies.push(yield [id,a,actual])
+          // Growing rules depend on the path that introduced their slots.
+          // Keep this proof local, even when its arguments are independent.
+          walk.grow()
+          for (const a of t.args) dependencies.push(yield [id,a,context])
           const proof = {key,arguments:t.args.map(print),recursive:true,dependencies}
           resolutions.set(proof,{t,rule})
           return proof
