@@ -1,8 +1,6 @@
 // What a check decided about declarations that the dependant does not name.
 // Impact queries read this record, so they never resolve anything again.
 // Expression proofs and linked names already stand on the checked syntax.
-const variable = t=>/^[a-z]/.test(t.name) || t.args.some(variable)
-
 // Each entry says that `dependant` rests on `dependency`, both declarations as
 // checked. `conservative` marks one that only may.
 export function recorder(graph,items,algebra,list) {
@@ -48,15 +46,10 @@ export function recorder(graph,items,algebra,list) {
   }
   function exports(definitions) {
     const own = new Set(items)
-    // A host reaches only what a header lists.
-    const exported = new Set(graph.root.header ? [...graph.root.exports.values()].map(e=>e.d) : [])
     for (const sig of definitions.keys()) {
       if (!own.has(sig) || sig.kind !== 'sig') continue
       // The dictionaries the checker resolves for a caller outside the language.
       for (const proof of algebra.exportProofs(sig)) proved(proof,sig,false)
-      if (!exported.has(sig)) continue
-      for (const r of sig.requirements || []) if (variable(r.type))
-        for (const d of written) if (d.id === r.id) add(d,sig,'dispatch',true)
     }
     // `cork run` prints the result of main.
     const main = items.find(d=>d.kind === 'sig' && d.id === graph.root.key('main'))
