@@ -2,10 +2,15 @@ name: Conformance
 
 on:
   pull_request:
+  merge_group:
   workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   conformance:
@@ -20,6 +25,17 @@ jobs:
         with:
           node-version: '24'
 
+      - name: Select affected tests
+        id: select
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/ci/select-tests.mjs --event "$EVENT_NAME" --base "$BASE_SHA" --head "$HEAD_SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Test the selector itself
+        run: node --test scripts/ci/select-tests.test.mjs
+
       - name: Install development tools
         run: npm ci --ignore-scripts
 
@@ -27,37 +43,55 @@ jobs:
         run: npm run test:conformance
 
       - name: Check the refund expectations
+        if: steps.select.outputs.refund == 'true'
         run: node --test --test-isolation=none evaluation/refund-slice/check.test.mjs
 
       - name: Run the TypeScript refund slice
+        if: steps.select.outputs.refund_typescript == 'true'
         run: |
           npm ci --ignore-scripts --prefix evaluation/refund-slice/typescript
           npm test --prefix evaluation/refund-slice/typescript
 
       - name: Test packaged install
+        if: steps.select.outputs.package == 'true'
         run: npm run test:package
 
       - name: Check stability against pull request base
-        if: github.event_name == 'pull_request'
+        if: steps.select.outputs.stability == 'true' && github.event_name == 'pull_request'
         run: |
           node --test --test-isolation=none scripts/stability/policy.test.mjs
           node scripts/stability/check.mjs --base "${{ github.event.pull_request.base.sha }}"
 
-      - name: Check stability compatibility on dispatch
-        if: github.event_name == 'workflow_dispatch'
-        run: npm run test:compat
+      - name: Check stability compatibility on merge queue and dispatch
+        if: steps.select.outputs.stability == 'true' && github.event_name != 'pull_request'
+        env:
+          MERGE_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+        run: |
+          node --test --test-isolation=none scripts/stability/policy.test.mjs
+          if [ -n "$MERGE_BASE_SHA" ]; then
+            node scripts/stability/check.mjs --base "$MERGE_BASE_SHA"
+          else
+            node scripts/stability/check.mjs
+          fi
 
       - name: Run full non-browser tests
+        if: steps.select.outputs.strict == 'true'
         # Also type checks generated declarations and the TypeScript baseline,
         # with the locked TypeScript. `npm test` alone skips those.
         run: npm run test:strict
 
+      - name: Run documentation tests
+        if: steps.select.outputs.docs == 'true' && steps.select.outputs.strict != 'true'
+        run: node --test --test-isolation=none lang/docs-examples.test.mjs lang/docs-guides.test.mjs
+
       - name: Run the Medusa refund reproduction
+        if: steps.select.outputs.medusa == 'true'
         run: |
           npm ci --ignore-scripts --prefix evaluation/medusa-18437
           npm test --prefix evaluation/medusa-18437
 
       - name: Check the built site and its browser interactions
+        if: steps.select.outputs.site == 'true'
         run: |
           node --test --test-isolation=none site/test.mjs
           CHROMIUM="$(command -v google-chrome || command -v chromium)" npm run test:browser
