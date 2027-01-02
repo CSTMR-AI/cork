@@ -1,0 +1,13 @@
+[
+  {
+    "class": "A",
+    "decision_sections": [],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "The Logging library example no longer depends on its module name, so it passes in the playground.",
+    "evidence": "npm run test:offline failed on the example, which expected LoggingExamples and ran as Main.",
+    "migration": "None.",
+    "rollback": "Restore the previous example.",
+    "regression": "lang/compiler/logging.test.mjs"
+  }
+]

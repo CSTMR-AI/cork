@@ -1,0 +1,16 @@
+[
+  {
+    "class": "E",
+    "decision_sections": [
+      84
+    ],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": true,
+    "decision": "inline-transaction-defects",
+    "impact": "A defect raised inside ensure, such as a commit that throws, now cancels sibling work before the cleanup runs and remains the reported error when the cleanup also throws. Some accepted programs write less or report a different cause. Only the runtime file changes. See lang/DECISIONS.md §84.",
+    "evidence": "Before this change the reproducer from #23 rejected with CrkDefect cleanup and wrote row 2. It now rejects with CrkDefect null and writes no row.",
+    "migration": "Move work that must happen despite a sibling's defect into a cleanup, or run it after the call rejects. Hosts that match the reported cause should expect the first defect. See docs/migration.md.",
+    "rollback": "Stop and drain the new application, then restore the previous compiler pin, lockfile and generated runtime together. No stored data changes format.",
+    "regression": "conformance/cases.mjs (m7b-inline-transaction-defect), lang/compiler/inline-defects.test.mjs"
+  }
+]

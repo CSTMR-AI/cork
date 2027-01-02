@@ -103,6 +103,9 @@ function createContext(dir) {
       const diagnostics = ok || failed.length ? failed : [{ code: 'NO_TESTS', message: 'no tests ran for ' + name }]
       return { status: code, stderr, stdout: JSON.stringify({ status: code, ok, command: 'test', diagnostics }) }
     },
+    runNode(file) {
+      return runProcess(process.execPath, [file], root, 'node')
+    },
     runGit(args, options = {}) {
       return runProcess('git', args, options.cwd ?? root, 'git')
     },

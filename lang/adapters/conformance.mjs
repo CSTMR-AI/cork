@@ -384,9 +384,16 @@ export function databaseConformance(test,name,open,{async}) {
   })
 
   asynchronous('reports an unavailable database from every operation',async ({store,start}) => {
-    const app = await start(await store.unreachable())
-    for (const call of [app.get(1),app.put(1,1),app.bump(1),app.setup()])
-      assert.deepEqual(await call,failed('DatabaseUnavailable'))
+    const offline = await store.unreachable()
+    let calls = 0
+    const app = await start(Object.fromEntries(['read','write','version','begin'].map(method =>
+      [method,(...args) => { calls++; return offline[method](...args) }])))
+    for (const call of [() => app.get(1),() => app.put(1,1),() => app.bump(1),() => app.setup()]) {
+      calls = 0
+      assert.deepEqual(await call(),failed('DatabaseUnavailable'))
+      // No retry: one failed call reaches the store once.
+      assert.equal(calls,1)
+    }
   })
 
   for (const applied of [true,false])

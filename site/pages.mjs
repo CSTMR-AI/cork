@@ -24,6 +24,7 @@ const chapters = [
     ['javascript','JavaScript & TypeScript'],
     ['internationalization','Internationalization'],
     ['data','Decode external data'],
+    ['http','Call an HTTP service'],
     ['modules','Nested modules'],
     ['tables','Owned tables']
   ]],
@@ -112,6 +113,7 @@ export const descriptions = {
   Csv:'Read and write rows with quoted fields, commas and line breaks.',
   Url:'Encode and decode components and query parameters.',
   HttpClient:'Call an HTTP service and get its status and body text, with typed failures.',
+  Logging:'Write structured entries with a level, typed fields and redacted secrets.',
   HttpServer:'Answer web requests with a status, headers and body, and decode JSON input.',
   TimeZone:'Convert instants to named time zones and format them for a locale, with typed failures.',
   SignIn:'Verify a sign-in token through the host and receive an identity that no other module can construct.'
