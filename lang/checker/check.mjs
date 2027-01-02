@@ -860,7 +860,8 @@ function checkFile(source,tree,library,runnable = false,graph) {
   if (tree) report.tree = resolved(items)
   if (!library && items.some(d=>['impl','contract','law'].includes(d.kind))) {
     const checked = report.tree || resolved(items)
-    checkLaws(checked,items,...(record?.laws(checked) ?? []))
+    const [used,instance] = record?.laws(checked) ?? []
+    checkLaws(checked,items,used,instance)
   }
   return report
 }
