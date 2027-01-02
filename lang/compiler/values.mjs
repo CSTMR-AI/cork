@@ -158,7 +158,12 @@ export function match(patterns,values) {
 export const some = x => tag('Some',x)
 export const none = Object.freeze({tag:'None',args:Object.freeze([])})
 const builtin = f => function* (_, ...args) { return f(...args) }
-export const secureBytes = n => globalThis.crypto.getRandomValues(new Uint8Array(n))
+// The host generator fills at most 65,536 bytes in one request.
+export const secureBytes = n => {
+  const bytes = new Uint8Array(n)
+  for (let i=0;i<n;i+=65536) globalThis.crypto.getRandomValues(bytes.subarray(i,i+65536))
+  return bytes
+}
 // splitmix64. Tests and replay repeat a sequence from its seed. Never use it
 // where a value must be hard to guess.
 export function seededBytes(seed) {

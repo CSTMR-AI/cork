@@ -62,7 +62,7 @@ async function run(source,action) {
   if (main && (!root.header || root.header.entries.some(e=>e.id==='main'))) {
     if (main.type.name!=='Fn' || main.type.args.length!==1)
       throw new Error('Give main a signature such as main : () -> Int.')
-    const missing = main.needs.filter(n=>!['Clock','Console'].includes(n) && !(graph.hasTables && n === 'Database'))
+    const missing = main.needs.filter(n=>!['Clock','Console','Random'].includes(n) && !(graph.hasTables && n === 'Database'))
     if (missing.length) throw new Error('Supply these services in Cork before calling main: '+missing.map(graph.display).join(', '))
     const print = line=>{
       if (result.console.length>=100) throw new Error('Console output exceeded 100 lines.')

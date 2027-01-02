@@ -756,4 +756,3 @@ Checks draw from their seed, which makes failures replayable. One stream per
 check is the simplest rule under the deterministic scheduler, although a new
 draw in one task changes what later draws return. `seeded_random` gives
 JavaScript tests the same property and is predictable by design. See §5.
-

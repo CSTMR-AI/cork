@@ -142,14 +142,14 @@ test('a Cork provider cannot stand in for the built-in Random',t => {
 })
 
 test('integration checks draw from the seeded stream and replay',async t => {
-  const {filename} = write(t,'id : () -> Text needs Random\nid() = Random.uuid()\nintegration test "probe" do\n  expect id() == ""\nend\n')
+  const {filename} = write(t,'error Seen(Text)\nseen : () -> Text needs Random fails Seen\nseen() = fail Seen(Random.uuid())\nintegration test "probe" do\n  expect seen() == ""\nend\n')
   const run = async options => (await verify(filename,{integration:true,...options})).checks.find(c => c.name === 'probe')
   const first = await run({seed:13}), again = await run({seed:13}), other = await run({seed:14})
-  assert.equal(first.status,'Failed')
-  assert.equal(again.comparison.left,first.comparison.left)
-  assert.notEqual(other.comparison.left,first.comparison.left)
+  assert.match(first.reason,/Seen\("[0-9a-f-]{36}"\)/)
+  assert.equal(again.reason,first.reason)
+  assert.notEqual(other.reason,first.reason)
   const replayed = await run({replay:first.replay})
-  assert.deepEqual([replayed.status,replayed.comparison.left],['Failed',first.comparison.left])
+  assert.deepEqual([replayed.status,replayed.reason],['Failed',first.reason])
 })
 
 test('an exported InvalidRange of its own still gives valid declarations',t => {

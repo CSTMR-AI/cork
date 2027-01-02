@@ -294,6 +294,8 @@ function checkFile(source,tree,library,runnable = false,graph) {
   for (const d of items.filter(d => d.kind === 'provider')) {
     const service = serviceDefs.get(d.service)
     if (!service || providers.has(d.id) || globals.has(d.id)) error(d,'invalid provider ' + d.id)
+    // The runtime would ignore it and draw real values. A program's own Random is another service.
+    if (d.service === 'Random' && builtins.includes(service)) error(d,'Random is built in. A Cork provider cannot supply it')
     for (const n of d.needs) if (!services.has(n) || n === d.service) error(d,'invalid dependency ' + n)
     providers.set(d.id,d)
     for (const method of d.methods) {

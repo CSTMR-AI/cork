@@ -206,7 +206,11 @@ function emitModule(m,tree,items,imports,options,graph,mapping) {
     const def = { id,constructors:constructors.map(name => ({id:name,
       args:['JsError','BadData'].includes(name) ? [{name:'Text',args:[]}] :
         name === 'InvalidRange' ? [{name:'Int',args:[]},{name:'Int',args:[]}] : []})) }
-    types.push(declaration(def,defs),declaration(def,defs,true))
+    // The program can export its own error under this name. The built-in one
+    // then stays a local name, which only the failure unions use.
+    const taken = id === 'InvalidRange' && [...exported.values()].includes(id)
+    const local = declaration(def,defs)
+    types.push(taken ? local.replace(/^export /,'') : local,declaration(def,defs,true))
   }
   const excluded = graph.hidden
   for (const d of data) if (!excluded.has(d.id) || inContracts.has(d.id)) {
