@@ -2,6 +2,7 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 import { chromium } from 'playwright-core'
@@ -27,6 +28,10 @@ const entry = `
   const root = createRoot(document.getElementById('root'))
   root.render(createElement(StrictMode,null,createElement(StockLookup,{start})))
   window.unmount = ()=>root.unmount()
+  window.second = ()=>{
+    const node = document.body.appendChild(document.createElement('div'))
+    createRoot(node).render(createElement(StockLookup,{start}))
+  }
 `
 
 before(async ()=>{
@@ -112,7 +117,44 @@ test('unmounting aborts the pending call and a late answer renders nothing',asyn
 
 test('StrictMode remounting leaves exactly one live application',async ()=>{
   const {page} = await open()
-  await page.waitForFunction(()=>window.apps.started-window.apps.stopped===1)
+  // The development remount starts a second application and stops the first.
+  await page.waitForFunction(()=>window.apps.started===2 && window.apps.stopped===1)
+})
+
+test('unmounting just after the host answers raises nothing',async ()=>{
+  // The history read follows the answer, so try unmounting at several points between.
+  for (let turns=0;turns<12;turns++) {
+    const {page,errors} = await open()
+    await submit(page,'TEA-1')
+    await page.evaluate(async ({item,turns})=>{
+      window.fake.calls[0].answer(item)
+      for (let i=0;i<turns;i++) await Promise.resolve()
+      window.unmount()
+    },{item:tea,turns})
+    await page.waitForFunction(()=>window.apps.stopped===window.apps.started)
+    await page.evaluate(()=>new Promise(done=>setTimeout(done,50)))
+    assert.deepEqual(errors,[],turns+' turns after the answer')
+    assert.equal(await page.locator('#root').innerHTML(),'')
+    await page.close()
+  }
+})
+
+test('two lookups on one page label their own inputs',async ()=>{
+  const {page} = await open()
+  await page.evaluate(()=>window.second())
+  await page.getByText('Item code').nth(1).click()
+  assert.ok(await page.getByRole('textbox').nth(1).evaluate(input=>input===document.activeElement))
+})
+
+test('a long unknown code wraps on a narrow screen',async ()=>{
+  const {page} = await open()
+  await page.setViewportSize({width:360,height:800})
+  const styles = readFileSync(here+'index.html','utf8').match(/<style>[\s\S]*<\/style>/)[0]
+  await page.evaluate(html=>document.head.insertAdjacentHTML('beforeend',html),styles)
+  await submit(page,'X'.repeat(50))
+  await answer(page,null)
+  await page.getByText('No item with code').waitFor()
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),360)
 })
 
 test('changing a copied list does not change Cork state',async ()=>{
