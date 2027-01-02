@@ -925,3 +925,30 @@ that wants a replaceable clock or output declares its own service.
 
 The [built-in provider decision](../scripts/stability/decisions/builtin-providers.json)
 covers the rejection of previously accepted programs.
+
+## 87. Record what a check decided, for impact queries
+
+A list of dependencies made from syntax alone misses what the checker and the
+verifier decide elsewhere: the dictionaries of a closed `given` that nothing
+calls, a parent implementation, the table and earlier version of a migration,
+the service in an export bound, the `Show` that the checker requires for the
+result of `main`, and what `verify` picks for a law. So a check can record these
+for impact queries to read. It does so only when asked for the records. Builds,
+editors and project commands ask for a graph and pay nothing for them.
+
+What a written implementation's requirement leads to in a law is marked as one
+that may matter, since the implementation may never use it. Past the collection
+limit, only implementations for the types a value can contain are listed.
+
+The record describes the program as checked. It has one limit. An edit can
+create a match that did not exist, and nothing in the accepted program refers to
+it. A second record type can come to fit a literal, a new or renamed
+declaration can shadow or collide with another, and a second table can leave a
+view unable to choose one.
+
+Three things are left out by design. The `Eq` and `Json` laws that `cork verify`
+generates for data types are not declarations, so nothing lists them. Errors
+that come from adding a declaration, such as a clash of generated export names
+or of host bindings, have no existing dependency to report. A built-in
+declaration, such as the service `Clock` or `Console`, cannot be edited, so no
+record names one.
