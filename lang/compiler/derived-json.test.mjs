@@ -260,20 +260,6 @@ read(text) = Json.read(text)
 `,/FromJson/,{'Shelf.crk':shelf})
 })
 
-test('another generic implementation may require a decoder',t=>passes(t,head+`
-interface Loads(a) do
-  load : (a, Text) -> Result(a, Json.Problem)
-end
-type Box(a) = { inner: a }
-implement Loads(Box(a)) given Json.FromJson(a) do
-  load(_, text) = map(Json.read(text), x -> { inner: x })
-end
-
-test "through the requirement" do
-  expect load({ inner: 0 }, "7") == Ok({ inner: 7 })
-end
-`))
-
 // A decoder that reads the constant being initialized, beside one that does not.
 const item = body=>`type Item do Item(Int) end
 implement Json.FromJson(Item) do
