@@ -341,10 +341,8 @@ const unknown = [
   ['x : Int\nx = Nope.value',/qualifier.*exported value.*Nope\.value\./,'Nope.value','1'],
   ['service Counter do get : () -> Int end\nx : () -> Int needs Counter\nx() = Counter.farAwayThing()',
     /declared method.*Counter\.farAwayThing\./,'farAwayThing','get'],
-  ['type R = { x: Int }\nf : R -> Int\nf(r) = r.distant',/Replace distant with .*fields include x\./,'distant','x'],
-  ['type R = { x: Int }\nf : () -> R\nf() = { distant: 1 }',/Replace distant with .*fields include x\./,'distant','x'],
-  ['type R = { aa: Int, bb: Int, cc: Int, dd: Int, ee: Int, ff: Int }\nf : R -> Int\nf(r) = r.distant',
-    /fields include aa, bb, cc, dd, ee\./,'distant','ff']
+  ['type R = { x: Int }\nf : R -> Int\nf(r) = r.distant',/Replace distant with a declared field of this record\.$/m,'distant','x'],
+  ['type R = { x: Int }\nf : () -> R\nf() = { distant: 1 }',/Replace distant with a declared field of this record\.$/m,'distant','x']
 ]
 
 test('card names the repair for an unknown name or field',t=>{
@@ -376,5 +374,17 @@ test('only card adds repairs for unknown names and fields',t=>{
     write('App.crk','module App export ()\n'+body)
     const result = spawnSync(process.execPath,[cork,'check',join(root,'src/App.crk'),'--suggest','--json'],{cwd:root,encoding:'utf8'})
     assert.equal(JSON.parse(result.stdout).diagnostics[0].suggestion,undefined)
+  }
+})
+
+test('a field repair does not list the fields of a hidden record',t=>{
+  const {write,card,run} = fixture(t,{'App.crk':'module App export ()\nimport Lib','Lib.crk':'module Lib export ()'})
+  for (const [entry,type] of [['Token','opaque type'],['Token','type'],['','type']]) {
+    write('Lib.crk','module Lib export ('+entry+')\n'+type+' Token = { privateNonce: Int }\n'+
+      'create : () -> Token\ncreate() = { missingAmount: 1 }')
+    const result = card('App')
+    assert.equal(result.diagnostics[0].code,'UNKNOWN_FIELD')
+    assert.match(result.diagnostics[0].suggestion,/Replace missingAmount with a declared field/)
+    assert.doesNotMatch(result.diagnostics[0].suggestion+run('card','App').stderr,/privateNonce/)
   }
 })
