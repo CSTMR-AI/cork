@@ -125,8 +125,9 @@ test('generated TypeScript checks asynchronous adapters',{skip:!process.env.CRK_
   build(p.file('Stock'))
   writeFileSync(join(p.dir,'usage.mts'),`import { start } from './out/Stock.js'
 import { asyncDatabase, database, simulatedStore } from './out/crk_runtime.js'
-import { asyncStore } from ${JSON.stringify(fake.replaceAll('\\','/'))}
+import { asyncStore, DatabaseError } from ${JSON.stringify(fake.replaceAll('\\','/'))}
 const store = asyncStore({size:2})
+const lost: 'conflict' | 'unique' | 'unavailable' | 'unknown' = new DatabaseError('unknown','lost').databaseFailure
 const app = await start({Database:asyncDatabase(store)})
 const result = await app.put(1,2)
 if (result.tag === 'Err') {

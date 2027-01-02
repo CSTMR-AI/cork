@@ -39,6 +39,7 @@ const expectedCases = [
   ['m4-convert-money', 'M4', false],
   ['m10-random-ids', 'M10', false],
   ['m5-module-cards', 'M5', false],
+  ['m7a-async-transactions', 'M7a', false],
   ['m11-identity-use', 'M11', false],
   ['m11-identity-construct', 'M11', false],
   ['m11-identity-decode', 'M11', false],
@@ -63,6 +64,7 @@ async function runInjectedCases(definitions, resultFor, args = []) {
       if (!args.includes('--json')) return normalizeProcessResult({ status: 0 })
       return resultFor(definition)
     },
+    runTests() { return resultFor(definition) },
     runNode() { return resultFor(definition) },
     runGit() { return normalizeProcessResult({ status: 0, stdout: 'deadbeef' }) },
   })
