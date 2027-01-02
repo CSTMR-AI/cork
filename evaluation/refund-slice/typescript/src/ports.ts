@@ -10,7 +10,7 @@ export interface RefundRows {
   list(): Promise<readonly RefundRow[]>
   // Stores one reserved row before money moves. A second row for a key is an error.
   reserve(approval: ApprovedRefund): Promise<void>
-  markMoved(approval: ApprovedRefund): Promise<void>
+  markMoved(refund: MovedRefund): Promise<void>
 }
 
 export interface OrderTransactions {

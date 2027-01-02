@@ -1,4 +1,4 @@
-import { decide } from './policy.ts'
+import { confirm, decide } from './policy.ts'
 import type { OrderTransactions, Provider, RefundRows } from './ports.ts'
 import { parseRequest, type Amount, type RefundRequest } from './values.ts'
 
@@ -35,7 +35,7 @@ async function run(
     if (decision.kind === 'reserve') await refunds.reserve(decision.approval)
     if (decision.kind !== 'already_moved') {
       await provider.refund(decision.approval)
-      await refunds.markMoved(decision.approval)
+      await refunds.markMoved(confirm(decision.approval))
     }
     // Record every moved refund the order is missing, each from its own row.
     // A reserved one stays open until its own request is retried.
