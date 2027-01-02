@@ -114,9 +114,10 @@ test('returns a distinct blocking timeout for busy code',async t => {
 loop() = loop()
 test "busy" do
   expect loop()
-end`),{...quick,timeout:600})
+end`),{...quick,timeout:5000})
   assert.equal(r.ok,false)
-  assert.equal(r.checks.at(-1).status,'Timed out')
+  // Loading has the same limit. The test itself must be what timed out.
+  assert.deepEqual([r.checks.at(-1).name,r.checks.at(-1).status],['busy','Timed out'])
 })
 
 test('Foldable content catches discarded elements even when fold agreement passes',async t => {
@@ -396,7 +397,8 @@ test "success ignores value" do
   expect false
 end
 integration test "sensitive" do expect "order id" == "secret" end`)
-  const failures = local(await isolated(path,{...quick,timeout:1000}))
+  // The default watchdog still catches the loop if short circuiting breaks.
+  const failures = local(await isolated(path,quick))
   assert.equal(failures.length,3)
   for (const check of failures) {
     assert.equal(check.status,'Failed')

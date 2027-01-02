@@ -1,0 +1,27 @@
+module HttpClientExamples export ()
+import HttpClient
+
+# Describe an HTTP request with a method and URL, no headers and no body.
+test "HttpClient.request" do
+  base = HttpClient.request(HttpClient.Post, "https://api.example/orders")
+  order = { base | headers: [("content-type", "application/json")], body: Some("[1]") }
+  expect base.body == None
+  expect order.url == "https://api.example/orders"
+  expect order.body == Some("[1]")
+end
+
+# Call an HTTP service through a provider. This one stands in for the network in a test.
+provider shop : HttpClient.Http do
+  send(call) = do
+    if call.url == "https://api.example/orders/7" then (
+      { status: 200, body: "{\"id\":9007199254740993}" }
+    ) else fail HttpClient.NetworkFailure("ENOTFOUND")
+  end
+end
+
+test "HttpClient.Http.send" do
+  found = with HttpClient.Http = shop do
+    HttpClient.Http.send(HttpClient.request(HttpClient.Get, "https://api.example/orders/7"))
+  end
+  expect found == { status: 200, body: "{\"id\":9007199254740993}" }
+end

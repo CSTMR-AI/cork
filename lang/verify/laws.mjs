@@ -7,6 +7,20 @@ const expr = f => function* (_, ...args) { return f(...args) }
 const callback = fn(Int,Int)
 const identity = expr(x => x)
 
+// Resolved syntax can contain deep, shared proofs. Preserve source order
+// when collecting law sites, visiting each object once.
+function* nodes(root) {
+  const seen = new Set(), work = [root]
+  while (work.length) {
+    const node = work.pop()
+    if (!node || typeof node !== 'object' || seen.has(node)) continue
+    seen.add(node)
+    yield node
+    const children = Object.values(node)
+    for (let i=children.length-1;i>=0;i--) work.push(children[i])
+  }
+}
+
 export function plan(bundle,options,gen) {
   const {tree,checks,runtime:R,definitions:g,data} = bundle
   const defs = new Map(data.map(d => [d.id,d]))
@@ -50,8 +64,7 @@ export function plan(bundle,options,gen) {
   // Include concrete arguments actually used in the checked file, in
   // addition to the fixed suite. Skip unresolved variables and callbacks.
   const used = new Map()
-  function collect(node) {
-    if (!node || typeof node !== 'object') return
+  for (const node of nodes(tree)) {
     if (node.inferred && !node.inferred.includes('->') && !node.inferred.includes('?')) {
       const t = readType(node.inferred)
       const concrete = a => /^[A-Z]/.test(a.name) && a.args.every(concrete)
@@ -60,9 +73,7 @@ export function plan(bundle,options,gen) {
         used.get(t.name).set(label(t),t.args)
       }
     }
-    for (const child of Object.values(node)) collect(child)
   }
-  collect(tree)
   function substitutions(d) {
     const vars = d.head.args.filter(a => a.name !== '_')
     const choices = vars.map((v,i) => {
@@ -106,14 +117,10 @@ export function plan(bundle,options,gen) {
         const types = (law.params || []).map(p => substitute(p.type,vars))
         if (options.validate && law.kind === 'law') {
           const comparisons = []
-          function collectComparisons(x) {
-            if (!x || typeof x !== 'object') return
+          for (const x of nodes([law.body,law.filter])) {
             if (x.kind === 'binary' && ['==','!='].includes(x.op))
               comparisons.push(substitute(readType(x.left.inferred),vars))
-            for (const child of Object.values(x)) collectComparisons(child)
           }
-          collectComparisons(law.body)
-          collectComparisons(law.filter)
           options.validate(d,scope+title,types,comparisons)
           continue
         }
