@@ -10,6 +10,7 @@ import { check } from '../checker/check.mjs'
 import { goalMemo, typeKeys } from '../checker/goals.mjs'
 import { type } from '../checker/types.mjs'
 import { random } from '../verify/inputs.mjs'
+import { jsonCommand } from './report.mjs'
 
 // Same inputs as the generator in #48. Keep generated files out of the checkout.
 function records(last = 'Int',depth = 2200,shared = false) {
@@ -388,6 +389,26 @@ test('develop scale commands still finish under the same heap',t=>{
   }
   for (const source of [mixed(9),branching(9)])
     compare(['check','--stdin',source.split(' ')[1]+'.crk','--suggest','--json'],source)
+})
+
+// Parsing the command's report turns every shared proof into separate copies.
+// Measuring those copies for the envelope exhausted a heap that develop fits.
+// Each measured proof is serialized on its own, so count those calls. The
+// failing widths sit within a few percent of develop's limit, too close for CI.
+test('the command envelope does not measure a parsed report again',async t=>{
+  const source = branching(6), report = JSON.stringify(check(source))
+  assert.ok(check(source).evidence.length)
+  const stringify = t.mock.method(JSON,'stringify'), printed = []
+  const status = await jsonCommand(['check','--stdin','Branching.crk','--json'],{log:text=>printed.push(text)},
+    (_,output)=>{ output.log(report); return 0 })
+  const calls = stringify.mock.callCount()
+  stringify.mock.restore()
+  assert.equal(status,0)
+  assert.equal(calls,1)
+  assert.deepEqual(JSON.parse(printed[0]).evidence,JSON.parse(report).evidence)
+  const fields = Array.from({length:1000},(_,i)=>'v'+i+': Int').join(', ')
+  compare(['check','--stdin','Wide.crk','--json'],
+    'module Wide export (pay, T0)\n'+records('Last',7,true)+'type Last = { '+fields+' }\n'+generate)
 })
 
 test('ordinary JSON still inlines shared evidence at every field',()=>{

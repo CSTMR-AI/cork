@@ -125,11 +125,14 @@ function printableEvidence(roots) {
   return roots.map(root=>evaluateGoals(copy,root))
 }
 
+export function checkJSON(report) {
+  return reportJSON(report.evidence ? {...report,evidence:printableEvidence(report.evidence)} : report)
+}
+
 // Even an iteratively built proof can exceed the native JSON writer's stack.
 // Preserve ordinary formatting and fall back to compact JSON for deep reports.
-// Check reports contain only plain records, arrays and JSON primitives.
-export function checkJSON(report) {
-  if (report.evidence) report = {...report,evidence:printableEvidence(report.evidence)}
+// Reports contain only plain records, arrays and JSON primitives.
+export function reportJSON(report) {
   try {
     return JSON.stringify(report,null,2)
   } catch (e) {
