@@ -294,6 +294,9 @@ function checkFile(source,tree,library,runnable = false,graph) {
 
   for (const d of items.filter(d => d.kind === 'provider')) {
     const service = serviceDefs.get(d.service)
+    // Calls to a built-in service always reach the host, so a provider would
+    // satisfy `needs` and replace nothing.
+    if (service?.builtin) error(d,d.service + ' is built in and the host supplies it, so a program cannot provide it')
     if (!service || providers.has(d.id) || globals.has(d.id)) error(d,'invalid provider ' + d.id)
     for (const n of d.needs) if (!services.has(n) || n === d.service) error(d,'invalid dependency ' + n)
     providers.set(d.id,d)

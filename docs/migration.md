@@ -131,6 +131,56 @@ callbacks to use the new fields. Run `cork check --suggest --json`,
 round trip and host response. For rollback, restore the previous source,
 compiler, lockfile, generated files, adapters and matching data together.
 
+## Replace a provider for Clock or Console
+
+A provider declared for `Clock` or `Console` was accepted and then ignored. Calls reached the host although the function no longer listed the service in `needs`. The checker now refuses the declaration.
+
+Before, this passed `cork check` and read the real time:
+
+```text
+provider fixed : Clock do
+  wait(d) = ()
+  hold(d) = ()
+  now() = 42
+end
+main : () -> Int
+main() = with Clock = fixed do
+  Clock.now()
+end
+```
+
+After, declare a service of your own and list `Clock` where the host is used:
+
+```cork
+service Time do
+  now : () -> Int
+end
+
+provider system_time : Time needs Clock do
+  now() = Clock.now()
+end
+
+provider fixed_time : Time do
+  now() = 42
+end
+
+stamp : () -> Int needs Time
+stamp() = Time.now()
+
+main : () -> Int needs Clock
+main() = with Time = system_time do
+  stamp()
+end
+
+test "the time can be fixed" with Time = fixed_time do
+  expect stamp() == 42
+end
+```
+
+In a test that only needs simulated time or printed lines, remove the provider. Tests already start with a simulated clock, and `snapshot(Console)` returns the lines printed.
+
+To roll back, restore the previous compiler pin and its generated files.
+
 ## Evaluate preview 3
 
 These steps cover the earlier `0.1.0-preview.3` pin.

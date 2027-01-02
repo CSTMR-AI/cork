@@ -756,3 +756,19 @@ outcome name and the subject, never the token or its other claims.
 No fake provider is exported. A Cork fake would let any module issue
 identities, and no construct limits a provider to tests. Tests supply a fake
 host callback from JavaScript.
+
+## 86. Refuse providers for built-in services (class D)
+
+Calls to `Clock` and `Console` always reach the host, or the simulation of a
+test. The checker still accepted a provider for either one and then ignored it.
+A `with` block removed the service from `needs`, so a function that declared no
+capability could print to the real console and read the real time.
+
+The checker now refuses the declaration. Honouring such a provider was the other
+choice. It would change what accepted programs do, and the scheduler's timers
+and deadlines would still use the host clock, so a replaced `Clock` would only
+half apply. `Database`, `Random` and `Js` already refuse providers. A program
+that wants a replaceable clock or output declares its own service.
+
+The [built-in provider decision](../scripts/stability/decisions/builtin-providers.json)
+covers the rejection of previously accepted programs.
