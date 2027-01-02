@@ -1,0 +1,13 @@
+[
+  {
+    "class": "B",
+    "decision_sections": [],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "Add the static cork impact NAME command and its help. It checks the project and reports what a declaration can reach. Existing commands, diagnostics and generated output are unchanged.",
+    "evidence": "At 7c166c2, cork impact returned COMMAND_ERROR. A fixture with dispatch, a callback, a provider, an imported view and nested modules now reports every affected declaration.",
+    "migration": "No source or manifest changes. Use it on a compiler that lists it in help.",
+    "rollback": "Restore the previous compiler pin.",
+    "regression": "lang/project/impact.test.mjs"
+  }
+]

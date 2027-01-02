@@ -48,6 +48,20 @@ cork check --suggest --json
 
 `doctor` checks paths and build state. `explore` maps the project. `context` gives a bounded slice of a declaration, related types, checks and callers. `--suggest` can include proposed edits. A proposed fix can change a public contract. Read it before applying it.
 
+## Ask what a change can reach
+
+`cork impact NAME` starts at one declaration. It lists direct and transitive callers, table owners and views, required services, laws, tests and contracts, with one path to each. Add `--json` for the same report as data.
+
+**Not checked by the docs tests.**
+
+~~~sh
+node lang/cork impact Billing.limit
+~~~
+
+An item marked `conservative` is reached only through an uncertain step: a service call whose provider the caller does not choose, a foreign function, or data written to a table.
+
+Every check is listed as `not run`. The command writes nothing. It does not list the checks that `verify` generates for derived instances. Use `cork verify --all --fresh` to learn what passes.
+
 ## Check a draft before saving
 
 From the project directory, use `cork check --stdin src/Tags.crk < draft.crk` for a proposed replacement. For a change spanning multiple files, pass `cork check --drafts changes.json --json`. The [draft format](../lang/agent/README.md#check-a-change-across-modules) supports whole text and revisions with unique text matches.

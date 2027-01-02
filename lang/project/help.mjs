@@ -64,6 +64,10 @@ define('card','Describe public module boundaries and declared checks','[DIR | MO
   ['card --json','card Billing.Refunds','card app'],paths,
   ['Checks the whole project without loading adapters or running contracts.',
    'Use a dotted public module name in the nearest project or add --project DIR.'])
+define('impact','List what a declaration can reach, with one path each','NAME [DIR]',
+  ['impact Main.twice','impact Billing.limit app --json'],paths,
+  ['Checks the whole project without loading adapters or running checks. The list is not a verification result.',
+   'Use a dotted name, or a short name when only one declaration has it.'])
 define('context','Get focused source, types, callers, checks and edit paths','[NAME] [FILE | DIR]',
   ['context Main.twice --max-bytes 4096','context Text.words --library'],{
     ...paths,...lib,'--max-bytes N':'Limit the UTF-8 content excerpt, minimum 256 and default 8192. JSON metadata is extra.'

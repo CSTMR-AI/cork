@@ -5,6 +5,7 @@ import { project, init, plan, summary, moduleCount, checkedText } from './projec
 import { buildProject } from './build.mjs'
 import { doctor } from './doctor.mjs'
 import { moduleCards, cardText } from './card.mjs'
+import { impactReport, impactText } from './impact.mjs'
 import { diagnostic } from '../checker/diagnostics.mjs'
 import { fanInWarnings } from './arch.mjs'
 import { appendAll } from '../checker/arrays.mjs'
@@ -42,13 +43,17 @@ function parseArgs([command,...args]) {
       /^[A-Z]\w*(?:\.[A-Z]\w*)*$/.test(positional[0]) &&
       (target || !statSync(positional[0],{throwIfNoEntry:false})?.isDirectory()))
     options.module = positional.pop()
+  if (command === 'impact') {
+    if (!positional.length) throw new Error('usage: cork impact NAME [DIR]')
+    options.declaration = positional.shift()
+  }
   if (positional.length > 1 || (target && positional.length)) throw new Error('expected one project')
   return {target:target || positional[0],options,forwarded}
 }
 
 // Preserve the existing explicit file commands including multi-file checks.
 export function isProject([command,...args]) {
-  if (command === 'init' || command === 'doctor' || command === 'card') return true
+  if (command === 'init' || command === 'doctor' || command === 'card' || command === 'impact') return true
   if (!commands.has(command)) return false
   let entry
   while (args.length) {
@@ -102,6 +107,11 @@ export async function projectCli(argv,output,execute) {
         if (!seen.has(m.file)) output.feedback.source(m.text)
         seen.add(m.file)
       }
+    }
+    if (command === 'impact') {
+      const result = impactReport(data,{declaration:options.declaration})
+      output.log(json ? JSON.stringify(result) : impactText(result))
+      return 0
     }
     if (command === 'card') {
       const result = moduleCards(data,options.module)
