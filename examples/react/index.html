@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cork stock lookup</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.5 system-ui,sans-serif;background:#f6f4ee;color:#1c2320;padding:32px 16px}
+
+main{overflow-wrap:anywhere;max-width:480px;margin:auto;background:#fff;border:1px solid #d9d5c8;border-radius:12px;padding:24px}
+h1{font-size:24px;margin:0 0 16px}
+
+label{display:block;font-weight:600;margin-bottom:6px}
+.row{display:flex;gap:8px}
+input{flex:1;min-width:0;font:inherit;padding:10px 12px;border:1px solid #9a9689;border-radius:8px}
+
+button{font:inherit;font-weight:600;padding:10px 18px;border:0;border-radius:8px;background:#1f5c45;color:#fff}
+button:disabled{background:#8aa398}
+
+.box{margin-top:16px;padding:12px 14px;border-radius:8px;min-height:52px}
+.ok{background:#e8f3ec}
+.no{background:#fff4d6}
+.bad{background:#fde8e6}
+.wait{background:#eef0f2}
+
+h2{font-size:14px;margin:24px 0 8px;color:#55605a}
+ul{list-style:none;margin:0;padding:0}
+li{display:flex;justify-content:space-between;padding:8px 0;border-top:1px solid #eceae2}
+.none{color:#6b746e}
+</style>
+<div id="root"></div>
+<script src="./page.js"></script>
+</html>

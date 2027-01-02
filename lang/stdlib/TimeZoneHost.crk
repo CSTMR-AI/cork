@@ -1,0 +1,158 @@
+module TimeZoneHost export (host_zones)
+import Text (is_blank)
+import TimeZone (
+  Zones,
+  LocalTime(..),
+  Zoned(..),
+  Resolution(..),
+  Shape(..),
+  UnknownZone,
+  UnknownLocale,
+  InvalidTime,
+  ZoneFailure
+)
+
+type Answer(a) do
+  Done(a)
+  NoZone
+  NoLocale
+  Invalid(Text)
+end
+
+foreign "host:time_zone" do
+  to_zone : (Int, Text) -> Answer(Zoned) needs Js fails JsError, BadData
+  resolve : (LocalTime, Text) -> Answer(Resolution) needs Js fails JsError, BadData
+  format : (Int, Text, Text, Shape) -> Answer(Text) needs Js fails JsError, BadData
+end
+
+# A request is checked before the host sees it, and an answer must be possible
+# for its request. Each check needs only the calendar. Which offset a zone had,
+# and so whether a local time was skipped or repeated, is the host's to say.
+month_days : (Int, Int) -> Int
+month_days(year, 2) = if year % 4 == 0 and (year % 100 != 0 or year % 400 == 0) then 29 else 28
+month_days(_, month) = if contains([4, 6, 9, 11], month) then 30 else 31
+
+real_reading : LocalTime -> Bool
+real_reading(
+  t
+) = t.year >= 1 and t.year <= 9999 and t.month >= 1 and t.month <= 12 and t.day >= 1 and t.day <= month_days(
+  t.year,
+  t.month
+) and t.hour >= 0 and t.hour <= 23 and t.minute >= 0 and t.minute <= 59 and t.second >= 0 and t.second <= 59 and t.millisecond >= 0 and t.millisecond <= 999
+
+# A reading as Unix milliseconds, as if its clock showed UTC. The year starts in
+# March here, so that a leap day comes last.
+wall : LocalTime -> Int
+wall(t) = do
+  year = if t.month <= 2 then t.year - 1 else t.year
+  of_era = year - year // 400 * 400
+  of_year = (153 * ((t.month + 9) % 12) + 2) // 5 + t.day - 1
+  days = year // 400 * 146097 + of_era * 365 + of_era // 4 - of_era // 100 + of_year - 719468
+  (((days * 24 + t.hour) * 60 + t.minute) * 60 + t.second) * 1000 + t.millisecond
+end
+
+# A zone name starts with an ASCII letter. A bare offset such as +10:00 does
+# not, and a host may accept one.
+named : Text -> Bool
+named(zone) = do
+  first = Text.take(zone, 1)
+  (first >= "A" and first <= "Z") or (first >= "a" and first <= "z")
+end
+
+# Instants, and readings to resolve taken as UTC, lie a full day inside years 1
+# to 9999, so that every offset gives a representable reading.
+supported : Int -> Bool
+supported(instant) = instant >= -62135510400000 and instant <= 253402214399999
+
+real_zoned : (Zoned, Int) -> Bool
+real_zoned(
+  zoned,
+  instant
+) = real_reading(
+  zoned.local
+) and zoned.offset_seconds > -86400 and zoned.offset_seconds < 86400 and wall(
+  zoned.local
+) == instant + zoned.offset_seconds * 1000
+
+# Zone offsets are whole seconds, less than a day.
+near : (Int, Int) -> Bool
+near(
+  at,
+  reading
+) = (reading - at) % 1000 == 0 and reading - at > -86400000 and reading - at < 86400000
+
+fits : (Resolution, Int) -> Bool
+fits(Unique(at), reading) = near(at, reading)
+fits(Skipped(a, b), reading) = a < b and near(a, reading) and near(b, reading)
+fits(Repeated(a, b), reading) = a < b and near(a, reading) and near(b, reading)
+
+provider host_zones : Zones needs Js do
+  to_zone(
+    instant,
+    zone
+  ) = if not named(
+    zone
+  ) then fail UnknownZone(
+    zone
+  ) else if not supported(instant) then fail InvalidTime("instant out of range") else do
+    result = attempt do
+      to_zone(instant, zone)
+    end
+    match result do
+      Ok(
+        Done(zoned)
+      ) -> if real_zoned(
+        zoned,
+        instant
+      ) then zoned else fail ZoneFailure("time zone adapter failed")
+      Ok(NoZone) -> fail UnknownZone(zone)
+      _ -> fail ZoneFailure("time zone adapter failed")
+    end
+  end
+  resolve(
+    local,
+    zone
+  ) = if not named(
+    zone
+  ) then fail UnknownZone(
+    zone
+  ) else if not (
+    real_reading(local) and supported(wall(local))
+  ) then fail InvalidTime("no such date or time") else do
+    result = attempt do
+      resolve(local, zone)
+    end
+    match result do
+      Ok(
+        Done(resolution)
+      ) -> if fits(
+        resolution,
+        wall(local)
+      ) then resolution else fail ZoneFailure("time zone adapter failed")
+      Ok(NoZone) -> fail UnknownZone(zone)
+      _ -> fail ZoneFailure("time zone adapter failed")
+    end
+  end
+  format(
+    instant,
+    zone,
+    locale,
+    shape
+  ) = if not named(
+    zone
+  ) then fail UnknownZone(
+    zone
+  ) else if not supported(instant) then fail InvalidTime("instant out of range") else do
+    result = attempt do
+      format(instant, zone, locale, shape)
+    end
+    match result do
+      Ok(
+        Done(text)
+      ) -> if not is_blank(text) then text else fail ZoneFailure("time zone adapter failed")
+      Ok(NoZone) -> fail UnknownZone(zone)
+      Ok(NoLocale) -> fail UnknownLocale(locale)
+      _ -> fail ZoneFailure("time zone adapter failed")
+    end
+  end
+end

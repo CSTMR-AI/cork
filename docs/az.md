@@ -403,6 +403,7 @@ Generated from the library reference, command help, parser, lexer and diagnostic
 - [`Text.strip_prefix`](../lang/examples/reference/TextExamples.crk#L110) · Remove the prefix once if present. A mismatch gives None.
 - [`Text.strip_suffix`](../lang/examples/reference/TextExamples.crk#L115) · Remove the suffix once if present. A mismatch gives None.
 - [`Money.sub`](../lang/examples/reference/MoneyExamples.crk#L26) · Subtract a payment from the balance.
+- [`SignIn.subject`](../lang/examples/reference/SignInExamples.crk#L20) · Read who a verified identity names. Only a verified token gives an identity.
 - [`succeeds`](syntax.md#reserved-words) · Reserved word
 - [`Money.sum`](../lang/examples/reference/MoneyExamples.crk#L42) · Total a list in one currency, including the empty list.
 - [`Prelude.sum`](../lang/examples/reference/PreludeExamples.crk#L131) · Add integers in a foldable container. The empty sum is zero.
@@ -435,6 +436,7 @@ Generated from the library reference, command help, parser, lexer and diagnostic
 - [`Prelude.to_list`](../lang/examples/reference/PreludeExamples.crk#L101) · Collect the elements of a foldable value in fold order.
 - [`Set.to_list`](../lang/examples/reference/SetExamples.crk#L21) · List set members in ascending order.
 - [`Maybe.to_result`](../lang/examples/reference/MaybeExamples.crk#L40) · Turn a missing value into a chosen error and a present value into Ok.
+- [`SignIn.Tokens.verify`](../lang/examples/reference/SignInExamples.crk#L9) · Verify a token. This provider stands in for the host and refuses every token.
 - [`Text.tokens`](../lang/examples/reference/TextExamples.crk#L60) · Split at runs of separator characters and discard empty fields.
 - [`Prelude.traverse`](../lang/examples/reference/PreludeExamples.crk#L51) · Run a pure transform and collect its applicative results, such as a Maybe of a list.
 - [`Prelude.trim`](../lang/examples/reference/PreludeExamples.crk#L435) · Remove leading and trailing ASCII spaces, tabs, CR and LF. Use Text.trim for ECMAScript whitespace and line terminators.
@@ -490,3 +492,6 @@ Generated from the library reference, command help, parser, lexer and diagnostic
 - [`Maybe.zip`](../lang/examples/reference/MaybeExamples.crk#L25) · Pair two optional values if both are present.
 - [`Prelude.zip`](../lang/examples/reference/PreludeExamples.crk#L201) · Pair corresponding elements up to the length of the shorter list.
 - [`List.zip_with`](../lang/examples/reference/ListExamples.crk#L25) · Combine two lists pairwise up to the end of the shorter one.
+- [`TimeZone.Zones.format`](../lang/examples/reference/TimeZoneExamples.crk#L49) · Format a date for a locale the host supplies.
+- [`TimeZone.Zones.resolve`](../lang/examples/reference/TimeZoneExamples.crk#L29) · A skipped local time returns both readings for the program to choose from.
+- [`TimeZone.Zones.to_zone`](../lang/examples/reference/TimeZoneExamples.crk#L14) · Read an instant in a named zone. This provider stands in for the host in a test.
