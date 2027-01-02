@@ -742,7 +742,8 @@ returns both instants, because only the program knows which one it means.
 
 The adapter reads offsets from `Intl`, to the second. `tzOffset` in
 `@date-fns/tz` 1.5.0 drops the sign of offsets between -01:00 and 00:00 and
-accepts any text that contains an offset. `date-fns` and `TZDate` format a
+accepts any text that contains an offset. `reads historical offsets exactly` and
+the unknown-zone test in `lang/adapters/time-zone.test.mjs` cover both. `date-fns` and `TZDate` format a
 wall clock already shifted to the zone, so the system zone cannot change it.
 
 The application imports the locales it allows. Formats never print a zone name. The adapter answers synchronously by design,
