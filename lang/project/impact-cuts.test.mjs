@@ -217,3 +217,32 @@ end
 `)
   has(reach('Main.Ticket'),'Main.Gate.permit','Main.open','Main.price','Main.Priced(Int)')
 })
+
+test('an equality over a type that grows on each step keeps its implementation',t=>{
+  const reach = main(t,`opaque type Token do
+  Token(Int)
+end
+offset : Int
+offset = 0
+implement Generate(Token) do
+  generate(size, n) = Token(n)
+end
+implement Eq(Token) do
+  equal(a, b) = match (a, b) do
+    (Token(x), Token(y)) -> x - y == offset
+  end
+end
+type Box(a) do
+  Box(a)
+end
+type Nest(a) do
+  Hold(a)
+  Deeper(Nest(Box(a)))
+end
+same : (Nest(Token), Nest(Token)) -> Bool
+same(a, b) = a == b
+used : (Box(Box(Box(Token))), Box(Box(Box(Token)))) -> Bool
+used(a, b) = a == b
+`)
+  has(reach('Main.offset'),'Main.same','Main.used')
+})

@@ -7,7 +7,8 @@ import { error } from './source.mjs'
 // Use the runner's exact substitutions, generated binders and comparison
 // sites. This pass inspects types only. It never instantiates a provider,
 // executes a callback, or draws from a user generator.
-// `used` hears which written implementations a law's values reach.
+// `used` hears each written implementation an authored law's values can reach,
+// and whether that is only possible, because collection stopped early.
 export function checkLaws(tree,positions,used) {
   const data = tree.filter(d=>d.kind === 'data' || d.kind === 'error')
   const types = new Map(data.map(d=>[d.id,d]))
@@ -60,14 +61,56 @@ export function checkLaws(tree,positions,used) {
     }
   }
 
+  // Collection is apart from the check below. That stops at a type it has
+  // already entered, and so does not look behind the first Box of Box(Box(Token)).
+  const written = tree.filter(d=>d.kind === 'impl')
+  const size = t=>foldType(t,(part,args)=>args.reduce((sum,n)=>sum+n,1))
+  function collect(law,binders,comparisons) {
+    const seen = new Set()
+    const work = [...binders.map(t=>[t,'Generate']),...comparisons.map(t=>[t,'compare'])]
+    while (work.length) {
+      const [t,id] = work.pop()
+      // A type that grows at each step never repeats, so stop by its size.
+      if (size(t) > 200 || seen.size >= 1000) {
+        possible(law,t)
+        continue
+      }
+      const key = id+' '+label(t)
+      if (seen.has(key)) continue
+      seen.add(key)
+      const wanted = id === 'compare' ? ['Eq','Observe'] : [id]
+      const found = written.filter(d=>d.target === t.name && wanted.includes(d.id))
+      // A written implementation reaches an argument only through what it requires.
+      for (const d of found) {
+        used(law,d.id,d.target,false)
+        for (const r of d.requirements) {
+          const at = d.head.args.findIndex(a=>a.name === r.type.name)
+          if (t.args[at]) work.push([t.args[at],r.id])
+        }
+      }
+      if (!found.length) for (const part of obligations(t,id)) work.push(part)
+    }
+  }
+  // Every implementation for a type that `t` can contain.
+  function possible(law,t) {
+    const heads = new Set(), work = [t]
+    while (work.length) {
+      const part = work.pop()
+      for (const a of part.args) work.push(a)
+      if (heads.has(part.name)) continue
+      heads.add(part.name)
+      const d = types.get(part.name)
+      for (const field of d?.fields ?? []) work.push(field.value)
+      for (const c of d?.constructors ?? []) for (const a of c.args) work.push(a)
+    }
+    for (const d of written) if (heads.has(d.target)) used(law,d.id,d.target,true)
+  }
+
   function validate(owner,name,binders,comparisons,law) {
     const walk = goalMemo({transparent})
     function* visit(t,id) {
       while (t.args.length === 1 && transparent(id,t.name)) t = t.args[0]
-      if (implemented(id,t.name)) {
-        used?.(law,id === 'compare' ? ['Eq','Observe'] : ['Generate'],t.name)
-        return
-      }
+      if (implemented(id,t.name)) return
       if (types.get(t.name)?.opaque || id === 'compare' && t.name === 'Fn')
         error(positions[tree.indexOf(owner)],name+' requires '+(id === 'compare' ? 'Eq or Observe' : 'Generate')+' for '+label(t))
       if (walk.active.has(t.name)) return walk.dependsOn(walk.active.get(t.name))
@@ -78,6 +121,7 @@ export function checkLaws(tree,positions,used) {
     }
     for (const t of binders) evaluateGoals(visit,t,'generate')
     for (const t of comparisons) evaluateGoals(visit,t,'compare')
+    if (used && law) collect(law,binders,comparisons)
   }
   plan(bundle,{validate},gen)
 }

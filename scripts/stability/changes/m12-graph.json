@@ -1,0 +1,13 @@
+[
+  {
+    "class": "A",
+    "decision_sections": [],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "Adds an internal dependency graph. The law checker can report which written implementations a law reaches. No command or output changes.",
+    "evidence": "checkLaws collects only when a caller asks, after its unchanged check.",
+    "migration": "None.",
+    "rollback": "Remove the module and the optional callback.",
+    "regression": "lang/project/impact-cuts.test.mjs"
+  }
+]

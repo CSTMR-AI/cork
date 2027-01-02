@@ -237,7 +237,7 @@ export function impactGraph(checked) {
         if (!operation) continue
         edge(id,operation,'dispatch',true)
         // A changed signature reaches whoever implements it.
-        edge(operation,id,'declaration')
+        edge(operation,id,'signature')
       } else {
         const builtin = service.replace(/^Prelude\./,'')
         const users = new Set(builtinUsers.get(builtin))
@@ -251,7 +251,7 @@ export function impactGraph(checked) {
       link('type '+name(d.target),id,'type')
       for (const method of d.methods) {
         const operation = index.get('value '+name(method.id))
-        if (operation) edge(operation,id,'declaration')
+        if (operation) edge(operation,id,'signature')
       }
       for (const law of operations.get(name(d.id)) || []) edge(id,law.id,'dispatch')
     }
@@ -272,27 +272,38 @@ function lawEvidence(graph,ids,link) {
     original.set(d,items[i])
     d.methods?.forEach((method,j)=>original.set(method,items[i].methods[j]))
   })
-  checkLaws(copy,items,(law,interfaces,head)=>{
+  checkLaws(copy,items,(law,id,head,conservative)=>{
     const to = ids.get(original.get(law))
-    if (to) for (const id of interfaces) link('impl '+name(id)+'/'+name(head),to,'dispatch')
+    if (to) link('impl '+name(id)+'/'+name(head),to,'dispatch',conservative)
   })
 }
 
 // Breadth first in name order, so a path is the shortest and never varies.
+// How a declaration was reached decides what it passes on. One reached by a
+// changed signature does not change how its other operations behave, but a
+// longer path by dependency may, so it is then followed again.
 function walk({nodes,edges},roots,certain) {
   const paths = new Map(roots.map(name=>[name,[{name,edge:'changed'}]]))
-  for (const name of paths.keys()) {
+  const queue = roots.map(name=>({name,bySignature:false,path:paths.get(name)}))
+  const followed = new Set(roots)
+  for (const {name,bySignature,path} of queue) {
     const targets = [...edges.get(name) || []].sort(([a],[b])=>a < b ? -1 : 1)
     for (const [to,kinds] of targets) {
-      // Sharing a table does not make one writer depend on another.
-      // An implementation reached through a changed signature does not make
-      // the other operations it happens to implement change too.
-      const signature = paths.get(name).at(-1).edge === 'declaration' && nodes.get(to).kind === 'operation'
+      // Only the changed declaration itself passes on a signature, or, for a
+      // table or transaction, its declaration. Sharing a table does not make
+      // one writer depend on another.
       const usable = [...kinds].filter(([kind,conservative])=>
-        (kind !== 'declaration' || roots.includes(name)) && !(kind === 'dispatch' && signature) &&
+        (!['declaration','signature'].includes(kind) || roots.includes(name)) &&
+        !(kind === 'dispatch' && bySignature && nodes.get(to).kind === 'operation') &&
         !(certain && conservative))
         .sort(([a,x],[b,y])=>x-y || (a < b ? -1 : 1))
-      if (usable.length && !paths.has(to)) paths.set(to,[...paths.get(name),{name:to,edge:usable[0][0]}])
+      if (!usable.length) continue
+      const next = {name:to,bySignature:usable.every(([kind])=>kind === 'signature'),
+        path:[...path,{name:to,edge:usable[0][0]}]}
+      if (!paths.has(to)) paths.set(to,next.path)
+      if (followed.has(to) || next.bySignature && followed.has(to+' by signature')) continue
+      followed.add(next.bySignature ? to+' by signature' : to)
+      queue.push(next)
     }
   }
   return paths
