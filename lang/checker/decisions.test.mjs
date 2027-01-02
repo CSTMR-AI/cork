@@ -2,15 +2,17 @@
 // for impact queries. Each case is something no expression in the dependant names.
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import { check } from './check.mjs'
 import { textValue } from './source.mjs'
+import { emitChecked } from '../compiler/build.mjs'
 
 // "dependency -> dependant kind", with a ? when it only may be so.
 function recorded(source,files = {}) {
   const found = path=>files[path.split('/').at(-1)]
   const modules = Object.keys(files).length ?
     {filename:'/cork/App.crk',hasSource:path=>found(path) !== undefined,readSource:found} : {}
-  const {graph} = check(source,{graph:true,tree:true,...modules})
+  const {graph} = check(source,{graph:true,decisions:true,tree:true,...modules})
   const named = d=>d.kind === 'impl' ? graph.display(d.id)+'('+graph.display(d.target)+')' :
     d.kind === 'migration' ? d.table+' migration '+d.version :
     ['law','test'].includes(d.kind) ? textValue(d.title) : graph.display(d.id)
@@ -218,4 +220,58 @@ implement Held(Coin) do
 end
 `)
   assert.equal(new Set(found.map(line=>line.replace(/\?$/,''))).size,found.length,found.join(', '))
+})
+
+// Every build, editor and project command asks for a graph, so a graph alone
+// must record nothing.
+test('a check records only when impact queries ask',()=>{
+  assert.equal(check(coin,{graph:true,tree:true}).graph.decisions,undefined)
+})
+
+test('a check with records reports, refuses and builds the same as one without',()=>{
+  const source = coin+`implement Eq(Coin) do
+  equal(x, y) = true
+end
+main : () -> Bool
+main() = Coin(1) == Coin(2)
+law "same" for c: Coin do
+  expect c == c
+end
+`
+  const both = text=>[false,true].map(decisions=>{
+    try {
+      const {graph,tree,...report} = check(text,{graph:true,tree:true,decisions})
+      return JSON.stringify([report,tree,emitChecked({graph,tree},'/cork/Main.crk',{}).js])
+    } catch (e) { return e.message }
+  })
+  for (const text of [source,source+'wrong : Int\nwrong = true\n']) {
+    const [plain,recorded] = both(text)
+    assert.equal(recorded,plain)
+  }
+})
+
+test('records over shared type arguments take no more than the check itself',()=>{
+  const types = Array.from({length:44},(_,i)=>'type T'+i+'(a) = { x: T'+(i+1)+'(Pair(a, a)) }\n')
+  const source = types.join('')+'type T44(a) = { n: Int }\nlaw "ok" for x: T0(Int) do expect true end'
+  const script = "import {check} from "+JSON.stringify(new URL('./check.mjs',import.meta.url).href)+
+    "; check("+JSON.stringify(source)+",{graph:true,decisions:true,tree:true})"
+  const run = spawnSync(process.execPath,['--max-old-space-size=96','--input-type=module','-e',script],
+    {encoding:'utf8',timeout:20000})
+  assert.ifError(run.error)
+  assert.equal(run.status,0,run.stderr)
+})
+
+test('what a written generator requires is only possibly drawn',()=>{
+  const found = also(coin+`opaque type Bag(a) do
+  Empty
+  Full(a)
+end
+implement Generate(Bag(a)) given Generate(a) do
+  generate(s, n) = Empty
+end
+law "bag" for x: Bag(Coin) do
+  expect true
+end
+`,{},'Generate(Bag) -> bag dispatch','Generate(Coin) -> bag dispatch?')
+  assert.ok(!found.includes('Generate(Coin) -> bag dispatch'),found.join(', '))
 })
