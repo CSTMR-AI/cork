@@ -73,7 +73,7 @@ export function checkInitializers(bodies,algebra,constants,prelude) {
   function enter(body,scope,given,vars,origin) {
     if (!calls.has(body)) calls.set(body,new Map())
     const known = calls.get(body)
-    const keyOf = ()=>JSON.stringify([origin?.key,scope?.id,ids(given),Array.from(vars,([k,t])=>[k,t?.id])])
+    const keyOf = ()=>JSON.stringify([origin?.id,scope?.id,ids(given),Array.from(vars,([k,t])=>[k,t?.id])])
     let key = keyOf()
     if (!known.has(key) && known.size && spent >= budget) {
       // Forget the arguments but still follow every direct reference. This
@@ -109,9 +109,9 @@ export function checkInitializers(bodies,algebra,constants,prelude) {
       given = []
       vars = unknown
     }
-    const key = JSON.stringify([origin?.key,sig.id,ids(given),Array.from(vars,([k,t])=>[k,t?.id])])
+    const key = JSON.stringify([origin?.id,sig.id,ids(given),Array.from(vars,([k,t])=>[k,t?.id])])
     if (!instances.has(key)) {
-      const instance = {sig,parent:origin,key}
+      const instance = {sig,parent:origin,id:next++}
       instances.set(key,instance)
       instance.node = enter(body,undefined,given,vars,instance)
     }

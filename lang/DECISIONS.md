@@ -768,7 +768,9 @@ two arguments that grow at different rates.
 Instead give repeated calls of the same bodies an allowance that grows with
 the size of the program. The first call of each body is always expanded.
 Beyond the allowance, forget a call's arguments and follow only the
-references that do not depend on them. This terminates, still finds every
+references that do not depend on them. The allowance bounds the cost only
+if each thing it counts stays small, so a call names its parent by number,
+not by a copy of the parent's key. This terminates, still finds every
 cycle through direct references, and never rejects a program without a
 cycle. A cycle that appears only after thousands of growing calls can pass.
 As before this change, reading it exhausts the language frame limit.
