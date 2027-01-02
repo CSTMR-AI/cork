@@ -1,13 +1,12 @@
 // A separate application process for postgres.integration.mjs. The parent
 // controls each step over IPC so that the two processes always overlap.
 import { once } from 'node:events'
-import pg from 'pg'
 import { intercept, loadLedger } from './conformance.mjs'
-import { pgStore } from './pg.mjs'
+import { drivers } from './postgres-drivers.mjs'
 
-const [dir,schema,mode] = process.argv.slice(2)
-const pool = new pg.Pool({connectionString:process.env.CORK_POSTGRES_URL,max:2})
-const store = pgStore(pool,{schema})
+const [dir,schema,mode,driver] = process.argv.slice(2)
+const client = drivers[driver].open(process.env.CORK_POSTGRES_URL,{name:schema})
+const store = client.store({schema})
 const {runtime,program} = await loadLedger(dir)
 async function pause(step) {
   process.send(step)
@@ -25,6 +24,6 @@ const adapter = intercept(store,{
 const app = await program.start({Database:runtime.asyncDatabase(adapter),Clock:runtime.real_clock})
 const result = mode === 'bump' ? await app.bump(1) : await app.setup()
 await app.stop()
-await pool.end()
+await client.end()
 process.send({result:JSON.stringify(result,(_,v) => typeof v === 'bigint' ? Number(v) : v),versions})
 process.disconnect()

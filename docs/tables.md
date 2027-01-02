@@ -152,7 +152,7 @@ Most database drivers return promises. Pass such an adapter to `asyncDatabase` f
 
 ## Use PostgreSQL
 
-On `develop`, `pgStore` keeps Cork-managed tables in PostgreSQL 14 or later through the [pg](https://node-postgres.com) package. It is tested with pg 8.23.1 on PostgreSQL 17. Install pg in your application. You create the pool, so Cork never sees your credentials.
+On `develop`, `pgStore` keeps Cork-managed tables in PostgreSQL 14 or later through the [pg](https://node-postgres.com) package. [`postgresStore`](#use-the-postgres-package) does the same through [postgres](https://github.com/porsager/postgres). They are tested with pg 8.23.1 and postgres 4.4.0 on PostgreSQL 17. Install one of them in your application. You create the pool, so Cork never sees your credentials.
 
 **Not checked by the docs tests.** This needs a PostgreSQL server and the `Counter` build above.
 
@@ -181,6 +181,25 @@ Each run prints the next number. `setup()` creates a `cork` schema with two tabl
 [Other work can run between operations](#supply-an-asynchronous-adapter) outside a transaction. Transactions are serializable. When two change the same rows, one commits and the other fails with a conflict. Cancelling a call before commit rolls its transaction back. Set `connectionTimeoutMillis` so that a full pool fails rather than waiting forever.
 
 **A cancelled read can stay blocked on the server.** This concerns a read outside a transaction that waits for a table lock, for example during `ALTER TABLE`. Cancelling it drops the connection from the pool at once, but the server process may remain until the lock clears. It changes nothing. Writes and transactions ask the server to stop when the connection drops.
+
+### Use the postgres package
+
+Replace the pool and store in the example. Everything else stays the same, including the stored rows, so you can change package later.
+
+~~~js
+import postgres from 'postgres'
+import { postgresStore } from '@cstmr-ai/cork/lang/adapters/postgres.mjs'
+
+const sql = postgres(process.env.DATABASE_URL, { queue_timeout: 5, query_timeout: 30, onnotice: false })
+const store = postgresStore(sql)
+// When the application stops: await sql.end()
+~~~
+
+- **Set `queue_timeout`.** It is off by default, so a call waits for a free connection without limit.
+- **Set `query_timeout`** to bound a statement when the server stops answering. A commit that runs out of time fails with `CommitUnknown`.
+- **Keep `cancel_timeout` above 0.** The default is 5 seconds. If the server stops answering, a cancelled call returns after about a second and its connection closes after this time.
+
+### Limit who can write
 
 Cork checks ownership in Cork source only. Host code that holds the pool or the adapter can write to any table its database role can reach. Use PostgreSQL roles to restrict it.
 

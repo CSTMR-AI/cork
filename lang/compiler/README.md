@@ -192,7 +192,8 @@ responsible for its own access controls.
 
 `asyncDatabase(adapter)` supplies the same `Database` service from a store that
 returns promises. It is a separate contract. Neither provider accepts the other
-kind of adapter. [`pgStore`](../adapters/pg.mjs) implements it for PostgreSQL
+kind of adapter. [`pgStore`](../adapters/pg.mjs) and
+[`postgresStore`](../adapters/postgres.mjs) implement it for PostgreSQL
 and [`asyncStore`](../adapters/fake.mjs) in memory for tests. The generated `AsyncDatabaseAdapter` and
 `AsyncDatabaseTransaction` types describe it.
 

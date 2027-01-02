@@ -44,7 +44,7 @@ This checkout includes the [Money library](services.md#convert-currencies-explic
 
 ### M7a · Asynchronous PostgreSQL — In progress
 
-[Keep Cork-managed tables in PostgreSQL](tables.md#use-postgresql) through the `pg` package and [handle conflicts and lost connections](tables.md#handle-database-failures) as typed failures. A second driver and ownership of tables that another tool migrates are planned next.
+[Keep Cork-managed tables in PostgreSQL](tables.md#use-postgresql) through the `pg` or `postgres` package and [handle conflicts and lost connections](tables.md#handle-database-failures) as typed failures. Ownership of tables that another tool migrates is planned next.
 
 ## Later
 

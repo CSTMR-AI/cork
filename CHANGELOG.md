@@ -13,7 +13,7 @@ Preview 2 and `0.1.0-preview.3` accepted all four cases. Read [Upgrade Cork](doc
 
 ### Other changes
 
-- [Keep owned tables in PostgreSQL](docs/tables.md#use-postgresql) with `pgStore` and the `pg` package.
+- [Keep owned tables in PostgreSQL](docs/tables.md#use-postgresql) with `pgStore` and the `pg` package, or `postgresStore` and the `postgres` package.
 - Supply a database adapter that returns promises through the new [`asyncDatabase`](docs/tables.md#supply-an-asynchronous-adapter) provider. Synchronous adapters work as before. An in-memory [`asyncStore`](lang/adapters/fake.mjs) is included for tests.
 - An owned table can [list database failures](docs/tables.md#handle-database-failures) after `fails` and handle write conflicts, unique violations, lost connections and unknown commits as typed errors from the new `DatabaseErrors` module.
 - Syntax errors caused by `let`, `const`, `return`, braces around code or `=>` now name the Cork form to write instead.

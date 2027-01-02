@@ -2,8 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { inspect } from 'node:util'
 import { databaseConformance } from './conformance.mjs'
 import { asyncStore } from './fake.mjs'
+import { postgresStore } from './postgres.mjs'
 
 databaseConformance(test,'synchronous store',R => ({adapter:R.simulatedStore(),close() {}}),{async:false})
 
@@ -37,4 +39,43 @@ test('the database tests fail without a database',() => {
     assert.match(result.stdout+result.stderr,reason)
     assert.doesNotMatch(result.stdout+result.stderr,/hidden-password/)
   }
+})
+
+test('postgresStore reports only known connection codes as unavailable',async () => {
+  // A client whose statements all succeed until one matches fails.
+  function client(fails,error) {
+    const lazy = run => {
+      const query = {then:(...args) => run().then(...args)}
+      for (const name of ['values','transform','parsers','signal']) query[name] = () => query
+      return query
+    }
+    const reserved = {release() {},unsafe:text => lazy(async () => {
+      if (text.startsWith(fails)) throw error
+      return Object.assign([],{command:text})
+    })}
+    return Object.assign(() => {},{options:{cancel_timeout:5},reserve:() => lazy(async () => {
+      if (fails === 'reserve') throw error
+      return reserved
+    })})
+  }
+  const signal = new AbortController().signal
+  const driverError = (code,fields) => Object.assign(new Error('hidden'),{code,query:'hidden',parameters:['hidden']},fields)
+  for (const [at,lost] of [['reserve','unavailable'],['SELECT','unavailable'],['COMMIT','unknown']])
+    for (const [error,failure] of [
+      [driverError('CONNECTION_CLOSED'),lost],[driverError('QUERY_TIMEOUT'),lost],[driverError('QUEUE_TIMEOUT'),lost],
+      [driverError('ECONNRESET'),lost],[driverError('57P01',{severity:'FATAL'}),lost],
+      [driverError('UNDEFINED_VALUE')],[driverError('MAX_PARAMETERS_EXCEEDED')],[driverError('AUTH_TYPE_NOT_IMPLEMENTED')],
+      [driverError('EPERM')],[new Error('hidden')],[driverError('23514',{severity:'ERROR',detail:'hidden'})]
+    ]) {
+      const store = postgresStore(client(at,error))
+      const run = at === 'COMMIT' ? store.write('T',1n,1n,signal) : store.read('T',1n,signal)
+      await assert.rejects(run,caught => {
+        assert.equal(caught.databaseFailure,failure,at+' '+error.code)
+        assert.equal(caught.code,error.code)
+        assert.doesNotMatch(inspect(caught,{depth:null,showHidden:true}),/hidden/)
+        return true
+      })
+    }
+  assert.throws(() => postgresStore({}),/expects the client/)
+  assert.throws(() => postgresStore(Object.assign(() => {},{options:{cancel_timeout:0},reserve() {}})),/cancel_timeout/)
 })
