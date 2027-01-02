@@ -28,6 +28,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - uses: actions/setup-node@v4
         with:
@@ -45,6 +46,14 @@ jobs:
           CORK_POSTGRES_URL: postgres://postgres:disposable@127.0.0.1:5432/postgres
         run: npm run test:postgres
 
+      - name: Check the refund expectations
+        run: node --test --test-isolation=none evaluation/refund-slice/check.test.mjs
+
+      - name: Run the TypeScript refund slice
+        run: |
+          npm ci --ignore-scripts --prefix evaluation/refund-slice/typescript
+          npm test --prefix evaluation/refund-slice/typescript
+
       - name: Test packaged install
         run: npm run test:package
 
@@ -59,7 +68,9 @@ jobs:
         run: npm run test:compat
 
       - name: Run full non-browser tests
-        run: npm test
+        # Also type checks generated declarations and the TypeScript baseline,
+        # with the locked TypeScript. `npm test` alone skips those.
+        run: npm run test:strict
 
       - name: Run the Medusa refund reproduction
         run: |

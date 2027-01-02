@@ -9,6 +9,7 @@ export class DatabaseError extends Error {
 }
 
 export function asyncStore({size = 10,offline = false} = {}) {
+  if (!Number.isSafeInteger(size) || size < 1) throw new RangeError('pool size must be a positive safe integer')
   const tables = new Map(), constraints = new Map(), waiting = []
   let active = 0, gate = null, held = 0, lost = null, migrating = Promise.resolve()
   const watchers = []
@@ -70,7 +71,7 @@ export function asyncStore({size = 10,offline = false} = {}) {
 
   async function begin(keys,{migration = false} = {},signal) {
     await acquire(signal)
-    let unlock = () => {}
+    let unlock = () => {}, staged
     try {
       if (migration) {
         const previous = migrating
@@ -80,15 +81,15 @@ export function asyncStore({size = 10,offline = false} = {}) {
         unlock = () => previous.then(done)
         await interrupted(previous,signal)
       }
+      staged = new Map(keys.map(key => {
+        const {rows,version,revision} = table(key)
+        return [key,{rows:new Map(rows),version,revision}]
+      }))
     } catch (error) {
       unlock()
       release()
       throw error
     }
-    const staged = new Map(keys.map(key => {
-      const {rows,version,revision} = table(key)
-      return [key,{rows:new Map(rows),version,revision}]
-    }))
     let open = true
     function get(key) {
       if (!open) throw new Error('database transaction has ended')

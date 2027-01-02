@@ -125,9 +125,9 @@ test('generated TypeScript checks asynchronous adapters',{skip:!process.env.CRK_
   build(p.file('Stock'))
   writeFileSync(join(p.dir,'usage.mts'),`import { start } from './out/Stock.js'
 import { asyncDatabase, database, simulatedStore } from './out/crk_runtime.js'
-import { asyncStore } from '${shipped('fake')}'
-import { pgStore } from '${shipped('pg')}'
-import { postgresStore } from '${shipped('postgres')}'
+import { asyncStore, DatabaseError } from ${JSON.stringify(shipped('fake').replaceAll('\\','/'))}
+import { pgStore } from ${JSON.stringify(shipped('pg').replaceAll('\\','/'))}
+import { postgresStore } from ${JSON.stringify(shipped('postgres').replaceAll('\\','/'))}
 const store = asyncStore({size:2})
 asyncDatabase(pgStore({connect:async () => ({})},{schema:'app'}))
 // @ts-expect-error a connection string is not a pool
@@ -135,6 +135,7 @@ pgStore('postgres://localhost/app')
 asyncDatabase(postgresStore({reserve:async () => ({}),options:{}},{schema:'app'}))
 // @ts-expect-error a pool from pg is not a postgres client
 postgresStore({connect:async () => ({})})
+const lost: 'conflict' | 'unique' | 'unavailable' | 'unknown' = new DatabaseError('unknown','lost').databaseFailure
 const app = await start({Database:asyncDatabase(store)})
 const result = await app.put(1,2)
 if (result.tag === 'Err') {

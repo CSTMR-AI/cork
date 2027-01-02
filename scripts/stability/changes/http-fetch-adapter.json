@@ -1,0 +1,13 @@
+[
+  {
+    "class": "B",
+    "decision_sections": [67],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "Add an optional Node adapter over the built-in fetch for HttpFetch, and a fake fetch for tests. Neither is part of the generated runtime, and nothing loads them unless the host imports them.",
+    "evidence": "The same contract tests pass on the adapter with a loopback server and on the fake. They cover statuses, typed failures, timeout, cancellation, allowed origins and redirects. Malformed HTTP and compressed bodies are tested on the adapter.",
+    "migration": "No migration. Import the adapter in the host and list the allowed origins to use it.",
+    "rollback": "Supply another http_client callback or Http provider, or restore the previous compiler pin.",
+    "regression": "lang/adapters/http.test.mjs"
+  }
+]
