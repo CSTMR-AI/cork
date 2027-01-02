@@ -4,15 +4,9 @@ import { importX } from 'eslint-plugin-import-x'
 
 // What each protected file may import. A path counts by the file it names.
 const store = ['values.ts','policy.ts','ports.ts']
-const allowed = {
-  'values.ts':[],
-  'policy.ts':['values.ts'],
-  'ports.ts':['values.ts','policy.ts','refund.ts'],
-  'refund.ts':store,
-  'memory/orders.ts':store,
-  'memory/provider.ts':store,
-  'memory/refunds.ts':store
-}
+const allowed = {'values.ts':[],'policy.ts':['values.ts'],
+  'ports.ts':['values.ts','policy.ts','refund.ts'],'refund.ts':store,
+  'memory/orders.ts':store,'memory/provider.ts':store,'memory/refunds.ts':store}
 
 // Also: only the operation may take `confirm`, which turns an approval into a moved refund.
 const boundaries = {create(context) {
@@ -29,15 +23,13 @@ const boundaries = {create(context) {
     if (target !== 'policy.ts') return
     const named = (node.specifiers ?? []).every(part => part.type !== 'ImportNamespaceSpecifier' &&
       (part.imported ?? part.local).name !== 'confirm')
-    const plain = node.type === 'ImportDeclaration'
-    if (file === 'refund.ts' ? !plain : !named || !plain && node.type !== 'ExportNamedDeclaration')
+    const plain = node.type === 'ImportDeclaration', listed = node.type === 'ExportNamedDeclaration'
+    if (file === 'refund.ts' ? !plain : !named || !plain && !listed)
       report('Only the operation confirms a refund.')
   }
   return {
-    ImportDeclaration:check,
-    ImportExpression:check,
+    ImportDeclaration:check,ImportExpression:check,ExportAllDeclaration:check,
     TSImportType:node => check({...node,source:node.source ?? node.argument}),
-    ExportAllDeclaration:check,
     ExportNamedDeclaration(node) {
       if (node.source) check(node)
       else if (node.specifiers.some(part => part.local.name === 'confirm'))
@@ -54,13 +46,11 @@ export default tseslint.config(
     plugins:{'import-x':importX,refund:{rules:{boundaries}}},
     settings:{'import-x/resolver':{node:{extensions:['.ts']}},
       'import-x/parsers':{'@typescript-eslint/parser':['.ts']}},
-    rules:{
-      'refund/boundaries':'error',
-      'import-x/no-cycle':'error',
+    rules:{'refund/boundaries':'error','import-x/no-cycle':'error',
       '@typescript-eslint/consistent-type-assertions':['error',{assertionStyle:'never'}],
       '@typescript-eslint/no-explicit-any':'error'
     }
   },
-  // Brands are created here and nowhere else.
-  {files:['src/values.ts'],rules:{'@typescript-eslint/consistent-type-assertions':'off'}}
+  {files:['src/values.ts'],  // Brands are created here and nowhere else.
+    rules:{'@typescript-eslint/consistent-type-assertions':'off'}}
 )
