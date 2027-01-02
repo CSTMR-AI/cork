@@ -181,7 +181,8 @@ bigint, boolean or string according to the table declaration.
   applied. `rollback()` still follows and must then only release resources,
   because the changes may already be stored. Add `constraint` to a unique
   violation. Tables that do not list the failure still report a defect with the
-  original error as its cause.
+  original error as its cause. If reading that error's `message` throws, the
+  call rejects with what the getter threw, and the original error is lost.
 
 The simulation rejects a commit when a listed table has changed since
 `begin`. Data lasts only as long as the in-memory store. The compiler checks
