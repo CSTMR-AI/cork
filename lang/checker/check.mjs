@@ -840,13 +840,11 @@ function checkFile(source,tree,library,runnable = false,graph) {
   }
   // No constraint may disappear when its result is discarded or returned.
   for (const [t,pos] of pending) solve(t,pos)
-  if (runnable) {
-    const entry = lookupBinding(graph.root.exports,'value','main')
-    const key = entry?.key ?? graph.root.key('main')
-    const main = items.find(d => d.kind === 'sig' && d.id === key)
-    if (main?.type.name === 'Fn' && main.type.args.length === 1)
-      algebra.request(main,{},'Show',main.type.args[0],'show')
-  }
+  // The signature `cork run` starts at, which another module may declare.
+  const entry = graph && (lookupBinding(graph.root.exports,'value','main')?.key ?? graph.root.key('main'))
+  const main = items.find(d => d.kind === 'sig' && d.id === entry)
+  const shown = main?.type.name === 'Fn' && main.type.args.length === 1 ? main.type.args[0] : null
+  if (runnable && shown) algebra.request(main,{},'Show',shown,'show')
   algebra.finish()
   if (library) preludeBodies = bodies
   const report = { definitions:checked, tests, evidence:algebra.evidence }
@@ -855,7 +853,8 @@ function checkFile(source,tree,library,runnable = false,graph) {
     record.tables()
     record.bounds()
     record.exports(definitions)
-    for (const [parent,child] of algebra.prerequisites) graph.decisions.push({dependency:parent,dependant:child,kind:'prerequisite',conservative:false})
+    record.prerequisites()
+    if (shown) record.show(main,shown)
   }
   if (tree) report.tree = resolved(items)
   if (!library && items.some(d=>['impl','contract','law'].includes(d.kind))) {

@@ -101,9 +101,8 @@ export function checkLaws(tree,positions,used,instance) {
       for (const a of part.args) work.push(a)
       if (heads.has(part.name)) continue
       heads.add(part.name)
-      const d = types.get(part.name)
-      for (const field of d?.fields ?? []) work.push(field.value)
-      for (const c of d?.constructors ?? []) for (const a of c.args) work.push(a)
+      // The parts the runner would draw, which covers error payloads.
+      for (const s of gen.shapes(part)) for (const a of s.args) work.push(a)
     }
     for (const d of written) if (heads.has(d.target)) used(law,d.id,d.target,true)
   }
@@ -127,7 +126,7 @@ export function checkLaws(tree,positions,used,instance) {
     // implementation they are run for.
     const dependant = law ?? (owner.kind === 'impl' ? owner : null)
     if (used && dependant) collect(dependant,binders,comparisons)
-    if (instance && target) instance(law,owner,target,selected)
+    if (instance && target && dependant) instance(dependant,owner,target,selected)
   }
   plan(bundle,{validate,sources:!!instance},gen)
 }

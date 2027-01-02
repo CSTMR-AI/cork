@@ -894,7 +894,7 @@ verifier decide elsewhere: the dictionaries of a closed `given` that nothing
 calls, a parent implementation, the table and earlier version of a migration,
 the service in an export bound, the `Show` that `cork run` takes for `main`,
 and what `verify` picks for a law. So a check asked for its graph records these,
-and impact queries read the record.
+for impact queries to read.
 
 The record describes the program as checked. It has one limit. An edit can
 create a match that did not exist, and nothing in the accepted program refers to

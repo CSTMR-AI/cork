@@ -4,8 +4,20 @@
 // Each entry says that `dependant` rests on `dependency`, both declarations as
 // checked. `conservative` marks one that only may.
 export function recorder(graph,items,algebra,list) {
+  // One entry for each pair and kind, certain if any reason for it is.
+  const entries = new Map()
   const add = (dependency,dependant,kind,conservative = false)=>{
-    if (dependency && dependant && dependency !== dependant) list.push({dependency,dependant,kind,conservative})
+    if (!dependency || !dependant || dependency === dependant) return
+    if (!entries.has(dependant)) entries.set(dependant,new Map())
+    const known = entries.get(dependant)
+    if (!known.has(dependency)) known.set(dependency,new Map())
+    const kinds = known.get(dependency)
+    if (kinds.has(kind)) kinds.get(kind).conservative &&= conservative
+    else {
+      const entry = {dependency,dependant,kind,conservative}
+      kinds.set(kind,entry)
+      list.push(entry)
+    }
   }
   const written = items.filter(d=>d.kind === 'impl')
   const implementations = new Map(written.map(d=>[d.id+'/'+d.target,d]))
@@ -51,10 +63,11 @@ export function recorder(graph,items,algebra,list) {
       // The dictionaries the checker resolves for a caller outside the language.
       for (const proof of algebra.exportProofs(sig)) proved(proof,sig,false)
     }
-    // `cork run` prints the result of main.
-    const main = items.find(d=>d.kind === 'sig' && d.id === graph.root.key('main'))
-    if (main?.type.name === 'Fn' && main.type.args.length === 1)
-      dictionary('Show',main.type.args[0],main,false)
+  }
+  // `cork run` prints the result of main.
+  const show = (main,t)=>{ dictionary('Show',t,main,false) }
+  function prerequisites() {
+    for (const [parent,child] of algebra.prerequisites) add(parent,child,'prerequisite')
   }
 
   // The listeners for checkLaws over `tree`, a resolved copy of the items.
@@ -85,5 +98,5 @@ export function recorder(graph,items,algebra,list) {
     }
     return [used,instance]
   }
-  return {tables,bounds,exports,laws}
+  return {tables,bounds,exports,show,prerequisites,laws}
 }

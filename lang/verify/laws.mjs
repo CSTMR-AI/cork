@@ -180,7 +180,7 @@ export function plan(bundle,options,gen) {
 
   // Register by instantiated implementation, so a diamond of parents runs once.
   const seen = new Set()
-  function schedule(id,target,builtin = false,owner) {
+  function schedule(id,target,builtin = false,owner,selected) {
     const key = id+'('+label(target)+')'
     if (seen.has(key)) return
     seen.add(key)
@@ -188,7 +188,8 @@ export function plan(bundle,options,gen) {
       if (options.validate) {
         const compare = ['Foldable','Observe'].includes(id) ? [] :
           [['Functor','Apply','Applicative','Chain','Monad','Traversable'].includes(id) ? X : target]
-        options.validate(owner,key+' '+name,types,compare)
+        // There is no written law to name, only the implementation.
+        options.validate(owner,key+' '+name,types,compare,null,target,selected)
         return
       }
       jobs.push({
@@ -304,7 +305,8 @@ export function plan(bundle,options,gen) {
     }
   }
   for (const d of tree.filter(d => d.kind === 'impl')) {
-    for (const target of substitutions(d)) schedule(d.id,target,false,d)
+    const targets = substitutions(d)
+    for (const target of targets) schedule(d.id,target,false,d,targets.selected)
   }
   if (options.validate) return jobs
   for (const d of data) {
