@@ -194,7 +194,8 @@ responsible for its own access controls.
 
 `asyncDatabase(adapter)` supplies the same `Database` service from a store that
 returns promises. It is a separate contract. Neither provider accepts the other
-kind of adapter. The generated `AsyncDatabaseAdapter` and
+kind of adapter. [`asyncStore`](../adapters/fake.mjs) is an in-memory one for
+tests. The generated `AsyncDatabaseAdapter` and
 `AsyncDatabaseTransaction` types describe it.
 
 - Every method returns a native promise. Each one except `commit` and
@@ -210,3 +211,6 @@ kind of adapter. The generated `AsyncDatabaseAdapter` and
   a transaction that opens after cancellation. Fulfil it only when the
   connection has been released.
 - Report a known failure by rejecting with the same `databaseFailure` field.
+
+The [shared suite](../adapters/conformance.mjs) runs against the synchronous
+store and the fake.
