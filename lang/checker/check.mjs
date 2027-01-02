@@ -296,6 +296,9 @@ function checkFile(source,tree,library,runnable = false,graph) {
 
   for (const d of items.filter(d => d.kind === 'provider')) {
     const service = serviceDefs.get(d.service)
+    // Calls to a built-in service always reach the host, so a provider would
+    // satisfy `needs` and replace nothing.
+    if (service?.builtin) error(d,d.service + ' is built in and the host supplies it, so a program cannot provide it')
     if (!service || providers.has(d.id) || globals.has(d.id)) error(d,'invalid provider ' + d.id)
     // The runtime would ignore it and draw real values. A program's own Random is another service.
     if (d.service === 'Random' && builtins.includes(service)) error(d,'Random is built in. A Cork provider cannot supply it')
