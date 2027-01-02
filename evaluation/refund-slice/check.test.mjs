@@ -1,52 +1,122 @@
-// Checks that the expectations are complete and agree with themselves. It does
-// not run an implementation.
+// Checks the expectations against the rules in the README, written out here a
+// second time as a small model. It does not run an implementation.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { isDeepStrictEqual } from 'node:util'
 
 const expectations = JSON.parse(readFileSync(new URL('expectations.json',import.meta.url),'utf8'))
-const checks = []
 const total = rows => Object.values(rows).reduce((sum,amount) => sum+amount,0)
+const fields = (object,names,where) =>
+  assert.deepEqual(Object.keys(object ?? {}).sort(),names.split(' ').sort(),where+': fields')
+const start = () => ({moved:{},refunds:{},transactions:{},unknown:new Set()})
+const rows = ({moved,refunds,transactions}) => structuredClone({moved,refunds,transactions})
 
-function consistent(state,captured,where) {
-  assert.ok(total(state.moved) <= captured,where+': more money moved than was captured')
-  assert.deepEqual(state.refunds,state.moved,where+': every movement has one refund row')
-  for (const [key,amount] of Object.entries(state.transactions))
-    assert.equal(-amount,state.moved[key],where+': an order row has its own refund amount')
+// Changes the world as the rules say, and says what the caller and provider see.
+function apply(world,captured,{key,amount},fault) {
+  const {moved,refunds,transactions,unknown} = world
+  if (key in refunds && refunds[key] !== amount) return {outcome:'key_reused',call:'none'}
+  if (!(key in refunds) && total(refunds)+amount > captured)
+    return {outcome:'over_captured',call:'none'}
+  if (key in transactions) return {outcome:'ok',call:'optional'}
+  const call = key in refunds && !unknown.has(key) ? 'optional' : 'one'
+  refunds[key] = moved[key] = amount
+  unknown.delete(key)
+  if (fault === 'stop_after_provider') unknown.add(key)
+  if (fault) return {outcome:'interrupted',call}
+  for (const [other,value] of Object.entries(refunds))
+    if (!unknown.has(other)) transactions[other] = -value
+  return {outcome:'ok',call}
 }
 
-checks.push(({scenarios}) => {
-  assert.deepEqual([...new Set(scenarios.map(s => s.covers))].sort(),
-    ['concurrent','interrupted','over_captured','recovery','repeated','success'])
-  assert.equal(new Set(scenarios.map(s => s.name)).size,scenarios.length)
-})
+function request(refund,where) {
+  fields(refund,'key amount',where)
+  assert.ok(typeof refund.key === 'string' && refund.key !== '',where+': key')
+  assert.ok(Number.isSafeInteger(refund.amount) && refund.amount > 0,where+': amount')
+}
 
-checks.push(({captured,scenarios}) => {
-  for (const {name,steps} of scenarios.filter(s => s.steps)) {
-    let moved = {}
-    for (const {refund,outcome,call,after} of steps) {
-      consistent(after,captured,name)
-      const added = Object.keys(after.moved).filter(key => !(key in moved))
-      // A retry can call again for money that has already moved.
-      if (call === 'one' && !(refund.key in moved)) {
-        assert.deepEqual(added,[refund.key],name)
-        assert.equal(after.moved[refund.key],refund.amount,name)
-      } else assert.deepEqual(after.moved,moved,name)
-      if (outcome === 'ok') assert.equal(after.transactions[refund.key],-refund.amount,name)
-      moved = after.moved
+// Follows one scenario's steps and adds the cases it exercises to seen.
+function sequence({name,steps},captured,seen) {
+  assert.ok(Array.isArray(steps) && steps.length,name+': no steps')
+  const world = start(), open = new Map()
+  for (const [index,step] of steps.entries()) {
+    const where = name+', step '+(index+1), {refund,fault} = step
+    fields(step,'refund outcome call after'+('fault' in step ? ' fault' : ''),where)
+    request(refund,where)
+    assert.ok([undefined,'order_write','stop_after_provider'].includes(fault),where+': fault')
+    const known = refund.key in world.refunds, empty = !total(world.refunds)
+    const {outcome,call} = apply(world,captured,refund,fault)
+    if (fault) assert.equal(outcome,'interrupted',where+': the fault is never reached')
+    assert.equal(step.outcome,outcome,where+': outcome')
+    assert.equal(step.call,call,where+': provider call')
+    assert.deepEqual(step.after,rows(world),where+': state')
+
+    if (outcome === 'ok') seen.add(known ? 'repeated' : 'success')
+    if (outcome === 'key_reused') seen.add('key reused')
+    if (outcome === 'over_captured') seen.add(empty ? 'over alone' : 'over together')
+    for (const [key,unfinished] of open) {
+      if (refund.key !== key) {
+        unfinished.followed = true
+        if (outcome === 'ok') seen.add(unfinished.fault+', another fits')
+        if (outcome === 'over_captured') seen.add(unfinished.fault+', another over')
+      } else if (outcome === 'ok') {
+        seen.add(unfinished.fault+', retry'+(unfinished.followed ? ' after another' : ''))
+        open.delete(key)
+      }
     }
+    if (fault) open.set(refund.key,{fault,followed:false})
   }
-})
+}
 
-checks.push(({captured,scenarios}) => {
-  for (const {name,together,either} of scenarios.filter(s => s.together))
-    for (const {outcomes,after} of either) {
-      consistent(after,captured,name)
-      assert.equal(outcomes.length,together.length,name)
-      for (const [i,{key,amount}] of together.entries())
-        if (outcomes[i] === 'ok') assert.equal(after.transactions[key],-amount,name)
+// Every result the rules allow for two requests in flight at once.
+function concurrent({name,together,either},captured,seen) {
+  assert.ok(Array.isArray(together) && together.length === 2,name+': two requests')
+  together.forEach(refund => request(refund,name))
+  const allowed = []
+  for (const order of [[0,1],[1,0]]) {
+    const world = start(), outcomes = [], calls = {}
+    for (const index of order) {
+      const refund = together[index]
+      const {outcome,call} = apply(world,captured,refund)
+      outcomes[index] = outcome
+      const [least,most] = calls[refund.key] ?? [0,0]
+      calls[refund.key] = [least+(call === 'one'),most+(call !== 'none')]
     }
-})
+    const result = {outcomes,calls,after:rows(world)}
+    if (!allowed.some(one => isDeepStrictEqual(one,result))) allowed.push(result)
+  }
+  assert.equal(either?.length,allowed.length,name+': accepted results')
+  for (const result of allowed)
+    assert.ok(either.some(one => isDeepStrictEqual(one,result)),
+      name+': the rules also allow '+JSON.stringify(result))
+  const [a,b] = together
+  seen.add(a.key === b.key ? 'same twice' : a.amount+b.amount > captured ? 'one of two' : 'both')
+}
+
+const required = ['success','repeated','key reused','over alone','over together',
+  'order_write, retry','order_write, another fits','order_write, another over',
+  'stop_after_provider, retry','stop_after_provider, retry after another',
+  'stop_after_provider, another fits','stop_after_provider, another over',
+  'one of two','both','same twice']
+const covers = ['success','over_captured','repeated','interrupted','recovery','concurrent']
+
+function check(doc) {
+  fields(doc,'captured scenarios','file')
+  assert.equal(doc.captured,100)
+  const seen = new Set()
+  for (const scenario of doc.scenarios) {
+    const {name} = scenario
+    fields(scenario,'covers name '+('together' in scenario ? 'together either' : 'steps'),name)
+    assert.ok(covers.includes(scenario.covers),name+': covers')
+    if ('together' in scenario) concurrent(scenario,doc.captured,seen)
+    else sequence(scenario,doc.captured,seen)
+  }
+  assert.equal(new Set(doc.scenarios.map(s => s.name)).size,doc.scenarios.length)
+  assert.deepEqual(required.filter(one => !seen.has(one)),[],'cases without a scenario')
+  assert.deepEqual(covers.filter(one => !doc.scenarios.some(s => s.covers === one)),[])
+}
+
+test('the expectations are complete and follow the rules',() => check(expectations))
 
 // Each of these breaks the file. The check must refuse every one.
 const named = (doc,name) => doc.scenarios.find(s => s.name === name)
@@ -85,10 +155,6 @@ const broken = {
     named(doc,'two refunds that cannot both fit').either[0].outcomes = ['over_captured','over_captured']
   }
 }
-
-const check = doc => { for (const one of checks) one(doc) }
-
-test('the expectations are complete and follow the rules',() => check(expectations))
 
 for (const [what,breaks] of Object.entries(broken)) test('the check refuses '+what,() => {
   const copy = structuredClone(expectations)

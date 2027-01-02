@@ -1,7 +1,8 @@
 # What a refund must do
 
-These expectations are written before the Cork and TypeScript versions of the
-refund slice, from [Medusa issue 18437](https://github.com/medusajs/medusa/issues/18437)
+The Cork and TypeScript versions of the refund slice must both meet these
+expectations. The first scenarios were written before either version; the
+additions made afterwards are listed below. They come from [Medusa issue 18437](https://github.com/medusajs/medusa/issues/18437)
 and the refund rules. Neither version may change them to pass. A change needs its
 own reason and applies to both.
 
@@ -22,6 +23,7 @@ The outcome is `ok`, `over_captured`, `key_reused` or `interrupted`.
 | `refunds` | Stored refund rows, amount by request key |
 | `transactions` | Stored order transaction rows, negated amount by request key |
 | `call` | Provider calls in that step. `one` is exactly one with the request's key and amount. `none` is no call. `optional` allows one, with the same key and amount |
+| `calls` | Provider calls in a `together` scenario: the least and most for each key, each with that request's key and amount |
 
 The provider moves money once for each key. `after` is the whole state after the
 step.
@@ -42,8 +44,12 @@ lists the accepted results. Outcomes are in the order of the requests.
 ## Settled choices
 
 - A key used again with another amount is refused as `key_reused`.
-- A later refund also records an unfinished earlier one, with that refund's own
-  key and amount.
+- A later accepted refund also records an unfinished earlier one whose provider
+  success was marked locally, with that refund's own key and amount. It leaves
+  one stopped before that mark open.
+- A refused request changes nothing and does not call the provider.
+- The same request again asks the provider at most once more. After a stop that
+  follows the provider, it must ask.
 
 ## Added after both versions existed
 
@@ -53,14 +59,19 @@ provider's success and the first local write. The Cork version already stored
 the refund before calling the provider. The TypeScript version did not, so money
 could move with no row and a later refund could pass the captured amount.
 
+The provider calls of the `together` scenarios were also written after both
+versions existed, from the rules above. A review found that without them one
+call and two calls for the same key could not be told apart.
+
 ## Check
 
 ```sh
 node --test evaluation/refund-slice/check.test.mjs
 ```
 
-The check reads the file for completeness and agreement. It runs no
-implementation, and it cannot show that a scenario is right.
+The check works out every step and concurrent result from the rules above and
+compares it with the file. It also requires each kind of case to have a
+scenario. It runs no implementation, and it cannot show that a rule is right.
 
 ## Not covered
 
