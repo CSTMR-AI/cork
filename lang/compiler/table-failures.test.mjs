@@ -1,5 +1,6 @@
 import test from 'node:test'
 import { runInNewContext } from 'node:vm'
+import { execFileSync } from 'node:child_process'
 import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -386,4 +387,19 @@ test('errors from another realm count and objects that imitate them do not',asyn
     fail(['write',cause])
     await assert.rejects(app.put(1,1),e => e.name === 'CrkDefect' && e.cause === cause)
   }
+})
+
+// A consumer may re-export a module beside the runtime. A new runtime name
+// would then collide with the same name in an existing program (TS2308).
+test('generated TypeScript adds no runtime name that a program could already export',{skip:!process.env.CRK_TSC},t => {
+  const p = project(t,{Data:`module Data export (DatabaseFailure, put)
+error DatabaseFailure
+owns table rows : Int
+put : Int -> Unit needs Database
+put(k) = rows.write(k, 1)
+`})
+  build(p.file('Data'))
+  writeFileSync(join(p.dir,'index.mts'),"export * from './out/Data.js'\nexport * from './out/crk_runtime.js'\n")
+  execFileSync(process.env.CRK_TSC,['--strict','--noEmit','--target','ES2022','--module','NodeNext','--lib','ES2022',
+    '--typeRoots',join(p.dir,'none'),'index.mts'],{cwd:p.dir,stdio:'inherit'})
 })
