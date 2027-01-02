@@ -1,0 +1,13 @@
+[
+  {
+    "class": "B",
+    "decision_sections": [],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "Syntax errors with a hint about Cork's spelling keep SOURCE_ERROR and their location at the parser's nesting limit. Messages, codes and locations at other depths are unchanged.",
+    "evidence": "With 2,265 nested lambdas around map(xs, x => x), check reported COMMAND_ERROR without a location on Node's default stack because building the hint used up the stack. It now reports SOURCE_ERROR at 2:11342 with the hint.",
+    "migration": "No action.",
+    "rollback": "Restore the previous compiler pin.",
+    "regression": "lang/checker/frontend.test.mjs"
+  }
+]

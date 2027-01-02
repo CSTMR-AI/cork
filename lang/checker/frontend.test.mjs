@@ -382,6 +382,37 @@ for (const depth of [900,950,1000]) {
   })
 }
 
+test('syntax hints need no stack beyond the plain error at the depth limit',()=>{
+  const cli = fileURLToPath(new URL('../cork',import.meta.url))
+  const file = fileURLToPath(new URL('example.crk',import.meta.url))
+  const source = (depth,value)=>'f : () -> Int\nf() = '+'x -> '.repeat(depth)+value
+  function issue(depth,value) {
+    const {stdout} = spawnSync(process.execPath,[cli,'check','--stdin',file,'--json'],
+      {input:source(depth,value),encoding:'utf8',env:{...process.env,NODE_OPTIONS:''}})
+    const {diagnostics} = JSON.parse(stdout)
+    assert.equal(diagnostics.length,1)
+    return diagnostics[0]
+  }
+  for (const [plain,hinted,at,message] of [
+    ['map(xs, x y)','map(xs, x => x)',10,'expected ), found =. Write x -> value, not =>.'],
+    ['if true 1','if true { 1 } else { 2 }',8,
+      'expected then, found {. Cork has no braces around code. Write f(x) = value, if c then a else b, or do … end.']
+  ]) {
+    // The limit depends on the platform, so find it with the error that has no hint.
+    let low = 1000, high = 8000
+    assert.equal(issue(low,plain).code,'SOURCE_ERROR')
+    while (high-low > 1) {
+      const middle = (low+high) >> 1
+      if (issue(middle,plain).code === 'SOURCE_ERROR') low = middle
+      else high = middle
+    }
+    const {code,line,column,span,message:found} = issue(low,hinted)
+    const start = source(low,'').length+at
+    assert.deepEqual({code,line,column,span,message:found},
+      {code:'SOURCE_ERROR',line:2,column:start-'f : () -> Int'.length,span:{start,end:start+1},message})
+  }
+})
+
 test('record braces survive the repair for a missing delimiter',()=>{
   for (const [signature,equation,missing] of [
     ['Row -> Row','f(r) { r | n: 1 }','='],

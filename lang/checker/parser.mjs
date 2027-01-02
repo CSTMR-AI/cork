@@ -58,13 +58,13 @@ function read(tokens, raw, parts) {
   }
   // Grouping can hide nested parentheses in the AST. Require a flat list
   // of parameter names before suggesting a lambda for a group or pattern.
-  function parenthesizedParams() {
-    if (peek(-1) !== ')') return false
-    if (peek(-2) === '(') return true
-    let j = -2
-    while (bindingName(peek(j)) || peek(j) === '_') {
-      if (peek(j-1) === '(') return true
-      if (peek(j-1) !== ',') break
+  function parenthesizedParams(end = i) {
+    if (tokens[end-1]?.text !== ')') return false
+    let j = end-2
+    if (tokens[j]?.text === '(') return true
+    while (bindingName(tokens[j]?.text) || tokens[j]?.text === '_') {
+      if (tokens[j-1]?.text === '(') return true
+      if (tokens[j-1]?.text !== ',') break
       j -= 2
     }
     return false
@@ -84,22 +84,33 @@ function read(tokens, raw, parts) {
       return 'Cork has no return. The last expression is the result.'
     if (steps) return bindingHint(value,true)
   }
-  function syntax(message, hint) {
-    const display = message.replaceAll('\n','a new line') + (hint ? '. '+hint : '')
-    error(at(),message,undefined,display)
-  }
-  function expected(text, hint) {
-    if (text === '->' && fatArrow()) hint = arrowHint
-    syntax(`expected ${text}, found ${peek()}`,hint)
-  }
+  // The parser can be at its depth limit here. Record the hint's inputs and
+  // throw. explained() works out the hint after the recursion unwinds.
+  let failure
   function take(text, hint) {
-    if (!eat(text)) expected(text,hint)
+    if (eat(text)) return
+    failure = {at:i,message:`expected ${text}, found ${peek()}`,hint:text === '->' ? missingArrow : hint}
+    error(at(),failure.message)
   }
+  // Keep these closures out of the recursive functions, where they would take
+  // stack space at every level.
   function takeLine(items, steps) {
-    if (!eat('\n')) expected('\n',lineHint(items.at(-1),steps))
+    take('\n',()=>lineHint(items.at(-1),steps))
   }
   function takeClose(items) {
-    if (!eat(')')) expected(')',lambdaHint(items.at(-1)))
+    take(')',()=>lambdaHint(items.at(-1)))
+  }
+  function missingArrow() {
+    if (fatArrow()) return arrowHint
+  }
+  function explained(e) {
+    // A caller may have recovered from the recorded failure and stopped elsewhere.
+    if (!failure || e.node !== tokens[failure.at] || e.message !== `${e.node.line}:${e.node.column}: ${failure.message}`) return e
+    i = failure.at
+    const {message} = failure, hint = failure.hint?.()
+    try {
+      error(at(),message,undefined,message.replaceAll('\n','a new line') + (hint ? '. '+hint : ''))
+    } catch (explanation) { return explanation }
   }
   function name(re = /^[a-zA-Z]/) {
     if (reserved.has(peek()) && !at().field && !['true','false','state'].includes(peek())) error(at(),'reserved name ' + peek())
@@ -278,10 +289,13 @@ function read(tokens, raw, parts) {
     const id = /^[A-Z]/.test(peek()) ? qualified() : name(/^[a-z_0-9"]/)
     return { ...pos, name:id, args:/^[A-Z]/.test(id) && eat('(') ? nonempty(pattern) : [] }
   }
-  function bindingEquals(arrow) {
-    // A step consumes the '=' as a binding. Keep the error on the unexpected '>'.
+  function bindingEquals(hint) {
+    const arrow = fatArrow()
     take('=')
-    if (arrow) syntax('expected a name',arrowHint)
+    if (!arrow) return
+    // A step consumes the '=' as a binding. Keep the error on the unexpected '>'.
+    failure = {at:i,message:'expected a name',hint}
+    error(at(),failure.message)
   }
   function step() {
     const pos = at()
@@ -295,7 +309,7 @@ function read(tokens, raw, parts) {
       let pat
       try { pat = pattern() } catch (e) { if (!(e instanceof SyntaxError)) throw e }
       if (pat && peek() === '=') {
-        bindingEquals(pos.text === '(' && fatArrow() && parenthesizedParams())
+        bindingEquals(()=>pos.text === '(' && parenthesizedParams(i-1) && arrowHint)
         return { ...pos, kind:'bind', pat, value:expr() }
       }
       i = start
@@ -304,14 +318,14 @@ function read(tokens, raw, parts) {
       if (peek() === '_' && peek(1) === ':') error(at(),'expected named binding')
       const id = eat('_') ? '_' : lower()
       const annotation = eat(':') ? type() : null
-      bindingEquals(!annotation && fatArrow())
+      bindingEquals(()=>!annotation && arrowHint)
       return { ...pos, kind:'bind', id, annotation, value:expr() }
     }
     return expr()
   }
   function body(end = 'end', checks = false) {
     const pos = at()
-    take('do', bracesHint())
+    take('do', bracesHint)
     // Finish separator and hint checks before recursing into each step.
     const steps = []
     while (nextLine(steps,end,true)) {
@@ -382,14 +396,14 @@ function read(tokens, raw, parts) {
     }
     if (eat('if')) {
       const test = expr()
-      take('then', bracesHint())
+      take('then', bracesHint)
       const yes = expr()
       take('else')
       return node('if', { test, branches:[yes, expr()] })
     }
     if (eat('match')) {
       const value = expr()
-      take('do', bracesHint())
+      take('do', bracesHint)
       const arms = lines(() => {
         const pat = pattern()
         take('->')
@@ -623,7 +637,7 @@ function read(tokens, raw, parts) {
       return { ...pos, kind:'sig', id, type:t, requirements, needs, fails }
     }
     const params = eat('(') ? group(pattern) : null
-    take('=', params ? bracesHint() : bindingHint(pos))
+    take('=', params ? bracesHint : ()=>bindingHint(pos))
     return { ...pos, kind:'eq', id, params, body:expr() }
   }
   const stack = []
@@ -650,7 +664,11 @@ function read(tokens, raw, parts) {
     step = trace('step',step)
     body = trace('body',body)
   }
-  const items = topLevel()
+  let items
+  try { items = topLevel() } catch (e) {
+    if (e instanceof SyntaxError) throw explained(e)
+    throw e
+  }
   if (!items.length) error(tokens[0],'expected a declaration')
   return items
 }
