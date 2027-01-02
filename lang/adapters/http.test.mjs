@@ -244,6 +244,26 @@ test('rejects answers that are not HTTP or expand past the limit',async t => {
   }
 })
 
+// fetch does not report this, so the HTTP guide lists it as a limit.
+test('a cut answer with no declared length arrives short without a failure',async t => {
+  const text = Array.from({length:400},(_,i) => i*7919).join()
+  const zipped = gzipSync(text)
+  let answer
+  const origin = await listen(t,net.createServer(socket => {
+    socket.on('error',() => {})
+    socket.once('data',() => socket.end(answer))
+  }))
+  const app = await start(t,httpClient({origins:[origin]}))
+  for (const [header,body] of [['',Buffer.from(text)],['Content-Encoding: gzip\r\n',zipped]]) {
+    answer = Buffer.concat([Buffer.from('HTTP/1.1 200 OK\r\n'+header+'Connection: close\r\n\r\n'),
+      body.subarray(0,body.length/2)])
+    const {tag,args:[response]} = await app.call(get(origin))
+    assert.equal(tag,'Ok')
+    assert.ok(response.body.length > 0 && response.body.length < text.length)
+    assert.ok(text.startsWith(response.body))
+  }
+})
+
 test('the fake can report a response that broke its framing',async t => {
   const fetch = fakeFetch(() => { throw Object.assign(new Error('secret'),{code:'UND_ERR_RES_CONTENT_LENGTH_MISMATCH'}) })
   const app = await start(t,httpClient({origins:['http://a.test'],fetch}))
