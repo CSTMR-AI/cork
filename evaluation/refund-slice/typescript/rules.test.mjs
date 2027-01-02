@@ -2,7 +2,7 @@
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { rmSync, writeFileSync } from 'node:fs'
+import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { ESLint } from 'eslint'
 const here = import.meta.dirname+'/'
 const added = new Set()
@@ -22,7 +22,8 @@ const eslint = new ESLint({cwd:here})
 async function refuses(file,sources,rule = 'refund/boundaries') {
   for (const source of sources) {
     const [{messages}] = await eslint.lintText(source+'\n',{filePath:here+file})
-    assert.ok(messages.some(message => message.ruleId === rule),file+' accepted: '+source)
+    assert.ok(messages.some(message => rule === 'restricted' ? message.ruleId?.startsWith('no-restricted') : message.ruleId === rule),
+      file+' accepted: '+source.slice(-100))
   }
 }
 const approval = "import type { ApprovedRefund } from './policy.ts'\n"+
@@ -40,17 +41,46 @@ test('a number is not an amount, and an approval is neither any object nor a mov
   typecheck(approval+early+'o.add(r)\n',/not assignable to parameter of type 'MovedRefund'/)
   typecheck(approval+"import { moved } from './policy.ts'\n"+early+'o.add(moved(r))\n',/has no exported member/)
 })
-test('only the operation confirms a refund',async () => {
+// Appends each line to the real file, so that it is the only thing wrong.
+const extended = (file,lines,rule) => refuses(file,lines.map(line => readFileSync(here+file,'utf8')+line),rule)
+
+test('only the operation confirms a refund, and only to mark its row',async () => {
+  await extended('src/refund.ts',['export default confirm','export = confirm','export const c = confirm',
+    'export { confirm as c }','export const o = { confirm }','export const c = confirm.bind(null)',
+    'export const all = [].map(confirm)','export type C = typeof confirm',
+    'export const f = (a: never): unknown => confirm(a)'])
+  await extended('src/policy.ts',['export default confirm','export const c = confirm',
+    'export { confirm as c }','export default MovedRefund','export { MovedRefund as M }',
+    'export class Other extends MovedRefund {}',
+    'export const f = (a: ApprovedRefund): MovedRefund => new MovedRefund(a.key, a.amount)'])
   const policy = "'../src/policy.ts'"
-  for (const file of ['src/ports.ts','src/memory/refunds.ts','src/memory/provider.ts'])
-    await refuses(file,["import { confirm } from "+policy,"import { confirm as c } from "+policy,
-      "import * as p from "+policy,"export * from "+policy,"export { confirm } from "+policy,
-      "export const p = (): unknown => import("+policy+")"])
-  // Nor may the operation hand it on, and no comment switches a rule off.
-  await refuses('src/refund.ts',["export { confirm } from './policy.ts'",
-    "import { confirm } from './policy.ts'\nexport { confirm }"])
-  await refuses('src/ports.ts',["// eslint-disable-next-line\nexport * from './policy.ts'"])
+  for (const file of ['src/refund.ts','src/ports.ts','src/memory/refunds.ts'])
+    await refuses(file,["import { confirm as c } from "+policy,"import { 'confirm' as c } from "+policy,
+      "import * as p from "+policy,"import p from "+policy,"import p = require("+policy+")",
+      "export * from "+policy,"export * as p from "+policy,"export { confirm } from "+policy,
+      "export { 'confirm' as c } from "+policy,"export const p = (): unknown => import("+policy+")"])
+  await refuses('src/ports.ts',["import { confirm } from "+policy,
+    "// eslint-disable-next-line\nexport * from "+policy])
 })
+
+test('a file without a boundary entry is refused',async () => {
+  add('src/zz_unlisted.ts','export const a = 1\n')
+  const [{messages}] = await eslint.lintFiles(['src/zz_unlisted.ts'])
+  assert.ok(messages.some(message => message.ruleId === 'refund/boundaries'))
+})
+
+test('lint and types refuse the ways to lie about a type',async () => {
+  await extended('src/refund.ts',['export const is = (a: unknown): a is never => true',
+    'declare const made: never','export function f(): void\nexport function f(): void {}',
+    "declare module './policy.ts' {}",'export const merge = Object.assign','export const read = JSON.parse',
+    "export const make = Object['create']",'export const r = Reflect',
+    'export const g = globalThis'],'restricted')
+  await extended('src/refund.ts',['// @ts-expect-error: reason\nexport const n: number = null'],
+    '@typescript-eslint/ban-ts-comment')
+  typecheck(approval+"export const loose = (o: OrderTransactions): "+
+    "{ add(r: Pick<ApprovedRefund, 'key' | 'amount'>): Promise<void> } => o\n",/not assignable/)
+})
+
 test('lint refuses assertions',() => refuses('src/refund.ts',["export const amount = 5 as number"],
   '@typescript-eslint/consistent-type-assertions'))
 // Each protected module and one it may not reach, however the path is written.
