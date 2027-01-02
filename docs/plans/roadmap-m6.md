@@ -1,21 +1,22 @@
 # Cork milestones after M5
 
-**Status:** approved on 2 Jan 2027 at 6:37am AEDT, with the split of M7 into M7a and M7b and the move of #36 into M6. M5 has merged and M6 is in progress.
+**Status:** approved on 2 Jan 2027 at 6:37am AEDT, with the split of M7 into M7a and M7b and the move of #36 into M6. Later that day, ownership of existing tables moved out of M7a into M7a2 under the stack rule below, with the same scope and order. M5 has merged and M6 is in progress.
 **Baseline:** `develop` at `b3f20b53a0b625cef69526055cceeb0d98a3c73b` (0.2.0-preview.3). This was the revision the plan was written against. M5 module cards (#52) have since merged in PR #54.
 
 Factory-ready means that agents and teams can build and maintain production applications in Cork reliably: store and migrate data, adopt an existing database, accept and validate external input, call external services, run background work, and review the effect of a change. After fixing the checker crashes in #48 and the initialisation cycles in #36, the first storage milestone puts Cork table ownership on PostgreSQL, including tables whose schema another tool already manages.
 
-The plan runs from M6 to M14, with M7 split into M7a and M7b. M8 runs in parallel with M6, M7a and M7b because it does not depend on the database work. Native query language support and a kysely adapter are held until a real application shows the need. **M14 marks factory-ready**, subject to its acceptance criteria.
+The plan runs from M6 to M14, with M7 split into M7a, M7a2 and M7b. M8 runs in parallel with M6 and the three M7 milestones because it does not depend on the database work. Native query language support and a kysely adapter are held until a real application shows the need. **M14 marks factory-ready**, subject to its acceptance criteria.
 
 | Milestone | Name | Compatibility | Depends on | Size |
 |---|---|---|---|---|
 | M6 | Checker scale fixes (#48) and constant init cycle (#36) | C for #48; D for separate #36 fix | M5 | M |
-| M7a | Asynchronous PostgreSQL and ownership of existing tables (#59) | C | M6 | L |
-| M7b | Owner-bound host writes (#59) and transaction defect handling (#23) | C; possible E for separate #23 fix | M7a; the #23 fix only needs M6 | M |
+| M7a | Asynchronous PostgreSQL adapters (#59) | C | M6 | L |
+| M7a2 | Ownership of existing tables (#59) | C | M7a | L |
+| M7b | Owner-bound host writes (#59) and transaction defect handling (#23) | C; E for separate #23 fix | M7a2; the #23 fix can start after M6 | M |
 | M8 (parallel) | HTTP client and web request handlers (#60, #61) | B | M5; starts alongside M6 | M |
-| M9 | Record-valued tables and text keys | C | M6, M7a, M7b | M |
-| M10 | Derived JSON decoders and native application services (#62, #66, #67) | C for derivation and native services; B for adapters | M6 | M |
-| M11 | Authentication, React and time-zone adapters (#63, #64, #65) | B | M5; integrated example uses M7a, M8 | M |
+| M9 | Record-valued tables and text keys | C | M6, M7a, M7a2, M7b | M |
+| M10 | Derived JSON decoders and native application services (#62, #66, #67) | C for derivation and native services; B for adapters | M6; integrates with M8 | M |
+| M11 | Authentication, React and time-zone adapters (#63, #64, #65) | B | M5; integrated example uses M7a2, M8 | M |
 | M12 | Impact queries and a searchable policy and type index | B | M5; indexes M6–M11 | M |
 | M13 | Typed background jobs | C | M7a, M9, M10, M12 | L |
 | M14 | Refund proof programme and production acceptance | A, with B for test harnesses | M5–M13 | L |
@@ -28,7 +29,7 @@ All bindings stay on the existing issues under [epic #68](https://github.com/CST
 
 | Issue | Binding | Delivery |
 |---|---|---|
-| [#59](https://github.com/CSTMR-AI/cork/issues/59) | Asynchronous PostgreSQL and ownership of existing tables, with both `pg` and `postgres` | M7a and M7b; close #59 after M7b |
+| [#59](https://github.com/CSTMR-AI/cork/issues/59) | Asynchronous PostgreSQL and ownership of existing tables, with both `pg` and `postgres` | M7a, M7a2 and M7b; close #59 after M7b |
 | [#60](https://github.com/CSTMR-AI/cork/issues/60) | HTTP client over built-in `fetch` | M8, parallel |
 | [#61](https://github.com/CSTMR-AI/cork/issues/61) | Web request handler on standard `Request` and `Response` | M8, parallel |
 | [#62](https://github.com/CSTMR-AI/cork/issues/62) | Structured logging with `pino` | M10 |
@@ -78,25 +79,38 @@ Every adapter below is generic, self-contained and independent of any one applic
 **Dependencies:** M5. Start after M5 merges.
 **Size:** M, in two or three PRs: one or two for #48, and one for #36.
 
-## M7a · Asynchronous PostgreSQL and ownership of existing tables
+## M7a · Asynchronous PostgreSQL adapters
 
-**Goal:** Deliver the first part of #59 by adding an asynchronous database adapter contract with implementations for both **pg** and **postgres**. A module can claim an existing PostgreSQL table migrated by another tool, such as Drizzle, and the compiler prevents other modules from writing it. This version covers ownership only and adds no query language. Use a separate asynchronous contract so the existing synchronous adapters, described in decision §58, continue to work.
+**Goal:** Deliver the first part of #59 by adding an asynchronous database adapter contract with implementations for both **pg** and **postgres**. Use a separate asynchronous contract so the existing synchronous adapters, described in decision §58, continue to work.
 
 **Done when:**
 
-1. One shared conformance suite runs against the synchronous in-memory store, an asynchronous fake, and real PostgreSQL in CI with both `pg` and `postgres`. It covers existing Int, Bool and Text values, Int keys, transactions and migrations. Cases specific to asynchronous or externally managed tables run on the fake and both drivers. No test depends on an external database.
-2. `m7-existing-table` lets a module claim an existing table created by an external migration fixture that models Drizzle. Cork checks the expected columns and types at startup. A missing column or incompatible type stops startup without changing data. An additional column that is nullable or has a default does not stop startup, so an application can move to Cork one module at a time and an older version can keep running. Cork never runs its own migrations on the claimed table and never changes its constraints, triggers or role grants.
-3. A write from another Cork module, or through a read-only view, fails to compile. Two modules claiming the same database table fail at startup.
-4. `m7a-async-transactions` shows read-your-writes, atomic commit across several tables of one owner, and full rollback on typed failure, cancellation and defect. A failure handled inside the transaction can still allow a commit. Cancellation while acquiring a connection, during a read or write, and before commit releases every connection, and CI checks that both drivers' pools return to their idle state.
-5. Two independent application processes run conflicting transactions. One commits; the other receives a typed conflict and leaves no partial writes. Unique-constraint violations, conflicts and unavailable connections are distinct typed failures on both drivers. Existing synchronous adapters keep their current failure behaviour.
-6. If the connection is lost during commit and the outcome is unknown, the adapter reports that distinct outcome and does not retry automatically. Each transaction uses one dedicated connection. All values are sent as query parameters.
-7. For Cork-managed tables, when two processes apply the same migration concurrently, each migration version runs once, and an interrupted migration leaves neither partial rows nor a new version. A database version newer than the program remains an error.
-8. The example moves one module of an existing application onto an externally migrated PostgreSQL table while older host code continues to use the same database, then rolls that module back to the older code. Documentation states that Cork checks ownership in Cork source and that trusted host code with a raw adapter can still write to the wrong table.
+1. One shared conformance suite runs against the synchronous in-memory store, an asynchronous fake, and real PostgreSQL in CI with both `pg` and `postgres`. It covers existing Int, Bool and Text values, Int keys, transactions and migrations. Cases specific to asynchronous adapters run on the fake and both drivers. No test depends on a hosted or shared database.
+2. `m7a-async-transactions` shows read-your-writes, atomic commit across several tables of one owner, and full rollback on typed failure, cancellation and defect. A failure handled inside the transaction can still allow a commit. Cancellation while acquiring a connection, during a read or write, and before commit releases every connection, and CI checks that both drivers' pools return to their idle state.
+3. Two independent application processes run conflicting transactions. One commits; the other receives a typed conflict and leaves no partial writes. Unique-constraint violations, conflicts and unavailable connections are distinct typed failures on both drivers. Existing synchronous adapters keep their current failure behaviour.
+4. If the connection is lost during commit and the outcome is unknown, the adapter reports that distinct outcome and does not retry automatically. Each transaction uses one dedicated connection. All values are sent as query parameters.
+5. For Cork-managed tables, when two processes apply the same migration concurrently, each migration version runs once, and an interrupted migration leaves neither partial rows nor a new version. A database version newer than the program remains an error.
 
 **Compatibility:** C. Existing synchronous adapters and table programs are unchanged.
 **Dependencies:** M6.
-**Size:** L, in three PRs: asynchronous contract, shared tests and one driver; second driver; existing-table ownership and example.
-**Out of scope:** a query language, owner-bound multi-column host writes (M7b), native record tables and text keys (M9), transactions spanning owners, and automatic conversion of existing schemas.
+**Size:** L: the asynchronous contract, shared tests and one driver, then the second driver. Review size limits divide these into smaller PRs.
+**Out of scope:** existing tables (M7a2), a query language, owner-bound multi-column host writes (M7b), native record tables and text keys (M9), and transactions spanning owners.
+
+## M7a2 · Ownership of existing PostgreSQL tables
+
+**Goal:** A module can claim an existing PostgreSQL table migrated by another tool, such as Drizzle, and the compiler prevents other modules from writing it. This covers ownership only and adds no query language. The syntax is `claims table orders : Int at "public.orders" key "id" value "total"`.
+
+**Done when:**
+
+1. `m7-existing-table` lets a module claim an existing table created by an external migration fixture that models Drizzle. Cork checks the expected columns and types at startup. A missing column, an incompatible type, a nullable value column or active row security stops startup without changing data. An additional column that is nullable or has a default does not stop startup, so an application can move to Cork one module at a time and an older version can keep running. Cork never runs its own migrations on the claimed table and never changes its constraints, triggers or role grants.
+2. A write from another Cork module, or through a read-only view, fails to compile. Two modules claiming the same database table fail to compile within one build, and also fail at startup.
+3. The shared cases run on the asynchronous fake and on real PostgreSQL with both `pg` and `postgres`.
+4. The example moves one module of an existing application onto an externally migrated PostgreSQL table while older host code continues to use the same database, then rolls that module back to the older code. Documentation states that Cork checks ownership in Cork source and that trusted host code with a raw adapter can still write to the wrong table.
+
+**Compatibility:** C. Programs without claims are unchanged.
+**Dependencies:** M7a.
+**Size:** L, in four PRs: the language declaration; the fake and shared cases; the PostgreSQL check and column access; the example.
+**Out of scope:** automatic conversion of existing schemas, and everything out of scope for M7a.
 
 ## M7b · Owner-bound host writes and transaction defect handling
 
@@ -107,17 +121,17 @@ Every adapter below is generic, self-contained and independent of any one applic
 1. `m7b-owner-host-writes`: the owning module can bind named host operations to its claimed tables, and those operations can read and write multi-column rows with text or UUID keys. Host operations use parameterised values.
 2. Only the owner receives the binding. A consumer importing the owner can call its exported functions but cannot invoke the host binding directly, and a write from another module fails to compile.
 3. A host operation called inside a transaction must be declared for that transaction and use its database connection; any other host operation is rejected inside the transaction. Rows written through host operations commit or roll back with the rest of that transaction.
-4. Extend the M7a shared suite with these cases and run them on the asynchronous fake and on real PostgreSQL with both `pg` and `postgres`. Unique violations and write conflicts remain typed failures.
-5. The example extends M7a by writing and reading a multi-column row of an externally migrated table under a UUID key, without adding a query language.
-6. **#23, separate PR:** reproduce the inline transaction defect case. Fix defect handling so the original defect is preserved and siblings are cancelled before they can write. Add the reproducer as a regression conformance case for the synchronous store and for the asynchronous fake and both PostgreSQL drivers. If this changes the observable behaviour of existing programs, record it as class E and obtain Daniel's approval with migration and rollback notes before merging. The host-write PR can merge independently. M7b is complete only when both parts have merged; if approval is pending, #23 must still close before M14.
+4. Extend the M7a and M7a2 shared suite with these cases and run them on the asynchronous fake and on real PostgreSQL with both `pg` and `postgres`. Unique violations and write conflicts remain typed failures.
+5. The example extends M7a2 by writing and reading a multi-column row of an externally migrated table under a UUID key, without adding a query language.
+6. **#23, separate PR:** reproduce the inline transaction defect case. Fix defect handling so the original defect is preserved and siblings are cancelled before they can write. Add the reproducer as a regression conformance case for the synchronous store and for the asynchronous fake and both PostgreSQL drivers. The fix changes the observable behaviour of existing programs, so record it as class E and obtain Daniel's approval with migration, verification, isolation and rollback notes before merging. The host-write PR can merge independently. M7b is complete only when both parts have merged; if approval is pending, #23 must still close before M14.
 
-**Compatibility:** C for owner-bound host operations. The separate #23 fix is possibly **E**.
-**Dependencies:** M7a. The #23 fix can be written independently after M6.
+**Compatibility:** C for owner-bound host operations. The separate #23 fix is **E**.
+**Dependencies:** M7a2. The #23 fix can be written independently after M6, and its acceptance on both PostgreSQL drivers needs M7a.
 **Size:** M, in two PRs: owner-bound host operations, and #23.
 
 ## M8 · HTTP client and web request handlers (parallel)
 
-**Goal:** Deliver #60 and #61 alongside M6, M7a and M7b, so applications can call HTTP services and receive web requests without waiting for the database work. Use Node's built-in `fetch` and build request handling on standard web `Request` and `Response`. Decode request data with the existing JSON facilities; M10 can later replace manual decoders with derived ones.
+**Goal:** Deliver #60 and #61 alongside M6, M7a, M7a2 and M7b, so applications can call HTTP services and receive web requests without waiting for the database work. Use Node's built-in `fetch` and build request handling on standard web `Request` and `Response`. Decode request data with the existing JSON facilities; M10 can later replace manual decoders with derived ones.
 
 **Done when:**
 
@@ -136,7 +150,7 @@ Every adapter below is generic, self-contained and independent of any one applic
 
 ## M9 · Record-valued tables and text keys
 
-**Goal:** Let a Cork-owned table store a whole transparent record and use either Int or Text keys, in memory and on both PostgreSQL drivers. Nested records, lists, sums and M4 Money values should round-trip without loss. Allow an owner of an existing table to map its columns to a Cork record (#35 item 1).
+**Goal:** Let a Cork-owned table store a whole transparent record and use either Int or Text keys, in memory and on both PostgreSQL drivers. Nested records, lists, sums and M4 Money values, stored through a transparent projection, should round-trip without loss. Allow an owner of an existing table to map its columns to a Cork record (#35 item 1).
 
 **Done when:**
 
@@ -144,13 +158,13 @@ Every adapter below is generic, self-contained and independent of any one applic
 2. `m9-text-keys` covers empty keys, Unicode keys that differ by normalisation, quotes and SQL-like text. Int key `1` and Text key `"1"` are distinct. Using the wrong key type is a type error. A PostgreSQL UUID key can be read and written as validated text.
 3. Negative cases reject functions, unconstrained polymorphic data and opaque values as stored data or keys. A module may store a transparent projection and reconstruct its own opaque value through its constructor. Direct writes from a parent, sibling or child, and writes through a view, still fail with the existing ownership diagnostic.
 4. `m9-record-migration` commits rows and migration versions together and rolls both back on failure. Corrupt stored rows produce a diagnostic naming the table rather than a missing value. `cork arch diff` and `cork card` report changes to key and value types.
-5. An existing table claimed in M7a accepts native Cork reads and writes when its owner maps columns to a record and names its primary key. Cork still does not migrate that table.
+5. An existing table claimed in M7a2 accepts native Cork reads and writes when its owner maps columns to a record and names its primary key. Cork still does not migrate that table.
 6. Existing Int, Bool and Text tables keep their default Int keys and work unchanged with existing synchronous adapters. The new encodings are a versioned extension of the adapter contract; an old adapter given a new table fails at startup with a clear diagnostic.
-7. Extend the M7a and M7b shared suite with these cases and run it on the in-memory store, the asynchronous fake, and real PostgreSQL with both drivers.
+7. Extend the M7a, M7a2 and M7b shared suite with these cases and run it on the in-memory store, the asynchronous fake, and real PostgreSQL with both drivers.
 8. The example converts the M3 to-do app's separate title and completion tables into one record table keyed by text, restarts against PostgreSQL and reads back the same data.
 
 **Compatibility:** C. Existing declarations are unchanged.
-**Dependencies:** M6, M7a and M7b.
+**Dependencies:** M6, M7a, M7a2 and M7b.
 **Size:** M, in two or three PRs.
 
 ## M10 · Derived JSON decoders and native application services
@@ -187,7 +201,7 @@ Every adapter below is generic, self-contained and independent of any one applic
 4. An integration example starts a server using the M8 request handler with PostgreSQL, verifies a token, stores a record and displays it in the React sample. CI runs it once with real local servers and database, and runs every adapter's contract tests with its fake.
 
 **Compatibility:** B.
-**Dependencies:** M5 for the individual adapters; M7a and M8 for the integrated example only.
+**Dependencies:** M5 for the individual adapters; M7a2 and M8 for the integrated example only.
 **Size:** M, in three PRs at most.
 
 ## M12 · Impact queries and a searchable policy and type index
@@ -199,7 +213,7 @@ Every adapter below is generic, self-contained and independent of any one applic
 1. `m12-impact` takes a declaration or a change against a Git revision and reports, as text and deterministic JSON, direct and transitive callers, affected table owners and views, service capabilities, laws, tests and contracts. Each affected item includes one path explaining why it is affected. Deleted declarations are reported from the base revision.
 2. A fixture contains direct calls, interface dispatch, callbacks, providers, imported views and nested modules. Tests verify that every affected declaration is reported. Uncertain edges, such as foreign calls or unresolved dynamic dispatch, are marked conservative. Comment-only changes report no execution impact.
 3. `m12-index` searches the project's public types, services, tables and policies by name, type, module and service. Policies are the owner's exported operations together with the opaque types they construct, their export bounds, contracts and laws; authored documentation can tag additional declarations as policies. The index does not claim that a policy itself is correct.
-4. Results separate checked facts, verification results and commentary, as M5 cards do. Private declarations and opaque representations are omitted, and the output says what was omitted. A stale saved index, detected by source revision or content hash, produces a diagnostic or is rebuilt; it never returns stale results as current.
+4. Results separate checked facts, declared checks and commentary, as M5 cards do, and report a verification result only when the check has run. Private declarations and opaque representations are omitted, and the output says what was omitted. A stale saved index, detected by source revision or content hash, produces a diagnostic or is rebuilt; it never returns stale results as current.
 5. The CLI and the read-only MCP server return equivalent results, with byte limits and explicit truncation. Neither writes files nor loads foreign code.
 6. An example changes a refund limit policy and uses `cork impact` to list the callers and tests to rerun. CI compares that list with a fresh full verification. If #49 is still open after M5, close it here after its two diagnostic cases pass.
 
@@ -214,7 +228,7 @@ Every adapter below is generic, self-contained and independent of any one applic
 **Done when:**
 
 1. `m13-job-types` declares a job with a transparent payload type, handler, version and retry policy. Enqueueing the wrong payload fails to compile. The handler's `needs` and `fails` are visible to callers of the worker registration and obey export bounds. Only the module that owns a job can declare its handler.
-2. `m13-job-outbox` lets the owning module enqueue its own job in the same transaction as writes to its tables, including an existing table claimed in M7a. The transaction declares the job queue as well as its tables. Committing stores both; rolling back stores neither. This does not permit transactions across different owners.
+2. `m13-job-outbox` lets the owning module enqueue its own job in the same transaction as writes to its tables, including an existing table claimed in M7a2. The transaction declares the job queue as well as its tables. Committing stores both; rolling back stores neither. This does not permit transactions across different owners.
 3. Two workers claiming jobs never both hold a valid lease for the same job. A worker that stops or loses its lease can be replaced after expiry, and a stale worker cannot mark the replacement's job complete. CI kills a worker after the external side effect and before acknowledgement, then shows that the retry receives the same idempotency key.
 4. Delayed jobs use `Clock`. Retries are bounded, use a declared backoff, and move exhausted jobs or undecodable payloads to a failed state that can be inspected and requeued by the owner. Cancellation and defects follow SPEC §7. Shutdown stops claiming jobs and waits for active jobs or cancels them within a declared bound.
 5. A worker refuses or leaves queued any job with an unknown payload version; it never drops such a job silently.
@@ -239,7 +253,7 @@ Every adapter below is generic, self-contained and independent of any one applic
 5. Freeze an editing trial before running it: tasks, models, budgets, sample size and thresholds. Use at least two model families, fresh sessions and matched budgets, with agents given only the published docs and tools. Compare correct completion, retries, boundary violations and escaped defects. The proposed acceptance threshold is at least 8 of 10 independently scored Cork tasks completed correctly, with no accepted Cork change that bypasses table ownership, module visibility or capability bounds. Report TypeScript results alongside; marking Cork factory-ready does not depend on beating TypeScript.
 6. Extend the slice into a reference application with the standard web request handler, jose authentication, PostgreSQL, derived decoders, structured logs and a background job for recording or notifying completed refunds. CI installs Cork from a built archive into a clean project, applies migrations, runs the end-to-end tests against real local services, restarts the application and verifies persisted data. A separate test checks shutdown and rollback of the application version against the documented schema.
 7. Verify that #36 (M6) and #23 (M7b) are closed and that their regression cases remain active. No open bug that causes data loss, a boundary bypass, a compiler crash on supported code, or a mismatch that prevents the reference application from running remains unresolved.
-8. Commit the harness, raw results and a report stating scope, maintenance cost and limitations. Normal CI runs the reduced upstream fixtures and both implementations offline; the editing trial is run once before acceptance and its records are stored.
+8. Commit the harness, sanitised results that can be published, and a report stating scope, maintenance cost and limitations. Normal CI runs the reduced upstream fixtures and both implementations offline; the editing trial is run once before acceptance and its records are stored. Field bundles and private session records stay out of version control.
 
 **Compatibility:** A for the study and report; B for test harnesses.
 **Dependencies:** M5–M13. The upstream reproduction can start immediately after M5.
@@ -264,7 +278,7 @@ This is a technical readiness claim for the application patterns tested. It does
 | Input | Where it goes |
 |---|---|
 | #48 checker crashes and proof expansion | M6 |
-| #23 inline transaction defects | M7b, separate PR |
+| #23 inline transaction defects | M7b, separate class E PR |
 | #36 constant initialisation cycles | M6, separate class D PR |
 | #49 capability diagnostic precision | M5; M12 only if still open |
 | #35 item 2, asynchronous database adapters | M7a, tracked with #59 |

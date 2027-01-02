@@ -5,7 +5,7 @@
     "rejects_previously_accepted_programs": false,
     "changes_runtime_behaviour_of_accepted_programs": false,
     "impact": "Publish the approved plan for milestones M6 to M14. It describes proposed work and adds no command, library or language feature.",
-    "evidence": "The public roadmap ends at M5 and the later milestones are tracked only in separate issues. The plan states the order, acceptance criteria and expected compatibility class of each one.",
+    "evidence": "The public roadmap numbers milestones only up to M5, and later work is described without numbers or tracked in separate issues. The plan states the order, acceptance criteria and expected compatibility class of each one.",
     "migration": "No change for applications. Keep existing source and pins.",
     "rollback": "Remove docs/plans/roadmap-m6.md. Applications need no changes.",
     "regression": "npm run test:docs and scripts/stability/check.mjs"
