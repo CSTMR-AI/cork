@@ -102,11 +102,12 @@ Progress is measured only by waves and WPs. A WP counts to the degree that the b
 
 ### 3. Builder rules
 
-- Keep 2–3 packets going in separate worktrees, and never wait on CI or review.
+- Keep at most 2 waiting PRs (pushed work packets with CI or review pending) per builder pane, in separate worktrees, and never wait on CI or review. Anything beyond 2 stays local until one merges or closes.
+- Before opening a PR, run a DeepSeek (\`codex-deepseek\`) self-check of the diff and fix what it finds (this is not a gate). Fix rounds and red-CI fixes go to DeepSeek (\`codex-deepseek\`) instead of Sonnet.
 - Write "Done when" and the acceptance assertions before coding.
 - Keep PRs to about 400 changed lines or fewer.
 - Allow at most 2 BLOCKING fix rounds per PR. On the second BLOCKING fix round, write down the assumption the failed fixes share and test it before a third attempt, which goes in a split or escalated PR.
-- Seat reviews start on push, in parallel with CI. Findings are marked BLOCKING or MINOR, and only BLOCKING findings fail a review or count as a round.
+- Reviews start on push, in parallel with CI. Findings are marked BLOCKING or MINOR, and only BLOCKING findings fail a review or count as a round.
 
 ### 4. Supervisor kernel
 
@@ -133,4 +134,4 @@ An outside check verifies this and raises an alarm on any breach of these invari
 
 ### 5. Reviews
 
-The builder model never holds a review seat. Reviews use two independent review seats from different model families than the builder. Every seat reviews the full PR diff.
+Reviews use one hostile Opus 5.6 (`claude-opus-5-6`) read-only review of the full PR diff on the exact head, with no leave-out list or other exclusions. When Opus 5.6 cannot run because of a Claude usage limit, `codex-deepseek` (direct API) runs the single review with the same hostile prompt over the full diff; a DeepSeek verdict counts only when the Opus attempt failed with a usage-limit error, and the reviewer that ran is logged. When a PR head changes only by a rebase and the normalized `git diff base...head` patch-id is identical to the reviewed head, the existing Opus PASS carries over without a new review; any content change requires a fresh review.

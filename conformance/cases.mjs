@@ -91,6 +91,52 @@ function signInCase(id, description, code, message, body) {
   }
 }
 
+// The reproducer from #23, unchanged. Its host script reports what it saw.
+const defectProgram = `module App export (save)
+  owns table rows
+  transaction update(rows)
+  save : () -> Unit needs Database, Clock
+  save() = race do
+    ensure do
+      transaction update do rows.write(1, 7) end
+    cleanup status do
+      Clock.wait(milliseconds(1))
+      rows.write(3, 9)
+    end
+    rows.write(2, 8)
+  end
+end
+`
+
+const defectHost = `import {start} from './out/App.js'
+import {database,simulatedStore,real_clock} from './out/crk_runtime.js'
+
+const store = simulatedStore()
+const adapter = {
+  ...store,
+  begin(keys) {
+    return {...store.begin(keys), commit() { throw null }}
+  },
+  write(key,id,value) {
+    if (id === 3n) throw Error('cleanup')
+    store.write(key,id,value)
+  }
+}
+
+const app = await start({
+  Database:database(adapter),
+  Clock:real_clock
+})
+
+let seen = 'no defect'
+try { await app.save() }
+catch (e) { seen = e.name+' '+(e.cause?.message ?? e.cause) }
+const rows = [1n,2n].map(id => String(store.read('App.rows',id))).join(' ')
+await app.stop()
+console.log(JSON.stringify({status:0,ok:true,command:'run',diagnostics:[
+  {code:'DEFECT',message:seen},{code:'ROWS',message:rows}]}))
+`
+
 export const cases = [
   {
     id: 'flat-import-cycle',
@@ -559,4 +605,18 @@ end
   signInCase('m11-identity-error-payload', 'An error payload cannot carry a verified identity.', 'SOURCE_ERROR',
     'error payload requires transparent data with Eq', `error Leaked(SignIn.Identity)
 `),
+  {
+    id: 'm7b-inline-transaction-defect',
+    milestone: 'M7b',
+    description: 'A commit defect inside ensure is reported and the racing sibling writes nothing.',
+    expected: {
+      exitCode: 0, ok: true, diagnosticCodes: ['DEFECT', 'ROWS'], command: 'run', stderr: '',
+      diagnosticMessages: ['CrkDefect null', 'undefined undefined'],
+    },
+    execute(ctx) {
+      ctx.writeFiles({ 'App.crk': defectProgram, 'host.mjs': defectHost })
+      requireSuccess(ctx.runCork(['build', 'App.crk']), 'build')
+      return ctx.runNode('host.mjs')
+    },
+  },
 ]

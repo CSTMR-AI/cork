@@ -871,6 +871,45 @@ The adapter over `jose` requires an allowlist of public-key algorithms. Shared
 secrets are refused, so a public key can never serve as one. It reports the
 issuer, audience and expiry only after the signature has verified.
 
+## 78. Put structured logging in a standard module
+
+`Log` is `service Log` in `Logging`, not a prelude name. §3.2 never reserved
+it, so an implicit `Log` could change the meaning of existing programs. One
+`write` operation with a level value keeps host and test contracts small.
+`Field` has a constructor for each plain type, so an opaque value cannot be
+logged and redaction needs no type information at run time. The compiler
+records the calling module, because a value that a program passes itself could
+name any module. The runtime replaces `Sensitive` values before the host sink.
+A Cork provider is part of the program and receives them.
+
+A program can declare its own `Logging.Log`, so the runtime marks the service
+it implements and the host providers satisfy that one alone. That mark is
+internal. No key or message that a person reads or writes has it, and the public
+names work wherever the service can arrive, also through a provider that the
+application was built without. An entry becomes
+one line of text. Escaping the characters that JSON escapes is not enough,
+since a reader can break a line at others. Escape every control and separator
+character in the finished line. See §5.
+
+## 84. Record a defect before its cleanup runs (class E)
+
+A transaction and `ensure` share their caller's frame, so the scheduler learned
+of a failed commit only after cleanup finished. A cleanup that waited let a
+racing sibling write, and one that threw replaced the original error. `ensure`
+now reports a defect first, which cancels siblings before cleanup starts.
+Typed failures and cancellation are unchanged.
+
+A transaction reports a defect before it rolls back, so a rollback that also
+throws no longer replaces the exception from a commit or an operation.
+
+A host can throw a value that cannot even be inspected. The runtime treats it
+as a defect and keeps unwinding, so rollback and cleanup still run.
+
+This does not cover a sibling that runs while an asynchronous commit is still
+awaited, because no defect exists yet. The
+[inline transaction defect decision](../scripts/stability/decisions/inline-transaction-defects.json)
+records the approval.
+
 ## 86. Refuse providers for built-in services (class D)
 
 Calls to `Clock` and `Console` always reach the host, or the simulation of a
@@ -886,3 +925,30 @@ that wants a replaceable clock or output declares its own service.
 
 The [built-in provider decision](../scripts/stability/decisions/builtin-providers.json)
 covers the rejection of previously accepted programs.
+
+## 87. Record what a check decided, for impact queries
+
+A list of dependencies made from syntax alone misses what the checker and the
+verifier decide elsewhere: the dictionaries of a closed `given` that nothing
+calls, a parent implementation, the table and earlier version of a migration,
+the service in an export bound, the `Show` that the checker requires for the
+result of `main`, and what `verify` picks for a law. So a check can record these
+for impact queries to read. It does so only when asked for the records. Builds,
+editors and project commands ask for a graph and pay nothing for them.
+
+What a written implementation's requirement leads to in a law is marked as one
+that may matter, since the implementation may never use it. Past the collection
+limit, only implementations for the types a value can contain are listed.
+
+The record describes the program as checked. It has one limit. An edit can
+create a match that did not exist, and nothing in the accepted program refers to
+it. A second record type can come to fit a literal, a new or renamed
+declaration can shadow or collide with another, and a second table can leave a
+view unable to choose one.
+
+Three things are left out by design. The `Eq` and `Json` laws that `cork verify`
+generates for data types are not declarations, so nothing lists them. Errors
+that come from adding a declaration, such as a clash of generated export names
+or of host bindings, have no existing dependency to report. A built-in
+declaration, such as the service `Clock` or `Console`, cannot be edited, so no
+record names one.

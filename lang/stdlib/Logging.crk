@@ -1,0 +1,28 @@
+module Logging export (Log, Level(..), Field(..))
+
+# Structured logs. The host writes them. Cork adds the name of the module that
+# wrote each entry and replaces every Sensitive value before the host sees it.
+type Level do
+  Debug
+  Info
+  Warning
+  Error
+end
+
+# Only plain values have a constructor, so an opaque value cannot be logged.
+type Field do
+  TextField(Text, Text)
+  IntField(Text, Int)
+  BoolField(Text, Bool)
+  DecimalField(Text, Decimal)
+  Sensitive(Text, Text)
+end
+
+service Log do
+  write : (Level, Text, List(Field)) -> Unit
+end
+
+test "a test reads what was logged" do
+  Log.write(Info, "ready", [Sensitive("token", "abc")])
+  expect length(snapshot(Log)) == 1
+end
