@@ -1,0 +1,13 @@
+[
+  {
+    "class": "A",
+    "decision_sections": [],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "Adds the TypeScript implementation of the refund study. Nothing in the published package changes.",
+    "evidence": "evaluation/refund-slice/typescript type checks, passes lint, and its rule probes are refused.",
+    "migration": "None.",
+    "rollback": "Remove evaluation/refund-slice/typescript.",
+    "regression": "evaluation/refund-slice/typescript/rules.test.mjs"
+  }
+]
