@@ -107,7 +107,10 @@ function* operation(fn, args, options) {
   const ready = [], timers = new Set()
   const clock = () => real ? performance.now() : now
   let active = 0, foreignWaits = 0
-  const env = { host:options.host, applicative:options.applicative,report:options.report, dictionary:options.dictionary, typeArguments:options.typeArguments, pending:() => BigInt(active-1), now:() => BigInt(real ? Date.now() : now), print, providers:options.providers ?? new Map() }
+  // One stream per check, shared by its tasks in the order they run (§7.2).
+  const report = options.report
+  const random = options.random ?? (real ? secureBytes : report ? (report.random ??= seededBytes(report.seed)) : seededBytes(1))
+  const env = { random, host:options.host, applicative:options.applicative,report:options.report, dictionary:options.dictionary, typeArguments:options.typeArguments, pending:() => BigInt(active-1), now:() => BigInt(real ? Date.now() : now), print, providers:options.providers ?? new Map() }
   env.database = {adapter:env.providers.get(databaseKey)}
   const enqueue = (task, value, error) => {
     task.wait = null

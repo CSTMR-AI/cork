@@ -745,3 +745,15 @@ Use `Clock.timeout` for time limits. A second setting would give two answers
 to the same question and would not follow simulated time. Map an exception
 or invalid data from the callback to a fixed reason, since a host message
 can quote a URL or a credential.
+
+## 76. Make randomness a built-in service
+
+A function that draws a value says `needs Random`, so signatures and export
+bounds show it (§3.2 already names the service). It sits in the prelude like
+`Clock`, so no import is needed and a program's own `Random` service or
+`InvalidRange` error takes precedence. The host generator is cryptographic.
+Checks draw from their seed, which makes failures replayable. One stream per
+check is the simplest rule under the deterministic scheduler, although a new
+draw in one task changes what later draws return. `seeded_random` gives
+JavaScript tests the same property and is predictable by design. See §5.
+

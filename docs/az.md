@@ -345,6 +345,9 @@ Generated from the library reference, command help, parser, lexer and diagnostic
 ## R
 
 - [`race`](syntax.md#reserved-words) · Reserved word
+- [`Prelude.Random.int`](../lang/examples/reference/PreludeExamples.crk#L475) · Draw an integer between two bounds, both included. Reversed bounds fail with InvalidRange.
+- [`Prelude.Random.short_id`](../lang/examples/reference/PreludeExamples.crk#L486) · Draw a short identifier of 16 lower-case letters and digits.
+- [`Prelude.Random.uuid`](../lang/examples/reference/PreludeExamples.crk#L481) · Draw a version 4 UUID. Tests get a sequence fixed by their seed.
 - [`List.range`](../lang/examples/reference/ListExamples.crk#L5) · Generate ascending integers from the start up to the exclusive end.
 - [`Money.rate`](../lang/examples/reference/MoneyExamples.crk#L49) · Reject an exchange rate with a zero denominator.
 - [`READ_ONLY_VIEW`](diagnostics.md#read_only_view) · Diagnostic. A published view permits reads only.

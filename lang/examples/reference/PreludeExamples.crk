@@ -470,3 +470,19 @@ end
 test "Prelude.Clock.now" do
   expect Clock.now() == 0
 end
+
+# Draw an integer between two bounds, both included. Reversed bounds fail with InvalidRange.
+test "Prelude.Random.int" do
+  expect Random.int(3, 3) == 3
+  expect Random.int(6, 1) fails InvalidRange(6, 1)
+end
+
+# Draw a version 4 UUID. Tests get a sequence fixed by their seed.
+test "Prelude.Random.uuid" do
+  expect text_length(Random.uuid()) == 36
+end
+
+# Draw a short identifier of 16 lower-case letters and digits.
+test "Prelude.Random.short_id" do
+  expect text_length(Random.short_id()) == 16
+end

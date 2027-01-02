@@ -142,8 +142,7 @@ function checkFile(source,tree,library,runnable = false,graph) {
   const providers = new Map()
   services.add('Js')
   if (graph?.hasTables || graph?.bounds.size) services.add('Database')
-  if (graph?.bounds.size) services.add('Random')
-  const simulated = id => ['Console','Clock'].includes(id) || (graph?.hasTables && id === 'Database')
+  const simulated = id => ['Console','Clock','Random'].includes(id) || (graph?.hasTables && id === 'Database')
   const serviceDefs = new Map()
   function define(id, t, sig = {}) {
     if (globals.has(id)) error(sig, 'duplicate declaration ' + id)

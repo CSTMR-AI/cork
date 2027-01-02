@@ -42,13 +42,13 @@ const shortId = /^[0-9a-hjkmnp-tv-z]{16}$/
 
 test('a function that uses Random must say so',t => {
   const source = 'f : () -> Text\nf() = Random.uuid()\n'
-  assert.throws(() => check(source,write(t,source)),{code:'MISSING_EFFECT'})
+  assert.throws(() => check(source,write(t,source)),/f omits needs Random/)
 })
 
 test('an export bound can exclude Random',t => {
   const source = app.replace('export (roll, id, code)','export (roll, id needs (), code)')
   const {filename} = write(t,source)
-  assert.throws(() => check(source,{filename}),{code:'CAPABILITY_EXCEEDED'})
+  assert.throws(() => check(source,{filename}),/Export id requires Random/)
 })
 
 test('a program with its own Random service or InvalidRange error keeps its meaning',t => {
@@ -82,10 +82,17 @@ test('an empty range is a typed failure that names its bounds',async t => {
   assert.deepEqual(await application.roll(6n,1n),{tag:'Err',args:[{tag:'InvalidRange',args:[6n,1n]}]})
 })
 
-test('a Cork provider can replace the host generator',async t => {
-  const source = app+'provider fixed : Random do\n  int(low, _) = low\n  uuid() = "u"\n  short_id() = "s"\nend\ntest "fixed" with Random = fixed do\n  expect id() == "u"\n  expect roll(4, 9) == 4\nend\n'
-  const report = await verify(write(t,source).filename)
-  assert.equal(report.ok,true,JSON.stringify(report.checks))
+test('a seeded provider repeats its sequence in a host test',async t => {
+  const take = async seed => {
+    const application = await start(t,app,(_,runtime) => ({Random:runtime.seeded_random(seed)}))
+    const values = []
+    for (let i=0;i<3;i++) values.push((await application.id()).args[0],(await application.code()).args[0],(await application.roll(1n,1000000n)).args[0])
+    return values
+  }
+  const first = await take(4)
+  assert.deepEqual(await take(4),first)
+  assert.notDeepEqual(await take(5),first)
+  assert.equal(new Set(first).size,9)
 })
 
 const draws = `module App export (draws, together)
@@ -98,22 +105,26 @@ one() = do
 end
 together : () -> List(Text) needs Random, Clock
 together() = concurrent([1, 2, 3], _ -> one())
-test "show" do
-  Console.print(show(draws()))
-  Console.print(show(together()))
-  expect snapshot(Console) == []
+test "one task" do
+  expect draws() == []
+end
+test "several tasks" do
+  expect together() == []
 end
 `
 
 test('seeded runs and replay give the same sequence, including across tasks',async t => {
   const {filename} = write(t,draws)
-  const run = async options => (await verify(filename,options)).checks.find(c => c.name.endsWith('show'))
+  const run = async options => (await verify(filename,options)).checks.filter(c => c.origin === 'example')
+  const drawn = checks => checks.map(c => c.comparison.left)
   const first = await run({seed:7}), again = await run({seed:7}), other = await run({seed:8})
-  assert.equal(first.status,'Failed')
-  assert.deepEqual(first.console,again.console)
-  assert.notDeepEqual(first.console,other.console)
-  assert.deepEqual((await run({replay:first.replay})).console,first.console)
-  assert.equal(new Set(first.console.join('').match(/[0-9a-z-]{16,}/g)).size,6)
+  assert.deepEqual(first.map(c => c.status),['Failed','Failed'])
+  assert.deepEqual(drawn(first),drawn(again))
+  assert.notDeepEqual(drawn(first),drawn(other))
+  for (const check of first) {
+    assert.equal((await run({replay:check.replay}))[0].comparison.left,check.comparison.left)
+    assert.equal(new Set(check.comparison.left.match(/[0-9a-z-]{16,}/g)).size,3)
+  }
 })
 
 test('cork run supplies Random',async t => {

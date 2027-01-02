@@ -198,13 +198,14 @@ function emitModule(m,tree,items,imports,options,graph,mapping) {
   }
   const allTypes = data.flatMap(d => d.fields?.map(f => f.value) || d.constructors?.flatMap(c => c.args) || d.args)
   function uses(t,id) { return t.name === id || t.args.some(a => uses(a,id)) }
-  for (const id of ['BadData','JsError','Timeout','Exit']) {
+  for (const id of ['BadData','JsError','InvalidRange','Timeout','Exit']) {
     if (data.some(d => d.id === id) || !(allTypes.some(t => uses(t,id)) ||
       sigs.some(d => uses(d.type,id) || d.fails.includes(id)) ||
       [...adapters,...hosts].some(a=>a.methods.some(m=>[...m.params,m.result].some(t=>uses(t,id)))))) continue
     const constructors = id === 'Exit' ? ['Completed','Failed','Cancelled','Crashed'] : [id]
     const def = { id,constructors:constructors.map(name => ({id:name,
-      args:['JsError','BadData'].includes(name) ? [{name:'Text',args:[]}] : []})) }
+      args:['JsError','BadData'].includes(name) ? [{name:'Text',args:[]}] :
+        name === 'InvalidRange' ? [{name:'Int',args:[]},{name:'Int',args:[]}] : []})) }
     types.push(declaration(def,defs),declaration(def,defs,true))
   }
   const excluded = graph.hidden

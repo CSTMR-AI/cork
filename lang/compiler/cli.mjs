@@ -103,7 +103,7 @@ async function execute(argv,output) {
     const result = build(file,{out,sourceMap,paths:fileSettings(file,paths).paths,maxFrames,runnable:command === 'run'})
     if (command === 'build') { output.log(result.path); return 0 }
     if (!result.entry) throw new Error('expected exported main with no parameters')
-    const builtins = new Set(['Clock','Console','Js'])
+    const builtins = new Set(['Clock','Console','Js','Random'])
     if (result.tree.some(d => d.kind === 'table')) builtins.add('Database')
     for (const service of result.entry.needs)
       if (!builtins.has(service)) throw new Error('missing service '+service)

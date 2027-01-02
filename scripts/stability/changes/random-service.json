@@ -1,0 +1,15 @@
+[
+  {
+    "class": "C",
+    "decision_sections": [
+      76
+    ],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "Add the built-in Random service, the InvalidRange error, and real_random and seeded_random in the generated runtime. A program that declares any of these names keeps its own meaning. Programs that do not use Random are unaffected.",
+    "evidence": "Random was already a built-in name in export bounds with no operations. Tests cover a program with its own Random service and InvalidRange error.",
+    "migration": "No action.",
+    "rollback": "Restore the previous compiler pin and generated files. Remove uses of Random first.",
+    "regression": "lang/compiler/random.test.mjs"
+  }
+]

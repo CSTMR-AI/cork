@@ -158,6 +158,43 @@ export function match(patterns,values) {
 export const some = x => tag('Some',x)
 export const none = Object.freeze({tag:'None',args:Object.freeze([])})
 const builtin = f => function* (_, ...args) { return f(...args) }
+export const secureBytes = n => globalThis.crypto.getRandomValues(new Uint8Array(n))
+// splitmix64. Tests and replay repeat a sequence from its seed. Never use it
+// where a value must be hard to guess.
+export function seededBytes(seed) {
+  let state = BigInt.asUintN(64,BigInt(seed) ^ 0x52616e646f6dn)
+  return n => {
+    const bytes = new Uint8Array(n)
+    let word = 0n
+    for (let i=0;i<n;i++) {
+      if (i%8 === 0) {
+        state = BigInt.asUintN(64,state+0x9e3779b97f4a7c15n)
+        word = BigInt.asUintN(64,(state ^ (state >> 30n))*0xbf58476d1ce4e5b9n)
+        word = BigInt.asUintN(64,(word ^ (word >> 27n))*0x94d049bb133111ebn)
+        word ^= word >> 31n
+      }
+      bytes[i] = Number(BigInt.asUintN(8,word >> BigInt(8*(i%8))))
+    }
+    return bytes
+  }
+}
+const hex = bytes => Array.from(bytes,b => b.toString(16).padStart(2,'0')).join('')
+// Draw whole bytes and discard values past the range, so none is favoured.
+function between(random,low,high) {
+  const last = high-low, bits = BigInt(last.toString(2).length)
+  const size = Math.ceil(Number(bits)/8), mask = (1n << bits)-1n
+  for (;;) {
+    const value = BigInt('0x'+hex(random(size))) & mask
+    if (value <= last) return low+value
+  }
+}
+function uuid(random) {
+  const bytes = random(16)
+  bytes[6] = bytes[6] & 15 | 64
+  bytes[8] = bytes[8] & 63 | 128
+  const text = hex(bytes)
+  return [text.slice(0,8),text.slice(8,12),text.slice(12,16),text.slice(16,20),text.slice(20)].join('-')
+}
 const elements = x => isList(x) ? array(x) : ['Some','Ok'].includes(x.tag) ? x.args : []
 function parseDecimal(s) {
   const parts = /^(-?)(\d+)(?:\.(\d{1,6}))?$/.exec(s)
@@ -227,6 +264,15 @@ export function primitives() {
   }
   for (const [id,f] of Object.entries(pure)) p[id] = builtin(f)
   p['Console.print'] = function* (env,s) { env.print(s); return null }
+  p.InvalidRange = builtin((low,high) => tag('InvalidRange',low,high))
+  p['Random.int'] = function* (env,low,high) {
+    if (low > high) throw new Failure(tag('InvalidRange',low,high))
+    return between(env.random,low,high)
+  }
+  p['Random.uuid'] = function* (env) { return uuid(env.random) }
+  p['Random.short_id'] = function* (env) {
+    return Array.from(env.random(16),b => '0123456789abcdefghjkmnpqrstvwxyz'[b & 31]).join('')
+  }
   p['Clock.now'] = function* (env) { return env.now() }
   p['Clock.wait'] = function* (_,ms) { yield sleep(ms); return null }
   p['Clock.hold'] = function* (_,ms) { yield sleep(ms,true); return null }

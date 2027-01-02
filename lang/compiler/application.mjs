@@ -8,6 +8,14 @@ export function provider(service,needs,install,load,hostKeys = []) {
 }
 export const real_clock = provider('Clock',[])
 export const real_console = provider('Console',[])
+export const real_random = provider('Random',[])
+// For tests only: anyone who knows the seed can predict every value.
+export function seeded_random(seed) {
+  if (!Number.isSafeInteger(seed)) throw new TypeError('expected an integer seed')
+  const token = provider('Random',[])
+  providersByToken.get(token).random = () => seededBytes(seed)
+  return token
+}
 export const real_js = provider('Js',[])
 
 export class CrkStopped extends Error { name = 'CrkStopped' }
@@ -66,7 +74,8 @@ export function application(functions,methods,declarations,limit,load,hostKeys =
     }
     const defaults = snapshotHost(options.host,allowed)
     const providers = new Map(), active = new Map()
-    const settings = {providers,maxFrames,print:options.print,host:defaults}
+    const random = bindings.find(b => b.service === 'Random')?.random?.()
+    const settings = {providers,maxFrames,print:options.print,host:defaults,random}
     try {
       run(function* (env) {
         for (const b of bindings) if (b.install) yield* b.install(env)
