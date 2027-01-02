@@ -1,3 +1,4 @@
+import { spanishPlayground } from './spanish.mjs'
 import { findEntries } from '../checker/keywords.mjs'
 
 const $ = id=>document.getElementById(id)
@@ -9,6 +10,8 @@ const compact = matchMedia('(max-width:800px)')
 const theme = matchMedia('(prefers-color-scheme:dark)')
 const work = URL.createObjectURL(new Blob([data.worker],{type:'text/javascript'}))
 const programs = new Map([...samples,...entries,...lessons].map(row=>[row.name,row]))
+// Old bookmarks select the same lesson without adding a history entry.
+for (const row of lessons) if (row.legacyName) programs.set(row.legacyName,row)
 const drafts = new Map()
 const owner = row=>row.name.split('.')[0]
 const modules = [...new Set(entries.map(owner))].sort()
@@ -17,7 +20,7 @@ const byName = (a,b)=>a.name.localeCompare(b.name)
 const ordered = entries.slice().sort(byName)
 let current, active, timer, noticeTimer, cursor = -1
 const language = row=>row?.lang ?? 'en'
-const guideHeading = ()=>current.lang==='es' ? 'De las guías' : 'From the guides'
+const guideHeading = ()=>current.lang==='es' ? spanishPlayground.guides : 'From the guides'
 
 function node(tag,text,kind,lang) {
   const el = document.createElement(tag)
@@ -142,7 +145,7 @@ choices.onkeydown = e=>{
 }
 function related(row) {
   const next = $('next')
-  const label = row.lang==='es' ? 'Prueba también' : row.signature ? 'Related' : 'Try next'
+  const label = row.lang==='es' ? spanishPlayground.next : row.signature ? 'Related' : 'Try next'
   next.replaceChildren(node('small',label,null,row.lang))
   const others = row.signature ? entries.filter(x=>owner(x)===owner(row)) : []
   const index = others.indexOf(row)
@@ -182,7 +185,7 @@ function select(row,button) {
   ready()
   related(row)
   main.scrollTop = 0
-  if (decodeHash()!==row.name) location.hash = encodeURIComponent(row.name)
+  if (programs.get(decodeHash())!==row) location.hash = encodeURIComponent(row.name)
 }
 function decodeHash() {
   try { return decodeURIComponent(location.hash.slice(1)) } catch { return '' }
@@ -233,7 +236,7 @@ function renderCode() {
 }
 function ready() {
   $('timing').textContent = ''
-  const prompt = current.lang==='es' ? 'Ejecuta el código para ver los resultados aquí.' : 'Run the code to see results here.'
+  const prompt = current.lang==='es' ? spanishPlayground.ready : 'Run the code to see results here.'
   results.replaceChildren(node('p',prompt,null,current.lang))
 }
 function change() {
