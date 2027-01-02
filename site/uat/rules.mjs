@@ -49,8 +49,10 @@ export function articleContent(el) {
 }
 
 // The hand-maintained translation is the reference, including lists and tables.
-const spanish = readFileSync(new URL('../../docs/getting-started-es.md',import.meta.url),'utf8')
-const {document} = parseHTML('<article>'+new MarkdownIt().render(spanish)+'</article>')
+const guide = name=>parseHTML('<article>'+new MarkdownIt().render(
+  readFileSync(new URL('../../docs/'+name+'.md',import.meta.url),'utf8'))+'</article>').document
+const document = guide('getting-started-es')
+const english = guide('getting-started')
 for (const pre of document.querySelectorAll('pre')) pre.remove()
 export const normalize = text=>text.replace(/\s+/g,' ').trim()
 export const translation = normalize(document.querySelector('article').textContent)
@@ -62,12 +64,20 @@ for (const html of [...Object.values(spanishPlayground),...Object.values(spanish
 for (const code of document.querySelectorAll('code')) code.replaceWith(' ')
 const words = text=>text.normalize('NFC').toLowerCase().match(/\p{L}+/gu) || []
 const phrases = new Set()
-for (const el of document.querySelectorAll('h1,h2,h3,p,li,th,td')) {
-  const tokens = words(el.textContent)
-  if (!tokens.length) continue
+function addPhrases(tokens) {
   const size = Math.min(3,tokens.length)
-  for (let i=size;i<=tokens.length;i++) phrases.add(tokens.slice(i-size,i).join(' '))
+  if (size) for (let i=size;i<=tokens.length;i++) phrases.add(tokens.slice(i-size,i).join(' '))
 }
+for (const el of document.querySelectorAll('h1,h2,h3,p,li,th,td')) addPhrases(words(el.textContent))
+// A label can be translated alone, so the longer passages miss a short one. Leave
+// out labels the English guide also uses, such as Run and product names.
+export function inlineLabels(translated,original) {
+  const known = ' '+words(original.querySelector('article').textContent).join(' ')+' '
+  return [...translated.querySelectorAll('a,strong,em,button,[alt],[title]')]
+    .flatMap(el=>[el.textContent,el.getAttribute('alt'),el.getAttribute('title')])
+    .map(text=>words(text || '').join(' ')).filter(label=>label && !known.includes(' '+label+' '))
+}
+for (const label of inlineLabels(document,english)) addPhrases(label.split(' '))
 
 export function spanishInEnglish(text) {
   const tokens = words(text)
@@ -92,21 +102,55 @@ export function releaseContent() {
   const shown = selector=>[...document.querySelectorAll(selector)]
     .filter(el=>el.checkVisibility({opacityProperty:true,visibilityProperty:true}) && el.innerText.trim())
   const id = card=>card.querySelector('h3').innerText.split(' ')[0]
+  const name = heading=>[...heading.childNodes].filter(n=>!n.matches?.('.status')).map(n=>n.textContent).join('').trim()
   return {
     preview:document.querySelector('.status-note').innerText,
     band:document.querySelector('.status-band .eyebrow').textContent.trim(),
     summary:document.querySelector('.status-band .measure').innerText,
+    home:document.body.innerText,
     cards:shown('.status-card').map(id),
+    features:shown('.explain h3').map(name),
     badges:shown('.status').map(el=>{
       const card = el.closest('.status-card')
-      const owner = card?id(card):el.closest('.status-note')?'preview':'feature'
+      const heading = el.closest('h3')
+      const owner = card?id(card):el.closest('.status-note')?'preview':heading?name(heading):'page'
       const state = ['planned','available'].filter(c=>el.classList.contains(c)).join(' ')
       return [owner,el.innerText.trim(),state]
     })
   }
 }
 
-export function releaseIssues({version,build,preview,band,summary,headings,cards,badges}) {
+// Every milestone range in the text, and any milestone called available or planned.
+// Planned work is read too, so a stale sentence cannot name finished milestones.
+export function milestoneClaims(text) {
+  const claims = []
+  const id = '(?:M|milestones? )\\d{1,2}\\b', dash = ' ?[‐‑–—−-] ?| (?:through|to) '
+  const list = new RegExp(`\\b${id}(?:(?:${dash})M?\\d{1,2}\\b|(?:, and |, | and | & )${id})*`,'gi')
+  for (const sentence of text.split(/\n|[.;!?](?=\s|$)/)) {
+    const line = normalize(sentence)
+    const found = [...line.matchAll(list)]
+    for (const [i,match] of found.entries()) {
+      const after = line.slice(match.index+match[0].length,found[i+1]?.index)
+      const before = i===0?line.slice(0,match.index):''
+      const ids = new Set()
+      for (const part of match[0].split(/, and |, | and | & /i)) {
+        const ends = part.match(/\d+/g).map(Number)
+        for (let n=Math.min(...ends);n<=Math.max(...ends);n++) ids.add('M'+n)
+      }
+      const range = new RegExp(dash,'i').test(match[0])
+      const available = /\bavailable\b/i.test(after) || (ids.size>1 && /\bavailable\b/i.test(before))
+      const planned = /^[\s(:–—-]*(?:(?:is|are|still|now|all) )*planned\b/i.test(after) ||
+        ((range || available) && /\b(?:not|will)\b/i.test(after.split(/\bavailable\b/i)[0]))
+      if (range || available || planned) claims.push({text:line,ids:[...ids],available,planned})
+    }
+  }
+  return claims
+}
+
+// The one feature that is only partly protected carries a narrower label.
+const featureLabels = {'Protected decisions':'opaque types today'}
+
+export function releaseIssues({version,build,preview,band,summary,home=summary,headings,cards,features=[],badges}) {
   const errors = []
   const fail = (message,signature)=>errors.push({message,signature})
   if (!version || !build.startsWith('Cork '+version+' ·') ||
@@ -125,14 +169,15 @@ export function releaseIssues({version,build,preview,band,summary,headings,cards
     if (cards.filter(card=>card===id).length!==1) fail('Expected one card for '+id)
   }
   // An unreadable summary fails, so rewording it cannot skip the comparison.
-  const range = /\bM(\d+)(?:\s*[–—-]\s*|\s+(?:through|to)\s+)M(\d+)\s+are\s+available\b/i.exec(summary)
-  if (!range) fail('No available milestone range in “'+summary+'”')
-  else {
-    const available = [...states].filter(([,state])=>state==='available today').map(([id])=>id)
-    if (available.length!==Number(range[2])-Number(range[1])+1 ||
-        available.some(id=>Number(id.slice(1))<Number(range[1]) || Number(id.slice(1))>Number(range[2])))
-      fail(`${summary} Roadmap availability: ${available.join(', ')}`,
-        {summaryRange:['M'+range[1],'M'+range[2]],available})
+  // Every range on the page must then agree with the roadmap, not just the first.
+  const available = [...states].filter(([,state])=>state==='available today').map(([id])=>id)
+  const stated = milestoneClaims(summary)
+  if (!stated.some(claim=>claim.available && !claim.planned)) fail('No available milestone range in “'+summary+'”')
+  const claims = new Map([...stated,...milestoneClaims(home)].map(claim=>[claim.text+claim.ids,claim]))
+  for (const {text,ids,planned} of claims.values()) {
+    const agrees = planned?!ids.some(id=>available.includes(id)):
+      isDeepStrictEqual(new Set(ids),new Set(available))
+    if (!agrees) fail(`“${text}” Roadmap availability: ${available.join(', ')}`)
   }
   const previewBadges = badges.filter(([owner])=>owner==='preview')
   if (/planned/i.test(preview) || previewBadges.length!==1 ||
@@ -141,14 +186,14 @@ export function releaseIssues({version,build,preview,band,summary,headings,cards
     fail('Expected one available preview badge on “'+preview+'”, found '+(labels.join(', ') || 'none'),
       {previewBadges:previewBadges.map(([,label,style])=>[label,style])})
   }
-  for (const id of cards) {
+  for (const id of [...cards,...features]) {
     if (badges.filter(([owner])=>owner===id).length!==1) fail('Expected one badge for '+id)
   }
   for (const [owner,label,style] of badges) {
     if (owner==='preview') continue
-    const expected = owner==='feature'?'available today':states.get(owner)
-    const state = label.toLowerCase()==='opaque types today'?'available today':label.toLowerCase()
-    if (state!==expected || style!==state.split(' ')[0])
+    const expected = cards.includes(owner)?states.get(owner):featureLabels[owner] || 'available today'
+    const shown = normalize(label).toLowerCase()
+    if (shown!==expected || style!==(shown==='planned'?'planned':'available'))
       fail(`${owner} says “${label}” (${style}), expected ${expected || 'a roadmap entry'}`)
   }
   return errors

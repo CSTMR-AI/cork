@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { parseHTML } from 'linkedom'
-import { chapterPaths, articleContent, assess, releaseIssues, spanishInEnglish, guideLessons, overflow, headlineIssue, midaUnavailable } from './rules.mjs'
+import { chapterPaths, articleContent, assess, inlineLabels, milestoneClaims, releaseIssues, spanishInEnglish, guideLessons, overflow, headlineIssue, midaUnavailable } from './rules.mjs'
 
 const classify = (id,errors)=>assess(id,errors).policy
 const missingSymptoms = (id,errors)=>assess(id,errors).missing
@@ -92,19 +92,57 @@ test('release checks follow the target roadmap including planned work',()=>{
     summary:'M0 through M1 are available',headings:['M0 · A — Available today','M1 · B — Available today','M2 · C — Planned'],
     cards:['M0','M1','M2'],badges:[
       ['preview','Available today','available'],['M0','Available today','available'],
-      ['M1','Available today','available'],['M2','Planned','planned'],['feature','Opaque types today','available']
-    ]
+      ['M1','Available today','available'],['M2','Planned','planned'],
+      ['Ownership','Available today','available'],['Protected decisions','Opaque types today','available']
+    ],features:['Ownership','Protected decisions']
   }
+  const badge = (name,...rest)=>data.badges.map(row=>row[0]===name?[name,...rest]:row)
   assert.deepEqual(releaseIssues(data),[])
-  for (const range of ['M0–M1','M0-M1','M0 to M1']) assert.deepEqual(releaseIssues({...data,summary:range+' are available'}),[])
+  for (const range of ['M0–M1','M0-M1','M0 to M1','M0 and M1','Milestones 0 through 1']) assert.deepEqual(releaseIssues({...data,summary:range+' are available'}),[])
   for (const change of [
     {version:'1.2.4'}, {band:'Developer preview 1.2.4'}, {preview:data.preview+' Planned'},
     {badges:[...data.badges,['preview','Planned','planned']]},
     {summary:'M0 through M2 are available'}, {summary:'M0–M2 are available'}, {summary:'M0 to M0 are available'},
-    {summary:'The first two milestones are available'}, {summary:''},
+    {summary:'The first two milestones are available'}, {summary:''}, {summary:'M0 through M1 are in progress'},
+    {summary:'M0 through M1 are not available'}, {summary:'M0 is available'}, {summary:'M0 and M2 are available'},
+    {summary:data.summary+'. M0 through M2 are available.'}, {summary:data.summary+'. M0 is available.'},
+    {home:data.summary+'\nThis build covers M0–M2'}, {home:data.summary+'\nAvailable today: M0, M1 and M2'},
+    {home:data.summary+'\nM1 is planned'}, {home:data.summary+'\nM1 through M2 are planned'},
+    {badges:badge('M1','Opaque types today','available')}, {badges:badge('Ownership','Opaque types today','available')},
+    {badges:badge('Protected decisions','Available today','available')}, {badges:badge('Ownership','Planned','planned')},
+    {badges:data.badges.slice(0,-1)}, {badges:[...data.badges,data.badges.at(-1)]},
+    {badges:[...data.badges,data.badges[1]]}, {cards:[...data.cards,'Nested'],badges:[...data.badges,['Nested','Available today','available']]},
     {cards:['M0','M1']}, {headings:data.headings.slice(0,2)},
     {badges:data.badges.slice(1)}, {badges:data.badges.map(([id,label,state])=>[id,label,id==='M2'?'available':state])}
   ]) assert.ok(releaseIssues({...data,...change}).length,JSON.stringify(change))
+})
+
+test('agreeing milestone text passes and each claim is read in full',()=>{
+  const ids = text=>milestoneClaims(text).map(claim=>claim.ids.join(' ')+(claim.planned?' planned':''))
+  assert.deepEqual(ids('M0 through M2 are available and M3 is planned. M4 is not available yet.'),
+    ['M0 M1 M2','M3 planned','M4 planned'])
+  assert.deepEqual(ids('M0, M1, and M3 are available'),['M0 M1 M3'])
+  assert.deepEqual(ids('Available milestones are M0 to 2; M3–M4 will follow'),['M0 M1 M2','M3 M4 planned'])
+  assert.deepEqual(ids('M4 · Narrow capabilities\nAvailable today\nM5 · Module cards, now available in version 1.2.3'),['M5'])
+  assert.deepEqual(ids('M1 and M2 cover modules. Module cards are available in M5.'),[])
+  const release = {version:'1',build:'Cork 1 · commit a',band:'Developer preview 1',preview:'Developer preview 1 · Available today',
+    summary:'M0 through M1 are available',headings:['M0 — Available today','M1 — Available today','M2 — Planned'],cards:['M0','M1','M2'],
+    badges:[['preview','Available today','available'],['M0','Available today','available'],['M1','Available today','available'],['M2','Planned','planned']]}
+  for (const home of ['M0 through M1 are available. M2 is planned.','M0–M1','M2 is not available yet'])
+    assert.deepEqual(releaseIssues({...release,home}),[],home)
+})
+
+test('translated inline labels block unless the English guide uses them too',()=>{
+  const sentence = 'You can run the example below in the editor interactivo.'
+  assert.equal(spanishInEnglish(sentence),'editor interactivo')
+  assert.equal(spanishInEnglish('Open the Editor\n interactivo'),'editor interactivo')
+  for (const text of ['Press Run again.','Start with main','Use Node.js 24','Open the editor or the interactive playground.'])
+    assert.equal(spanishInEnglish(text),undefined,text)
+  const article = html=>parseHTML('<article>'+html+'</article>').document
+  const translated = article('<p>Abre el <a href="#">editor <em>interactivo</em></a> de <strong>Cork</strong> y pulsa <button>Probar</button>'+
+    '<img alt="Un corcho" title="Mascota"><a href="#">Node.js 24</a><em>42</em></p>')
+  assert.deepEqual(inlineLabels(translated,article('<p>Open Cork on Node.js 24</p>')).sort(),
+    ['editor interactivo','interactivo','mascota','probar','un corcho'])
 })
 
 test('reject document, viewport, container and intrinsic overflow independently',()=>{
