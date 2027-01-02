@@ -733,6 +733,58 @@ The [opaque error payload decision](../scripts/stability/decisions/opaque-error-
 covers the rejection of previously accepted declarations. Before upgrading,
 [project opaque values into transparent error data](../docs/migration.md#use-transparent-error-payloads).
 
+## 65. Follow selected methods during constant initialization (class D)
+
+Section 3.1 of the specification rejects possible initialization cycles.
+The old name-based walk stopped at interface operations and service calls.
+For example, `x = read(true)` could select `read(_) = x`, pass checking and
+building, then exhaust the language frame limit on first use.
+
+Use the resolved calls and evidence already collected for capability checks.
+A supply evaluates its state initializer immediately. Only follow a method
+when a reference selects it, using the provider bindings from installation.
+Two installations of the same provider can capture different dependencies.
+A later supply cannot redirect calls made through an earlier installation.
+Counting all methods would reject unrelated implementations and unused
+operations. Check the entire import graph, including generic helpers.
+
+After evidence resolution, build one graph of instantiated calls. A node is
+a body with the type arguments, ordered dictionaries and captured supplies
+that select its calls. An ordinary constant is one node for all its readers. Include inherited methods
+and the generators selected for derived fields. A constant with constraints
+receives evidence at each read, so two callers can select different methods.
+
+Reject a constant on a closed path in a strongly connected component of this
+graph, and report that path. Every node is a concrete call, so a matching
+type shape or dispatch profile never establishes a cycle.
+
+Polymorphic recursion can build a new dictionary at each call, and a method
+can test its depth by dispatch. Two arguments are enough to encode a counter
+machine, so no checker can decide every such program. An earlier design
+refined a grammar of the possible calls until it proved the search complete.
+It exhausted memory on acyclic programs for which it found no proof, such as
+two arguments that grow at different rates.
+
+Instead give repeated calls of the same bodies an allowance that grows with
+the size of the program. The first call of each body is always expanded.
+Beyond the allowance, forget a call's arguments and follow only the
+references that do not depend on them. The allowance bounds the cost only
+if each thing it counts stays small, so a call names its parent by number,
+not by a copy of the parent's key. This terminates, still finds every
+cycle through direct references, and never rejects a program without a
+cycle. A cycle that appears only after thousands of growing calls can pass.
+As before this change, reading it exhausts the language frame limit.
+
+Keep capability inference (§62) separate. It approximates growing recursion
+for a different purpose, and its results do not change here.
+
+The [constant initialization decision](../scripts/stability/decisions/constant-initialization.json)
+records the affected fixtures. It was approved for `develop` under the
+architecture owner's standing approval of 2 January 2027, including the
+refusal of a constrained constant that reaches itself with different evidence.
+[Break the
+cycle](../docs/upgrading.md#constant-initialization-cycles) on the previous pin.
+
 ## 66. Let a table list its database failures
 
 Adding typed failures to every table would reject functions that omit them, so
