@@ -1,0 +1,14 @@
+[
+  {
+    "class": "A",
+    "decision_sections": [],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "Run the owned tables guide examples in tests. Add an asyncStore example and make the postgres package example a complete program.",
+    "evidence": "Before, no test ran the PostgreSQL examples, Seats.crk or an asyncStore example. Only documentation and tests change.",
+    "migration": "None.",
+    "rollback": "Restore the previous guide and tests.",
+    "regression": "lang/docs-applications.test.mjs",
+    "notes": "The PostgreSQL examples run under npm run test:postgres from lang/adapters/postgres.integration.mjs."
+  }
+]

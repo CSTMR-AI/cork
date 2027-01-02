@@ -84,6 +84,30 @@ test('TypeScript and Cork agree on the receipt rule',async t=>{
   assert.equal(charge(3n),BigInt(answer))
 })
 
+test('the owned tables guide runs its examples without a server',t=>{
+  const {path,save,run,take} = lesson(t,'tables')
+  const node = (...args)=>{
+    const {status,stdout,stderr} = spawnSync(process.execPath,args,{cwd:path('.'),encoding:'utf8',timeout:60000})
+    assert.equal(status,0,stdout+stderr)
+    return stdout.trim()
+  }
+  const cork = (...args)=>node(join(root,'lang/cork'),...args)
+  mkdirSync(path('node_modules/@cstmr-ai'),{recursive:true})
+  symlinkSync(root,path('node_modules/@cstmr-ai/cork'))
+  save('Counter.crk','crk')
+  save('package.json','json')
+  save('count.mjs','js')
+  cork('build','Counter.crk')
+  assert.equal(node('count.mjs'),'1n 2n')
+  save('Seats.crk','crk')
+  assert.match(cork('verify','Seats.crk','--all','--fresh'),/Passed +each reservation takes the next seat/)
+  cork('build','Seats.crk')
+  save('faults.mjs','js')
+  assert.equal(node('faults.mjs'),take('text').trim())
+  // npm run test:postgres runs these two against a real server.
+  for (const name of ['pg','postgres']) assert.match(take('js'),new RegExp('adapters/'+name+'\\.mjs'))
+})
+
 test('glossary contains no unchecked examples',t=>{ lesson(t,'glossary') })
 
 test('the HTTP guide runs its program through the fake',t=>{
