@@ -11,7 +11,7 @@ The plan runs from M6 to M14, with M7 split into M7a and M7b. M8 runs in paralle
 |---|---|---|---|---|
 | M6 | Checker scale fixes (#48) and constant init cycle (#36) | C for #48; D for separate #36 fix | M5 | M |
 | M7a | Asynchronous PostgreSQL and ownership of existing tables (#59) | C | M6 | L |
-| M7b | Owner-bound host writes (#59) and transaction defect handling (#23) | C; possible E for separate #23 fix | M7a | M |
+| M7b | Owner-bound host writes (#59) and transaction defect handling (#23) | C; possible E for separate #23 fix | M7a; the #23 fix only needs M6 | M |
 | M8 (parallel) | HTTP client and web request handlers (#60, #61) | B | M5; starts alongside M6 | M |
 | M9 | Record-valued tables and text keys | C | M6, M7a, M7b | M |
 | M10 | Derived JSON decoders and native application services (#62, #66, #67) | C for derivation and native services; B for adapters | M6 | M |
@@ -46,7 +46,7 @@ The Cork team writes the first bindings and the community can add to them, as #6
 - A milestone is done when its conformance cases are active and passing, `conformance` CI is green, and both required reviews pass on the exact head. Run `npm run test:conformance`, `node conformance/run.mjs --strict`, `npm run test:compat`, `npm run test:spreads`, `npm test` and `npm run test:all`. Add new integration jobs to the required `conformance` check so a skipped or unreachable database fails the check rather than passing it.
 - Case names below are proposed names.
 - Before coding a binding, complete the preparation listed on its issue: Given/When/Then behaviour, including failures, and a design covering the module, public API, data rules, security, observability and rollback.
-- Compatibility follows [the Stability Charter](../stability.md): A is guidance or diagnostics, B is an additive library, test or tool, C is a compatible compiler or runtime change, D makes previously accepted programs invalid, and E changes the meaning of previously accepted programs. New features are additive and opt-in. Record each mixed change separately. D or E stops the affected work until Daniel approves a compatibility decision with migration and rollback notes ([decisions](../../lang/DECISIONS.md) §50, §60–§64).
+- Compatibility follows [the Stability Charter](../stability.md): A is guidance or diagnostics, B is an additive library, test or tool, C is a compatible compiler or runtime change, D makes previously accepted programs invalid, and E changes the meaning of previously accepted programs. New features are additive and opt-in. Record each mixed change separately. D or E stops the affected work until Daniel approves a compatibility decision with migration and rollback notes ([decisions](../../lang/DECISIONS.md) §50, §60, §61 and §64).
 - New syntax is contextual, as table declarations already are. New library modules are imported explicitly, so existing local names keep their meaning. Export capability bounds from M4 cover every new service.
 - Update [`lang/SPEC.md`](../../lang/SPEC.md), `lang/DECISIONS.md`, module cards and [`docs/roadmap.md`](../roadmap.md) when each feature lands. Every new public operation gets an executable example.
 
@@ -80,7 +80,7 @@ Every adapter below is generic, self-contained and independent of any one applic
 
 ## M7a · Asynchronous PostgreSQL and ownership of existing tables
 
-**Goal:** Deliver the first part of #59 by adding an asynchronous database adapter contract with implementations for both **pg** and **postgres**. A module can claim an existing PostgreSQL table migrated by another tool, such as Drizzle, and the compiler prevents other modules from writing it. This version covers ownership only and adds no query language. Use a separate asynchronous contract so existing synchronous adapters continue to work (decision §58).
+**Goal:** Deliver the first part of #59 by adding an asynchronous database adapter contract with implementations for both **pg** and **postgres**. A module can claim an existing PostgreSQL table migrated by another tool, such as Drizzle, and the compiler prevents other modules from writing it. This version covers ownership only and adds no query language. Use a separate asynchronous contract so the existing synchronous adapters, described in decision §58, continue to work.
 
 **Done when:**
 
