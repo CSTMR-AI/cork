@@ -44,6 +44,13 @@ test('the asynchronous fake takes only a positive safe integer pool size',() => 
     assert.throws(() => asyncStore({size}),{name:'RangeError',message:/positive safe integer/},String(size))
 })
 
+test('a transaction that cannot start gives its connection and turn back',async () => {
+  const store = asyncStore({size:1}), signal = new AbortController().signal
+  await assert.rejects(store.begin(undefined,{migration:true},signal),TypeError)
+  assert.deepEqual(store.stats(),{size:1,active:0,waiting:0})
+  await (await store.begin(['t'],{migration:true},signal)).rollback()
+})
+
 test('callers beyond the pool wait in turn and can be cancelled',async () => {
   const store = asyncStore({size:1}), signal = new AbortController().signal, cancel = new AbortController()
   const held = await store.begin(['t'],{},signal)

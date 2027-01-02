@@ -71,7 +71,7 @@ export function asyncStore({size = 10,offline = false} = {}) {
 
   async function begin(keys,{migration = false} = {},signal) {
     await acquire(signal)
-    let unlock = () => {}
+    let unlock = () => {}, staged
     try {
       if (migration) {
         const previous = migrating
@@ -81,15 +81,15 @@ export function asyncStore({size = 10,offline = false} = {}) {
         unlock = () => previous.then(done)
         await interrupted(previous,signal)
       }
+      staged = new Map(keys.map(key => {
+        const {rows,version,revision} = table(key)
+        return [key,{rows:new Map(rows),version,revision}]
+      }))
     } catch (error) {
       unlock()
       release()
       throw error
     }
-    const staged = new Map(keys.map(key => {
-      const {rows,version,revision} = table(key)
-      return [key,{rows:new Map(rows),version,revision}]
-    }))
     let open = true
     function get(key) {
       if (!open) throw new Error('database transaction has ended')
