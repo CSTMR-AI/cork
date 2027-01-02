@@ -649,7 +649,7 @@ Random.short_id : () -> Text needs Random
 
 **Built-in services**
 
-Clock, Console and Random are services that the host supplies. A program lists them in `needs` like any other service. Js is also a host service, and only `foreign` declarations introduce it (§9.3).
+Clock, Console and Random are services that the host supplies. A program lists them in `needs` like any other service. Js is also a host service, and only `foreign` declarations introduce it (§9.3). A program cannot declare a provider for a built-in service, so a need for the built-in Clock, Console or Random always means the host's, or the simulation of a test.
 
 * `Clock.wait` suspends for a duration and is a cancellation point. `Clock.hold` suspends for the same time but a cancellation request takes effect only when it has elapsed. Fakes use it to stand for foreign work that cannot be interrupted (§7.2).
 * `Clock.now` returns whole milliseconds. A real host counts from the Unix epoch. The simulated clock of a test counts from zero.
