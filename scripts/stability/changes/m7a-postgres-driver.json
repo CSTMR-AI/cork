@@ -1,0 +1,14 @@
+[
+  {
+    "class": "B",
+    "decision_sections": [],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "Add postgresStore, which keeps Cork-managed tables in PostgreSQL through a postgres client that the application supplies. Run the PostgreSQL tests with both drivers.",
+    "evidence": "Before, only pg was supported. The same shared suite and process tests now pass with either package. pgStore, the shared SQL, the compiler and generated files are unchanged. postgres is a pinned development dependency.",
+    "migration": "None. To opt in, install postgres and supply postgresStore(sql). It reads the rows that pgStore wrote.",
+    "rollback": "Supply pgStore or the previous adapter. Both use the same cork schema.",
+    "regression": "lang/adapters/adapters.test.mjs",
+    "notes": "PostgreSQL coverage is in lang/adapters/postgres.integration.mjs, run by npm run test:postgres."
+  }
+]
