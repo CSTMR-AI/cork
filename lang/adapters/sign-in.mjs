@@ -1,8 +1,8 @@
 import { decodeProtectedHeader, errors, jwtVerify } from 'jose'
+import { answer, subjectAnswer } from './sign-in-answer.mjs'
 
 // Public-key algorithms only, so a public key can never be used as a shared secret.
 const supported = ['RS256','RS384','RS512','PS256','PS384','PS512','ES256','ES384','ES512','EdDSA','Ed25519']
-const answer = (tag,...args) => ({tag,args})
 const text = value => typeof value === 'string' && value.length > 0
 
 // A host callback group for SignIn. `key` is a public key or a jose key resolver
@@ -30,10 +30,7 @@ export function signIn({algorithms,issuer,audience,key,clockToleranceSeconds = 0
       // jose checks the signature before it reads any claim.
       const {payload} = await jwtVerify(token,key,{algorithms:allowed,issuer,audience,
         requiredClaims:['exp','sub'],clockTolerance:clockToleranceSeconds,currentDate:now && new Date(now())})
-      const {sub} = payload
-      if (typeof sub !== 'string' || !sub.trim() || !sub.isWellFormed() || Buffer.byteLength(sub) > 1024)
-        return answer('Unacceptable')
-      return answer('Verified',sub)
+      return subjectAnswer(payload.sub)
     } catch (e) {
       return answer(refusal(e,typeof key === 'function'))
     }
