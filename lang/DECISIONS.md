@@ -744,7 +744,9 @@ Formats never print a zone name. The adapter answers synchronously by design,
 so it has nothing to cancel. A callback may also return a promise, which the
 provider awaits.
 
-The provider checks a request before it calls the host. An instant, and a
+The provider checks a request before it calls the host. A zone name starts
+with an ASCII letter. Any other, such as a bare offset, is an `UnknownZone`,
+because a host may accept `+10:00` as a zone. That check comes first. An instant, and a
 reading to resolve taken as UTC, must lie at least one full day inside years 1
 to 9999, that is from -62135510400000 to 253402214399999 milliseconds. A
 reading must also be a calendar date. Any other request is an `InvalidTime`,

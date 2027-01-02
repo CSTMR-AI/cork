@@ -51,6 +51,14 @@ wall(t) = do
   (((days * 24 + t.hour) * 60 + t.minute) * 60 + t.second) * 1000 + t.millisecond
 end
 
+# A zone name starts with an ASCII letter. A bare offset such as +10:00 does
+# not, and a host may accept one.
+named : Text -> Bool
+named(zone) = do
+  first = Text.take(zone, 1)
+  (first >= "A" and first <= "Z") or (first >= "a" and first <= "z")
+end
+
 # Instants, and readings to resolve taken as UTC, lie a full day inside years 1
 # to 9999, so that every offset gives a representable reading.
 supported : Int -> Bool
@@ -82,7 +90,11 @@ provider host_zones : Zones needs Js do
   to_zone(
     instant,
     zone
-  ) = if not supported(instant) then fail InvalidTime("instant out of range") else do
+  ) = if not named(
+    zone
+  ) then fail UnknownZone(
+    zone
+  ) else if not supported(instant) then fail InvalidTime("instant out of range") else do
     result = attempt do
       to_zone(instant, zone)
     end
@@ -100,7 +112,11 @@ provider host_zones : Zones needs Js do
   resolve(
     local,
     zone
-  ) = if not (
+  ) = if not named(
+    zone
+  ) then fail UnknownZone(
+    zone
+  ) else if not (
     real_reading(local) and supported(wall(local))
   ) then fail InvalidTime("no such date or time") else do
     result = attempt do
@@ -122,7 +138,11 @@ provider host_zones : Zones needs Js do
     zone,
     locale,
     shape
-  ) = if not supported(instant) then fail InvalidTime("instant out of range") else do
+  ) = if not named(
+    zone
+  ) then fail UnknownZone(
+    zone
+  ) else if not supported(instant) then fail InvalidTime("instant out of range") else do
     result = attempt do
       format(instant, zone, locale, shape)
     end
