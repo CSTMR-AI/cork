@@ -345,6 +345,7 @@ export function databaseConformance(test,name,open,{async}) {
     }}}))
     assert.equal((await app.note(1,'taken')).tag,'Ok')
     assert.deepEqual(await app.note(2,'taken'),failed('UniqueViolation','one_note'))
+    assert.deepEqual(await app.noted(2),ok(none))
     writes = 0
     assert.deepEqual(await app.persist(3,'taken'),failed('UniqueViolation','one_note'))
     assert.equal(writes,1)
