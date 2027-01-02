@@ -80,6 +80,14 @@ async function logOnce(app, consume, reportFailure) {
 
 [Project the value into a transparent record](migration.md#use-transparent-error-payloads) in the owning module. Update handlers and adapters, then test JSON round trips and host responses on both pins. To roll back, restore the previous source, compiler, lockfile, generated files, adapters and matching data together.
 
+### Constant initialization cycles
+
+**Class D · newly rejected source.** A constant could pass checking and building on `9c77c01` and then exhaust the frame limit on first use. Follow the [cycle reported by the checker](syntax.md#constants-and-equations) to the method or state initializer that reads the unfinished value. For example, if `x = read(true)` calls `read(_) = x`, change the method to return an independent input such as `read(_) = seed` with `seed = 42`. Moving the same dependency into a helper still creates a cycle.
+
+A constrained constant whose initializer reaches the same constant again with different evidence is refused too, although it passes `check` and `build` on the previous pin: for example `value : a -> Int given Value(a)`, whose initializer calls `obtain()`, where `Value(Bool)` implements `obtain` by reading `value(0)` and `Value(Int)` does not read `value`. Move the shared part into a function, such as `value(x) = ...`, or declare a separate constant for each type.
+
+Run `cork check --suggest --json`, `cork verify --all --fresh` and `cork build` on both pins. Exercise the first read and compare its value. To roll back, restore the previous compiler, lockfile and generated files together. Keep the acyclic source on the old compiler too.
+
 ### Stopping from a callback
 
 **Class E · changed behaviour.** A callback can call `app.stop()` before its call has waited for anything. Previously `stop()` resolved at once and the call ran on, often to `Ok`. Cancellation is now requested at once and takes effect at the call's next wait, so a call that reaches none keeps its result. There are two exceptions, which reject with `CrkCancelled`: a body that has not started does not run, as when reading an argument stops the application, and a call that stops while acquiring a resource releases it without running its body. `stop()` resolves after the call settles. [Update the host](migration.md#stop-an-application-from-its-own-callback) if it awaits `stop()` inside a callback or expects `Ok` from that call.

@@ -26,7 +26,8 @@ Both that pin and preview 2 accepted the seven cases below. Check your
 [error payloads](#use-transparent-error-payloads),
 [stops requested by callbacks](#stop-an-application-from-its-own-callback),
 [defects inside `ensure`](#stop-relying-on-sibling-work-after-a-defect) and
-[providers for built-in services](#replace-a-provider-for-clock-or-console).
+[providers for built-in services](#replace-a-provider-for-clock-or-console). Also check for [constant initialization cycles](upgrading.md#constant-initialization-cycles) through methods or provider state,
+and for a constrained constant that reaches itself with different evidence.
 Keep the previous compiler, lockfile and output available while testing.
 
 ## Rename a preview module called Prelude
