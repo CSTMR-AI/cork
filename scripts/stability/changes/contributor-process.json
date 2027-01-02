@@ -1,0 +1,13 @@
+[
+  {
+    "class": "A",
+    "decision_sections": [],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "Add a contributor guide for planned waves and work packets, linked from AGENTS.md and CONTRIBUTING.md. Cork source, compiler and runtime behaviour remain unchanged.",
+    "evidence": "Before this change, AGENTS.md described local checks and compatibility rules but had no guide for planned work packets. After it, AGENTS.md and CONTRIBUTING.md link to docs/BUILDER-RULES.md, which defines that process. No compiler or runtime files changed.",
+    "migration": "Keep existing source and compiler pins. Contributors working on planned packets can follow the new guide.",
+    "rollback": "Remove docs/BUILDER-RULES.md and restore the previous links in AGENTS.md and CONTRIBUTING.md.",
+    "regression": "site/test.mjs"
+  }
+]
