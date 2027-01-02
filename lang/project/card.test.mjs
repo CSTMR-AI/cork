@@ -335,3 +335,78 @@ test('card boundary repairs match the failing declaration',t=>{
     assert.match(card().diagnostics[0].suggestion,repair)
   }
 })
+
+const unknown = [
+  ['x : Int\nx = veryDistantName',/Declare veryDistantName .*qualified name/,'x : Int','veryDistantName : Int\nveryDistantName = 1\nx : Int'],
+  ['x : Int\nx = Nope.value',/qualifier.*exported value.*Nope\.value\./,'Nope.value','1'],
+  ['service Counter do get : () -> Int end\nx : () -> Int needs Counter\nx() = Counter.farAwayThing()',
+    /declared method.*Counter\.farAwayThing\./,'farAwayThing','get'],
+  ['type R = { x: Int }\nf : R -> Int\nf(r) = r.distant',/Replace distant with a declared field of this record or remove it\.$/m,'distant','x'],
+  ['type R = { x: Int }\nf : () -> R\nf() = { distant: 1 }',/Replace distant with a declared field of this record or remove it\.$/m,'distant','x']
+]
+
+test('card names the repair for an unknown name or field',t=>{
+  const {write,card,run} = fixture(t,{'App.crk':'module App export ()'})
+  for (const [body,repair,before,after] of unknown) {
+    const source = 'module App export ()\n'+body
+    write('App.crk',source)
+    const result = card()
+    assert.equal(result.status,1)
+    assert.match(result.diagnostics[0].code,/^UNKNOWN_(NAME|FIELD)$/)
+    assert.match(result.diagnostics[0].suggestion,repair)
+    assert.match(run('card').stderr,repair)
+    write('App.crk',source.replace(before,after))
+    assert.equal(card().status,0,body)
+  }
+})
+
+test('card keeps nearby spellings ahead of its own repairs',t=>{
+  const {write,card} = fixture(t,{'App.crk':'module App export ()'})
+  for (const body of ['total : Int\ntotal = 1\nx : Int\nx = totl','type R = { total: Int }\nf : R -> Int\nf(r) = r.totl']) {
+    write('App.crk','module App export ()\n'+body)
+    assert.equal(card().diagnostics[0].suggestion,'Check the spelling. Nearby names include total.')
+  }
+})
+
+test('only card adds repairs for unknown names and fields',t=>{
+  const {root,write} = fixture(t,{'App.crk':'module App export ()'})
+  for (const [body] of unknown) {
+    write('App.crk','module App export ()\n'+body)
+    const result = spawnSync(process.execPath,[cork,'check',join(root,'src/App.crk'),'--suggest','--json'],{cwd:root,encoding:'utf8'})
+    assert.equal(JSON.parse(result.stdout).diagnostics[0].suggestion,undefined)
+  }
+})
+
+test('a field repair does not list the fields of a hidden record',t=>{
+  const {write,card,run} = fixture(t,{'App.crk':'module App export ()\nimport Lib','Lib.crk':'module Lib export ()'})
+  for (const [entry,type] of [['Token','opaque type'],['Token','type'],['','type']]) {
+    write('Lib.crk','module Lib export ('+entry+')\n'+type+' Token = { privateNonce: Int }\n'+
+      'create : () -> Token\ncreate() = { missingAmount: 1 }')
+    const result = card('App')
+    assert.equal(result.diagnostics[0].code,'UNKNOWN_FIELD')
+    assert.match(result.diagnostics[0].suggestion,/Replace missingAmount with a declared field/)
+    assert.doesNotMatch(result.diagnostics[0].suggestion+run('card','App').stderr,/privateNonce/)
+  }
+})
+
+test('repairs survive a note about a hidden Prelude name and name an extra field',t=>{
+  const {write,card} = fixture(t,{'App.crk':'module App export ()'})
+  const shadow = value=>'type R = { count: Int }\ntotal : Int\ntotal = 1\n'+
+    'f : (Int -> Int, R) -> Int\nf(count,r) = '+value
+  for (const [body,code,repair] of [
+    [shadow('count(totl)'),'UNKNOWN_NAME',/^Check the spelling\. Nearby names include total\.$/],
+    [shadow('count(veryDistantName)'),'UNKNOWN_NAME',/^Declare veryDistantName in scope /],
+    [shadow('count(count(veryDistantName))'),'UNKNOWN_NAME',/^Declare veryDistantName in scope /],
+    [shadow('count(Distant.method(1))'),'UNKNOWN_NAME',/ in place of Distant\.method\.$/],
+    [shadow('count(r.absentAmount)'),'UNKNOWN_FIELD',/^Replace absentAmount with .* or remove it\.$/],
+    ['type R = { count: Int }\nf : R -> R\nf(r) = { r | count: 1, distant: 2 }','UNKNOWN_FIELD',
+      /^Replace distant with .* or remove it\.$/]
+  ]) {
+    write('App.crk','module App export ()\n'+body)
+    const [issue] = card('App').diagnostics
+    assert.equal(issue.code,code,body)
+    assert.match(issue.suggestion,repair)
+  }
+  write('App.crk','module App export ()\ntype R = { count: Int }\nf : R -> R\nf(r) = { r | count: 1 }')
+  assert.deepEqual(card('App').diagnostics ?? [],[])
+})
