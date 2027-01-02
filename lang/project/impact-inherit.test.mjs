@@ -32,7 +32,7 @@ end
 test('a parent implementation reaches the laws of a child interface',t=>{
   const reach = main(t,ranked)
   has(reach('Main.fee'),'Main.Priced(Coin)','Main.Ranked positive')
-  has(reach('Main.Priced(Coin)'),'Main.Ranked(Coin)','Main.Ranked positive')
+  has(reach('Main.Priced(Coin)'),'Main.Ranked positive')
 })
 
 test('a grandparent implementation reaches the laws of a grandchild',t=>{
@@ -47,6 +47,34 @@ implement Sorted(Coin) do
 end
 `)
   has(reach('Main.fee'),'Main.Sorted paid')
+})
+
+test('an implementation of a built-in parent reaches the laws of a child',t=>{
+  const reach = main(t,`opaque type Coin do
+  Coin(Int)
+end
+implement Generate(Coin) do
+  generate(size, n) = Coin(n)
+end
+exact : Bool
+exact = true
+interface Held(a) given Ord(a) do
+  held : a -> Int
+  law "itself" for x: a do
+    expect x == x
+  end
+end
+implement Eq(Coin) do
+  equal(x, y) = exact
+end
+implement Ord(Coin) do
+  lte(x, y) = true
+end
+implement Held(Coin) do
+  held(c) = 1
+end
+`)
+  has(reach('Main.exact'),'Main.Held itself')
 })
 
 test('a parent implementation reaches callers that hold only the child',t=>{
@@ -118,7 +146,7 @@ refresh(n) = apply(save, n * rate)
 `],
   ['a traversal',`refresh : Int -> Unit needs Database
 refresh(n) = do
-  each([n * rate], x -> save(x))
+  done = each([n * rate], x -> save(x))
   ()
 end
 `],

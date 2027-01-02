@@ -78,8 +78,9 @@ export function checkLaws(tree,positions,used) {
       const key = id+' '+label(t)
       if (seen.has(key)) continue
       seen.add(key)
-      const wanted = id === 'compare' ? ['Eq','Observe'] : [id]
-      const found = written.filter(d=>d.target === t.name && wanted.includes(d.id))
+      const of = wanted=>written.filter(d=>d.target === t.name && d.id === wanted)
+      // The verifier compares with Eq and turns to Observe only without one.
+      const found = id !== 'compare' ? of(id) : of('Eq').length ? of('Eq') : of('Observe')
       // A written implementation reaches an argument only through what it requires.
       for (const d of found) {
         used(law,d.id,d.target,false)

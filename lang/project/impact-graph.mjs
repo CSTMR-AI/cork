@@ -143,12 +143,16 @@ export function impactGraph(checked) {
   }
   // Writes make the table's contents depend on the writer. A test's own
   // writes stay in its simulated database.
+  const writers = new Map()
   function storage(x,{name:to,kind}) {
     const {key,op} = x.storage, table = index.get('table '+key)
     if (op === 'read') {
       const view = index.get(views.get(x.callee.value.id))
       edge(view ?? table,to,'data',true)
-    } else if (!claims.has(kind) && kind !== 'migration') edge(to,table,'data',true)
+    } else if (!claims.has(kind) && kind !== 'migration') {
+      if (!writers.has(table)) writers.set(table,new Set())
+      writers.get(table).add(to)
+    }
     // A change to the table declaration itself reaches its writers.
     if (op !== 'read') edge(table,to,'declaration')
     for (const entry of op === 'migrate' ? migrations.get(key) || [] : []) edge(entry.id,to,'call')
@@ -256,8 +260,63 @@ export function impactGraph(checked) {
     if (entry.kind === 'contract')
       for (const law of serviceLaws.get(entry.info.service) || []) edge(law.id,id,'law')
   }
-  for (const {graph} of checked) lawEvidence(graph,ids,link)
+  for (const {graph} of checked) {
+    lawEvidence(graph,ids,link)
+    inheritedEvidence(graph,operations,link)
+  }
+  indirectWrites(nodes,edges,writers,edge)
   return {nodes,edges}
+}
+
+// Whoever calls a writer may decide what it stores, however many calls lie
+// between them. So each of them can change the table as well.
+function indirectWrites(nodes,edges,writers,edge) {
+  const calls = ['call','dispatch','foreign','supply']
+  for (const [table,direct] of writers) {
+    const found = new Set(direct)
+    for (const from of found) {
+      edge(from,table,'data',true)
+      for (const [to,kinds] of edges.get(from) || []) {
+        const kind = nodes.get(to).kind
+        if (!claims.has(kind) && kind !== 'migration' && calls.some(call=>kinds.has(call))) found.add(to)
+      }
+    }
+  }
+}
+
+// An interface law runs with more implementations than its own: those of the
+// parent interfaces, and those the implementation is instantiated over.
+// Its body names none of them, since a caller of the law chooses them.
+function inheritedEvidence(graph,laws,link) {
+  const name = key=>graph.origins.get(key) ?? key
+  const parents = new Map(), implementations = new Map()
+  for (const d of graph.items) {
+    if (d.kind === 'interface') parents.set(name(d.id),(d.parents || []).map(p=>name(p.id)))
+    if (d.kind !== 'impl') continue
+    const id = name(d.id)
+    if (!implementations.has(id)) implementations.set(id,[])
+    implementations.get(id).push(d)
+  }
+  for (const [iface,own] of implementations) for (const d of own) {
+    if (!laws.has(iface)) continue
+    // A parent is needed for the same type. A requirement is needed for
+    // whatever types the suite chooses, so any implementation may be it.
+    const sameType = new Set(), anyType = new Set(), work = [[iface,false]]
+    for (const [id,any] of work) {
+      const seen = any ? anyType : sameType
+      if (seen.has(id)) continue
+      seen.add(id)
+      for (const parent of parents.get(id) || []) work.push([parent,any])
+      for (const impl of implementations.get(id) || [])
+        if (any || name(impl.target) === name(d.target))
+          for (const r of impl.requirements) work.push([name(r.id),true])
+    }
+    for (const id of new Set([...sameType,...anyType]))
+      for (const impl of implementations.get(id) || [])
+        if (anyType.has(id) || name(impl.target) === name(d.target))
+          for (const law of laws.get(iface))
+            if (impl !== d) link('impl '+id+'/'+name(impl.target),law.id,'dispatch',true)
+  }
 }
 
 // An authored law also depends on the generators and comparisons that verify
