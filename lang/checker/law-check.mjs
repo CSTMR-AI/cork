@@ -7,8 +7,9 @@ import { error } from './source.mjs'
 // Use the runner's exact substitutions, generated binders and comparison
 // sites. This pass inspects types only. It never instantiates a provider,
 // executes a callback, or draws from a user generator.
-// `used` hears each written implementation an authored law's values can reach,
-// and whether that is only possible, because collection stopped early.
+// `used` hears each written implementation a law's values can reach, and whether
+// that is only possible: collection stopped early, or a written
+// implementation's requirement led there and it may never use it.
 // `instance` hears each type an implementation is taken at: a substitution a law
 // runs over, with the declarations that put its types into the program, and
 // each generator or comparison of a law's values.
