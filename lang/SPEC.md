@@ -131,7 +131,7 @@ file      = lines(item)
 item      = header | import | data | error | sig | eq | interface | impl
           | service | provider | foreign | test | law | contract
           | table | view | migration | transaction
-table     = "owns" "table" n [":" ("Int" | "Bool" | "Text")]
+table     = "owns" "table" n [":" ("Int" | "Bool" | "Text")] ["fails" list(Q)]
 view      = "publishes" "view" n ["from" n]
 migration = "migration" n digits body
 transaction = "transaction" n "(" list(n) ")"
@@ -912,6 +912,14 @@ transaction. Later operations in cleanup repeat it without reaching the
 database. A database failure during cleanup never replaces an earlier defect or
 cancellation.
 
+**Asynchronous adapters.** A host can supply an asynchronous adapter through a
+separate provider (§9.3). Each operation is then a wait (§7.1), so it can be
+cancelled and other tasks can run before it settles. Use a transaction when two
+operations must not be separated. Cancellation before commit rolls back. Once
+commit has been sent, the runtime masks cancellation until the outcome is
+known. Operations on a synchronous adapter never wait. With an
+asynchronous adapter, any database error ends the transaction, listed or not.
+
 Transaction and migration bodies may access only their declared tables.
 They may call ordinary helpers without service needs or block parameters.
 They cannot directly use other services, provider state, outer blocks,
@@ -926,7 +934,7 @@ fresh simulated store.
 
 Each block owns its children. Before returning, it waits for all descendants to stop, removes timers and waits for cleanup. On abnormal exit it cancels outstanding children and joins them before propagating the outcome. Tasks cannot detach.
 
-**Cancellation** takes effect only at a wait. This includes waiting on a timer, a foreign call or child completion. A request reaches a task already waiting immediately. The scheduler removes cancelled timers immediately and drops work still queued to start. A request that arrives during a masked section is held and takes effect at the next wait the task reaches, if it reaches one. A request that arrives during `Clock.hold` takes effect when the hold has elapsed.
+**Cancellation** takes effect only at a wait. This includes waiting on a timer, a foreign call, an asynchronous database operation (§6.4) or child completion. A request reaches a task already waiting immediately. The scheduler removes cancelled timers immediately and drops work still queued to start. A request that arrives during a masked section is held and takes effect at the next wait the task reaches, if it reaches one. A request that arrives during `Clock.hold` takes effect when the hold has elapsed.
 
 Busy synchronous code cannot be interrupted. A scope can therefore exceed its deadline or never return.
 
@@ -1221,6 +1229,7 @@ await app.stop();
 4. **Sharing.** Calls in flight are siblings under one scope, so §6.2 and §7 apply unchanged. They share provider state, do not interleave between waits, and each owns its own children. A defect ends only the call it arose in.
 5. **Stopping.** `stop()` requests cancellation of the calls in flight, joins them, runs cleanup, discards the cells and resolves. A call is in flight from before it first runs host code until it settles, so a callback can stop its own call. A call made afterwards rejects with `CrkStopped`.
 6. **Options.** `options.maxFrames` sets the frame budget of §9.1.
+7. **Cancelling one call.** `withSignal(app, signal)`, exported by `crk_runtime.js`, returns a view of the call methods. When the `AbortSignal` aborts, the calls in flight through that view are cancelled under the same rules as `stop()`, and later ones reject with `CrkCancelled` before running. Other calls continue, and provider state is shared. It accepts an application, a `withHost` view or another signal view. In the last case either signal cancels the call.
 
 The generated TypeScript declarations describe these calling conventions, including the shape of the supply, so a TypeScript host sees a missing service at compile time. A bigint cannot pass through `JSON.stringify`. For each exported type with Json, the generated module exports an encoder and a decoder named after it, such as `encodeTodo` and `decodeTodo`.
 

@@ -91,7 +91,7 @@ try {
 
 Expect `1n 2n`. Cork integers arrive as JavaScript bigint values. Pass the same store to another application to continue counting. For a fresh store per start use `database()`. Neither option persists data across processes.
 
-A persistent adapter must implement the [synchronous database contract](../lang/compiler/README.md#database-adapter), including atomic commit of rows and versions, and rollback after a failed commit. Storage keys include the full module name, such as `Counter.counts`. Plan a data move before renaming an owner. Test against the real adapter with isolated data.
+A persistent adapter passed to `database` must implement the [synchronous database contract](../lang/compiler/README.md#database-adapter), including atomic commit of rows and versions, and rollback after a failed commit. For a driver that returns promises, [supply an asynchronous adapter](#supply-an-asynchronous-adapter). Storage keys include the full module name, such as `Counter.counts`. Plan a data move before renaming an owner. Test against the real adapter with isolated data.
 
 ## Handle database failures
 
@@ -143,5 +143,11 @@ end
 Handle these errors outside the transaction. A listed failure inside the block ends the transaction, even within `attempt` or `retry`. Cork never retries by itself. A `retry` around a transaction repeats it after **any** typed failure, including `CommitUnknown`, so handle that error first if the change must not happen twice.
 
 The simulated store never raises these errors. To test a handler, wrap an adapter and throw an `Error` whose `databaseFailure` field is `"conflict"`, `"unique"`, `"unavailable"` or `"unknown"`. The [adapter contract](../lang/compiler/README.md#database-adapter) has the details.
+
+## Supply an asynchronous adapter
+
+Most database drivers return promises. Pass such an adapter to `asyncDatabase` from the generated runtime instead of `database`. The Cork source stays the same. See the [asynchronous contract](../lang/compiler/README.md#asynchronous-adapters).
+
+**Operations can now interleave.** Other work can run between two operations outside a transaction. Put a read and the write that depends on it in the same transaction. Cancelling a call before commit rolls its transaction back.
 
 See [§6.4](../lang/SPEC.md#64-owned-tables) and the [known limitations](guarantees.md).

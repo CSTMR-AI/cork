@@ -1,0 +1,13 @@
+[
+  {
+    "class": "B",
+    "decision_sections": [],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "The required conformance check runs the strict TypeScript tests with the locked TypeScript. It ran the same suite without them. Nothing in the published package changes.",
+    "evidence": ".github/workflows/conformance.yml runs npm run test:strict, which runs the suite of npm test with CRK_TSC set.",
+    "migration": "None.",
+    "rollback": "Run npm test in that step again.",
+    "regression": "lang/compiler/data.test.mjs"
+  }
+]
