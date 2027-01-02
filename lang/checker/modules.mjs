@@ -404,7 +404,9 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
   }
   for (const m of order) visible(m)
   for (const bind of bindImports) bind()
-  for (const m of order) inModule(m.file,m.text,()=>recordVisibility(m))
+  // Every table failure clause resolves here, before any module links. Do not
+  // add a loop or function to load: that deepens the stack under the parser.
+  for (const m of order) inModule(m.file,m.text,()=>{ recordVisibility(m); link(m,true) })
   function recordVisibility(m) {
     for (const item of m.exports.values()) {
       if (item.space === 'module' && !item.owner.visible && item.owner.parent !== m)
@@ -439,10 +441,8 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
       publications.get(item.d).push({module:m,entry:entries.get(item.id)})
     }
   }
-  for (const m of order) inModule(m.file,m.text,()=>
-    linkTableFailures(m,(id,pos) => finder(m)('type',id,pos).entry,bundled))
   for (const m of order) inModule(m.file,m.text,()=>link(m))
-  function finder(m) {
+  function link(m,failuresOnly) {
     function missing({space,id,dep,prefix,name},pos) {
       const hidden = dep && lookupBinding(dep.scope,space,name)
       if (hidden?.d.kind === 'table') denyTable(pos,hidden)
@@ -458,7 +458,7 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
       }
       error(pos,message)
     }
-    return function find(space,id,pos) {
+    function find(space,id,pos) {
       const result = resolveName(m.scope,space,id)
       if (result.missing) missing(result.missing,pos)
       if (result.prelude && pos.kind === 'ref') pos.prelude = true
@@ -468,9 +468,7 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
       }
       return result
     }
-  }
-  function link(m) {
-    const find = finder(m)
+    if (failuresOnly) return linkTableFailures(m,(id,pos) => find('type',id,pos).entry,bundled)
     function use(space,id,pos,pub = false) {
       const {entry:item,prelude} = find(space,id,pos)
       if (pub && item?.owner) for (const {module:exporter,entry} of pub) {

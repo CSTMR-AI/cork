@@ -1,0 +1,13 @@
+[
+  {
+    "class": "B",
+    "decision_sections": [67],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "Add the HttpClient and HttpFetch library modules. HttpFetch passes each request to a host callback. Programs that import neither module are unaffected. A local module with either name still takes precedence.",
+    "evidence": "Before this change, import HttpClient failed with an unknown module. A program now receives a response or one of three typed failures for every outcome of the callback, including an exception and invalid data.",
+    "migration": "No migration. Import HttpClient and HttpFetch and supply the callback to use the feature.",
+    "rollback": "Supply another Http provider, or remove the imports and restore the previous compiler pin with its generated files.",
+    "regression": "lang/stdlib/http.test.mjs"
+  }
+]

@@ -81,6 +81,13 @@ const chapters = [
     ['license','License','LICENSE']
   ]]
 ]
+export const spanishDownloads = {
+  archive:'Descargar ZIP del código fuente',
+  other:'Otras descargas',
+  unzip:'Descomprime el archivo y abre la carpeta <code>cork</code>.',
+  compiler:'Descargar'
+}
+
 export const startGuides = {
   'getting-started':{lang:'en',name:'English',lesson:'Try a program',checkout:'from-a-checkout',install:'install-in-an-application'},
   'getting-started-es':{lang:'es',name:'Español',lesson:'Prueba un programa',checkout:'desde-una-copia-local',install:'instala-cork-en-una-aplicación'}
@@ -103,7 +110,8 @@ export const descriptions = {
   Date:'Validate calendar dates, calculate intervals and format values.',
   Json:'Parse and decode external data while preserving exact numeric input and error paths.',
   Csv:'Read and write rows with quoted fields, commas and line breaks.',
-  Url:'Encode and decode components and query parameters.'
+  Url:'Encode and decode components and query parameters.',
+  HttpClient:'Call an HTTP service and get its status and body text, with typed failures.'
 }
 
 export function libraryPages(entries) {

@@ -302,6 +302,11 @@ try {
     await $('#results .pass').first().waitFor()
     await size(page)
     if (full) await inspect(page,'Playground')
+    if (full) {
+      await go('playground.html#2.%20Price%20the%20cards')
+      await page.locator('#title',{hasText:/^Price the cards$/}).waitFor()
+      assert.equal(await $('#code').inputValue(),lessons.find(row=>row.name==='Price the cards').source)
+    }
     await go('docs/samples.html')
     await $('.run').first().click()
     await $('.results[data-status=pass]').first().waitFor()
