@@ -42,7 +42,9 @@ jobs:
         run: npm run test:compat
 
       - name: Run full non-browser tests
-        run: npm test
+        # Also type checks generated declarations and the TypeScript baseline,
+        # with the locked TypeScript. `npm test` alone skips those.
+        run: npm run test:strict
 
       - name: Run the Medusa refund reproduction
         run: |
