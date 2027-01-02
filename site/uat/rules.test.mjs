@@ -133,16 +133,21 @@ test('agreeing milestone text passes and each claim is read in full',()=>{
     assert.deepEqual(releaseIssues({...release,home}),[],home)
 })
 
-test('one milestone needs only its own status while a range names the full set',()=>{
+test('a milestone or list only has to be true while a range names the full set',()=>{
   const release = {version:'1',build:'Cork 1 · commit a',band:'Developer preview 1',preview:'Developer preview 1 · Available today',
     summary:'M0 through M2 are available',headings:['M0','M1','M2'].map(id=>id+' — Available today').concat('M3 — Planned'),
     cards:['M0','M1','M2','M3'],badges:[...['preview','M0','M1','M2'].map(id=>[id,'Available today','available']),['M3','Planned','planned']]}
   const count = change=>releaseIssues({...release,...change}).length
-  for (const home of ['M2 is available.','M3 is planned.']) assert.equal(count({home}),0,home)
-  for (const home of ['M3 is available.','M0 through M1 are available.','M0 and M1 are available.','M1 is planned.'])
-    assert.equal(count({home}),1,home)
-  // The summary still has to state the full range itself.
-  assert.equal(count({summary:'M2 is available'}),1)
+  const also = text=>count({home:release.summary+'. '+text})
+  assert.equal(also('M2 is available.'),0,'true single milestone')
+  assert.equal(also('M1 and M2 are available.'),0,'true pair')
+  assert.equal(also('M3 is available.'),1,'false single milestone')
+  assert.equal(also('M3 is planned.'),0,'true planned claim')
+  assert.equal(also('M0 through M1 are available.'),1,'stale range')
+  for (const text of ['M2 and M3 are available.','M1 is planned.','M1 and M3 are planned.']) assert.equal(also(text),1,text)
+  // The summary still has to state the full set itself, and is reported once.
+  for (const summary of ['M2 is available','M1 and M2 are available','M0 through M1 are available','M3 is available',''])
+    assert.equal(count({summary}),1,summary)
 })
 
 test('translated inline labels block unless the English guide uses them too',()=>{

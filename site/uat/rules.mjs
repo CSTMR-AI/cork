@@ -170,20 +170,20 @@ export function releaseIssues({version,build,preview,band,summary,home=summary,h
   for (const id of states.keys()) {
     if (cards.filter(card=>card===id).length!==1) fail('Expected one card for '+id)
   }
-  // An unreadable summary fails, so rewording it cannot skip the comparison.
-  // Every range or list on the page must then name the full set, not just the first.
-  // A single milestone only needs the status it is given.
+  // A range must name the full available set. One milestone or a list only has
+  // to be true, and so does any claim that work is planned.
   const available = [...states].filter(([,state])=>state==='available today').map(([id])=>id)
-  const stated = milestoneClaims(summary)
   const full = ids=>isDeepStrictEqual(new Set(ids),new Set(available))
-  // A range or list that is wrong fails below. One milestone is no summary of several.
-  if (!stated.some(({plain,range,ids})=>plain && (range || ids.length>1 || full(ids)))) fail('No available milestone range in “'+summary+'”')
+  const agrees = ({ids,range,planned})=>planned?!ids.some(id=>available.includes(id)):
+    range?full(ids):ids.every(id=>available.includes(id))
+  const stated = milestoneClaims(summary)
+  // The summary needs one plain statement of exactly the available set, so
+  // rewording it cannot skip the comparison. A wrong claim there is reported below.
+  if (stated.every(agrees) && !stated.some(({plain,ids})=>plain && full(ids)))
+    fail('No available milestone range in “'+summary+'”')
   const claims = new Map([...stated,...milestoneClaims(home)].map(claim=>[claim.text+claim.ids,claim]))
-  for (const {text,ids,range,planned} of claims.values()) {
-    const agrees = ids.length===1 && !range?states.get(ids[0])===(planned?'planned':'available today'):
-      planned?!ids.some(id=>available.includes(id)):full(ids)
-    if (!agrees) fail(`“${text}” Roadmap availability: ${available.join(', ')}`)
-  }
+  for (const claim of claims.values())
+    if (!agrees(claim)) fail(`“${claim.text}” Roadmap availability: ${available.join(', ')}`)
   const previewBadges = badges.filter(([owner])=>owner==='preview')
   if (/planned/i.test(preview) || previewBadges.length!==1 ||
       previewBadges[0][1].toLowerCase()!=='available today' || previewBadges[0][2]!=='available') {
