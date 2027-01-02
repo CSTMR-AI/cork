@@ -218,7 +218,8 @@ export const logger = (env,id,module) => env.providers.get(id) ?? function* (env
   return null
 }
 const logLine = ({level,module,message,fields}) => [level,module,show(message),...fields.map(({name,value}) =>
-  name+'='+(value === '[redacted]' ? value : show(value)))].join(' ')
+  // Quote a name that could read as another field or entry.
+  (/^[\w.-]+$/.test(name) ? name : show(name))+'='+(value === '[redacted]' ? value : show(value)))].join(' ')
 const writeLog = entry => console.error(JSON.stringify(entry,(_,v) => typeof v === 'bigint' ? String(v) : v))
 export function primitives() {
   const p = Object.create(null)
