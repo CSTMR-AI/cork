@@ -182,7 +182,7 @@ function checkFile(source,tree,library,runnable = false,graph) {
   }
   function checkBounds() {
     if (!preludeBodies) checkPrelude()
-    const required = inferNeeds(new Map([...preludeBodies,...bodies]),algebra,graph.bounds)
+    const required = inferNeeds(new Map([...preludeBodies,...bodies]),algebra,graph.bounds,!missing)
     for (const [sig,targets] of graph.bounds) for (const {module:m,entry,granted} of targets) {
       const denied = [...required.get(sig.id)].filter(id=>!granted.includes(id))
       if (!denied.length) continue

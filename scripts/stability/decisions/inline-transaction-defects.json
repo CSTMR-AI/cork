@@ -2,6 +2,8 @@
   "class": "E",
   "assessment": "inline-transaction-defects.json#1",
   "section": 84,
+  "approved_by": "Daniel Groch (architecture owner)",
+  "approved_at": "2027-01-02T22:36:00+11:00",
   "affected_consumers": "Applications where a defect can arise inside ensure while sibling work is running, or where a cleanup can throw after a defect. The number affected is unknown.",
   "deprecation": "The breaking preview applies the new behaviour immediately, since the old one allowed writes after a failed commit and hid its cause.",
   "migration": "Before, a sibling could write while cleanup waited after a failed commit. After, it is cancelled first. Move required work into a cleanup or run it after the call rejects, and expect the first defect as the cause. See docs/migration.md.",

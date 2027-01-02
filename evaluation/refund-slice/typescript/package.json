@@ -1,0 +1,19 @@
+{
+  "name": "cork-refund-slice-typescript",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "lint": "eslint --max-warnings 0 src",
+    "test": "npm run typecheck && npm run lint && node --test scenarios.test.mjs rules.test.mjs"
+  },
+  "devDependencies": {
+    "eslint": "10.17.0",
+    "eslint-plugin-import-x": "4.20.5",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.79.0"
+  }
+}
