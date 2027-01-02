@@ -759,3 +759,15 @@ Observe a commit once it has been sent. Reporting cancellation at that point
 could hide stored changes. Report a defect to the scheduler before waiting for
 rollback, so a sibling cannot write in the meantime. The general problem in
 [#23](https://github.com/CSTMR-AI/cork/issues/23) is unchanged.
+
+## 71. Count a call as in flight before it runs host code (class E)
+
+A call runs synchronously until its first wait. The application used to record
+it only after that stretch, so a callback that stopped the application there
+left its own call running on discarded state. Record the call before it can
+reach any host code (§9.3). Keep the first stretch synchronous and leave the
+cancellation rules of §7.1 alone, so calls that are never stopped are unchanged.
+
+The [early stop decision](../scripts/stability/decisions/early-stop.json)
+covers the changed result. Before upgrading,
+[stop an application without awaiting it in a callback](../docs/migration.md#stop-an-application-from-its-own-callback).
