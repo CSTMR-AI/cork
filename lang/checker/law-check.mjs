@@ -123,7 +123,10 @@ export function checkLaws(tree,positions,used,instance) {
     }
     for (const t of binders) evaluateGoals(visit,t,'generate')
     for (const t of comparisons) evaluateGoals(visit,t,'compare')
-    if (used && law) collect(law,binders,comparisons)
+    // A built-in interface's laws are not written. Their values rest on the
+    // implementation they are run for.
+    const dependant = law ?? (owner.kind === 'impl' ? owner : null)
+    if (used && dependant) collect(dependant,binders,comparisons)
     if (instance && target) instance(law,owner,target,selected)
   }
   plan(bundle,{validate,sources:!!instance},gen)
