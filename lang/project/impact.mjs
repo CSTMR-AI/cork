@@ -43,7 +43,8 @@ export function impactReport(data,{declaration}) {
   for (const [name,{node,...found}] of items) {
     const item = {name,kind:node.kind,...found}
     if (claimLists[node.kind]) checks[claimLists[node.kind]].push({...item,status:'not run'})
-    else if (roots.has(name)) continue
+    // A selected table stays listed, so its owner is shown.
+    else if (roots.has(name) && node.kind !== 'table') continue
     else if (node.kind === 'table') facts.tables.push({...item,owner:name.slice(0,name.lastIndexOf('.'))})
     else if (node.kind === 'view') facts.views.push(item)
     else facts.callers[item.path.length === 2 ? 'direct' : 'transitive'].push(item)

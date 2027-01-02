@@ -121,7 +121,7 @@ export function plan(bundle,options,gen) {
             if (x.kind === 'binary' && ['==','!='].includes(x.op))
               comparisons.push(substitute(readType(x.left.inferred),vars))
           }
-          options.validate(d,scope+title,types,comparisons)
+          options.validate(d,scope+title,types,comparisons,law)
           continue
         }
         jobs.push({
