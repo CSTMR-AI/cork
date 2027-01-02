@@ -746,9 +746,9 @@ accepts any text that contains an offset. `reads historical offsets exactly` and
 the unknown-zone test in `lang/adapters/time-zone.test.mjs` cover both. `date-fns` and `TZDate` format a
 wall clock already shifted to the zone, so the system zone cannot change it.
 
-The application imports the locales it allows. Formats never print a zone name. The adapter answers synchronously by design,
-so it has nothing to cancel. A callback may also return a promise, which the
-provider awaits.
+The application imports the locales it allows. Formats never print a zone
+name. The adapter answers synchronously by design, so it has nothing to cancel.
+A callback may also return a promise, which the provider awaits.
 
 The provider checks a request before it calls the host. A zone name starts
 with an ASCII letter. Any other, such as a bare offset, is an `UnknownZone`,
