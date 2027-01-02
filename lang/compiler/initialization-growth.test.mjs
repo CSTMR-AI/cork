@@ -301,7 +301,28 @@ main() = loop(0,0,0,0)`)
     'a fan at every step of a chain': chain(200,i=>'(x, y) -> if c'+i+'(x, y) then d'+i+'(x, y) else false')+
       Array.from({length:199},(_,i)=>sig('d'+(i+1))+'d'+(i+1)+' = c'+(i+1)+'\n').join('')+main,
     'a type that doubles at every step': 'type Pair(a,b) do Pair(a,b) end\n'+
-      chain(40,i=>'(x, y) -> c'+i+'(Pair(x,x), Pair(y,y))')+main
+      chain(40,i=>'(x, y) -> c'+i+'(Pair(x,x), Pair(y,y))')+main,
+    'a provider method before every constrained constant':
+      'service Tick do tick : () -> Int end\nprovider t : Tick do tick() = 1 end\n'+
+      chain(60,i=>'(x, y) -> with Tick = t do if Tick.tick() == 1 then c'+i+'(x, y) else false end')+main,
+    'dictionaries that nest deeper at every step':
+      'type Box(a) do Box(a) end\ninterface Deep(a) do deep : a -> Int end\n'+
+      'implement Deep(Int) do deep(x) = x end\n'+
+      'implement Deep(Box(a)) given Deep(a) do deep(Box(x)) = deep(x) end\n'+
+      Array.from({length:60},(_,i)=>'c'+i+' : a -> Int given Deep(a)\nc'+i+' = '+
+        (i === 59 ? 'x -> deep(x)' : 'x -> c'+(i+1)+'(Box(x))')+'\n').join('')+
+      'main : () -> Int\nmain() = c0(1)\n',
+    'provider states that each read the next constant':
+      Array.from({length:60},(_,i)=>'service S'+i+' do get : () -> Int end\nprovider p'+i+' : S'+i+' do\n'+
+        '  state : Int = '+(i === 59 ? '1' : 'k'+(i+1))+'\n  get() = state.get()\nend\n'+
+        'k'+i+' : Int\nk'+i+' = with S'+i+' = p'+i+' do S'+i+'.get() end\n').join('')+
+      'main : () -> Int\nmain() = k0\n',
+    'installations nested as deep as a long call chain':
+      'service Top do top : () -> Int end\nprovider tp : Top do top() = seed end\n'+
+      'service Tick do tick : () -> Int end\nprovider t : Tick do tick() = 1 end\n'+
+      Array.from({length:500},(_,i)=>'f'+i+' : () -> Int needs Top\nf'+i+'() = '+
+        (i === 499 ? 'Top.top()' : 'with Tick = t do f'+(i+1)+'() end')+'\n').join('')+
+      'seed : Int\nseed = 1\nk : Int\nk = with Top = tp do f0() end\nmain : () -> Int\nmain() = k\n'
   }
   function checked(t,source) {
     const dir = mkdtempSync(join(tmpdir(),'cork-growth-'))

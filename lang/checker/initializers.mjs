@@ -9,6 +9,9 @@ import { foldType } from './types.mjs'
 // arguments and nodes retained for repeated calls. The allowance grows with
 // the program, so ordinary instantiations of its helpers fit. The first call
 // of each body is always expanded.
+// Bounding the steps does not by itself bound memory. Every key below must
+// hold only numbers and binder names, never another key or printed type: a
+// call names its parent instance, installation, types and dictionaries by id.
 const repeatAllowance = 50000, allowancePerReference = 16
 // Look for a cycle each time the graph doubles beyond this many nodes, so a
 // cycle near the initializer does not wait for an unbounded search.
@@ -128,6 +131,9 @@ export function checkInitializers(bodies,algebra,constants,prelude) {
       if (!body) return
       link(roots.has(body) ? read(roots.get(body),given,vars,origin) : enter(body,scope,given,vars,origin))
     }
+    // Only generate is followed through evidence with no written
+    // implementation, as at run time, where a built-in container does not
+    // call a payload's own <> or traverse methods.
     function invoke(operation,scope,[receiver,...args],vars) {
       if (!receiver) return
       const {head,dependencies,type} = receiver
