@@ -1,0 +1,13 @@
+[
+  {
+    "class": "C",
+    "decision_sections": [],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "Checking a bounded export finishes on recursion whose type arguments keep growing, where it ran on or exhausted memory. Accepted programs and diagnostics are unchanged. No generated code changes.",
+    "evidence": "The two programs of issue #89 check under a 96 MB heap. A bound that admits every service its calls can name is accepted without following types; otherwise the analysis stops once every refused service is found.",
+    "migration": "None.",
+    "rollback": "Restore lang/checker/needs.mjs.",
+    "regression": "lang/checker/bounds-growth.test.mjs"
+  }
+]
