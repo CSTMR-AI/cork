@@ -24,6 +24,17 @@ function linkage(root,source,needed) {
 // Load once per physical file. Resolve imports relative to the importer, even
 // when that importer was itself found via a search directory.
 export const standardDirectory = fileURLToPath(new URL('../stdlib/',import.meta.url))
+// The runtime implements this one library service itself, so that it can name
+// the module that writes each entry. A program's own Logging module is ordinary.
+const logging = resolve(standardDirectory,'Logging.crk')
+// Marks the library's service and returns the linked name of its operation.
+// It is separate from load, whose stack frame limits nesting depth.
+function hostLogging(order) {
+  const library = order.find(m => m.file && resolve(m.file) === logging)
+  if (!library) return
+  for (const d of library.decls) if (d.kind === 'service') d.hostLog = true
+  return library.key('Log')+'.write'
+}
 export function findImport(file,id,paths,hasSource = existsSync) {
   return [dirname(file || '.'),...paths,standardDirectory]
     .map(dir => resolve(dir,id.split('.')[0]+'.crk')).find(hasSource)
@@ -452,6 +463,7 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
       publications.get(item.d).push({module:m,entry:entries.get(item.id)})
     }
   }
+  const logWrite = hostLogging(order)
   for (const m of order) inModule(m.file,m.text,()=>link(m))
   function link(m,failuresOnly) {
     function missing({space,id,dep,prefix,name},pos) {
@@ -473,6 +485,8 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
       const result = resolveName(m.scope,space,id)
       if (result.missing) missing(result.missing,pos)
       if (result.prelude && pos.kind === 'ref') pos.prelude = true
+      // Marked here because walk is recursive and its frame limits nesting.
+      if (pos.kind === 'ref' && logWrite && result.entry?.key === logWrite) pos.logFrom = m.name
       if (result.qualifier) {
         recordQualifier(m,result.qualifier,pos)
         if (result.entry.owner !== m) m.qualifiedOwners.add(result.entry.owner)

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -36,7 +36,7 @@ function lesson(t,page) {
     assert.equal(actual,status,script+stdout+stderr)
     return {out:stdout.trim(),err:stderr.trim()}
   }
-  return {save,path,run}
+  return {save,path,run,take}
 }
 
 test('benchmark checks both compiled bundles against known results without timing thresholds',t=>{
@@ -84,3 +84,30 @@ test('TypeScript and Cork agree on the receipt rule',async t=>{
 })
 
 test('glossary contains no unchecked examples',t=>{ lesson(t,'glossary') })
+
+test('the HTTP guide runs its program through the fake',t=>{
+  const {path,save,run,take} = lesson(t,'http')
+  mkdirSync(path('node_modules/@cstmr-ai'),{recursive:true})
+  symlinkSync(root,path('node_modules/@cstmr-ai/cork'))
+  save('Orders.crk','cork host')
+  assert.match(run().out,/Passed +an order, a missing customer and a slow service/)
+  save('orders.mjs','js')
+  save('check.mjs','js')
+  assert.equal(run().out,take('text').trim())
+  if (!process.env.CRK_TSC) return
+  // The adapter types must fit the callback type generated for the program.
+  writeFileSync(path('types.mts'),`import { httpClient } from '@cstmr-ai/cork/lang/adapters/http.mjs'
+import { fakeFetch } from '@cstmr-ai/cork/lang/adapters/http-fake.mjs'
+import { start } from './out/Orders.js'
+import { network } from './out/HttpFetch.js'
+import { real_clock, real_js } from './out/crk_runtime.js'
+const fetch = fakeFetch(request => new Response(request.url))
+const host = { http_client: httpClient({ origins: ['https://a.example'], fetch }) }
+export const app = start({ Http: network, Clock: real_clock, Js: real_js }, { host })
+// @ts-expect-error The list of origins is required.
+httpClient({})
+`)
+  const {status,stdout} = spawnSync(process.execPath,[process.env.CRK_TSC,'--strict','--noEmit','--target','ES2024',
+    '--module','NodeNext','types.mts'],{cwd:path('.'),encoding:'utf8'})
+  assert.equal(status,0,stdout)
+})

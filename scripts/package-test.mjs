@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
@@ -56,6 +56,10 @@ try {
   // The application installs date-fns. Cork does not bring it.
   assert(!existsSync(join(cwd,'node_modules/date-fns')))
   assert(!existsSync(join(cwd,'node_modules/@date-fns/tz')))
+  // Hono only tests the request handler. Nothing that ships may load it.
+  assert(!existsSync(join(cwd,'node_modules/hono')))
+  for (const file of files.filter(f=>/\.(?:[cm]?[jt]s|crk)$/.test(f) && !/\.test\.mjs$/.test(f) && f!=='scripts/package-test.mjs'))
+    assert(!/['"]hono['"/]/.test(readFileSync(join(installed,file),'utf8')),file+' loads hono')
   // The application installs jose. Cork does not bring it.
   assert.match(pkg.devDependencies.jose,/^\d+\.\d+\.\d+$/,'jose is pinned exactly')
   assert(!existsSync(join(cwd,'node_modules/jose')))
@@ -94,6 +98,17 @@ signInFake().refuse('Verified')
   cork('build','counter/Counter.crk')
   writeFileSync(join(cwd,'counter/count.mjs'),snippet('tables','js'))
   assert.equal(node('counter/count.mjs'),'1n 2n')
+  // Hono must not reach generated code either.
+  mkdirSync(join(cwd,'handler'))
+  writeFileSync(join(cwd,'handler/Site.crk'),`module Site export (handle)
+import HttpServer (Incoming(..), Reply(..))
+handle : Incoming -> Reply
+handle(incoming) = { status: 200, headers: [], body: incoming.body }
+`)
+  cork('build','handler/Site.crk')
+  const output = readdirSync(join(cwd,'handler/out'),{recursive:true,withFileTypes:true}).filter(f=>f.isFile())
+  for (const name of ['Site.js','HttpServer.js','crk_runtime.js']) assert(output.some(f=>f.name===name),name)
+  for (const file of output) assert(!/hono/i.test(readFileSync(join(file.parentPath,file.name),'utf8')),file.name+' mentions Hono')
   const local = JSON.parse(npm(cwd,['exec','--offline','--','cork','--version','--json'],env))
   assert.equal(local.compiler,compilerRevision())
   const tasks = JSON.parse(cork('learn','prompts','--json')).prompts

@@ -1,0 +1,10 @@
+module LoggingExamples export ()
+import Logging (Log, Level(..), Field(..))
+import Text (ends_with)
+
+# Write a structured log entry with a level, a message and typed fields, redacting secrets.
+test "Logging.Log.write" do
+  Log.write(Info, "order accepted", [IntField("order", 7), Sensitive("email", "ana@example.com")])
+  # Each line names the module that wrote it, then the message and fields.
+  expect map(snapshot(Log), line -> ends_with(line, "order=7 email=[redacted]")) == [true]
+end

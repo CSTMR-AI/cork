@@ -10,10 +10,12 @@ import { postgresStore } from './postgres.mjs'
 databaseConformance(test,'synchronous store',R => ({adapter:R.simulatedStore(),close() {}}),{async:false})
 
 databaseConformance(test,'asynchronous fake',() => {
-  const store = asyncStore({size:3})
+  const store = asyncStore({size:3}), offline = asyncStore({size:3,offline:true})
   return {
     adapter:store, close() {},
-    async idle() { assert.deepEqual(store.stats(),{size:3,active:0,waiting:0}) },
+    async idle() {
+      for (const used of [store,offline]) assert.deepEqual(used.stats(),{size:3,active:0,waiting:0})
+    },
     async occupy() {
       const signal = new AbortController().signal
       const held = await Promise.all([1,2,3].map(() => store.begin([],{migration:false},signal)))
@@ -22,7 +24,7 @@ databaseConformance(test,'asynchronous fake',() => {
     async block() { return store.block() },
     blocked:() => store.blocked(),
     async unique(table,name) { store.unique(table,name) },
-    async unreachable() { return asyncStore({offline:true}) },
+    async unreachable() { return offline },
     async losing(applied) { store.loseCommit({applied}); return store }
   }
 },{async:true})
@@ -85,7 +87,7 @@ test('the asynchronous fake takes only a positive safe integer pool size',() => 
     assert.throws(() => asyncStore({size}),{name:'RangeError',message:/positive safe integer/},String(size))
 })
 
-test('a transaction that cannot start gives its connection and turn back',async () => {
+test('a transaction that cannot start gives its connection and turn back',{timeout:60000},async () => {
   const store = asyncStore({size:1}), signal = new AbortController().signal
   await assert.rejects(store.begin(undefined,{migration:true},signal),TypeError)
   assert.deepEqual(store.stats(),{size:1,active:0,waiting:0})

@@ -104,6 +104,7 @@ async function execute(argv,output) {
     if (command === 'build') { output.log(result.path); return 0 }
     if (!result.entry) throw new Error('expected exported main with no parameters')
     const builtins = new Set(['Clock','Console','Js','Random'])
+    for (const d of result.tree) if (d.hostLog) builtins.add(d.id)
     if (result.tree.some(d => d.kind === 'table')) builtins.add('Database')
     if (result.tree.some(d => d.kind === 'service' && d.id === 'Random')) builtins.delete('Random')
     for (const service of result.entry.needs)
