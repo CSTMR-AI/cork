@@ -17,14 +17,6 @@ export function assess(id,errors,basePath='/') {
   return {policy,missing:remaining}
 }
 
-export function midaUnavailable(url,text,siteOrigin) {
-  if (!URL.canParse(url)) return false
-  const {origin} = new URL(url)
-  if (origin===siteOrigin || !['https://api-us.mida.so','https://cdn.mida.so'].includes(origin)) return false
-  return /^Failed to load resource: the server responded with a status of (403|408|429|5\d\d)( \([^)]*\))?$/.test(text) ||
-    /^Failed to load resource: net::ERR_(BLOCKED_BY_CLIENT|CONNECTION_(CLOSED|FAILED|REFUSED|RESET|TIMED_OUT)|NAME_NOT_RESOLVED|INTERNET_DISCONNECTED|TIMED_OUT|ADDRESS_UNREACHABLE|FAILED)$/.test(text)
-}
-
 export const normalize = text=>text.replace(/\s+/g,' ').trim()
 
 // Runs inside the page. Count only the cards and badges a reader can see.

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { assess, milestoneClaims, releaseIssues, overflow, headlineIssue, midaUnavailable } from './rules.mjs'
+import { assess, milestoneClaims, releaseIssues, overflow, headlineIssue } from './rules.mjs'
 
 const classify = (id,errors)=>assess(id,errors).policy
 const missingSymptoms = (id,errors)=>assess(id,errors).missing
@@ -20,23 +20,6 @@ test('only the exact page, width and symptom are tolerated',()=>{
   assert.equal(classify(id,[]),'unexpected pass')
   assert.equal(missingSymptoms(id,[]).length,1)
   assert.deepEqual(missingSymptoms(id,[error]),[])
-})
-
-test('Mida resource refusals are distinct from script errors and unrelated hosts',()=>{
-  const url = 'https://api-us.mida.so/init/uuid'
-  const refusal = 'Failed to load resource: the server responded with a status of 403 ()'
-  assert.ok(midaUnavailable(url,refusal))
-  assert.ok(!midaUnavailable(url,refusal,'https://api-us.mida.so'))
-  assert.ok(midaUnavailable('https://cdn.mida.so/js/optimize.js?test','Failed to load resource: net::ERR_BLOCKED_BY_CLIENT'))
-  const failed = 'Failed to load resource: net::ERR_CONNECTION_FAILED'
-  assert.ok(midaUnavailable('https://cdn.mida.so/js/optimize.js',failed,'https://corklang.dev'))
-  assert.ok(midaUnavailable(url,failed))
-  assert.ok(!midaUnavailable(url,'Uncaught TypeError: '+failed))
-  assert.ok(!midaUnavailable('https://corklang.dev/',failed))
-  for (const other of ['https://corklang.dev/',url.replace('.so/', '.so.example/'),'https://example.org/?'+url,''])
-    assert.ok(!midaUnavailable(other,refusal))
-  for (const text of ['Uncaught TypeError: 403','Error: '+refusal,refusal.replace('403','404'),'Failed to load resource: invalid script'])
-    assert.ok(!midaUnavailable(url,text))
 })
 
 test('release checks follow the target roadmap including planned work',()=>{
