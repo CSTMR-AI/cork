@@ -1,0 +1,13 @@
+[
+  {
+    "class": "A",
+    "decision_sections": [],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "Adds the expectations for the refund study and a required CI step that checks them. Nothing in the published package changes.",
+    "evidence": "evaluation/refund-slice/check.test.mjs derives every expectation from the written rules, pins the inputs of each required scenario and refuses every single change to them.",
+    "migration": "None.",
+    "rollback": "Remove evaluation/refund-slice and its CI step.",
+    "regression": "evaluation/refund-slice/check.test.mjs"
+  }
+]

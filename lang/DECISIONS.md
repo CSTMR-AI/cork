@@ -755,18 +755,27 @@ changes with the host, so `TimeZone` is a service and `TimeZoneHost` connects
 it to host callbacks. A local time can be skipped or repeated. `resolve`
 returns both instants, because only the program knows which one it means.
 
-Formats never print a zone name. The adapter answers synchronously by design,
-so it has nothing to cancel. A callback may also return a promise, which the
-provider awaits.
+The adapter reads offsets from `Intl`, to the second. `tzOffset` in
+`@date-fns/tz` 1.5.0 drops the sign of offsets between -01:00 and 00:00 and
+accepts any text that contains an offset. `reads historical offsets exactly`
+and the unknown-zone test in `lang/adapters/time-zone.test.mjs` cover both.
+`Intl` also takes ICU names that IANA does not have, such as `BST` for Dhaka,
+so the adapter refuses them.
+`date-fns` and `TZDate` format a wall clock already shifted to the zone, so the
+system zone cannot change it.
 
-The provider checks a request before it calls the host. A zone name starts
-with an ASCII letter. Any other, such as a bare offset, is an `UnknownZone`,
-because a host may accept `+10:00` as a zone. That check comes first. An instant, and a
+The application imports the locales it allows. Formats never print a zone
+name. The adapter answers synchronously by design, so it has nothing to cancel.
+A callback may also return a promise, which the provider awaits.
+
+The provider checks a request before it calls the host. A zone name starts with
+an ASCII letter. Any other, such as a bare offset, is an `UnknownZone`, because
+a host may accept `+10:00` as a zone. That check comes first. An instant, and a
 reading to resolve taken as UTC, must lie at least one full day inside years 1
 to 9999, that is from -62135510400000 to 253402214399999 milliseconds. A
 reading must also be a calendar date. Any other request is an `InvalidTime`,
-and the host is not called. Every offset under a day then gives a
-representable reading.
+and the host is not called. Every offset under a day then gives a representable
+reading.
 
 The provider does not trust a host answer. The host cannot call a checked
 request invalid, and its message is not passed on. An answer must be possible
@@ -780,8 +789,8 @@ for its request, or it is a `ZoneFailure`:
   about what it says.
 
 Calendar arithmetic cannot check the rest. Whether the offset is the zone's and
-whether a time was unique, skipped or repeated need the zone rules that only the
-host has.
+whether a time was unique, skipped or repeated need the zone rules that only
+the host has.
 
 ## 67. Keep the HTTP contract apart from its fetch provider
 
