@@ -101,7 +101,8 @@ Progress is measured only by waves and WPs. A WP counts to the degree that the b
 
 ### 3. Builder rules
 
-- Keep 2–3 packets going in separate worktrees, and never wait on CI or review.
+- Keep at most 2 waiting PRs (pushed work packets with CI or review pending) per builder pane, in separate worktrees, and never wait on CI or review. Anything beyond 2 stays local until one merges or closes.
+- Before opening a PR, run a DeepSeek (\`codex-deepseek\`) self-check of the diff and fix what it finds (this is not a gate). Fix rounds and red-CI fixes go to DeepSeek (\`codex-deepseek\`) instead of Sonnet.
 - Write "Done when" and the acceptance assertions before coding.
 - Keep PRs to about 400 changed lines or fewer.
 - Allow at most 2 BLOCKING fix rounds per PR. On the second BLOCKING fix round, write down the assumption the failed fixes share and test it before a third attempt, which goes in a split or escalated PR.
