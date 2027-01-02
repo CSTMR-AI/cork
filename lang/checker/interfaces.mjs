@@ -74,7 +74,8 @@ export function instances(items, arities, data, errors) {
     return interfaces.get(id)
   }
   // Deriving a decoder, here or in a parent, means generic code needs a type.
-  const decodes = (id,pos)=>external(id) || get(id,pos).parents.some(p=>decodes(p.id,p))
+  // kind() records it, so a deep chain of parents is walked once.
+  const decodes = (id,pos)=>get(id,pos).decodes
   const uncarried = (pos,what)=>error(pos,'cannot pass the type a decoder needs to '+what+
     '. Use a function with `given Json.FromJson(a)` or a Json.FromJson implementation')
   function* kind(d,path) {
@@ -90,6 +91,7 @@ export function instances(items, arities, data, errors) {
     for (const m of signatures(d)) for (const t of parts(m.type))
       if (t.name === d.variable) kinds.add(t.args.length)
     if (kinds.size > 1 || [...kinds].some(k => k > 1)) error(d,'inconsistent interface kind')
+    d.decodes = !!d.externalJson || d.parents.some(p=>get(p.id,p).decodes)
     return d.arity = [...kinds][0] || 0
   }
   for (const d of interfaces.values()) {
@@ -98,10 +100,11 @@ export function instances(items, arities, data, errors) {
       if (m.type.name !== 'Fn' || m.type.params.some(p => p.block) || m.needs.length || m.fails.length)
         error(m,'interface operations require pure ordinary functions')
       if (d.externalJson) externalReads.add(m.id)
-      if (m.requirements.some(r=>decodes(r.id,r))) uncarried(m,'an operation with its own requirement')
       operations.push({ ...m, requirements:[{ id:d.id,type:type(d.variable) },...m.requirements] })
     }
   }
+  for (const d of interfaces.values()) for (const m of signatures(d))
+    if (m.requirements.some(r=>decodes(r.id,r))) uncarried(m,'an operation with its own requirement')
   function validate(sig) {
     const seen = new Map()
     function record(name,n) {

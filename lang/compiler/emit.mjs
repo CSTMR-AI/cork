@@ -58,11 +58,13 @@ export function emitDefinitions(items, library = false, verify = false, scope = 
   const interfaces = [...prelude,...scope].filter(d => d.kind === 'interface')
   const decoders = new Set(interfaces.filter(d => d.externalJson).map(d => d.id))
   // Interfaces that inherit a decoder, so their requirement carries one too.
-  const decoding = new Set(decoders)
-  for (let size=0;size<decoding.size;) {
-    size = decoding.size
-    for (const d of interfaces) if (d.parents.some(p => decoding.has(p.id))) decoding.add(d.id)
+  const children = new Map()
+  for (const d of interfaces) for (const p of d.parents) {
+    if (!children.has(p.id)) children.set(p.id,[])
+    children.get(p.id).push(d.id)
   }
+  const decoding = new Set(decoders)
+  for (const id of decoding) for (const child of children.get(id) || []) decoding.add(child)
   const typed = new Set(declarations.filter(d => d.requirements.some(r => decoding.has(r.id))).map(d => d.id))
   // Whether the definition being written has type arguments its closures keep.
   let keepsTypes = false
