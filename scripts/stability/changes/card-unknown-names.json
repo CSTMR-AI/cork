@@ -1,0 +1,13 @@
+[
+  {
+    "class": "A",
+    "decision_sections": [],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "When a project fails on an unknown name or record field with no similar spelling in scope, cork card suggests a specific repair. Messages, codes, locations, edits, spelling suggestions and other commands are unchanged.",
+    "evidence": "For x = veryDistantName, cork card suggested only correcting the reported declaration and rerunning cork check --suggest, which has no suggestion for it. It now suggests declaring the name or qualifying it from an imported module.",
+    "migration": "No action. Read the existing suggestion field.",
+    "rollback": "Restore the previous compiler pin.",
+    "regression": "lang/project/card.test.mjs"
+  }
+]

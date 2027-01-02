@@ -1,0 +1,13 @@
+[
+  {
+    "class": "C",
+    "decision_sections": [19, 36],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "Share recursive derivations across structural paths while their enclosing assumptions remain active. Law validation retains no child proof graph. Evidence still records the exact point of recursion and checks cycles through explicit implementations.",
+    "evidence": "Under a 96 MB heap, a law over 18 records with direct and list-wrapped fields and a final list referring to T0 passed on 0a00a0d8 and exhausted memory on 14b24d5c. Both field orders now match develop. Depth 44 also passes. Tests cover nested assumptions, changed cycle entries and explicit implementation cycles.",
+    "migration": "No source edits, generated file changes or pin updates are required.",
+    "rollback": "Restore the previous supported compiler pin and matching generated files. The affected branch revision may exhaust memory checking recursive collection laws.",
+    "regression": "lang/compiler/checker-scale.test.mjs"
+  }
+]

@@ -361,6 +361,15 @@ test('reference Run and Edit controls select only complete browser examples',()=
   }
 })
 
+test('lesson names and Edit links omit heading numbers but keep sample and file numbers',()=>{
+  for (const {name} of data.lessons) assert.doesNotMatch(name,/^\d+[.)]\s+/)
+  for (const {lesson} of Object.values(startGuides)) assert(names.has(lesson))
+  assert(names.has('Sample 0'))
+  assert(names.has('Agent guide · Effects and failure boundaries 2'))
+  assert(names.has('Price the cards'))
+  assert(html('docs/tutorial.html').includes('playground.html#Price%20the%20cards'))
+})
+
 test('each runnable guide fence opens the exact source in a fresh compiler and yields evidence',async ()=>{
   const programs = guides.filter(p=>p.guide || ['samples','agent','standard-library'].includes(p.key))
     .flatMap(p=>fences(p.file).filter(t=>t.info==='crk')
