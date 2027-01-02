@@ -49,10 +49,6 @@ test('only the operation confirms a refund, and only to mark its row',async () =
     'export { confirm as c }','export const o = { confirm }','export const c = confirm.bind(null)',
     'export const all = [].map(confirm)','export type C = typeof confirm',
     'export const f = (a: never): unknown => confirm(a)'])
-  await extended('src/policy.ts',['export default confirm','export const c = confirm',
-    'export { confirm as c }','export default MovedRefund','export { MovedRefund as M }',
-    'export class Other extends MovedRefund {}',
-    'export const f = (a: ApprovedRefund): MovedRefund => new MovedRefund(a.key, a.amount)'])
   const policy = "'../src/policy.ts'"
   for (const file of ['src/refund.ts','src/ports.ts','src/memory/refunds.ts'])
     await refuses(file,["import { confirm as c } from "+policy,"import { 'confirm' as c } from "+policy,
@@ -64,10 +60,23 @@ test('only the operation confirms a refund, and only to mark its row',async () =
     "export { refundOperation } from './refund.ts'","export * from './refund.ts'"])
   await extended('src/refund.ts',['export const again = (a: ApprovedRefund, r: RefundRows) =>'+
     ' r.markMoved(confirm(a))'])
-  await extended('src/policy.ts',['export const f = (a: ApprovedRefund): MovedRefund => {'+
-    ' const confirm = () => new MovedRefund(a.key, a.amount); return confirm() }'])
   await refuses('src/ports.ts',["import { confirm } from "+policy,
     "// eslint-disable-next-line\nexport * from "+policy])
+})
+
+test('the policy exports exactly what is listed, whatever else it names',async () => {
+  await extended('src/policy.ts',[
+    // A private class that no rule names.
+    'class Invented {}\nexport default Invented','export default ApprovedRefund','export default confirm',
+    'export const A = ApprovedRefund','export const c = confirm','export { confirm as c }',
+    'export { MovedRefund as M }','export class Other extends ApprovedRefund {}','export = ApprovedRefund',
+    "export * from './values.ts'","export * as v from './values.ts'",
+    "export type { RequestKey } from './values.ts'",'export type Extra = number',
+    'export function forge(): void {}'])
+  const real = readFileSync(here+'src/policy.ts','utf8')
+  await refuses('src/policy.ts',['export { ApprovedRefund, MovedRefund }',
+    'export type { ApprovedRefund as A, MovedRefund }']
+    .map(line => real.replace('export type { ApprovedRefund, MovedRefund }',line)))
 })
 
 test('a file without a boundary entry is refused',async () => {
