@@ -52,6 +52,8 @@ try {
     }
   }
   const json = JSON.parse(readFileSync(join(installed,'package.json')))
+  // The application installs jose. Cork does not bring it.
+  assert(!existsSync(join(cwd,'node_modules/jose')))
   assert.equal(json.name,pkg.name)
   assert.equal(json.version,pkg.version)
   assert.deepEqual(Object.keys(json.dependencies || {}),[])
