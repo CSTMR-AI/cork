@@ -21,6 +21,11 @@ export const real_js = provider('Js',[])
 export class CrkStopped extends Error { name = 'CrkStopped' }
 export class CrkCancelled extends Error { name = 'CrkCancelled' }
 export class CrkDefect extends Error { name = 'CrkDefect' }
+// The thrown value stays the cause even when its message cannot be read.
+const crkDefect = cause => {
+  try { return new CrkDefect(cause?.message,{cause}) }
+  catch { return new CrkDefect('unreadable defect',{cause}) }
+}
 
 function supplies(supply,required) {
   if (!supply || typeof supply !== 'object') throw new TypeError('expected service supply')
@@ -88,7 +93,7 @@ export function application(functions,methods,declarations,limit,load,hostKeys =
       run(function* (env) {
         for (const b of bindings) if (b.install) yield* b.install(env)
       },[],settings)
-    } catch (cause) { throw new CrkDefect(cause?.message,{cause}) }
+    } catch (cause) { throw crkDefect(cause) }
     let stopping
     const app = Object.create(null)
     app.stop = () => {
@@ -120,14 +125,14 @@ export function application(functions,methods,declarations,limit,load,hostKeys =
       try {
         return tag('Ok',transfer(await call,m.result,defs,false))
       } catch (cause) {
-        if (cause instanceof Cancelled) throw new CrkCancelled('call cancelled')
-        if (cause instanceof Failure && m.fails.includes(cause.value.tag)) {
+        if (isA(cause,Cancelled)) throw new CrkCancelled('call cancelled')
+        if (isA(cause,Failure) && m.fails.includes(cause.value.tag)) {
           const errors = {name:'Errors',args:m.fails.map(name => ({name,args:[]}))}
           const value = transfer(cause.value,errors,defs,false)
           if (hostCauses.has(cause.value)) hostCauses.set(value,hostCauses.get(cause.value))
           return tag('Err',value)
         }
-        throw new CrkDefect(cause?.message,{cause})
+        throw crkDefect(cause)
       } finally { active.delete(call) }
     }
     return expose(app,defaults)

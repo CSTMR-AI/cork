@@ -97,7 +97,8 @@ end
 If the commit throws, row 2 used to be written and now is not. Move work that
 must happen into the cleanup, or run it after the call rejects. Hosts that
 match on the reported error should expect the first one.
-A rollback that throws no longer replaces the exception that caused it.
+A rollback that throws no longer replaces an earlier defect. After a typed
+failure, such as `WriteConflict`, a rollback that throws is reported as before.
 
 ## Handle rejected application calls
 

@@ -856,6 +856,9 @@ Typed failures and cancellation are unchanged.
 A transaction reports a defect before it rolls back, so a rollback that also
 throws no longer replaces the exception from a commit or an operation.
 
+A host can throw a value that cannot even be inspected. The runtime treats it
+as a defect and keeps unwinding, so rollback and cleanup still run.
+
 This does not cover a sibling that runs while an asynchronous commit is still
 awaited, because no defect exists yet. The
 [inline transaction defect decision](../scripts/stability/decisions/inline-transaction-defects.json)
