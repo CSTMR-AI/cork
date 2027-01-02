@@ -8,8 +8,27 @@ export function parse(source) {
   return parseTokens(tokenize(source))
 }
 
+// The last missing token. Parsing is synchronous, so the caller that catches
+// its error reads it before another parse starts.
+let failure
+
+// Add a hint to a parser error. Call this outside read(), whose stack frame
+// stays in place while the parser recurses. The hint still sees the position
+// where parsing stopped.
+function explained(e) {
+  const last = failure
+  failure = undefined
+  // The parser may have recovered from that failure and stopped elsewhere.
+  if (!(e instanceof SyntaxError) || !last || e.node !== last.at ||
+      e.message !== `${last.at.line}:${last.at.column}: ${last.message}`) return e
+  const hint = last.hint?.()
+  try {
+    error(last.at,last.message,undefined,last.message.replaceAll('\n','a new line') + (hint ? '. '+hint : ''))
+  } catch (explanation) { return explanation }
+}
+
 export function parseTokens(tokens) {
-  return read(layout(tokens))
+  try { return read(layout(tokens)) } catch (e) { throw explained(e) }
 }
 
 export function sourceTree(source, {recover = true} = {}) {
@@ -17,7 +36,8 @@ export function sourceTree(source, {recover = true} = {}) {
   const parts = []
   let items, diagnostic
   try { items = read(layout(tokens),tokens,parts) }
-  catch (e) {
+  catch (caught) {
+    const e = explained(caught)
     if (!(e instanceof SyntaxError)) throw e
     if (!recover) {
       Object.defineProperty(e,'source',{value:source,writable:true})
@@ -86,10 +106,9 @@ function read(tokens, raw, parts) {
   }
   // The parser can be at its depth limit here. Record the hint's inputs and
   // throw. explained() works out the hint after the recursion unwinds.
-  let failure
   function take(text, hint) {
     if (eat(text)) return
-    failure = {at:i,message:`expected ${text}, found ${peek()}`,hint:text === '->' ? missingArrow : hint}
+    failure = {at:at(),message:`expected ${text}, found ${peek()}`,hint:text === '->' ? missingArrow : hint}
     error(at(),failure.message)
   }
   // Keep these closures out of the recursive functions, where they would take
@@ -102,15 +121,6 @@ function read(tokens, raw, parts) {
   }
   function missingArrow() {
     if (fatArrow()) return arrowHint
-  }
-  function explained(e) {
-    // A caller may have recovered from the recorded failure and stopped elsewhere.
-    if (!failure || e.node !== tokens[failure.at] || e.message !== `${e.node.line}:${e.node.column}: ${failure.message}`) return e
-    i = failure.at
-    const {message} = failure, hint = failure.hint?.()
-    try {
-      error(at(),message,undefined,message.replaceAll('\n','a new line') + (hint ? '. '+hint : ''))
-    } catch (explanation) { return explanation }
   }
   function name(re = /^[a-zA-Z]/) {
     if (reserved.has(peek()) && !at().field && !['true','false','state'].includes(peek())) error(at(),'reserved name ' + peek())
@@ -230,7 +240,8 @@ function read(tokens, raw, parts) {
       const header = moduleHeader()
       const items = moduleBody(true)
       if (peek() !== '<eof>') error(at(),'expected end of file')
-      return [header,...items]
+      items.unshift(header)
+      return items
     }
     return lines(declaration,'<eof>')
   }
@@ -294,7 +305,7 @@ function read(tokens, raw, parts) {
     take('=')
     if (!arrow) return
     // A step consumes the '=' as a binding. Keep the error on the unexpected '>'.
-    failure = {at:i,message:'expected a name',hint}
+    failure = {at:at(),message:'expected a name',hint}
     error(at(),failure.message)
   }
   function step() {
@@ -664,11 +675,7 @@ function read(tokens, raw, parts) {
     step = trace('step',step)
     body = trace('body',body)
   }
-  let items
-  try { items = topLevel() } catch (e) {
-    if (e instanceof SyntaxError) throw explained(e)
-    throw e
-  }
+  const items = topLevel()
   if (!items.length) error(tokens[0],'expected a declaration')
   return items
 }

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -411,6 +411,44 @@ test('syntax hints need no stack beyond the plain error at the depth limit',()=>
     assert.deepEqual({code,line,column,span,message:found},
       {code:'SOURCE_ERROR',line:2,column:start-'f : () -> Int'.length,span:{start,end:start+1},message})
   }
+})
+
+// Compare with the compiler before hints moved out of the parser. CI checks out
+// full history. These shapes stop at the same depth on every run of one machine.
+test('nested programs and errors keep the depth of develop on the default stack',async t=>{
+  const dir = mkdtempSync(join(tmpdir(),'cork-885bcdf-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const root = fileURLToPath(new URL('../../',import.meta.url))
+  const archive = spawnSync('git',['archive','885bcdf54be82bd8a4c965cd8bd8bbd7105960f7','lang','package.json'],
+    {cwd:root,maxBuffer:16*1024*1024})
+  assert.equal(archive.status,0,String(archive.stderr))
+  assert.equal(spawnSync('tar',['-xf','-','-C',dir],{input:archive.stdout}).status,0)
+  function check(from,source) {
+    return new Promise((done,failed)=>{
+      const child = spawn(process.execPath,[join(from,'lang/cork'),'check','--stdin',join(from,'lang/checker/example.crk'),'--json'],
+        {env:{...process.env,NODE_OPTIONS:''}})
+      let text = ''
+      child.stdout.on('data',part=>{ text += part })
+      child.on('error',failed)
+      child.on('close',()=>done(JSON.parse(text).diagnostics.map(({code,line,column})=>({code,line,column}))))
+      child.stdin.end('f : () -> Int\nf() = '+source)
+    })
+  }
+  const overflowed = issues=>issues.some(issue=>issue.code === 'COMMAND_ERROR')
+  const nest = (open,value,close = '')=>depth=>open.repeat(depth)+value+close.repeat(depth)
+  await Promise.all(Object.entries({
+    lambdas:nest('x -> ','1'),bindings:nest('do\n_ = ','1','\n1\nend'),parentheses:nest('(','1',')'),
+    negation:nest('(','- - 1',')'),calls:nest('g(','1',')'),
+    'missing name':nest('x -> ','((@))'),'missing delimiter':nest('x -> ','map(xs, x y)')
+  }).map(async ([name,source])=>{
+    let low = 100, high = 9000
+    while (high-low > 1) {
+      const middle = (low+high) >> 1
+      if (overflowed(await check(dir,source(middle)))) high = middle
+      else low = middle
+    }
+    assert.deepEqual(await check(root,source(low)),await check(dir,source(low)),name+' at depth '+low)
+  }))
 })
 
 test('record braces survive the repair for a missing delimiter',()=>{
