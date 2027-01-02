@@ -486,6 +486,30 @@ id() = Random.uuid()
 `),
   },
   {
+    id: 'm10-structured-log',
+    milestone: 'M10',
+    description: 'A test reads the level, module and typed fields of an entry, without its sensitive value.',
+    expected: { exitCode: 0, ok: true, command: 'verify', stderr: '', diagnosticCodes: [] },
+    execute(ctx) {
+      ctx.writeFiles({ 'Billing.crk': `module Billing export ()
+import Logging (Log, Level(..), Field(..))
+test "recorded" do
+  Log.write(Info, "a", [IntField("order", 7), Sensitive("card", "4111")])
+  Log.write(Debug, "b", [TextField("t", "x"), BoolField("p", true), DecimalField("r", 1.5d)])
+  Log.write(Warning, "c", [])
+  Log.write(Error, "d", [])
+  expect snapshot(Log) == [
+    "info Billing \\"a\\" order=7 card=[redacted]",
+    "debug Billing \\"b\\" t=\\"x\\" p=true r=\\"1.5\\"",
+    "warning Billing \\"c\\"",
+    "error Billing \\"d\\""
+  ]
+end
+` })
+      return ctx.runCork(['verify', '--json', '--all', '--fresh', 'Billing.crk'])
+    },
+  },
+  {
     id: 'm5-module-cards',
     milestone: 'M5',
     description: 'Billing exposes an Int constant and hides the representation of Money.',

@@ -63,3 +63,35 @@ test('failures, integration checks and foreign projects do not populate local ca
   write('foreign "./local.mjs" do read : () -> Int needs Js fails JsError, BadData end\ntest "pure" do expect true end')
   assert.equal((await run()).cache,undefined)
 })
+
+const services = `import Logging (Log, Level(..), Field(..))
+place : () -> Text needs Random, Log
+place() = do
+  id = Random.uuid()
+  Log.write(Info, "placed", [TextField("id", id)])
+  id
+end
+`
+
+test('checks with deterministic Random and Log are reused under their seed',{skip:!!process.env.CI},async t => {
+  const {write,run} = project(t)
+  write(services+`test "fake" do
+  id = place()
+  expect snapshot(Log) == [concat("info Main \\"placed\\" id=", show(id))]
+end`)
+  const cold = await run()
+  assert.equal(cold.ok,true)
+  assert.equal((await run()).cache.hits,cold.checks.length)
+  assert.equal((await run({seed:17})).cache.hits,0)
+})
+
+test('checks against real Random and Log are never reused',async t => {
+  const {write,run,cache} = project(t)
+  write(services+`integration test "real" do expect text_length(place()) == 36 end`)
+  for (let i = 0; i < 2; i++) {
+    const report = await run({integration:true})
+    assert.equal(report.ok,true)
+    assert.equal(report.cache,undefined)
+  }
+  assert.ok(!existsSync(cache))
+})

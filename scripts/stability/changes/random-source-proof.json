@@ -1,0 +1,13 @@
+[
+  {
+    "class": "A",
+    "decision_sections": [],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "Tests only, and one conformance case for the Log service.",
+    "evidence": "The real Random service draws from the host cryptographic generator. Checks against real Random and Log are never reused, and checks with fakes are reused under their seed.",
+    "migration": "None.",
+    "rollback": "Remove the added tests.",
+    "regression": "lang/compiler/random.test.mjs"
+  }
+]
