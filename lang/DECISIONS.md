@@ -748,6 +748,41 @@ outcome, so cleanup cannot turn a defect into an error a caller might handle.
 Keep a commit whose answer was lost
 distinct from one that failed, and never retry it automatically.
 
+## 75. Keep zone rules in the host and report both readings
+
+`Date` stays a civil date with UTC conversions. Named zones depend on data that
+changes with the host, so `TimeZone` is a service and `TimeZoneHost` connects
+it to host callbacks. A local time can be skipped or repeated. `resolve`
+returns both instants, because only the program knows which one it means.
+
+Formats never print a zone name. The adapter answers synchronously by design,
+so it has nothing to cancel. A callback may also return a promise, which the
+provider awaits.
+
+The provider checks a request before it calls the host. A zone name starts
+with an ASCII letter. Any other, such as a bare offset, is an `UnknownZone`,
+because a host may accept `+10:00` as a zone. That check comes first. An instant, and a
+reading to resolve taken as UTC, must lie at least one full day inside years 1
+to 9999, that is from -62135510400000 to 253402214399999 milliseconds. A
+reading must also be a calendar date. Any other request is an `InvalidTime`,
+and the host is not called. Every offset under a day then gives a
+representable reading.
+
+The provider does not trust a host answer. The host cannot call a checked
+request invalid, and its message is not passed on. An answer must be possible
+for its request, or it is a `ZoneFailure`:
+
+- A converted reading is a calendar date whose value as UTC is the instant plus
+  its offset, which is under a day.
+- Each resolved instant is a whole number of seconds, under a day, from the
+  requested reading, and a pair is in order.
+- A formatted text is not blank by `Text.is_blank`. Nothing more is promised
+  about what it says.
+
+Calendar arithmetic cannot check the rest. Whether the offset is the zone's and
+whether a time was unique, skipped or repeated need the zone rules that only the
+host has.
+
 ## 67. Keep the HTTP contract apart from its fetch provider
 
 `HttpClient` holds the service, data and failures without any foreign import.
@@ -784,3 +819,18 @@ cancellation rules of §7.1 alone, so calls that are never stopped are unchanged
 The [early stop decision](../scripts/stability/decisions/early-stop.json)
 covers the changed result. Before upgrading,
 [stop an application without awaiting it in a callback](../docs/migration.md#stop-an-application-from-its-own-callback).
+
+## 77. Give verified identities one maker
+
+`SignIn.Identity` is opaque, and its provider lives in the same module, so the
+host callback is the only way to obtain one. There is no separate host module,
+because another module could not construct the type. The callback returns an
+outcome name and the subject, never the token or its other claims.
+
+No fake provider is exported. A Cork fake would let any module issue
+identities, and no construct limits a provider to tests. Tests supply a fake
+host callback from JavaScript.
+
+The adapter over `jose` requires an allowlist of public-key algorithms. Shared
+secrets are refused, so a public key can never serve as one. It reports the
+issuer, audience and expiry only after the signature has verified.
