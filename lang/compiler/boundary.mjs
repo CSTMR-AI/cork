@@ -40,6 +40,7 @@ function copyData(value,type,defs,input,json,cursor) {
   const output = [], active = new Set()
   const work = [{value,type,parent:output,key:0}]
   const text = {name:'Text',args:[]}
+  const int = {name:'Int',args:[]}
   while (work.length) {
     const job = work.pop()
     if (job.exit) { active.delete(job.exit); continue }
@@ -112,7 +113,7 @@ function copyData(value,type,defs,input,json,cursor) {
           const pair = errorTags(args,defs).find(p => p[input ? 1 : 0] === id)
           if (!pair) invalid(name)
           resultTag = pair[input ? 0 : 1]
-          types = defs.get(pair[0])?.args ?? (pair[0] === 'Timeout' ? [] : [text])
+          types = defs.get(pair[0])?.args ?? (pair[0] === 'Timeout' ? [] : pair[0] === 'InvalidRange' ? [int,int] : [text])
         } else if (d?.constructors) {
           const ctor = d.constructors.find(c => (input ? c.short || c.id : c.id) === id)
           if (!ctor) invalid(name)

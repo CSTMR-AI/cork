@@ -36,6 +36,7 @@ Preview 2 and `0.1.0-preview.3` accepted all five cases. Read [Upgrade Cork](doc
 - Transparent error payloads keep their previous JSON behaviour. Deep or shared error declarations no longer overflow the checker or expand once per path.
 - Checking a `Json` constraint containing a non-error union member no longer crashes the compiler.
 - [Money](docs/services.md#convert-currencies-explicitly) adds currency-indexed minor units, same-currency arithmetic and explicit conversion with ties to even.
+- [Draw random integers, UUIDs and short identifiers](docs/services.md#draw-random-values-and-identifiers) through the built-in `Random` service. Applications use the host's cryptographic generator and checks repeat from their seed ([#67](https://github.com/CSTMR-AI/cork/issues/67)).
 - The homepage and [roadmap](docs/roadmap.md) now show M0–M5 as available in the development build. The web build retains Mida analytics and A/B testing on the same pages as main. The portable documentation ZIP excludes Mida.
 - Browse the [A–Z index](docs/az.md), follow [Primeros pasos](docs/getting-started-es.md) in Spanish and explore the [design thesis](docs/design.md) and [case studies](docs/case-studies.md).
 - The website shows [implementation status](docs/implementation.md) from the architecture suite and runs [standalone samples](lang/SAMPLES.md) in the playground. Building the site now requires Git for the test fixtures. The package includes the conformance runner and its inputs.

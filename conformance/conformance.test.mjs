@@ -37,6 +37,7 @@ const expectedCases = [
   ['m4-valid-capabilities', 'M4', false],
   ['m4-pure-export', 'M4', false],
   ['m4-convert-money', 'M4', false],
+  ['m10-random-ids', 'M10', false],
   ['m5-module-cards', 'M5', false],
   ['m11-identity-use', 'M11', false],
   ['m11-identity-construct', 'M11', false],
@@ -306,7 +307,7 @@ test('strict mode accepts all active milestones', async () => {
   const { status, report } = await runInjectedCases(cases, matching)
   assert.equal(status, 0)
   assert.equal(report.ok, true)
-  assert.deepEqual(report.summary, { total: 31, passed: 31, failed: 0, pending: 0, knownGaps: 0, runnerErrors: 0 })
+  assert.deepEqual(report.summary, { total: 32, passed: 32, failed: 0, pending: 0, knownGaps: 0, runnerErrors: 0 })
   const text = formatReport(report)
   assert.doesNotMatch(text, /Pending|Known gaps/)
   assert.match(text, /^PASS \[M5\] m5-module-cards/m)
