@@ -22,9 +22,10 @@ show_time(instant, zone, locale, shape) = Zones.format(instant, zone, locale, sh
   build(join(dir,'Client.crk'))
   const load = name => import(pathToFileURL(join(dir,'out',name)))
   const [{start},{host_zones},{real_js}] = await Promise.all(['Client.js','TimeZoneHost.js','crk_runtime.js'].map(load))
-  let answer, received
+  let answer, received, asked = 0
   const callback = (...args) => {
     assert.ok(args.at(-1) instanceof AbortSignal)
+    asked++
     received = args.slice(0,-1)
     return answer()
   }
@@ -71,9 +72,10 @@ show_time(instant, zone, locale, shape) = Zones.format(instant, zone, locale, sh
 
   // An answer must be possible for the request, whatever the zone's rules are.
   const broken = failed('ZoneFailure','time zone adapter failed')
-  const first = wall({...local,year:1n,month:1n,day:1n,hour:0n,minute:0n})
-  const last = wall({year:9999n,month:12n,day:31n,hour:23n,minute:59n,second:59n,millisecond:999n})
   const day = 86400000n
+  // The supported range: a full day inside years 1 to 9999.
+  const first = wall({...local,year:1n,month:1n,day:2n,hour:0n,minute:0n})
+  const last = wall({year:9999n,month:12n,day:30n,hour:23n,minute:59n,second:59n,millisecond:999n})
   const check = async (call,value,result,label) => {
     answer = () => variant('Done',value)
     assert.deepEqual(await call(),result,label)
@@ -95,16 +97,17 @@ show_time(instant, zone, locale, shape) = Zones.format(instant, zone, locale, sh
   for (const offset of [86400n,-86400n]) await consistent(local,offset,false)
   // Every reading agrees with its instant across the whole calendar, leap years included.
   for (let at = first; at < last; at += (last-first)/331n) await converts(at,{local:reading(at),offset_seconds:0n},true)
-  for (const date of [[1n,1n,1n],[1600n,2n,29n],[1900n,2n,28n],[1900n,3n,1n],[2000n,2n,29n],[9999n,12n,31n]])
+  for (const date of [[1n,1n,2n],[1600n,2n,29n],[1900n,2n,28n],[1900n,3n,1n],[2000n,2n,29n],[9999n,12n,30n]])
     await consistent({...local,year:date[0],month:date[1],day:date[2]},0n,true)
   // The instant agrees with each of these readings as a computer would roll them over.
-  for (const wrong of [{year:0n},{year:10000n},{month:0n},{month:13n},{day:0n},{day:30n,month:2n},
+  for (const wrong of [{month:0n},{month:13n},{day:0n},{day:30n,month:2n},
     {day:29n,month:2n},{day:29n,month:2n,year:1900n},{day:31n,month:4n},{hour:-1n},{hour:24n},{minute:60n},
     {second:60n},{millisecond:1000n}])
     await consistent({...local,...wrong},0n,false)
   const ten = {...local,year:1970n,month:1n,day:1n,hour:10n,minute:0n}
   await converts(0n,{local:ten,offset_seconds:3600n},false)
-  for (const at of [instant+1n,instant-3600000n,wall(local)+36000000n,instant/1000n,10n**20n])
+  for (const year of [0n,10000n]) await converts(instant,{...zoned,local:{...local,year}},false)
+  for (const at of [instant+1n,instant-3600000n,wall(local)+36000000n,instant/1000n])
     await converts(at,zoned,false)
 
   // resolve: every instant is a whole number of seconds, under a day, from the reading.
@@ -119,35 +122,36 @@ show_time(instant, zone, locale, shape) = Zones.format(instant, zone, locale, sh
     for (const args of [[pair[1],pair[0]],[pair[0],pair[0]],[0n,last],[pair[0],naive+day],[naive-day,pair[1]],
       [pair[0],pair[1]+1n]]) await finds(local,variant(tag,...args),false)
   }
-  // Readings at either end of the calendar can fall just outside it in UTC.
+  // At the ends of the range a resolved instant can fall just outside it.
   await finds(reading(first),variant('Unique',first-36000000n),true)
   await finds(reading(last),variant('Skipped',last-3600000n,last+36000000n),true)
-  // No answer is possible for a reading that does not exist.
-  const never = {...local,month:2n,day:30n}
-  await finds(never,variant('Unique',wall(never)),false)
 
-  // Invalid: a host may refuse only a request that may be impossible. The fixed
-  // phrase reaches the caller, whatever the host wrote.
-  const refuses = async (label,call,reason,expected) => {
-    answer = () => variant('Invalid','synthetic host detail')
-    assert.deepEqual(await call(),expected ? failed('InvalidTime',reason) : broken,label)
-  }
-  // An offset can carry an instant within a day of either end out of the supported years.
-  for (const [at,expected] of [[0n,false],[first+day,false],[last-day,false],[first+day-1n,true],
-    [last-day+1n,true],[first-1n,true],[10n**20n,true]]) {
-    await refuses('to_zone '+at,() => app.convert(at,'Z'),'instant out of range',expected)
-    await refuses('format '+at,() => app.show_time(at,'Z','xx',variant('TimeOnly')),
-      'instant out of range',expected)
-  }
-  for (const [time,expected] of [[local,false],[reading(first),false],[reading(last),false],
-    [never,true],[{...local,year:0n},true],[{...local,year:10000n},true],[{...local,hour:24n},true]])
-    await refuses('resolve '+String(Object.values(time)),() => app.find(time,'Z'),'no such date or time',expected)
-
-  // format: only a supported instant can be formatted, and never as nothing.
+  // format: text that is blank in any script is not an answer.
   const formats = (at,value,expected) => check(() => app.show_time(at,'Z','xx',variant('TimeOnly')),value,
     expected ? ok(value) : broken,'format '+at+' '+JSON.stringify(value))
-  await formats(first-36000000n,'12:00',true)
-  await formats(last+36000000n,'12:00',true)
-  for (const text of ['',' ','\t\n']) await formats(0n,text,false)
-  for (const at of [first-day-1n,last+day+1n,10n**20n]) await formats(at,'12:00',false)
+  await formats(first,'12:00',true)
+  await formats(last,'12:00',true)
+  for (const text of ['',' ','\t\n','\u00a0','\u2003','\u3000']) await formats(0n,text,false)
+
+  // A request in the range cannot be refused as invalid.
+  answer = () => variant('Invalid','synthetic host detail')
+  for (const at of [first,last]) {
+    assert.deepEqual(await app.convert(at,'Z'),broken)
+    assert.deepEqual(await app.show_time(at,'Z','xx',variant('TimeOnly')),broken)
+  }
+  for (const time of [reading(first),reading(last)]) assert.deepEqual(await app.find(time,'Z'),broken)
+
+  // A request outside the range never reaches the host.
+  asked = 0
+  const refused = failed('InvalidTime','instant out of range')
+  for (const at of [first-1n,last+1n,-62135683200000n,253402387199999n,-62135510400001n,253402214400000n,
+    10n**20n]) {
+    assert.deepEqual(await app.convert(at,'Z'),refused,'to_zone '+at)
+    assert.deepEqual(await app.show_time(at,'Z','xx',variant('TimeOnly')),refused,'format '+at)
+  }
+  for (const time of [reading(first-1n),reading(last+1n),{...local,month:2n,day:30n},{...local,year:0n},
+    {...local,year:10000n},{...local,hour:24n}])
+    assert.deepEqual(await app.find(time,'Z'),failed('InvalidTime','no such date or time'),
+      'resolve '+String(Object.values(time)))
+  assert.equal(asked,0)
 })
