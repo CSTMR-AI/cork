@@ -831,3 +831,51 @@ test('recursive dispatch retains a three-operation cycle and repeated argument w
   exceeded(source.replace('push(x,Box(x))','push(x,x)'),/Export pay requires Database/)
   exceeded(readRight(source),/Export pay requires Database/)
 })
+
+// A provider for a built-in service was accepted and then ignored: calls still
+// reached the host, although `needs` no longer listed the service.
+const replaced = {
+  Clock:`provider fake : Clock do
+  wait(d) = ()
+  hold(d) = ()
+  now() = 42
+end
+main : () -> Int
+main() = with Clock = fake do
+  Clock.now()
+end
+`,
+  Console:`provider fake : Console do
+  print(s) = ()
+end
+main : () -> Unit
+main() = with Console = fake do
+  Console.print("hello")
+end
+`
+}
+
+test('a program cannot provide Clock or Console',t => {
+  for (const [service,source] of Object.entries(replaced)) {
+    const message = new RegExp(service+' is built in and the host supplies it')
+    assert.throws(() => check('module Payments export (main needs ())\n'+source),message,service)
+    assert.throws(() => check(source),message,service+' in a flat file')
+    // The provider is refused where it is declared, even when nothing uses it.
+    const unused = source.slice(0,source.indexOf('main :'))
+    assert.throws(() => check(unused),message,service+' unused')
+    const filename = fixture(t,{Fakes:'module Fakes export (fake)\n'+unused,
+      Payments:'module Payments export ()\nimport Fakes\n'})
+    assert.throws(() => check('module Payments export ()\nimport Fakes\n',{filename}),message,service+' imported')
+  }
+})
+
+test('a program can still provide a service of its own',() => {
+  check(`module Payments export (main needs ())
+service Console do print : Text -> Unit end
+provider quiet : Console do print(s) = () end
+main : () -> Unit
+main() = with Console = quiet do
+  Console.print("hello")
+end
+`)
+})
