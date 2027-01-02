@@ -13,8 +13,9 @@ Preview 2 and `0.1.0-preview.3` accepted all four cases. Read [Upgrade Cork](doc
 
 ### Other changes
 
-- [Call HTTP services from Node](lang/stdlib/README.md#call-an-http-service) with an adapter over the built-in `fetch`. The host lists the allowed origins, and a test fake answers without a network ([#60](https://github.com/CSTMR-AI/cork/issues/60)).
+- A [React sample](https://github.com/CSTMR-AI/cork/blob/develop/examples/react/README.md) calls Cork from a component, shows loading, success and a typed failure, and cancels pending work on unmount ([#64](https://github.com/CSTMR-AI/cork/issues/64)).
 - The [`HttpClient` and `HttpFetch`](lang/stdlib/README.md) library modules describe HTTP calls with typed failures and pass them to a host callback ([#60](https://github.com/CSTMR-AI/cork/issues/60)).
+- [Call HTTP services from Node](lang/stdlib/README.md#call-an-http-service) with an adapter over the built-in `fetch`. The host lists the allowed origins, and a test fake answers without a network ([#60](https://github.com/CSTMR-AI/cork/issues/60)).
 - Playground lesson titles and new Edit links omit guide section numbers. Existing numbered bookmarks still open the same examples.
 - Syntax errors caused by `let`, `const`, `return`, braces around code or `=>` now name the Cork form to write instead.
 - The home page wraps long headlines and shows one availability badge for the developer preview. Planned milestones keep their own badges.
