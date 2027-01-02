@@ -196,6 +196,7 @@ Generated from the library reference, command help, parser, lexer and diagnostic
 
 - [`cork help`](../lang/project/help.mjs#L27) · Discover commands and flags.
 - [`cork hole`](../lang/project/help.mjs#L75) · Explain an unfilled expression and suggest values.
+- [`HttpClient.Http.send`](../lang/examples/reference/HttpClientExamples.crk#L22) · Call an HTTP service through a provider. This one stands in for the network in a test.
 
 ## I
 
@@ -356,6 +357,7 @@ Generated from the library reference, command help, parser, lexer and diagnostic
 - [`List.repeat`](../lang/examples/reference/ListExamples.crk#L10) · Create a list of n copies of a value, empty for nonpositive counts.
 - [`Text.replace`](../lang/examples/reference/TextExamples.crk#L105) · Replace all non-overlapping literal matches. An empty search leaves the string unchanged.
 - [`cork replay`](../lang/project/help.mjs#L120) · Reproduce a counterexample with the saved seed and shrink path.
+- [`HttpClient.request`](../lang/examples/reference/HttpClientExamples.crk#L5) · Describe an HTTP request with a method and URL, no headers and no body.
 - [`retry`](syntax.md#reserved-words) · Reserved word
 - [`Prelude.reverse`](../lang/examples/reference/PreludeExamples.crk#L181) · Reverse the order of items in a list.
 - [`Prelude.right`](../lang/examples/reference/PreludeExamples.crk#L340) · Extract the second component of a pair.

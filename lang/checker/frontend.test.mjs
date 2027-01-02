@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -381,6 +381,94 @@ for (const depth of [900,950,1000]) {
     assert.equal(issue.message,'expected a new line, found =. Write x -> value, not =>.')
   })
 }
+
+test('syntax hints need no stack beyond the plain error at the depth limit',()=>{
+  const cli = fileURLToPath(new URL('../cork',import.meta.url))
+  const file = fileURLToPath(new URL('example.crk',import.meta.url))
+  const source = (depth,value)=>'f : () -> Int\nf() = '+'x -> '.repeat(depth)+value
+  function issue(depth,value) {
+    const {stdout} = spawnSync(process.execPath,[cli,'check','--stdin',file,'--json'],
+      {input:source(depth,value),encoding:'utf8',env:{...process.env,NODE_OPTIONS:''}})
+    const {diagnostics} = JSON.parse(stdout)
+    assert.equal(diagnostics.length,1)
+    return diagnostics[0]
+  }
+  for (const [plain,hinted,at,message] of [
+    ['map(xs, x y)','map(xs, x => x)',10,'expected ), found =. Write x -> value, not =>.'],
+    ['if true 1','if true { 1 } else { 2 }',8,
+      'expected then, found {. Cork has no braces around code. Write f(x) = value, if c then a else b, or do … end.']
+  ]) {
+    // Find the limit with the error that has no hint. It varies between
+    // processes, so use a depth that succeeds five times and allow retries.
+    let low = 1000, high = 8000
+    assert.equal(issue(low,plain).code,'SOURCE_ERROR')
+    while (high-low > 1) {
+      const middle = (low+high) >> 1
+      if (issue(middle,plain).code === 'SOURCE_ERROR') low = middle
+      else high = middle
+    }
+    while (Array.from({length:5},()=>issue(low,plain)).some(({code})=>code !== 'SOURCE_ERROR')) low--
+    let result
+    for (let attempt=0;attempt<8 && result?.code !== 'SOURCE_ERROR';attempt++) result = issue(low,hinted)
+    const {code,line,column,span,message:found} = result
+    const start = source(low,'').length+at
+    assert.deepEqual({code,line,column,span,message:found},
+      {code:'SOURCE_ERROR',line:2,column:start-'f : () -> Int'.length,span:{start,end:start+1},message})
+  }
+})
+
+// Compare with the compiler before hints moved out of the parser. CI checks out
+// full history. The same input can overflow in one process and fit in another
+// at its limit. Use a depth where develop succeeds every time, and let this
+// compiler retry there. Losing a level fails every attempt.
+test('nested programs and errors keep the depth of develop on the default stack',async t=>{
+  const dir = mkdtempSync(join(tmpdir(),'cork-885bcdf-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const root = fileURLToPath(new URL('../../',import.meta.url))
+  const archive = spawnSync('git',['archive','885bcdf54be82bd8a4c965cd8bd8bbd7105960f7','lang','package.json'],
+    {cwd:root,maxBuffer:16*1024*1024})
+  assert.equal(archive.status,0,String(archive.stderr))
+  assert.equal(spawnSync('tar',['-xf','-','-C',dir],{input:archive.stdout}).status,0)
+  function check(from,source) {
+    return new Promise((done,failed)=>{
+      const child = spawn(process.execPath,[join(from,'lang/cork'),'check','--stdin',join(from,'lang/checker/example.crk'),'--json'],
+        {env:{...process.env,NODE_OPTIONS:''}})
+      let text = ''
+      child.stdout.on('data',part=>{ text += part })
+      child.on('error',failed)
+      child.on('close',()=>done(JSON.parse(text).diagnostics.map(({code,line,column})=>({code,line,column}))))
+      child.stdin.end('f : () -> Int\nf() = '+source)
+    })
+  }
+  const overflowed = issues=>issues.some(issue=>issue.code === 'COMMAND_ERROR')
+  const nest = (open,value,close = '')=>depth=>open.repeat(depth)+value+close.repeat(depth)
+  const results = await Promise.allSettled(Object.entries({
+    lambdas:nest('x -> ','1'),bindings:nest('do\n_ = ','1','\n1\nend'),parentheses:nest('(','1',')'),
+    negation:nest('(','- - 1',')'),calls:nest('g(','1',')'),
+    'missing name':nest('x -> ','((@))'),'missing delimiter':nest('x -> ','map(xs, x y)')
+  }).map(async ([name,source])=>{
+    let low = 100, high = 9000
+    while (high-low > 1) {
+      const middle = (low+high) >> 1
+      if (overflowed(await check(dir,source(middle)))) high = middle
+      else low = middle
+    }
+    let expected, depth = low+1
+    do {
+      depth--
+      expected = await Promise.all(Array.from({length:5},()=>check(dir,source(depth))))
+    } while (expected.some(overflowed))
+    let actual
+    for (let attempt=0;attempt<8;attempt++) {
+      actual = await check(root,source(depth))
+      if (!overflowed(actual)) break
+    }
+    assert.deepEqual(actual,expected[0],name+' at depth '+depth)
+  }))
+  // Let every process finish before the directory is removed.
+  const failed = results.filter(result=>result.status === 'rejected').map(result=>result.reason)
+  if (failed.length) throw failed[0]
+})
 
 test('record braces survive the repair for a missing delimiter',()=>{
   for (const [signature,equation,missing] of [
