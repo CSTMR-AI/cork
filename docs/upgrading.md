@@ -93,6 +93,15 @@ Run `cork check --suggest --json`, `cork verify --all --fresh` and `cork build` 
 - **Verify** · Call `app.stop()` from the first callback of a test call, then return a promise that settles later. The old build resolves `stop()` first. The new one rejects the call with `CrkCancelled` and resolves `stop()` afterwards.
 - **Rollback** · Drain the candidate and restore the previous deployment and lockfile as a unit. Call `stop()` outside callbacks to get the same result on both pins.
 
+### Defects inside ensure
+
+**Class E · changed behaviour.** Earlier pins let a racing sibling keep running while the cleanup of a failed transaction waited, and a cleanup or rollback that threw became the reported error. This build cancels the sibling before the cleanup and reports the first defect.
+
+- **Before** · A commit that throws inside `ensure` can leave the sibling's later writes in the store.
+- **After** · The sibling is cancelled first. Move work that must happen into the cleanup, or run it after the call rejects. The [migration example](migration.md#stop-relying-on-sibling-work-after-a-defect) shows the case.
+- **Verify** · With isolated test data, make commit throw and compare the rows and the rejection's cause on both pins.
+- **Rollback** · Restore the previous compiler, lockfile and generated files together.
+
 ### Providers for built-in services
 
 **Class D · newly rejected source.** Earlier pins accept a provider declared for the built-in `Clock` or `Console` and then ignore it. Calls still reach the host, although the `with` block removes the service from `needs`. This build reports `Clock is built in and the host supplies it, so a program cannot provide it`.

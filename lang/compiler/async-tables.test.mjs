@@ -5,7 +5,7 @@ import { runInNewContext } from 'node:vm'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { build } from './build.mjs'
 
 const stock = `module Stock export (stock_view, put, move, refuse, setup, Refused)
@@ -121,11 +121,12 @@ test('an asynchronous store commits, rolls back and migrates the same program',a
 
 test('generated TypeScript checks asynchronous adapters',{skip:!process.env.CRK_TSC},t => {
   const p = project(t,{Stock:stock})
+  const fake = fileURLToPath(new URL('../adapters/fake.mjs',import.meta.url))
   build(p.file('Stock'))
   writeFileSync(join(p.dir,'usage.mts'),`import { start } from './out/Stock.js'
 import { asyncDatabase, database, simulatedStore } from './out/crk_runtime.js'
-import type { AsyncDatabaseAdapter } from './out/crk_runtime.js'
-declare const store: AsyncDatabaseAdapter
+import { asyncStore } from ${JSON.stringify(fake.replaceAll('\\','/'))}
+const store = asyncStore({size:2})
 const app = await start({Database:asyncDatabase(store)})
 const result = await app.put(1,2)
 if (result.tag === 'Err') {
