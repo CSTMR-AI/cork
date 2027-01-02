@@ -185,3 +185,23 @@ The simulation rejects a commit when a listed table has changed since
 `begin`. Data lasts only as long as the in-memory store. The compiler checks
 ownership in Cork source. Host code with direct access to an adapter is
 responsible for its own access controls.
+
+### Asynchronous adapters
+
+`asyncDatabase(adapter)` supplies the same `Database` service from a store that
+returns promises. It is a separate contract. Neither provider accepts the other
+kind of adapter. The generated `AsyncDatabaseAdapter` and
+`AsyncDatabaseTransaction` types describe it.
+
+- Every method returns a native promise. Each one except `commit` and
+  `rollback` receives an `AbortSignal` last and should settle promptly when it
+  aborts.
+- `read`, `write` and `version` work outside a transaction. A `write` applies
+  completely or not at all.
+- `begin(tables, { migration }, signal)` opens a transaction on one connection.
+  With `migration` set, wait for any other migration to finish and then read
+  the latest versions.
+- The runtime calls `rollback()` once unless `commit()` fulfilled, including for
+  a transaction that opens after cancellation. Fulfil it only when the
+  connection has been released.
+- Report a known failure by rejecting with the same `databaseFailure` field.

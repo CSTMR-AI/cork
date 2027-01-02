@@ -745,3 +745,15 @@ End the transaction on any listed failure, even inside `attempt`. Databases such
 as PostgreSQL reject every later statement in a failed transaction, so a handler
 inside the block could not continue. Keep a commit whose answer was lost
 distinct from one that failed, and never retry it automatically.
+
+## 67. Give asynchronous databases a separate contract
+
+PostgreSQL drivers return promises, while the adapter in §58 completes within
+one step. Widening that contract would let existing programs interleave where
+they could not before. Supply an asynchronous adapter through its own provider
+instead. Synchronous adapters keep their order, results and failures.
+
+Observe a commit once it has been sent. Reporting cancellation at that point
+could hide stored changes. Report a defect to the scheduler before waiting for
+rollback, so a sibling cannot write in the meantime. The general problem in
+[#23](https://github.com/CSTMR-AI/cork/issues/23) is unchanged.

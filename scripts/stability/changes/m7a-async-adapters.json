@@ -1,0 +1,15 @@
+[
+  {
+    "class": "C",
+    "decision_sections": [
+      67
+    ],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "Add the asyncDatabase provider and its adapter contract. Generated table operations now resume through the scheduler, which lets an asynchronous store wait. Synchronous stores never wait and keep their call order, results and defects.",
+    "evidence": "Before, a table program could only use a synchronous adapter: start({Database: database(store)}). It still can, and the existing table tests pass unmodified. The same program now also runs with start({Database: asyncDatabase(adapter)}).",
+    "migration": "None for existing programs. Rebuild the modules and runtime together. To opt in, move dependent operations into a transaction because other work can run between separate operations.",
+    "rollback": "Supply the previous synchronous adapter or restore the earlier compiler pin with its generated files.",
+    "regression": "lang/compiler/async-tables.test.mjs"
+  }
+]

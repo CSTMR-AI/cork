@@ -13,6 +13,19 @@ export function database(adapter) {
   })
 }
 
+// An asynchronous adapter is a separate, opt-in contract. Its operations are
+// waits, so they can be cancelled and other work can run while they settle.
+class AsyncStore {
+  constructor(adapter) { this.adapter = adapter }
+}
+
+export function asyncDatabase(adapter) {
+  requireMethods(adapter,['read','write','version','begin'])
+  return provider('Database',[],function* (env) {
+    env.providers.set(databaseKey,new AsyncStore(adapter))
+  })
+}
+
 export function simulatedStore() {
   const tables = new Map()
   function table(key) {
@@ -85,11 +98,41 @@ function request(env,failures,operation) {
   }
 }
 
-export function writeRow(env,key,id,value,failures) {
-  return request(env,failures,store => completedWrite(store.write(key,id,value)))
+// Suspend until the adapter settles. An adapter that forgets its promise
+// could otherwise report an unfinished commit as complete.
+function settle(target,method,inputs) {
+  return {op:'foreign',inputs,failure:cause => cause,fn:(...args) => {
+    const result = Reflect.apply(target[method],target,args)
+    if (!(result instanceof Promise))
+      throw new TypeError('asynchronous database adapter must return a Promise from '+method)
+    return result
+  }}
 }
-export function readRow(env,key,row,id,failures) {
-  const value = request(env,failures,store => store.read(key,id))
+// The adapter may have dropped the connection after any error or cancellation.
+// Unlike a synchronous transaction, nothing in the block can use it again.
+function* wait(env,failures,method,inputs) {
+  const {adapter:{adapter},scope} = env.database
+  if (scope && Object.hasOwn(scope,'ended')) throw scope.ended
+  try { return yield settle(adapter,method,inputs) }
+  catch (cause) {
+    const error = cause instanceof Cancelled ? cause : databaseFailure(cause,scope ? scope.failures : failures)
+    if (scope) {
+      if (error instanceof Failure) error.boundary = scope
+      scope.ended = error
+    }
+    throw error
+  }
+}
+const asynchronous = env => storeFor(env) instanceof AsyncStore
+
+export function* writeRow(env,key,id,value,failures) {
+  if (!asynchronous(env)) return request(env,failures,store => completedWrite(store.write(key,id,value)))
+  yield* wait(env,failures,'write',[key,id,value])
+  return null
+}
+export function* readRow(env,key,row,id,failures) {
+  const value = asynchronous(env) ? yield* wait(env,failures,'read',[key,id]) :
+    request(env,failures,store => store.read(key,id))
   if (value === undefined) return none
   if (typeof value !== {Int:'bigint',Bool:'boolean',Text:'string'}[row])
     throw new TypeError('database adapter expected '+row+' in '+key)
@@ -99,6 +142,7 @@ export function readRow(env,key,row,id,failures) {
 // Transaction bodies retain their frame until the last call returns. A typed
 // failure or a defect unwinds through here before any caller can handle it.
 export function* transaction(env,keys,body,failures) {
+  if (asynchronous(env)) return yield* asyncTransaction(env,keys,body,failures,false)
   const adapter = request(env,failures,store => store.begin(keys))
   requireMethods(adapter,['rollback','commit','read','write','version','setVersion'])
   const scope = {failures}, inner = {...env,database:{adapter,scope}}
@@ -113,12 +157,64 @@ export function* transaction(env,keys,body,failures) {
   }
 }
 
+// A cancelled begin can still deliver a transaction. Keep it in this frame,
+// where the handler always rolls back whatever was opened and not committed.
+function* asyncTransaction(env,keys,body,failures,migration) {
+  const {adapter} = storeFor(env), scope = {failures}
+  let open = null
+  const inner = target => ({...env,database:{adapter:new AsyncStore(target),scope}})
+  const opening = inner({async begin(...args) {
+    const transaction = await settle(adapter,'begin',[]).fn(...args)
+    requireMethods(transaction,['rollback'])
+    open = transaction
+    requireMethods(transaction,['commit','read','write','version','setVersion'])
+  }})
+  try {
+    yield* wait(opening,failures,'begin',[keys,{migration}])
+    const active = inner(open)
+    const value = yield* body(active)
+    yield {op:'checkpoint'}
+    // Once sent, a commit must be observed. Hold any cancellation until then.
+    yield {op:'mask',delta:1}
+    try { yield* wait(active,failures,'commit',[]) }
+    finally { yield {op:'mask',delta:-1} }
+    open = null
+    return value
+  } catch (cause) {
+    yield {op:'crash',error:cause}
+    if (open) {
+      yield {op:'mask',delta:1}
+      try { yield settle(open,'rollback',[]) }
+      catch (problem) { throw new AggregateError([cause,problem],'database rollback failed') }
+      finally { yield {op:'mask',delta:-1} }
+    }
+    if (cause instanceof Failure && cause.boundary === scope) delete cause.boundary
+    throw cause
+  }
+}
+
+function checkVersion(version,steps,key) {
+  if (!Number.isSafeInteger(version) || version < 0 || version > steps.length)
+    throw new Error('unsupported migration version for '+key)
+  return version
+}
 export function* migrate(env,key,steps,failures) {
+  if (asynchronous(env)) {
+    // Programs migrate on every start or call. Only open the exclusive
+    // migration transaction when a version is pending, then check again.
+    const current = function* (env) { return checkVersion(yield* wait(env,failures,'version',[key]),steps,key) }
+    if ((yield* current(env)) === steps.length) return null
+    return yield* asyncTransaction(env,[key],function* (scope) {
+      for (let i = yield* current(scope); i < steps.length; i++) {
+        yield* steps[i](scope)
+        yield* wait(scope,failures,'setVersion',[key,i+1])
+      }
+      return null
+    },failures,true)
+  }
   return yield* transaction(env,[key],function* (scope) {
     const adapter = storeFor(scope)
-    const version = request(scope,failures,() => adapter.version(key))
-    if (!Number.isSafeInteger(version) || version < 0 || version > steps.length)
-      throw new Error('unsupported migration version for '+key)
+    const version = checkVersion(request(scope,failures,() => adapter.version(key)),steps,key)
     for (let i = version; i < steps.length; i++) {
       yield* steps[i](scope)
       request(scope,failures,() => completedWrite(adapter.setVersion(key,i+1)))
