@@ -880,6 +880,32 @@ apply pending versions in one transaction and return Unit. A stored version
 ahead of the declarations is a defect. Checking and building never run
 migrations.
 
+**Database failures.** By default a failure in the database is a defect. An
+owner can name failures to handle with a clause after the value type, as in
+`owns table refunds : Int fails WriteConflict, CommitUnknown`. The names must
+come from the bundled module `DatabaseErrors`, which the owner imports.
+
+| Error | Meaning |
+|---|---|
+| `WriteConflict` | A competing transaction won. Nothing was written. |
+| `UniqueViolation(Text)` | A write broke the named unique constraint. Nothing was written. |
+| `DatabaseUnavailable` | There was no connection, or it was lost before commit. Nothing was written. |
+| `CommitUnknown` | The connection was lost during commit. The changes may or may not be stored. |
+
+Each read, write and `migrate` outside a transaction can fail with the errors
+its table lists. So can a read through a view. A transaction can fail with the
+errors of every table in its declaration. Operations inside the block add no
+failures of their own, because a listed failure always ends the whole
+transaction. It passes any `attempt` or `retry` inside the block and leaves
+from the transaction after rollback. A failure that is not listed stays a
+defect. A read, write or migration step uses the list of its own table. Opening
+or committing a transaction uses the lists of all its tables.
+
+When a declared table lists failures, the first database error ends the
+transaction. Later operations in cleanup repeat it without reaching the
+database. A database failure during cleanup never replaces an earlier defect or
+cancellation.
+
 Transaction and migration bodies may access only their declared tables.
 They may call ordinary helpers without service needs or block parameters.
 They cannot directly use other services, provider state, outer blocks,

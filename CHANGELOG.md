@@ -56,6 +56,7 @@ Preview 2 and `0.1.0-preview.3` accepted all five cases. Read [Upgrade Cork](doc
 - `cork interop` and `cork explore` respect nested module privacy when listing exports. `cork interop FILE --stub` uses the file’s root module.
 - `cork arch diff` reports dependencies introduced by qualified types and services in nested module signatures. It also tracks sibling re-exports and distinguishes local service calls from module references.
 - [Owned tables](docs/services.md#give-one-module-permission-to-write) support read-only views, owner migrations, declared transactions and a simulated database adapter.
+- An owned table can [list database failures](docs/tables.md#handle-database-failures) after `fails` and handle write conflicts, unique violations, lost connections and unknown commits as typed errors from the new `DatabaseErrors` module.
 - The M3 to-do app in `examples/m3-todo` demonstrates nested modules and owned tables in a source checkout. Four active conformance cases check the working app and three rejected edits involving a direct table write, a dependency cycle and a private import.
 
 ## 0.1.0-preview.3

@@ -407,9 +407,12 @@ function checkFile(source,tree,library,runnable = false,graph) {
     else if (inner.effects.needs.size || inner.effects.fails.size) error(x,'ordinary callback must be pure')
     return t
   }
+  function tableFailures(failures = {},ctx) {
+    for (const id of Object.values(failures)) ctx.effects.fails.add(id)
+  }
   function call(x,ctx,expected) {
     if (x.storage) {
-      const {op,key,row} = x.storage
+      const {op,key,row,failures} = x.storage
       if (ctx.atomic && !ctx.atomic.keys.includes(key)) error(x,key+' outside declared '+ctx.atomic.kind)
       if (ctx.atomic && op === 'migrate') error(x,'cannot migrate inside '+ctx.atomic.kind)
       const args = op === 'migrate' ? [] : op === 'read' ? [int] : [int,type(row)]
@@ -419,6 +422,8 @@ function checkFile(source,tree,library,runnable = false,graph) {
         infer(arg,ctx,args[i])
       })
       ctx.effects.needs.add('Database')
+      // Inside a transaction a database failure leaves from the transaction.
+      if (!ctx.atomic) tableFailures(failures,ctx)
       return op === 'read' ? type('Maybe',type(row)) : unit
     }
     if (x.callee.kind === 'ref' && x.callee.id === 'snapshot' && ctx.test &&
@@ -511,6 +516,7 @@ function checkFile(source,tree,library,runnable = false,graph) {
       case 'transaction':
         if (ctx.atomic) error(x,'nested transaction inside '+ctx.atomic.kind)
         ctx.effects.needs.add('Database')
+        tableFailures(x.failures,ctx)
         return infer(x.body,{ ...ctx,atomic:x,forbid:true,state:null,test:false },expected)
       case 'hole':
         if (!graph?.holes) error(x,'unfilled hole ?'+x.id+' — use cork hole '+x.id+' FILE')
