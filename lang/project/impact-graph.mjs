@@ -156,13 +156,6 @@ export function impactGraph(checked) {
     if (op !== 'read') edge(table,to,'declaration')
     for (const entry of op === 'migrate' ? migrations.get(key) || [] : []) edge(entry.id,to,'call')
   }
-  // Built-in services have no declarations here. Their users are noted, and
-  // joined to the providers of the service once every body has been read.
-  const builtinUsers = new Map()
-  const usesBuiltin = (service,to)=>{
-    if (!builtinUsers.has(service)) builtinUsers.set(service,new Set())
-    builtinUsers.get(service).add(to)
-  }
   function references({module:{m,name}},to,value) {
     const node = nodes.get(to), visited = new Set(), typed = new Set()
     const work = [[value,false]]
@@ -188,10 +181,6 @@ export function impactGraph(checked) {
         const id = x.ref, target = nodes.get(index.get('value '+id))
         if (target?.kind === 'foreign') link('value '+id,to,'foreign',true)
         else if (target) link('value '+id,to,target.kind === 'type' ? 'type' : 'call')
-        else {
-          const [service,operation,more] = id.replace(/^Prelude\./,'').split('.')
-          if (operation && !more) usesBuiltin(service,to)
-        }
       }
       if (x.inferred) inferred(x.inferred)
       if (x.kind === 'record' && x.base) link('value '+name(x.base),to,'call')
@@ -232,19 +221,15 @@ export function impactGraph(checked) {
     if (entry.kind === 'migration') edge(id,index.get('table '+entry.info.table),'data',true)
     if (entry.kind === 'provider') {
       const service = name(d.service)
+      // The checker refuses a provider for a built-in service, so this one is declared here.
+      link('service '+service,id,'type')
       // A caller of the operation does not say which provider will run.
-      if (link('service '+service,id,'type')) for (const op of d.methods) {
+      for (const op of d.methods) {
         const operation = index.get('value '+service+'.'+op.id)
         if (!operation) continue
         edge(id,operation,'dispatch',true)
         // A changed signature reaches whoever implements it.
         edge(operation,id,'signature')
-      } else {
-        const builtin = service.replace(/^Prelude\./,'')
-        const users = new Set(builtinUsers.get(builtin))
-        for (const node of nodes.values())
-          if (node.needs.some(need=>need.replace(/^Prelude\./,'') === builtin)) users.add(node.name)
-        for (const user of users) edge(id,user,'dispatch',true)
       }
     }
     if (entry.kind === 'implementation') {
