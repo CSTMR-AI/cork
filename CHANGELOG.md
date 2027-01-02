@@ -13,11 +13,12 @@ Preview 2 and `0.1.0-preview.3` accepted all four cases. Read [Upgrade Cork](doc
 
 ### Other changes
 
-- An owned table can [list database failures](docs/tables.md#handle-database-failures) after `fails` and handle write conflicts, unique violations, lost connections and unknown commits as typed errors from the new `DatabaseErrors` module.
+- A [React sample](https://github.com/CSTMR-AI/cork/blob/develop/examples/react/README.md) calls Cork from a component, shows loading, success and a typed failure, and cancels pending work on unmount ([#64](https://github.com/CSTMR-AI/cork/issues/64)).
 - The [`HttpClient` and `HttpFetch`](lang/stdlib/README.md) library modules describe HTTP calls with typed failures and pass them to a host callback ([#60](https://github.com/CSTMR-AI/cork/issues/60)).
 - Playground lesson titles and new Edit links omit guide section numbers. Existing numbered bookmarks still open the same examples.
 - Syntax errors caused by `let`, `const`, `return`, braces around code or `=>` now name the Cork form to write instead.
 - The home page wraps long headlines and shows one availability badge for the developer preview. Planned milestones keep their own badges.
+- The [`SignIn`](lang/stdlib/README.md) library module turns a host-verified sign-in token into an opaque identity, with a typed failure for each rejection ([#63](https://github.com/CSTMR-AI/cork/issues/63)).
 - The playground lists lessons in the selected guide’s language. Links from [Primeros pasos](docs/getting-started-es.md) open the example with Spanish instructions.
 - `cork check` warns with [`TEXT_INTERPOLATION`](docs/diagnostics.md#text_interpolation) when a Text literal contains `${name}`, which Cork keeps as written. Exit status is unchanged.
 - Law checking and `cork roundtrip` handle deep record chains. Recursive law checks limit the memory they use to remember earlier results. Shared recursive derivations reuse proofs, and [oversized check reports](lang/checker/README.md#shared-evidence-in-check-reports) can refer to an earlier proof by ID ([#48](https://github.com/CSTMR-AI/cork/issues/48)).
@@ -53,6 +54,7 @@ Preview 2 and `0.1.0-preview.3` accepted all four cases. Read [Upgrade Cork](doc
 - `cork interop` and `cork explore` respect nested module privacy when listing exports. `cork interop FILE --stub` uses the file’s root module.
 - `cork arch diff` reports dependencies introduced by qualified types and services in nested module signatures. It also tracks sibling re-exports and distinguishes local service calls from module references.
 - [Owned tables](docs/services.md#give-one-module-permission-to-write) support read-only views, owner migrations, declared transactions and a simulated database adapter.
+- An owned table can [list database failures](docs/tables.md#handle-database-failures) after `fails` and handle write conflicts, unique violations, lost connections and unknown commits as typed errors from the new `DatabaseErrors` module.
 - The M3 to-do app in `examples/m3-todo` demonstrates nested modules and owned tables in a source checkout. Four active conformance cases check the working app and three rejected edits involving a direct table write, a dependency cycle and a private import.
 
 ## 0.1.0-preview.3

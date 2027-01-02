@@ -760,3 +760,14 @@ Use `Clock.timeout` for time limits. A second setting would give two answers
 to the same question and would not follow simulated time. Map an exception
 or invalid data from the callback to a fixed reason, since a host message
 can quote a URL or a credential.
+
+## 77. Give verified identities one maker
+
+`SignIn.Identity` is opaque, and its provider lives in the same module, so the
+host callback is the only way to obtain one. There is no separate host module,
+because another module could not construct the type. The callback returns an
+outcome name and the subject, never the token or its other claims.
+
+No fake provider is exported. A Cork fake would let any module issue
+identities, and no construct limits a provider to tests. Tests supply a fake
+host callback from JavaScript.
