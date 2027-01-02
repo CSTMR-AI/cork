@@ -285,7 +285,14 @@ import Svc (Audit)
 f : () -> Unit needs Audit
 f() = Audit.note()
 `,
-  'Impl.crk':`module Impl export (direct, through, trail)
+  'Deep.crk':`module Deep export (trail)
+import Svc (Trail)
+import Logging (Log, Level(..), Field(..))
+provider trail : Trail needs Log do
+  mark() = Log.write(Info, "through", [])
+end
+`,
+  'Impl.crk':`module Impl export (direct, through)
 import Svc (Audit, Trail)
 import Logging (Log, Level(..), Field(..))
 provider direct : Audit needs Log do
@@ -293,9 +300,6 @@ provider direct : Audit needs Log do
 end
 provider through : Audit needs Trail do
   note() = Trail.mark()
-end
-provider trail : Trail needs Log do
-  mark() = Log.write(Info, "through", [])
 end
 `
 }
@@ -305,10 +309,10 @@ async function layered(t) {
   for (const [name,source] of Object.entries(layers)) writeFileSync(join(dir,name),source)
   const out = join(dir,'out')
   // The application is built last, so that its declarations know nothing of Logging.
-  for (const name of ['Impl.crk','App.crk']) build(join(dir,name),{out})
+  for (const name of ['Deep.crk','Impl.crk','App.crk']) build(join(dir,name),{out})
   const from = name => import(pathToFileURL(join(out,name)))
-  const [app,impl,runtime] = await Promise.all(['App.js','Impl.js','crk_runtime.js'].map(from))
-  return {dir,out,app,impl,runtime}
+  const [app,impl,deep,runtime] = await Promise.all(['App.js','Impl.js','Deep.js','crk_runtime.js'].map(from))
+  return {dir,out,app,impl:{...impl,...deep},runtime}
 }
 
 test('a provider brings the host log to an application built without it',async t => {
@@ -328,7 +332,8 @@ test('a provider brings the host log to an application built without it',async t
 test('strict TypeScript takes the public keys of a log that a provider needs',{skip:!process.env.CRK_TSC},async t => {
   const {out} = await layered(t)
   writeFileSync(join(out,'client.mts'),`import { start } from './App.js'
-import { direct, through, trail } from './Impl.js'
+import { direct, through } from './Impl.js'
+import { trail } from './Deep.js'
 import { real_log } from './crk_runtime.js'
 await start({ Audit: direct, Log: real_log })
 await start({ 'Svc.Audit': direct, 'Logging.Log': real_log })
@@ -354,7 +359,7 @@ import Logging (Log, Level(..), Field(..))
 g : () -> Unit needs Log
 g() = Log.write(Info, "x", [])
 `)
-  for (const args of [['check','Impl.crk','--json'],['card','Impl.crk'],['check','Bad.crk','--json'],['check','Bad.crk'],['build','Impl.crk','--json']]) {
+  for (const args of [['check','Impl.crk','--json'],['card','Impl.crk'],['check','Bad.crk','--json'],['check','Bad.crk'],['build','Impl.crk','--json'],['interop','Impl.crk'],['explore','Impl.crk','--json']]) {
     const {stdout,stderr} = spawnSync(process.execPath,[cork,...args],{cwd:dir,encoding:'utf8'})
     assert.match(stdout+stderr,/Log|Impl/,args.join(' '))
     assert.ok(!(stdout+stderr).includes('#host'),args.join(' '))

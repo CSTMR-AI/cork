@@ -883,7 +883,10 @@ name any module. The runtime replaces `Sensitive` values before the host sink.
 A Cork provider is part of the program and receives them.
 
 A program can declare its own `Logging.Log`, so the runtime marks the service
-it implements and the host providers satisfy that one alone. An entry becomes
+it implements and the host providers satisfy that one alone. That mark is
+internal. No key or message that a person reads or writes has it, and the public
+names work wherever the service can arrive, also through a provider that the
+application was built without. An entry becomes
 one line of text. Escaping the characters that JSON escapes is not enough,
 since a reader can break a line at others. Escape every control and separator
 character in the finished line. See §5.

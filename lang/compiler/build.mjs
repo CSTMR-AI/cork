@@ -273,15 +273,18 @@ function emitModule(m,tree,items,imports,options,graph,mapping) {
     // short names against the combined application and provider requirements.
     const dependencies = runtimeType+'Dependencies<T>'
     let supply
-    // Supply keys leave out the mark of a hosted service.
-    const named = name => hosted.size ? '$Public<'+name+'>' : name
-    if (hosted.size) types.push('type $Public<K> = K extends `${infer N}#host` ? N : K;')
+    // The mark of a hosted service is internal, so supply keys leave it out. A
+    // provider from a module this one never imports can bring such a service, so
+    // strip it wherever a program's own service can be supplied.
+    const open = required.some(name => !['Clock','Console','Database','Js','Random'].includes(name))
+    const named = name => open ? '$Public<'+name+'>' : name
+    if (open) types.push('type $Public<K> = K extends `${infer N}#host` ? N : K;')
     if (required.some(name => name.includes('.'))) {
       types.push(
         'type $ServiceName<K extends string> = K extends `${string}.${infer N}` ? $ServiceName<N> : K;',
         'type $Key<S extends string, K extends S, Keys> = K extends Keys ? K :',
         '  $ServiceName<K> extends $ServiceName<Exclude<S, K>> ? K : $ServiceName<K>;',
-        'type $Bindings<S extends string, Keys> = { [K in S as $Key<'+(hosted.size ? '$Public<S>, $Public<K> & $Public<S>' : 'S, K')+', Keys>]: '+runtimeType+'Provider<K, string> };',
+        'type $Bindings<S extends string, Keys> = { [K in S as $Key<$Public<S>, $Public<K> & $Public<S>, Keys>]: '+runtimeType+'Provider<K, string> };',
         'type $Supply<S extends string, Keys extends PropertyKey> = $Bindings<S, Keys> &',
         '  Record<Exclude<Keys, keyof $Bindings<S, Keys>>, never>;',
         'type $Needs<T> = string extends '+dependencies+' ? never : '+dependencies+';')

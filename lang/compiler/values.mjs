@@ -211,10 +211,14 @@ function parseDecimal(s) {
 export const logger = (env,id,module) => env.providers.get(id) ?? function* (env,level,message,fields) {
   // A linked name has a suffix. These constructor names have no underscore.
   const kind = value => value.tag.split('_')[0]
-  const sent = env.log({level:kind(level).toLowerCase(),module,message,fields:array(fields).map(field => {
+  const entry = {level:kind(level).toLowerCase(),module,message,fields:array(fields).map(field => {
     const [name,value] = field.args, type = kind(field)
     return {name,value:type === 'Sensitive' ? '[redacted]' : type === 'DecimalField' ? show(value).replace(/d$/,'') : value}
-  })})
+  })}
+  let sent
+  // Whatever the sink throws is a defect, never a failure of the program.
+  try { sent = env.log(entry) }
+  catch (cause) { throw new Error(cause?.message,{cause}) }
   // Nothing waits for the sink, so a later failure would reach no caller.
   if (typeof sent?.then === 'function') {
     sent.then(null,() => {})
