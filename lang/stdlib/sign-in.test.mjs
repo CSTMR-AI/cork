@@ -35,8 +35,8 @@ who(token) = subject(Tokens.verify(token))
     [() => variant('NoKeys'),failed('SignInFailure','sign-in keys unavailable')],
     // A broken host verifies nobody and its message is not repeated.
     [() => { throw new Error('secret') },failed('SignInFailure','sign-in adapter failed')],
-    [() => variant('Verified'),failed('SignInFailure','sign-in adapter failed')],
-    [() => 'ada',failed('SignInFailure','sign-in adapter failed')]
+    [() => variant('Verified'),failed('SignInFailure','sign-in adapter returned invalid data')],
+    [() => 'ada',failed('SignInFailure','sign-in adapter returned invalid data')]
   ]) {
     answer = reply
     assert.deepEqual(await app.who('token'),result)

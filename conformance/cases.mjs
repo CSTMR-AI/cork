@@ -82,10 +82,11 @@ function checkSignIn(body) {
   }
 }
 
-function signInCase(id, description, code, body) {
+function signInCase(id, description, code, message, body) {
   return {
     id, milestone: 'M11', description,
-    expected: { exitCode: 1, ok: false, diagnosticCodes: [code], command: 'check', stderr: '' },
+    expected: { exitCode: 1, ok: false, diagnosticCodes: [code], command: 'check', stderr: '',
+      diagnosticMessages: [message] },
     execute: checkSignIn(body),
   }
 }
@@ -518,17 +519,26 @@ price = 100
 name(identity) = SignIn.subject(identity)
 `),
   },
-  signInCase('m11-identity-construct', 'Another module cannot construct a verified identity.', 'CODE', `forged : SignIn.Identity
+  signInCase('m11-identity-construct', 'Another module cannot construct a verified identity.', 'PRIVATE_NAME',
+    'unknown or private value SignIn.Subject', `forged : SignIn.Identity
 forged = SignIn.Subject("ada")
 `),
-  signInCase('m11-identity-decode', 'A verified identity cannot be decoded from JSON.', 'CODE', `forged : Maybe(SignIn.Identity)
+  signInCase('m11-identity-decode', 'A verified identity cannot be decoded from JSON.', 'SOURCE_ERROR',
+    'no evidence for Json(SignIn.Identity)', `forged : Maybe(SignIn.Identity)
 forged = decode("\\"ada\\"")
 `),
-  signInCase('m11-identity-json-impl', 'Another module cannot add a JSON implementation for identities.', 'CODE', `implement Json(SignIn.Identity) do
+  signInCase('m11-identity-json-impl', 'Another module cannot add a JSON implementation for identities.', 'SOURCE_ERROR',
+    'implementation must own interface or outer constructor', `implement Json(SignIn.Identity) do
   encode(_) = "x"
   decode(_) = None
 end
 `),
-  signInCase('m11-identity-error-payload', 'An error payload cannot carry a verified identity.', 'CODE', `error Leaked(SignIn.Identity)
+  signInCase('m11-identity-foreign', 'A foreign function cannot return a verified identity.', 'SOURCE_ERROR',
+    'foreign signature requires concrete transparent data', `foreign "host:other" do
+  forge : Text -> SignIn.Identity needs Js fails JsError, BadData
+end
+`),
+  signInCase('m11-identity-error-payload', 'An error payload cannot carry a verified identity.', 'SOURCE_ERROR',
+    'error payload requires transparent data with Eq', `error Leaked(SignIn.Identity)
 `),
 ]
