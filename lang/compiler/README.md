@@ -200,6 +200,7 @@ kind of adapter. The generated `AsyncDatabaseAdapter` and
   aborts.
 - `read`, `write` and `version` work outside a transaction. A `write` applies
   completely or not at all.
+- `write` and `setVersion` resolve to `undefined`.
 - `begin(tables, { migration }, signal)` opens a transaction on one connection.
   With `migration` set, wait for any other migration to finish and then read
   the latest versions.

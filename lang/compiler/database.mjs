@@ -116,12 +116,15 @@ function request(env,failures,operation) {
 // Suspend until the adapter settles. An adapter that forgets its promise
 // could otherwise report an unfinished commit as complete.
 function settle(target,method,inputs) {
-  return {op:'foreign',inputs,failure:cause => cause,fn:(...args) => {
-    const result = Reflect.apply(target[method],target,args)
-    if (!(result instanceof Promise))
-      throw new TypeError('asynchronous database adapter must return a Promise from '+method)
-    return result
-  }}
+  // Once sent, a commit or rollback cannot be abandoned, so it gets no signal.
+  const ending = method === 'commit' || method === 'rollback'
+  return {op:'foreign',inputs,failure:cause => cause,fn:(...args) => new Promise((resolve,reject) => {
+    // A throw here rejects too, so cancellation outranks both in the same way.
+    const result = Reflect.apply(target[method],target,ending ? [] : args)
+    // then() accepts a native promise from any realm and nothing else.
+    try { Promise.prototype.then.call(result,resolve,reject) }
+    catch { throw new TypeError('asynchronous database adapter must return a Promise from '+method) }
+  })}
 }
 // The adapter may have dropped the connection after any error or cancellation.
 // Unlike a synchronous transaction, nothing in the block can use it again.
@@ -131,11 +134,14 @@ function* wait(env,failures,method,inputs,check = value => value) {
   try { return check(yield settle(adapter,method,inputs)) }
   catch (cause) { throw endWith(scope,cause,failures) }
 }
+const resolvedWrite = method => result => {
+  if (result !== undefined) throw new TypeError('asynchronous database adapter must resolve to undefined from '+method)
+}
 const asynchronous = env => storeFor(env) instanceof AsyncStore
 
 export function* writeRow(env,key,id,value,failures) {
   if (!asynchronous(env)) return request(env,failures,store => completedWrite(store.write(key,id,value)))
-  yield* wait(env,failures,'write',[key,id,value])
+  yield* wait(env,failures,'write',[key,id,value],resolvedWrite('write'))
   return null
 }
 export function* readRow(env,key,row,id,failures) {
@@ -214,7 +220,7 @@ export function* migrate(env,key,steps,failures) {
     return yield* asyncTransaction(env,[key],function* (scope) {
       for (let i = yield* current(scope); i < steps.length; i++) {
         yield* steps[i](scope)
-        yield* wait(scope,failures,'setVersion',[key,i+1])
+        yield* wait(scope,failures,'setVersion',[key,i+1],resolvedWrite('setVersion'))
       }
       return null
     },failures,true)
