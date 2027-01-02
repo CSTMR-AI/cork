@@ -313,7 +313,7 @@ seen() = Counter.next()
   ['Main.Serial',['Main.holds','Main.nested']],
   ['Main.Inner',m('same')],
   ['Main.Semigroup(Coin)',m('coins')],
-  ['Main.Priced(Coin)',m('totalled Ranked(Coin)')],
+  ['Main.Priced(Coin)',m('totalled Ranked(Coin)'),m('total')],
   ['Main.rank',m('Ranked(Coin)')],
   ['Main.Priced',m('Ranked total totalled')],
   ['Main.Counter.next',m('counting seen')],

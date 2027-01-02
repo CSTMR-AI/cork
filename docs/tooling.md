@@ -62,6 +62,18 @@ An item marked `conservative` is reached only through an uncertain step: a servi
 
 Every check is listed as `not run`. The command writes nothing. It does not list the checks that `verify` generates for derived instances. Use `cork verify --all --fresh` to learn what passes.
 
+### What impact cannot see
+
+An empty list means that the checked Cork declarations hold no path. It does not show that a change is safe.
+
+- Host code is not read. This covers the JavaScript behind a `foreign` function, adapters, and callers of your exports. A change there selects no declaration.
+- Manifest settings, compiler and package upgrades, and data already in a database are not compared. Other projects that depend on this one are not searched.
+- The checks that `verify` generates for derived instances are not listed.
+- You select a whole declaration. A constructor, a record field, a provider or implementation method, a module header and an import cannot be selected. Select the type, provider, implementation or function that holds the change.
+- Fields and constructors are not told apart. A change to a type reaches every user of the type, including users the change leaves alone.
+- A generic function with a `given` requirement is not listed for an implementation. Its caller chooses the implementation and is listed.
+- A provider is linked to every user of its service, even one that a particular run binds to another provider. These items are marked `conservative`.
+
 ## Check a draft before saving
 
 From the project directory, use `cork check --stdin src/Tags.crk < draft.crk` for a proposed replacement. For a change spanning multiple files, pass `cork check --drafts changes.json --json`. The [draft format](../lang/agent/README.md#check-a-change-across-modules) supports whole text and revisions with unique text matches.
