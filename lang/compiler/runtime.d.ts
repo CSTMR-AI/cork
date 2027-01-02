@@ -16,6 +16,9 @@ export type Supply<S extends string> = { [K in S]: Provider<K, string> };
 export type Dependencies<T> = T[keyof T] extends Provider<string, infer N> ? N : never;
 export declare const real_clock: Provider<"Clock">;
 export declare const real_console: Provider<"Console">;
+export declare const real_random: Provider<"Random">;
+/** For tests only. The values can be predicted from the seed. */
+export declare function seeded_random(seed: number): Provider<"Random">;
 export declare const real_js: Provider<"Js">;
 export declare class CrkCancelled extends Error {}
 export declare class CrkStopped extends Error {}

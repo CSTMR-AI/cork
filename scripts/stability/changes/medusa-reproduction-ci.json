@@ -1,0 +1,13 @@
+[
+  {
+    "class": "A",
+    "decision_sections": [],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "Runs the published Medusa refund reproduction in a required CI step. Nothing in the published package changes.",
+    "evidence": "npm test in evaluation/medusa-18437 passes at both revisions.",
+    "migration": "None.",
+    "rollback": "Remove the CI step.",
+    "regression": "evaluation/medusa-18437/check.test.mjs"
+  }
+]
