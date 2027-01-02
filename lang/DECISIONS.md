@@ -871,6 +871,25 @@ The adapter over `jose` requires an allowlist of public-key algorithms. Shared
 secrets are refused, so a public key can never serve as one. It reports the
 issuer, audience and expiry only after the signature has verified.
 
+## 84. Record a defect before its cleanup runs (class E)
+
+A transaction and `ensure` share their caller's frame, so the scheduler learned
+of a failed commit only after cleanup finished. A cleanup that waited let a
+racing sibling write, and one that threw replaced the original error. `ensure`
+now reports a defect first, which cancels siblings before cleanup starts.
+Typed failures and cancellation are unchanged.
+
+A transaction reports a defect before it rolls back, so a rollback that also
+throws no longer replaces the exception from a commit or an operation.
+
+A host can throw a value that cannot even be inspected. The runtime treats it
+as a defect and keeps unwinding, so rollback and cleanup still run.
+
+This does not cover a sibling that runs while an asynchronous commit is still
+awaited, because no defect exists yet. The
+[inline transaction defect decision](../scripts/stability/decisions/inline-transaction-defects.json)
+records the approval.
+
 ## 86. Refuse providers for built-in services (class D)
 
 Calls to `Clock` and `Console` always reach the host, or the simulation of a
