@@ -91,7 +91,7 @@ try {
 
 Expect `1n 2n`. Cork integers arrive as JavaScript bigint values. Pass the same store to another application to continue counting. For a fresh store per start use `database()`. Neither option persists data across processes.
 
-A persistent adapter must implement the [synchronous database contract](../lang/compiler/README.md#database-adapter), including atomic commit of rows and versions, and rollback after a failed commit. Storage keys include the full module name, such as `Counter.counts`. Plan a data move before renaming an owner. Test against the real adapter with isolated data.
+A persistent adapter passed to `database` must implement the [synchronous database contract](../lang/compiler/README.md#database-adapter), including atomic commit of rows and versions, and rollback after a failed commit. For a driver that returns promises, [supply an asynchronous adapter](#supply-an-asynchronous-adapter). Storage keys include the full module name, such as `Counter.counts`. Plan a data move before renaming an owner. Test against the real adapter with isolated data.
 
 ## Handle database failures
 
