@@ -44,3 +44,46 @@ test('a project plan records decisions only when asked',t=>{
   assert.equal(plan(project(root)).checked[0].graph.decisions,undefined)
   assert.ok(plan(project(root),{decisions:true}).checked[0].graph.decisions.length)
 })
+
+// The paths an initializer can take (§3.1): a chosen implementation, an
+// inherited operation, a supplied method, provider state and a derived
+// generator. Each constant must be reported when what it reads changes.
+test('a change reaches the constants whose initializers can read it',t=>{
+  const {reach} = load(t,{'Main.crk':`type Box = { coin: Coin }
+opaque type Coin do Coin(Int) end
+seed : Int
+seed = 1
+implement Generate(Coin) do
+  generate(s, n) = Coin(seed)
+end
+interface Read(a) do
+  read : a -> Int
+end
+interface Deep(a) given Read(a) do
+  deep : a -> Int
+end
+implement Read(Bool) do
+  read(_) = seed
+end
+implement Deep(Bool) do
+  deep(x) = read(x)
+end
+service Store do get : () -> Int end
+provider method : Store do get() = seed end
+provider held : Store do
+  state : Int = seed
+  get() = state.get()
+end
+inherited : Int
+inherited = deep(true)
+supplied : Int
+supplied = with Store = method do Store.get() end
+stateful : Int
+stateful = with Store = held do 0 end
+boxed : Box
+boxed = generate(seed: 1, size: 1)
+`})
+  const reached = reach('Main.seed')
+  for (const name of ['inherited','supplied','stateful','boxed'])
+    assert.ok(reached.has('Main.'+name),name+' missing from '+[...reached.keys()].join(', '))
+})
