@@ -75,7 +75,11 @@ async function open(t,source = stock) {
   const step = (name,run) => (...args) => {
     calls.push(name)
     for (const [at,cause,table = args[0],id = args[1]] of faults)
-      if (at === name && table === args[0] && id === args[1]) { if (typeof cause !== 'function') throw cause; cause() }
+      if (at === name && table === args[0] && id === args[1]) {
+        if (typeof cause !== 'function') throw cause
+        const result = cause()
+        if (result !== undefined) return result
+      }
     return run(...args)
   }
   const wrap = target => Object.fromEntries(Object.entries(target).map(([name,run]) => [name,step(name,run)]))
@@ -313,6 +317,32 @@ test('the first error that ends a transaction decides its outcome during cleanup
   await assert.rejects(held.app.acquire(),{name:'CrkCancelled'})
   assert.deepEqual(held.calls,['begin','write','write','rollback'])
   await stopped
+})
+
+test('a malformed read ends the transaction like any other database error',async t => {
+  const source = `module Stock export (copy)
+import DatabaseErrors (WriteConflict)
+owns table rows : Int fails WriteConflict
+owns table audit : Int fails WriteConflict
+transaction all(rows, audit)
+copy : () -> Unit needs Database fails WriteConflict
+copy() = transaction all do
+  ensure do
+    rows.write(1, 1)
+    held = rows.read(2)
+    ()
+  cleanup status do
+    audit.write(3, 1)
+  end
+end
+end
+`
+  const {app,calls,fail} = await open(t,source)
+  for (const cleanup of [[],[['write',new Error('cleanup'),'Stock.audit']]]) {
+    fail(['read',() => 7],...cleanup)
+    await assert.rejects(app.copy(),{name:'CrkDefect',message:/expected Int/})
+    assert.deepEqual(calls,['begin','write','read','rollback'])
+  }
 })
 
 test('an ending failure passes every retry without running the block again',async t => {

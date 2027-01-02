@@ -61,6 +61,12 @@ function completedWrite(result) {
   return null
 }
 
+function checkRow(value,row,key) {
+  if (value !== undefined && typeof value !== {Int:'bigint',Bool:'boolean',Text:'string'}[row])
+    throw new TypeError('database adapter expected '+row+' in '+key)
+  return value
+}
+
 // A table lists the failures it handles. Turn a matching adapter error into
 // that typed error. Leave every other error untouched, including one whose
 // fields cannot be read. It keeps its identity and is a defect.
@@ -97,11 +103,9 @@ export function writeRow(env,key,id,value,failures) {
   return request(env,failures,store => completedWrite(store.write(key,id,value)))
 }
 export function readRow(env,key,row,id,failures) {
-  const value = request(env,failures,store => store.read(key,id))
-  if (value === undefined) return none
-  if (typeof value !== {Int:'bigint',Bool:'boolean',Text:'string'}[row])
-    throw new TypeError('database adapter expected '+row+' in '+key)
-  return some(value)
+  // Check the row inside the request, so a wrong type also ends the transaction.
+  const value = request(env,failures,store => checkRow(store.read(key,id),row,key))
+  return value === undefined ? none : some(value)
 }
 
 // Transaction bodies retain their frame until the last call returns. A typed
