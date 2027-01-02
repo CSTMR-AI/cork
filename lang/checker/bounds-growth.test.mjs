@@ -1,0 +1,100 @@
+// Capability inference under a memory and time limit, for recursion whose type
+// arguments grow without end (#89).
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const cork = fileURLToPath(new URL('../cork',import.meta.url))
+function check(t,source) {
+  const dir = mkdtempSync(join(tmpdir(),'cork-growth-'))
+  t.after(() => rmSync(dir,{recursive:true,force:true}))
+  writeFileSync(join(dir,'App.crk'),source)
+  const run = spawnSync(process.execPath,['--max-old-space-size=96',cork,'check',join(dir,'App.crk'),'--json'],
+    {encoding:'utf8',timeout:60000})
+  assert.equal(run.signal,null,'check did not finish: '+run.signal)
+  assert.ok(run.stdout.startsWith('{'),run.stderr.slice(-400))
+  return JSON.parse(run.stdout)
+}
+
+const wraps = `module App export (main needs ())
+type Box(a) do Box(a) end
+interface Step(a) do
+  step : (a, b) -> Int given Step(b)
+  done : a -> Int
+end
+implement Step(Int) do
+  step(_,x) = done(x)
+  done(_) = 42
+end
+implement Step(Box(a)) given Step(a) do
+  step(Box(k),x) = step(x,Box(k))
+  done(_) = 42
+end
+loop : (a,b,Int) -> Int given Step(a), Step(b)
+loop(x,y,n) = if n < 0 then step(x,y) else if n == 0 then 42 else loop(y,Box(Box(x)),n - 1)
+main : () -> Int
+main() = loop(Box(Box(0)),Box(0),4)
+`
+
+const pairs = `module App export (main needs ())
+type Box(a) do Box(a) end
+type Pair(a,b) do Pair(a,b) end
+interface Step(a) do
+  step : (a, b) -> Int given Step(b)
+  done : a -> Int
+end
+implement Step(Int) do
+  step(_,x) = done(x)
+  done(_) = 42
+end
+implement Step(Bool) do
+  step(_,_) = c0
+  done(_) = c0
+end
+implement Step(Pair(p,q)) given Step(p), Step(q) do
+  step(Pair(k,l),x) = step(l,Pair(x,k))
+  done(Pair(k,l)) = step(l,k)
+end
+loop : (t0,t1,t2,Int) -> Int given Step(t0), Step(t1), Step(t2)
+loop(x0,x1,x2,n) = if n == 0 then done(x0) else if n == 1 then loop(Pair(x0,x0),Pair(x1,x1),Pair(x2,x2),0) else loop(Pair(x0,x1),Pair(x1,x2),Pair(x2,x0),n - 1)
+c0 : Int
+c0 = loop(0,0,0,0)
+c1 : Int
+c1 = loop(0,0,0,1)
+main : () -> Int
+main() = c0 + c1
+`
+
+test('a swapped argument that keeps growing is checked',t => {
+  assert.equal(check(t,wraps).ok,true)
+})
+
+test('rotated pair arguments that keep growing are checked',t => {
+  assert.equal(check(t,pairs).ok,true)
+})
+
+// The same recursion, with a service in the loop itself.
+const printing = wraps.replace('-> Int given Step(a), Step(b)','-> Int given Step(a), Step(b) needs Console')
+  .replace('else if n == 0 then 42','else if n == 0 then say()')
+  .replace('main : () -> Int','main : () -> Int needs Console')+
+  'say : () -> Int needs Console\nsay() = do\n  Console.print("done")\n  42\nend\n'
+
+test('a service used along growing recursion is still reported',t => {
+  const report = check(t,printing)
+  assert.deepEqual(report.diagnostics.map(d => d.code),['CAPABILITY_EXCEEDED'])
+  assert.match(report.diagnostics[0].message,/requires Console/)
+})
+
+test('a granted service along growing recursion is accepted',t => {
+  assert.equal(check(t,printing.replace('needs ())','needs Console)')).ok,true)
+})
+
+// Nothing main calls uses Console, so another function's use must not matter.
+test('a service elsewhere in the module does not bring the hang back',t => {
+  const source = wraps+'other : () -> Unit needs Console\nother() = Console.print("x")\n'
+  assert.equal(check(t,source).ok,true)
+})
