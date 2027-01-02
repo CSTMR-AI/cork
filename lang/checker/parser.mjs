@@ -52,6 +52,7 @@ export function sourceTree(source, {recover = true} = {}) {
     diagnostic = e.message
     parts.push(errorPart(tokens,parts))
   }
+  failure = undefined
   const tree = production('File',tokens,0,tokens.length-1,parts)
   return { ...tree, items, diagnostic }
 }
