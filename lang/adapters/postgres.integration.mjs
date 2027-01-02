@@ -2,15 +2,16 @@
 // has its own schema. A missing or unreachable database is a failure.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { fork } from 'node:child_process'
+import { fork, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { once } from 'node:events'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import net from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { inspect } from 'node:util'
+import MarkdownIt from 'markdown-it'
 import pg from 'pg'
 import { buildLedger, databaseConformance, intercept, loadLedger } from './conformance.mjs'
 import { drivers } from './postgres-drivers.mjs'
@@ -323,4 +324,43 @@ test('postgres: client options do not change stored values',limit,async t => {
   assert.deepEqual((await app.get(1)).args[0].args,[2n**70n])
   assert.deepEqual((await app.noted(1)).args[0].args,['kept'])
   assert.deepEqual((await app.flagged(1)).args[0].args,[true])
+})
+
+test('the PostgreSQL guide examples run as written',limit,async t => {
+  const root = fileURLToPath(new URL('../../',import.meta.url))
+  const blocks = new MarkdownIt().parse(readFileSync(join(root,'docs/tables.md'),'utf8'),{}).filter(b => b.type === 'fence')
+  const dir = mkdtempSync(join(tmpdir(),'cork-tables-'))
+  // The examples use the default schema, so they get a database of their own.
+  const database = 'cork_docs_'+randomBytes(8).toString('hex')
+  await admin.query('CREATE DATABASE '+database)
+  t.after(async () => {
+    rmSync(dir,{recursive:true,force:true})
+    await admin.query('DROP DATABASE '+database+' WITH (FORCE)')
+  })
+  const url = new URL(connectionString)
+  url.pathname = database
+  const node = (...args) => {
+    const env = {...process.env,DATABASE_URL:url.href}
+    const {status,stdout,stderr} = spawnSync(process.execPath,args,{cwd:dir,env,encoding:'utf8',timeout:20000})
+    assert.equal(status,0,stdout+stderr)
+    return stdout.trim()
+  }
+  const only = match => {
+    const found = blocks.filter(match)
+    assert.equal(found.length,1)
+    return found[0].content
+  }
+  mkdirSync(join(dir,'node_modules/@cstmr-ai'),{recursive:true})
+  symlinkSync(root,join(dir,'node_modules/@cstmr-ai/cork'))
+  for (const name of ['pg','postgres']) symlinkSync(join(root,'node_modules',name),join(dir,'node_modules',name))
+  writeFileSync(join(dir,'package.json'),only(b => b.info === 'json'))
+  writeFileSync(join(dir,'Counter.crk'),only(b => b.content.startsWith('module Counter ')))
+  node(join(root,'lang/cork'),'build','Counter.crk')
+  const example = name => only(b => b.content.includes('/lang/adapters/'+name+'.mjs'))
+  writeFileSync(join(dir,'pg.mjs'),example('pg'))
+  writeFileSync(join(dir,'postgres.mjs'),example('postgres'))
+  // Each run takes the next number, whichever package stored the last one.
+  assert.equal(node('pg.mjs'),'1n')
+  assert.equal(node('pg.mjs'),'2n')
+  assert.equal(node('postgres.mjs'),'3n')
 })

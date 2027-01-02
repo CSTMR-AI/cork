@@ -144,6 +144,61 @@ Handle these errors outside the transaction. A listed failure inside the block e
 
 The simulated store never raises these errors. To test a handler, supply [`asyncStore`](../lang/adapters/fake.mjs), which can block operations, go offline or lose a commit. You can also wrap an adapter and throw an `Error` whose `databaseFailure` field is `"conflict"`, `"unique"`, `"unavailable"` or `"unknown"`. The [adapter contract](../lang/compiler/README.md#database-adapter) has the details.
 
+Run `cork build Seats.crk` in the directory with `package.json`. Install `@cstmr-ai/cork` there, save this as `faults.mjs` and run `node faults.mjs`.
+
+~~~js
+import { DatabaseError, asyncStore } from '@cstmr-ai/cork/lang/adapters/fake.mjs'
+import { start } from './out/Seats.js'
+import { asyncDatabase } from './out/crk_runtime.js'
+
+async function reserve(store) {
+  const app = await start({ Database: asyncDatabase(store) })
+  try {
+    const { tag, args } = await app.reserve(1n)
+    console.log(tag, tag === 'Ok' ? args[0] : args[0].tag)
+  } finally {
+    await app.stop()
+  }
+}
+
+const store = asyncStore({ size: 1 })
+await reserve(store)
+await reserve(asyncStore({ offline: true }))
+
+// Lose the connection after the next commit has applied.
+store.loseCommit({ applied: true })
+await reserve(store)
+await reserve(store)
+
+// Hold a call in the middle of its transaction.
+const unblock = store.block()
+const held = reserve(store)
+await store.blocked()
+console.log(store.stats())
+unblock()
+await held
+
+// Direct adapter calls reject with the DatabaseError that Cork turns into a failure.
+store.unique('Seats.seats', 'one_count')
+try {
+  await store.write('Seats.seats', 2n, 4n, new AbortController().signal)
+} catch (error) {
+  console.log(error instanceof DatabaseError, error.databaseFailure, error.constraint)
+}
+~~~
+
+It prints these lines. The third reservation was stored although its result was unknown, so the next one is `3`.
+
+~~~text
+Ok 1n
+Err DatabaseUnavailable
+Err CommitUnknown
+Ok 3n
+{ size: 1, active: 1, waiting: 0 }
+Ok 4n
+true unique one_count
+~~~
+
 ## Supply an asynchronous adapter
 
 Most database drivers return promises. Pass such an adapter to `asyncDatabase` from the generated runtime instead of `database`. The Cork source stays the same. See the [asynchronous contract](../lang/compiler/README.md#asynchronous-adapters), and use [`asyncStore`](../lang/adapters/fake.mjs) in tests.
@@ -154,7 +209,7 @@ Most database drivers return promises. Pass such an adapter to `asyncDatabase` f
 
 On `develop`, `pgStore` keeps Cork-managed tables in PostgreSQL 14 or later through the [pg](https://node-postgres.com) package. [`postgresStore`](#use-the-postgres-package) does the same through [postgres](https://github.com/porsager/postgres). They are tested with pg 8.23.1 and postgres 4.4.0 on PostgreSQL 17. Install one of them in your application. You create the pool, so Cork never sees your credentials.
 
-**Not checked by the docs tests.** This needs a PostgreSQL server and the `Counter` build above.
+This needs a PostgreSQL server and the `Counter` build above. Set `DATABASE_URL`, save this as `pg.mjs` and run `node pg.mjs`. `npm run test:postgres` runs both programs in this section.
 
 ~~~js
 import pg from 'pg'
@@ -184,15 +239,24 @@ Each run prints the next number. `setup()` creates a `cork` schema with two tabl
 
 ### Use the postgres package
 
-Replace the pool and store in the example. Everything else stays the same, including the stored rows, so you can change package later.
+Save this as `postgres.mjs`. It uses the same build and stored rows as `pg.mjs`, so you can change package later. After one run of `pg.mjs`, it prints `2n`.
 
 ~~~js
 import postgres from 'postgres'
 import { postgresStore } from '@cstmr-ai/cork/lang/adapters/postgres.mjs'
+import { start } from './out/Counter.js'
+import { asyncDatabase, unwrap } from './out/crk_runtime.js'
 
 const sql = postgres(process.env.DATABASE_URL, { queue_timeout: 5, query_timeout: 30, onnotice: false })
 const store = postgresStore(sql)
-// When the application stops: await sql.end()
+await store.setup()
+const app = await start({ Database: asyncDatabase(store) })
+try {
+  console.log(unwrap(await app.next()))
+} finally {
+  await app.stop()
+  await sql.end()
+}
 ~~~
 
 - **Set `queue_timeout`.** It is off by default, so a call waits for a free connection without limit.
