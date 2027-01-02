@@ -65,9 +65,11 @@ const boundaries = {create(context) {
     'Program:exit'(node) {
       if (!allowed[file]) report(node,file+' has no boundary entry.')
       if (file !== 'policy.ts') return
-      for (const statement of node.body.filter(part => part.type.includes('Export')))
-        if (!exported(statement).every(name => policyExports.includes(name)))
+      for (const statement of node.body.filter(part => part.type.includes('Export'))) {
+        const names = exported(statement)
+        if (!names.length || !names.every(name => policyExports.includes(name)))
           report(statement,'The policy may not export this.')
+      }
     }
   }
 }}
