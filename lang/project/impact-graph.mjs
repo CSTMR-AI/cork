@@ -6,8 +6,9 @@ import { resolve } from '../checker/types.mjs'
 const claims = new Set(['law','test','contract'])
 // When two declarations share a name, the first kind here keeps it and the
 // others add their kind, whatever order the source puts them in.
+// Claims come last, since their titles are free text.
 const ranks = ['function','constant','operation','foreign','provider','table','view','type',
-  'implementation','interface','service','migration','transaction']
+  'implementation','interface','service','migration','transaction','law','test','contract']
 
 // Declarations and the edges between them, taken from checked sources.
 // An edge runs from a dependency to the declaration that depends on it.
@@ -96,13 +97,10 @@ export function impactGraph(checked) {
       }
     }
   }
-  const order = entry=>claims.has(entry.kind) ? ranks.length : ranks.indexOf(entry.kind)
-  // Titles are free text, so claims are named after everything else.
-  for (const entry of [...entries].sort((a,b)=>order(a)-order(b))) {
+  for (const entry of [...entries].sort((a,b)=>ranks.indexOf(a.kind)-ranks.indexOf(b.kind))) {
     const taken = nodes.get(entry.base)
     let id = entry.base
-    if (taken && taken.kind !== entry.kind && !(claims.has(taken.kind) && claims.has(entry.kind)))
-      id += ' ('+entry.kind+')'
+    if (taken && taken.kind !== entry.kind) id += ' ('+entry.kind+')'
     for (let n=2, stem=id; nodes.has(id); n++) id = stem+' #'+n
     entry.id = id
     const {decl,module} = entry
