@@ -6,6 +6,21 @@ import { preludeNames, randomNames, earlierPreludeNames, usesRandom } from './pr
 import { declareTables, denyTable, linkTables } from './tables.mjs'
 import { tokenize } from './source.mjs'
 
+// Whether declarations need distinct linker keys. This stays out of load, whose
+// frame is on the stack while it parses: more locals there lose nesting depth.
+function linkage(root,source,needed) {
+  const shadows = names => root.decls.some(d =>
+    (d.kind === 'provider' || /^[A-Z]/.test(d.id) && d.kind !== 'impl') && names.has(d.id) ||
+    // Foreign signatures are module values, including names like Json.decode.
+    d.kind === 'foreign' && d.methods.some(op=>names.has(op.id)) ||
+    d.constructors?.some(c => names.has(c.id)))
+  const linkedAnyway = needed || /\bPrelude\./.test(source) || shadows(earlierPreludeNames)
+  // A program that had one of Random's names first, and does not use Random, is
+  // checked without it. Linking it would rename its public declarations.
+  root.omitRandom = !linkedAnyway && shadows(randomNames) && !usesRandom(root,source)
+  return linkedAnyway || !root.omitRandom && shadows(preludeNames)
+}
+
 // Load once per physical file. Resolve imports relative to the importer, even
 // when that importer was itself found via a search directory.
 export const standardDirectory = fileURLToPath(new URL('../stdlib/',import.meta.url))
@@ -245,17 +260,7 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
   // spell a generated key, even when it contains double underscores.
   const hasTables = order.some(m => m.decls.some(d => d.kind === 'table'))
   const hasBounds = order.some(m => m.header?.entries.some(e => e.needs))
-  const shadows = names => root.decls.some(d =>
-    (d.kind === 'provider' || /^[A-Z]/.test(d.id) && d.kind !== 'impl') && names.has(d.id) ||
-    // Foreign signatures are module values, including names like Json.decode.
-    d.kind === 'foreign' && d.methods.some(op=>names.has(op.id)) ||
-    d.constructors?.some(c => names.has(c.id)))
-  const linkedAnyway = hasBounds || hasTables || !!projectSeparator || order.length > 1 || /\bPrelude\./.test(source) ||
-    shadows(earlierPreludeNames)
-  // A program that had one of Random's names first, and does not use Random, is
-  // checked without it. Linking it would rename its public declarations.
-  const omitRandom = !linkedAnyway && shadows(randomNames) && !usesRandom(root,source)
-  const linked = linkedAnyway || !omitRandom && shadows(preludeNames)
+  const linked = linkage(root,source,hasBounds || hasTables || !!projectSeparator || order.length > 1)
   const spelling = new WeakMap()
   const entry = [...(root.header ? [root.header] : []),...root.items]
   function remember(x) {
@@ -545,6 +550,6 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
   for (const m of order) m.decls.forEach((item,index) => { item.checkIndex = m.name+':'+index })
   const display = text => linked ? text.replace(/[A-Za-z]\w*/g,id => origins.get(id) || id) : text
   const items = [...(root.header ? [root.header] : []),...order.flatMap(m => m.decls)]
-  return {root,order,context,origins,linked,omitRandom,display,spelling,entry,hasTables,bounds,
+  return {root,order,context,origins,linked,display,spelling,entry,hasTables,bounds,
     items}
 }

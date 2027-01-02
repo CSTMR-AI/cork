@@ -131,7 +131,7 @@ function checkFile(source,tree,library,runnable = false,graph) {
     arities.set(d.id,d.vars.length)
     data.set(d.id,d)
   }
-  const omitted = graph?.omitRandom ? ['InvalidRange','Random'] : []
+  const omitted = graph?.root.omitRandom ? ['InvalidRange','Random'] : []
   const builtins = library ? [] : parse(prelude).filter(d => d.kind !== 'eq' && d.id !== 'quotient_bits' && !omitted.includes(d.id))
   // A source declaration takes priority over its implicit prelude import.
   const shadows = new Set(items.filter(d => d.kind === 'sig').map(d => d.id))
@@ -143,7 +143,7 @@ function checkFile(source,tree,library,runnable = false,graph) {
   const providers = new Map()
   services.add('Js')
   if (graph?.hasTables || graph?.bounds.size) services.add('Database')
-  const simulated = id => ['Console','Clock'].includes(id) || (id === 'Random' && !graph?.omitRandom) || (graph?.hasTables && id === 'Database')
+  const simulated = id => ['Console','Clock'].includes(id) || (id === 'Random' && !graph?.root.omitRandom) || (graph?.hasTables && id === 'Database')
   const serviceDefs = new Map()
   function define(id, t, sig = {}) {
     if (globals.has(id)) error(sig, 'duplicate declaration ' + id)
