@@ -283,4 +283,40 @@ loop(x,y,z,n) = if n == 0 then done(x) else if n == 1 then
 main : () -> Int
 main() = loop(0,0,0,0)`)
   })
+
+  // The allowance counts what the search keeps. It is only a bound if each
+  // thing counted stays small, however the program makes the search grow:
+  // long chains, many readers, fans at every step and types that double.
+  const sig = name=>name+' : (a, a) -> Bool given Eq(a)\n'
+  const chain = (length,step = i=>'c'+i)=>Array.from({length},(_,j)=>{
+    const i = length-j-1
+    return sig('c'+i)+'c'+i+' = '+(i === length-1 ? '(x, y) -> x == y' : step(i+1))+'\n'
+  }).join('')
+  const main = 'main : () -> Bool\nmain() = c0(1, 1)\n'
+  const shapes = {
+    'a short chain of constrained constants': chain(30)+main,
+    'a deep chain of constrained constants': chain(2000)+main,
+    'many types that each follow a long chain': chain(300)+Array.from({length:300},(_,i)=>
+      'type T'+i+' do T'+i+'(Int) end\nr'+i+' : Bool\nr'+i+' = c0(T'+i+'('+i+'), T'+i+'('+i+'))\n').join('')+main,
+    'a fan at every step of a chain': chain(200,i=>'(x, y) -> if c'+i+'(x, y) then d'+i+'(x, y) else false')+
+      Array.from({length:199},(_,i)=>sig('d'+(i+1))+'d'+(i+1)+' = c'+(i+1)+'\n').join('')+main,
+    'a type that doubles at every step': 'type Pair(a,b) do Pair(a,b) end\n'+
+      chain(40,i=>'(x, y) -> c'+i+'(Pair(x,x), Pair(y,y))')+main
+  }
+  function checked(t,source) {
+    const dir = mkdtempSync(join(tmpdir(),'cork-growth-'))
+    t.after(()=>rmSync(dir,{recursive:true,force:true}))
+    const file = join(dir,'App.crk')
+    writeFileSync(file,source)
+    return execFileSync(process.execPath,['--max-old-space-size='+heap,
+      fileURLToPath(new URL('../cork',import.meta.url)),'check',file],{stdio:'pipe',timeout:60000})
+  }
+  for (const [shape,source] of Object.entries(shapes))
+    test(shape+' checks in a '+heap+' MB heap',t=>{ checked(t,source) })
+
+  test('a cycle at the end of a long chain of constrained constants is found',t=>{
+    assert.throws(()=>checked(t,chain(60).replace('(x, y) -> x == y','c0')+main),
+      e=>/constant initialization cycle through c\d+ -> .* -> c\d+/.test(String(e.stdout)+e.stderr))
+  })
+
 }
