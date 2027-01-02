@@ -59,21 +59,35 @@ export function milestoneClaims(text) {
   for (const sentence of text.split(/\n|[.;!?](?=\s|$)/)) {
     const line = normalize(sentence)
     const found = [...line.matchAll(list)]
+    const end = i=>found[i].index+found[i][0].length
+    // A status may label the list that follows it, as in “Planned: M6”. After an
+    // earlier list it must stand apart from that list's own verb.
+    const labels = found.map((match,i)=>{
+      const start = i?end(i-1):0
+      const before = line.slice(start,match.index)
+      const label = /\b(?:(not (?:yet )?|no longer )?available|planned)(?: today| now)?(?: milestones?)?(?: ?:| [—–-]| (?:are|is|includes?)) ?$/i.exec(before)
+      if (label && (!i || /(?:^|[,(—–-]|\band) ?$/.test(before.slice(0,label.index))))
+        return {at:start+label.index,planned:Boolean(label[1]) || /^planned/i.test(label[0])}
+    })
     for (const [i,match] of found.entries()) {
-      const after = line.slice(match.index+match[0].length,found[i+1]?.index)
+      const after = line.slice(end(i),labels[i+1]?.at ?? found[i+1]?.index)
       const before = i===0?line.slice(0,match.index):''
-      const ids = new Set()
+      const ids = new Set(), ranges = []
       for (const part of match[0].split(/, and |, | and | & /i)) {
         const ends = part.match(/\d+/g).map(Number)
-        for (let n=Math.min(...ends);n<=Math.max(...ends);n++) ids.add('M'+n)
+        const [low,high] = [Math.min(...ends),Math.max(...ends)]
+        for (let n=low;n<=high;n++) ids.add('M'+n)
+        if (new RegExp(dash,'i').test(part)) ranges.push([low,high])
       }
-      const range = new RegExp(dash,'i').test(match[0])
-      const available = /\bavailable\b/i.test(after) || (ids.size>1 && /\bavailable\b/i.test(before))
-      const planned = /^[\s(:–—-]*(?:(?:is|are|still|now|all) )*planned\b/i.test(after) ||
+      const range = ranges.length>0
+      const label = labels[i]
+      const available = label?!label.planned:
+        /\bavailable\b/i.test(after) || (ids.size>1 && /\bavailable\b/i.test(before))
+      const planned = label?.planned || /^[\s(:–—-]*(?:(?:is|are|still|now|all) )*planned\b/i.test(after) ||
         ((range || available) && /\b(?:not|will|no longer)\b|n[’']t\b/i.test(after.split(/\bavailable\b/i)[0]))
       // Only a plain statement can serve as the summary. “Partly available” cannot.
       const plain = /^ (?:(?:is|are|all|now) )+available\b/i.test(after)
-      if (range || available || planned) claims.push({text:line,ids:[...ids],range,plain,planned})
+      if (range || available || planned) claims.push({text:line,ids:[...ids],range,ranges,plain,planned})
     }
   }
   return claims
@@ -100,18 +114,20 @@ export function releaseIssues({version,build,preview,band,summary,home=summary,h
   for (const id of states.keys()) {
     if (cards.filter(card=>card===id).length!==1) fail('Expected one card for '+id)
   }
-  // A range must name the full available set. One milestone or a list only has
-  // to be true, and so does any claim that work is planned.
+  // A statement with ranges must name the full available set, and each range
+  // must be a complete run of it. One milestone or a list only has to be true.
+  // Planned work must be on the roadmap as planned.
   const available = [...states].filter(([,state])=>state==='available today').map(([id])=>id)
   const full = ids=>isDeepStrictEqual(new Set(ids),new Set(available))
-  const agrees = ({ids,range,planned})=>planned?!ids.some(id=>available.includes(id)):
-    range?full(ids):ids.every(id=>available.includes(id))
+  const complete = ([low,high])=>![low-1,high+1].some(n=>available.includes('M'+n))
+  const agrees = ({ids,range,ranges,planned})=>planned?ids.every(id=>states.get(id)==='planned'):
+    range?full(ids) && ranges.every(complete):ids.every(id=>available.includes(id))
   const stated = milestoneClaims(summary)
   // The summary needs one plain statement of exactly the available set, so
   // rewording it cannot skip the comparison. A wrong claim there is reported below.
   if (stated.every(agrees) && !stated.some(({plain,ids})=>plain && full(ids)))
     fail('No available milestone range in “'+summary+'”')
-  const claims = new Map([...stated,...milestoneClaims(home)].map(claim=>[claim.text+claim.ids,claim]))
+  const claims = new Map([...stated,...milestoneClaims(home)].map(claim=>[JSON.stringify(claim),claim]))
   for (const claim of claims.values())
     if (!agrees(claim)) fail(`“${claim.text}” Roadmap availability: ${available.join(', ')}`)
   const previewBadges = badges.filter(([owner])=>owner==='preview')
@@ -147,6 +163,9 @@ export function headlineIssue(box,{width},text) {
     issues.push(`collapsed h1 width (${rendered.toFixed(2)}px rendered, ${intrinsic}px intrinsic)`)
   if (box.bottom-box.top<=1) issues.push('collapsed h1 height')
   if (box.scrollWidth>box.clientWidth) issues.push('h1 overflow')
+  // Tall glyphs exceed a tight line box, which matters only when the h1 clips.
+  if (box.overflowY!=='visible' && box.scrollHeight>box.clientHeight)
+    issues.push(`h1 clipped vertically (${box.clientHeight}px of ${box.scrollHeight}px)`)
   if (box.left<0) issues.push('outside viewport left')
   if (box.right>width) issues.push('outside viewport right')
   if (box.top+(box.scrollY ?? 0)<0) issues.push('above document top')

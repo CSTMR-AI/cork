@@ -103,6 +103,48 @@ test('a milestone or list only has to be true while a range names the full set',
     assert.equal(count({summary}),1,summary)
 })
 
+// M0 through M2 are available and M3 is planned, unless a case says otherwise.
+const claimIssues = (home,states=['M0','M1','M2'],planned=['M3'])=>releaseIssues({
+  version:'1',build:'Cork 1 · commit a',band:'Developer preview 1',preview:'Developer preview 1 · Available today',
+  summary:states.join(', ')+' are available',home,
+  headings:[...states.map(id=>id+' — Available today'),...planned.map(id=>id+' — Planned')],cards:[...states,...planned],
+  badges:[...['preview',...states].map(id=>[id,'Available today','available']),...planned.map(id=>[id,'Planned','planned'])]
+}).length
+
+test('a status label before milestones is read and planned work must be on the roadmap as planned',()=>{
+  for (const text of ['Available today: M3.','Available: M3','Available now — M3','Available milestones are M3',
+    'Planned: M2.','Planned milestones: M1 and M2.','Not yet available: M2','M9 is planned.','Planned: M9','M3 through M4 are planned',
+    'M0 through M2 are available, planned: M2','M0 through M2 are available — planned: M2','M2 is planned, M2 is available'])
+    assert.equal(claimIssues(text),1,text)
+  for (const text of ['Available today: M2.','Planned: M3.','Planned milestones: M3','Not available: M3',
+    'M0 through M2 are available and planned: M3','M0 through M2 are available — planned: M3',
+    'Module cards are available in M5.'])
+    assert.equal(claimIssues(text),0,text)
+})
+
+test('each range must itself be a complete run of available milestones',()=>{
+  for (const text of ['M0–M1 and M2 are available','M0 through M1 and M2 are available','M0, M1–M2 are available',
+    'M0–M0 and M1–M2 are available','M0–M1, M1–M2 are available'])
+    assert.equal(claimIssues(text),1,text)
+  // A gap in the roadmap still allows a true statement with two ranges.
+  const gap = [['M0','M1','M3','M4'],['M2']]
+  for (const text of ['M0–M1 and M3–M4 are available','M0 through M1, M3 and M4 are available'])
+    assert.equal(claimIssues(text,...gap),0,text)
+  for (const text of ['M0–M1 and M3 are available','M0, M1 and M3–M4 are planned'])
+    assert.equal(claimIssues(text,...gap),1,text)
+})
+
+test('clipped headline height blocks while glyphs may spill from a visible box',()=>{
+  const box = {scrollWidth:643,clientWidth:643,scrollHeight:312,clientHeight:287,left:50,right:693,top:144,bottom:431,
+    parent:{left:50,right:693,top:144,bottom:900},documentWidth:1440}
+  const issue = change=>headlineIssue({...box,...change},{width:1440,height:900},'sample')
+  assert.equal(issue({overflowY:'visible'}),undefined)
+  for (const overflowY of ['hidden','clip','auto','scroll',undefined]) {
+    assert.match(issue({overflowY,clientHeight:24,bottom:168}).message,/h1 clipped vertically/,overflowY)
+    assert.equal(issue({overflowY,scrollHeight:287}),undefined,overflowY)
+  }
+})
+
 test('reject document, viewport, container and intrinsic overflow independently',()=>{
   const box = {scrollWidth:486,clientWidth:486,left:5,right:491,top:5,bottom:800,
     parent:{left:5,right:491,top:5,bottom:800},documentWidth:1000}
