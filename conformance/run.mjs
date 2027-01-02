@@ -88,6 +88,9 @@ function createContext(dir) {
     runCork(args, options = {}) {
       return runProcess(process.execPath, [corkPath, ...args], options.cwd ?? root, 'cork')
     },
+    runNode(file) {
+      return runProcess(process.execPath, [file], root, 'node')
+    },
     runGit(args, options = {}) {
       return runProcess('git', args, options.cwd ?? root, 'git')
     },

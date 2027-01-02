@@ -13,6 +13,9 @@ export class FrameLimit extends Error {
   }
 }
 class Cancelled extends Error {}
+// A host can throw anything, and even asking what it is can throw. Classifying
+// a thrown value must never stop the unwinding, so one that cannot say is a defect.
+const isA = (value,type) => { try { return value instanceof type } catch { return false } }
 // JavaScript can throw any value, including undefined. Only this private
 // sentinel resumes a frame normally or marks a successful completion.
 const noError = Symbol('no error')
@@ -25,20 +28,20 @@ export const fork = (mode, branches, env, limit = branches.length, timeout) =>
 export function* attempt(body) {
   try { return tag('Ok',yield* body()) }
   catch (e) {
-    if (!(e instanceof Failure) || e.boundary) throw e
+    if (!(isA(e,Failure)) || e.boundary) throw e
     return tag('Err',e.value)
   }
 }
 
 // A database failure that ended its transaction is marked with that scope.
 // Nothing inside the block can handle it, repeat it or run past it.
-const endsTransaction = e => e instanceof Failure && e.boundary?.ended === e
+const endsTransaction = e => isA(e,Failure) && e.boundary?.ended === e
 
 export function* retry(count, delay, body) {
   for (;;) {
     try { return yield* body() }
     catch (e) {
-      if (!(e instanceof Failure) || endsTransaction(e) || --count === 0n) throw e
+      if (!(isA(e,Failure)) || endsTransaction(e) || --count === 0n) throw e
       if (delay !== undefined) yield sleep(delay)
     }
   }
@@ -57,15 +60,17 @@ export function* ensure(acquire, body, cleanup) {
     return yield* body(resource)
   } catch (e) {
     pending = e
-    recover = e instanceof FrameLimit
-    status = e instanceof Failure ? 'Failed' : e instanceof Cancelled ? 'Cancelled' : 'Crashed'
+    recover = isA(e,FrameLimit)
+    status = isA(e,Failure) ? 'Failed' : isA(e,Cancelled) ? 'Cancelled' : 'Crashed'
+    // Cleanup can wait or throw, so report a defect before it starts.
+    if (status === 'Crashed') yield { op:'crash', error:e }
     throw e
   } finally {
     yield { op:'mask', delta:1, recover }
     try { yield* cleanup(resource,tag(status)) }
     catch (e) {
       // A later database failure must not make a defect or cancellation catchable.
-      throw endsTransaction(e) && pending !== noError && !(pending instanceof Failure) ? pending : e
+      throw endsTransaction(e) && pending !== noError && !(isA(pending,Failure)) ? pending : e
     }
     finally { yield { op:'mask', delta:-1, recover } }
   }
@@ -100,7 +105,7 @@ function enter(task, request, limit) {
 }
 
 function leaving(err, unwind) {
-  if (!(err instanceof Failure)) return
+  if (!(isA(err,Failure))) return
   for (let u = unwind; u; u = u.next) {
     if (u.mark && !err.boundary) err.boundary = u.mark
     if (u.clear && err.boundary === u.clear) delete err.boundary
@@ -182,7 +187,7 @@ function* operation(fn, args, options) {
   // Record the first defect before unwinding. Cleanup can suspend, yield
   // to a sibling, or raise a second defect before its task completes.
   function crash(task,error) {
-    if (error === noError || error instanceof Failure || error instanceof Cancelled) return
+    if (error === noError || isA(error,Failure) || isA(error,Cancelled)) return
     if (defect === noError) defect = error
     for (let child = task; child.parent; child = child.parent.owner) {
       const g = child.parent
@@ -203,7 +208,7 @@ function* operation(fn, args, options) {
         if (error === noError) decide(group,value,noError)
         else group.errors[task.index] = error
       } else if (mode === 'timeout') {
-        decide(group,value,group.expired && error instanceof Cancelled ? new Failure(tag('Timeout')) : error)
+        decide(group,value,group.expired && isA(error,Cancelled) ? new Failure(tag('Timeout')) : error)
       } else if (error !== noError) decide(group,undefined,error)
       else group.values[task.index] = value
       launch(group)
@@ -374,7 +379,7 @@ export function* claim(env,mode,body,patterns,inequality) {
   let value
   try { value = yield* body() }
   catch (e) {
-    if (!(e instanceof Failure)) throw e
+    if (!(isA(e,Failure))) throw e
     if (mode === 'fails' && match(patterns,[e.value])) return null
     throw new FailedClaim('unexpected failure '+show(e.value))
   }
