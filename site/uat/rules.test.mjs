@@ -106,7 +106,7 @@ test('release checks follow the target roadmap including planned work',()=>{
     {summary:'The first two milestones are available'}, {summary:''}, {summary:'M0 through M1 are in progress'},
     {summary:'M0 through M1 are not available'}, {summary:'M0 through M1 are no longer available'},
     {summary:'M0 through M1 are partly available'}, {summary:'M0 through M1 aren’t available'}, {summary:'M0 is available'}, {summary:'M0 and M2 are available'},
-    {summary:data.summary+'. M0 through M2 are available.'}, {summary:data.summary+'. M0 is available.'},
+    {summary:data.summary+'. M0 through M2 are available.'}, {summary:data.summary+'. M2 is available.'},
     {home:data.summary+'\nThis build covers M0–M2'}, {home:data.summary+'\nAvailable today: M0, M1 and M2'},
     {home:data.summary+'\nM1 is planned'}, {home:data.summary+'\nM1 through M2 are planned'},
     {badges:badge('M1','Opaque types today','available')}, {badges:badge('Ownership','Opaque types today','available')},
@@ -131,6 +131,18 @@ test('agreeing milestone text passes and each claim is read in full',()=>{
     badges:[['preview','Available today','available'],['M0','Available today','available'],['M1','Available today','available'],['M2','Planned','planned']]}
   for (const home of ['M0 through M1 are available. M2 is planned.','M0–M1','M2 is not available yet','M2 isn’t available'])
     assert.deepEqual(releaseIssues({...release,home}),[],home)
+})
+
+test('one milestone needs only its own status while a range names the full set',()=>{
+  const release = {version:'1',build:'Cork 1 · commit a',band:'Developer preview 1',preview:'Developer preview 1 · Available today',
+    summary:'M0 through M2 are available',headings:['M0','M1','M2'].map(id=>id+' — Available today').concat('M3 — Planned'),
+    cards:['M0','M1','M2','M3'],badges:[...['preview','M0','M1','M2'].map(id=>[id,'Available today','available']),['M3','Planned','planned']]}
+  const count = change=>releaseIssues({...release,...change}).length
+  for (const home of ['M2 is available.','M3 is planned.']) assert.equal(count({home}),0,home)
+  for (const home of ['M3 is available.','M0 through M1 are available.','M0 and M1 are available.','M1 is planned.'])
+    assert.equal(count({home}),1,home)
+  // The summary still has to state the full range itself.
+  assert.equal(count({summary:'M2 is available'}),1)
 })
 
 test('translated inline labels block unless the English guide uses them too',()=>{

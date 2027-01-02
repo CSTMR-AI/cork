@@ -143,7 +143,7 @@ export function milestoneClaims(text) {
         ((range || available) && /\b(?:not|will|no longer)\b|n[’']t\b/i.test(after.split(/\bavailable\b/i)[0]))
       // Only a plain statement can serve as the summary. “Partly available” cannot.
       const plain = /^ (?:(?:is|are|all|now) )+available\b/i.test(after)
-      if (range || available || planned) claims.push({text:line,ids:[...ids],plain,planned})
+      if (range || available || planned) claims.push({text:line,ids:[...ids],range,plain,planned})
     }
   }
   return claims
@@ -171,14 +171,17 @@ export function releaseIssues({version,build,preview,band,summary,home=summary,h
     if (cards.filter(card=>card===id).length!==1) fail('Expected one card for '+id)
   }
   // An unreadable summary fails, so rewording it cannot skip the comparison.
-  // Every range on the page must then agree with the roadmap, not just the first.
+  // Every range or list on the page must then name the full set, not just the first.
+  // A single milestone only needs the status it is given.
   const available = [...states].filter(([,state])=>state==='available today').map(([id])=>id)
   const stated = milestoneClaims(summary)
-  if (!stated.some(claim=>claim.plain)) fail('No available milestone range in “'+summary+'”')
+  const full = ids=>isDeepStrictEqual(new Set(ids),new Set(available))
+  // A range or list that is wrong fails below. One milestone is no summary of several.
+  if (!stated.some(({plain,range,ids})=>plain && (range || ids.length>1 || full(ids)))) fail('No available milestone range in “'+summary+'”')
   const claims = new Map([...stated,...milestoneClaims(home)].map(claim=>[claim.text+claim.ids,claim]))
-  for (const {text,ids,planned} of claims.values()) {
-    const agrees = planned?!ids.some(id=>available.includes(id)):
-      isDeepStrictEqual(new Set(ids),new Set(available))
+  for (const {text,ids,range,planned} of claims.values()) {
+    const agrees = ids.length===1 && !range?states.get(ids[0])===(planned?'planned':'available today'):
+      planned?!ids.some(id=>available.includes(id)):full(ids)
     if (!agrees) fail(`“${text}” Roadmap availability: ${available.join(', ')}`)
   }
   const previewBadges = badges.filter(([owner])=>owner==='preview')
