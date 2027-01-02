@@ -86,7 +86,8 @@ function checkRow(value,row,key) {
 function databaseFailure(cause,failures) {
   if (!failures) return
   try {
-    const kind = Error.isError(cause) ? cause.databaseFailure : undefined
+    // Older browsers lack Error.isError. There only this realm's errors match.
+    const kind = (Error.isError?.(cause) ?? cause instanceof Error) ? cause.databaseFailure : undefined
     if (typeof kind !== 'string' || !Object.hasOwn(failures,kind)) return
     const args = kind === 'unique' ? [String(cause.constraint ?? '').toWellFormed()] : []
     return new Failure(tag(failures[kind],...args))

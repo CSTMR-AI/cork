@@ -131,7 +131,7 @@ file      = lines(item)
 item      = header | import | data | error | sig | eq | interface | impl
           | service | provider | foreign | test | law | contract
           | table | view | migration | transaction
-table     = "owns" "table" n [":" ("Int" | "Bool" | "Text")]
+table     = "owns" "table" n [":" ("Int" | "Bool" | "Text")] ["fails" list(Q)]
 view      = "publishes" "view" n ["from" n]
 migration = "migration" n digits body
 transaction = "transaction" n "(" list(n) ")"
