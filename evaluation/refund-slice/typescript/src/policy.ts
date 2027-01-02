@@ -25,7 +25,6 @@ export type RefundRow =
   | { readonly state: 'reserved'; readonly refund: ApprovedRefund }
   | { readonly state: 'moved'; readonly refund: MovedRefund }
 
-// For the refund rows, once the provider has answered.
 // For the operation alone, once the provider has answered. The lint rules hold others to that.
 export const confirm = (approval: ApprovedRefund): MovedRefund =>
   new MovedRefund(approval.key, approval.amount)

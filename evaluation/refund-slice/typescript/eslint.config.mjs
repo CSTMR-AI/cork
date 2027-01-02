@@ -8,8 +8,20 @@ const allowed = {'values.ts':[],'policy.ts':['values.ts'],
   'ports.ts':['values.ts','policy.ts','refund.ts'],'refund.ts':store,
   'memory/orders.ts':store,'memory/provider.ts':store,'memory/refunds.ts':store}
 
-// Also: `confirm` turns an approval into a moved refund. The policy only declares it, and the
-// operation only calls it, inside a call to markMoved. Nothing else may name or pass it.
+// Every export the policy has. Any other export statement is refused, whatever it names.
+const policyExports = ['TSTypeAliasDeclaration RefundRow','TSTypeAliasDeclaration Decision',
+  'VariableDeclaration confirm','FunctionDeclaration decide','type ApprovedRefund','type MovedRefund']
+// A statement in those terms. Aliases, re-exports, defaults and the rest match nothing.
+const exported = ({type,source,declaration:made,specifiers,exportKind}) => {
+  if (type !== 'ExportNamedDeclaration' || source) return [type]
+  if (!made) return specifiers.map(part =>
+    exportKind === 'type' && part.local.name === part.exported.name ? 'type '+part.local.name : type)
+  const names = made.declarations?.map(part => part.id.name) ?? [made.id.name]
+  return [made.kind === 'let' || made.kind === 'var' ? type : made.type+' '+names.join()]
+}
+
+// `confirm` turns an approval into a moved refund. Only the operation calls it, inside a call
+// to markMoved. Nothing else may import it, and the operation may not pass it on.
 const boundaries = {create(context) {
   const src = resolve(import.meta.dirname,'src')
   const name = path => relative(src,path).split(sep).join('/')
@@ -53,13 +65,9 @@ const boundaries = {create(context) {
     'Program:exit'(node) {
       if (!allowed[file]) report(node,file+' has no boundary entry.')
       if (file !== 'policy.ts') return
-      const names = context.sourceCode.getScope(node).childScopes[0].set
-      only(names.get('confirm'),id => id.parent.id === id)
-      // Only `confirm` makes a moved refund.
-      const made = names.get('confirm')?.defs[0].node
-      only(names.get('MovedRefund'),({parent}) => parent.type === 'TSTypeReference' ||
-        parent.parent?.exportKind === 'type' ||
-        parent.type === 'NewExpression' && parent.parent.parent === made)
+      for (const statement of node.body.filter(part => part.type.includes('Export')))
+        if (!exported(statement).every(name => policyExports.includes(name)))
+          report(statement,'The policy may not export this.')
     }
   }
 }}
