@@ -52,6 +52,10 @@ The [local server](../examples/recipes/browser.mjs) bundles React and React DOM 
 
 [Counter.crk](../examples/recipes/src/Counter.crk) keeps the count in a stateful provider. [counter.mjs](../examples/recipes/counter.mjs) starts one application, reads the initial count and publishes the value returned by each increment. React needs a synchronous snapshot, so the store caches the latest bigint and notifies listeners after the call resolves. [page.mjs](../examples/recipes/page.mjs) connects it with `useSyncExternalStore`. Make all writes through the store so subscribers see every change.
 
+## Call Cork from a component
+
+The [React sample](../examples/react/README.md) shows loading, success and a typed failure around an effectful call. Each mounted component starts its own application, and unmounting stops it. That aborts the pending host call.
+
 ## Cancel fetch and substitute a fake
 
 [Feed.crk](../examples/recipes/src/Feed.crk) reads through the `Http` service and removes surrounding whitespace from the response with `Text.trim`. Its Cork test uses a fake provider. The network provider delegates to `host:http`. [fetch.mjs](../examples/recipes/fetch.mjs) accepts a fetch implementation and a base origin. Supply your own origin as the second argument to `openFeed`. The default is an example address. The adapter forwards Cork’s final `AbortSignal` and throws on a non-success HTTP status, which becomes `JsError`.

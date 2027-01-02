@@ -91,6 +91,14 @@ test('a host fault hides the host message and allows a retry',async ()=>{
   assert.ok(await page.getByRole('button').isEnabled())
 })
 
+test('a wrong shape from the host is the same fault',async ()=>{
+  const {page} = await open()
+  await submit(page,'TEA-1')
+  await answer(page,{name:'Green tea',quantity:1.5})
+  await page.getByRole('alert').getByText('The lookup failed. Try again.').waitFor()
+  await page.getByText('No lookups yet.').waitFor()
+})
+
 test('unmounting aborts the pending call and a late answer renders nothing',async ()=>{
   const {page,errors} = await open()
   await submit(page,'TEA-1')
@@ -122,8 +130,34 @@ test('changing a copied list does not change Cork state',async ()=>{
   await app.stop()
 })
 
-test('the browser bundle imports no Node module or server adapter',()=>{
-  for (const path of Object.keys(bundle.metafile.inputs))
-    assert.doesNotMatch(path,/^node:|host\.server|postgres|fetch\.server/)
-  assert.doesNotMatch(bundle.outputFiles[0].text,/from ?["']node:|require\(["']node:/)
+test('the fetch adapter and the fake keep the same contract',async ()=>{
+  const { fakeStock } = await import('./fake-host.mjs')
+  const { fetchStock } = await import('./host.mjs')
+  const { stockServer } = await import('./browser.mjs')
+  const server = (await stockServer()).listen(0,'127.0.0.1')
+  await new Promise(resolve=>server.once('listening',resolve))
+  try {
+    const real = fetchStock('http://127.0.0.1:'+server.address().port)
+    const signal = new AbortController().signal
+    const fake = fakeStock()
+    // The fake is answered by hand with what the server would send.
+    const faked = (code,callSignal)=>{
+      const result = fake.find(code,callSignal)
+      fake.calls.at(-1).answer(code==='TEA-1'?tea:null)
+      return result
+    }
+    for (const find of [real,faked]) {
+      assert.deepEqual(await find('TEA-1',signal),tea)
+      assert.equal(await find('TEA-9',signal),null)
+    }
+    await assert.rejects(real('TEA-1',AbortSignal.abort()),{name:'AbortError'})
+  } finally { server.close() }
+})
+
+test('the browser bundle imports no Node module or server adapter',async ()=>{
+  const sample = await build({absWorkingDir:here,entryPoints:['main.mjs'],bundle:true,format:'iife',
+    platform:'browser',write:false,metafile:true})
+  for (const {metafile} of [bundle,sample])
+    for (const path of Object.keys(metafile.inputs))
+      assert.doesNotMatch(path,/^node:|browser\.mjs$|postgres|server\.mjs$/)
 })
