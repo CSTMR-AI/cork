@@ -5,7 +5,7 @@
 
 Factory-ready means that agents and teams can build and maintain production applications in Cork reliably: store and migrate data, adopt an existing database, accept and validate external input, call external services, run background work, and review the effect of a change. After fixing the checker crashes in #48 and the initialisation cycles in #36, M7a connects Cork-managed tables to PostgreSQL, and M7a2 extends ownership to tables whose schema another tool already manages.
 
-The plan runs from M6 to M14, with M7 split into M7a, M7a2 and M7b, and M12 split into M12 and M12a. M8 runs in parallel with M6 and the three M7 milestones because it does not depend on the database work. Native query language support and a kysely adapter are held until a real application shows the need. **M14 marks factory-ready**, subject to its acceptance criteria.
+The plan runs from M6 to M14, with M7 split into M7a, M7a2 and M7b, M8 split into M8 and M8a, and M12 split into M12 and M12a. M8 and M8a run in parallel with M6 and the three M7 milestones because they do not depend on the database work. Native query language support and a kysely adapter are held until a real application shows the need. **M14 marks factory-ready**, subject to its acceptance criteria.
 
 | Milestone | Name | Compatibility | Depends on | Size |
 |---|---|---|---|---|
@@ -13,10 +13,11 @@ The plan runs from M6 to M14, with M7 split into M7a, M7a2 and M7b, and M12 spli
 | M7a | Asynchronous PostgreSQL adapters (#59) | C | M6 | L |
 | M7a2 | Ownership of existing tables (#59) | C | M7a | L |
 | M7b | Owner-bound host writes (#59) and transaction defect handling (#23) | C; E for separate #23 fix | M7a2; the #23 fix can start after M6 | M |
-| M8 (parallel) | HTTP client and web request handlers (#60, #61) | B | M5; starts alongside M6 | M |
+| M8 (parallel) | HTTP client (#60) | B | M5; starts alongside M6 | M |
+| M8a (parallel) | Web request handlers (#61) | B; C for request cancellation | M5; combined example uses M8 | L |
 | M9 | Record-valued tables and text keys | C | M6, M7a, M7a2, M7b | M |
-| M10 | Derived JSON decoders and native application services (#62, #66, #67) | C for derivation and native services; B for adapters | M6; integrates with M8 | M |
-| M11 | Authentication, React and time-zone adapters (#63, #64, #65) | B | M5; integrated example uses M7a2, M8 | M |
+| M10 | Derived JSON decoders and native application services (#62, #66, #67) | C for derivation and native services; B for adapters | M6; integrates with M8a | M |
+| M11 | Authentication, React and time-zone adapters (#63, #64, #65) | B | M5; integrated example uses M7a2, M8a | M |
 | M12 | Impact queries | B | M5 | L |
 | M12a | Searchable policy and type index | B | M5, M12; indexes M6–M11 | M |
 | M13 | Typed background jobs | C | M7a, M7a2, M9, M10, M12, M12a | L |
@@ -32,7 +33,7 @@ All bindings stay on the existing issues under [epic #68](https://github.com/CST
 |---|---|---|
 | [#59](https://github.com/CSTMR-AI/cork/issues/59) | Asynchronous PostgreSQL and ownership of existing tables, with both `pg` and `postgres` | M7a, M7a2 and M7b; close #59 after M7b |
 | [#60](https://github.com/CSTMR-AI/cork/issues/60) | HTTP client over built-in `fetch` | M8, parallel |
-| [#61](https://github.com/CSTMR-AI/cork/issues/61) | Web request handler on standard `Request` and `Response` | M8, parallel |
+| [#61](https://github.com/CSTMR-AI/cork/issues/61) | Web request handler on standard `Request` and `Response` | M8a, parallel |
 | [#62](https://github.com/CSTMR-AI/cork/issues/62) | Structured logging with `pino` | M10 |
 | [#63](https://github.com/CSTMR-AI/cork/issues/63) | Sign-in token verification with `jose` | M11 |
 | [#64](https://github.com/CSTMR-AI/cork/issues/64) | React | M11 |
@@ -130,24 +131,37 @@ Every adapter below is generic, self-contained and independent of any one applic
 **Dependencies:** M7a2. The #23 fix can be written independently after M6, and its acceptance on both PostgreSQL drivers needs M7a.
 **Size:** M, in two PRs: owner-bound host operations, and #23.
 
-## M8 · HTTP client and web request handlers (parallel)
+## M8 · HTTP client (parallel)
 
-**Goal:** Deliver #60 and #61 alongside M6, M7a, M7a2 and M7b, so applications can call HTTP services and receive web requests without waiting for the database work. Use Node's built-in `fetch` and build request handling on standard web `Request` and `Response`. Decode request data with the existing JSON facilities; M10 can later replace manual decoders with derived ones.
+**Goal:** Deliver #60 alongside M6, M7a, M7a2 and M7b, so applications can call HTTP services without waiting for the database work. Use Node's built-in `fetch`.
 
 **Done when:**
 
 1. **#60 fetch:** a narrow HTTP service sends method, URL, headers and body text and returns status and body text, leaving numeric decoding to Cork. An integer larger than 2^53 survives as the original text.
 2. Tests against a local server cover an HTTP error status, a network failure, a malformed or oversized response, timeout and caller cancellation. HTTP error statuses are returned to Cork as status codes; network failures and bad responses are distinct typed failures. Timeouts and cancellation abort the request.
 3. The service accepts only hosts allowed by its configuration, and applies the same rule to redirects.
-4. **#61 request handler:** a handler decodes path, query and body and passes copied data to Cork. Each declared failure maps to a chosen status, and an unmapped failure is either a build error or a documented generic 500. Defects never expose details. A disconnected client cancels the Cork call.
-5. The same handler runs under plain Node and one web framework. No database is required for any test in this milestone.
-6. Both bindings ship with test fakes. The fetch fake runs a complete program with no network, and both fakes pass the same contract tests as the real adapters.
-7. The example receives a request, calls an external service through the fetch fake, and returns a mapped response.
+4. The binding ships with a test fake. The fetch fake runs a complete program with no network and passes the same contract tests as the real adapter. No database is required for any test in this milestone.
 
 **Compatibility:** B.
-**Dependencies:** M5 only. Start in its own PR stacks at the same time as M6. #60 and #61 are independent of each other and can merge separately.
-**Size:** M, in two PRs, one per issue.
-**Held:** a separate undici adapter and an Express adapter. Add Express as a thin layer over #61 if an application needs it.
+**Dependencies:** M5 only. Start in its own PR stack at the same time as M6.
+**Size:** M, in three PRs.
+**Held:** a separate undici adapter.
+
+## M8a · Web request handlers (parallel)
+
+**Goal:** Deliver #61, so applications can receive web requests without waiting for the database work. Build request handling on standard web `Request` and `Response`. Decode request data with the existing JSON facilities; M10 can later replace manual decoders with derived ones.
+
+**Done when:**
+
+1. **#61 request handler:** a handler decodes path, query and body and passes copied data to Cork. Each declared failure maps to a chosen status, and an unmapped failure is either a build error or a documented generic 500. Defects never expose details. A disconnected client cancels the Cork call.
+2. The same handler runs under plain Node and one web framework. No database is required for any test in this milestone.
+3. The binding ships with a test fake that passes the same contract tests as the real adapters.
+4. The example receives a request, calls an external service through the M8 fetch fake, and returns a mapped response.
+
+**Compatibility:** B for the binding. Cancelling a single request needs one new runtime function, which is C; existing programs are unchanged.
+**Dependencies:** M5; the example needs M8.
+**Size:** L, in four PRs: request cancellation and handler types; the handler; Node and web framework support; the guide and example.
+**Held:** an Express adapter. Add Express as a thin layer over #61 if an application needs it.
 
 ## M9 · Record-valued tables and text keys
 
@@ -184,10 +198,10 @@ Every adapter below is generic, self-contained and independent of any one applic
    - **#67:** the native identifier service uses the host's cryptographic generator, such as Node's `crypto.randomUUID`. A separate nanoid binding is not required.
    - **#62:** **pino** is a sink for structured logs. Its tests confirm that redacted fields do not reach the output.
    - **#66:** a small Cork library decodes an environment snapshot supplied by the host into a typed record. It reads only declared variables and uses a derived decoder. It does not wrap dotenv; the host may use dotenv or another loader before passing the snapshot. Tests supply configuration without touching the process environment. A missing or malformed variable stops startup before serving requests, names the variable and does not print its value.
-8. The example is a configured service that creates an order with a generated ID, decodes its input and logs the outcome. Its fakes reproduce the same output on every run. The M8 request handler accepts a derived decoder without breaking its existing manual-decoder API.
+8. The example is a configured service that creates an order with a generated ID, decodes its input and logs the outcome. Its fakes reproduce the same output on every run. The M8a request handler accepts a derived decoder without breaking its existing manual-decoder API.
 
 **Compatibility:** C for compiler-derived decoders and native services; B for the adapters and library additions. Console output and existing JSON codecs are unchanged.
-**Dependencies:** M6 for scalable derivation. This milestone can start before M9 if capacity allows; M8 is needed for the request handler in the example. M9 is only needed if its example stores records.
+**Dependencies:** M6 for scalable derivation. This milestone can start before M9 if capacity allows; M8a is needed for the request handler in the example. M9 is only needed if its example stores records.
 **Size:** M, in three PRs at most: derived decoders; native services; adapters.
 
 ## M11 · Authentication, React and time-zone adapters
@@ -199,10 +213,10 @@ Every adapter below is generic, self-contained and independent of any one applic
 1. **#63 jose:** the host verifies signatures with an explicit algorithm allowlist and checks issuer, audience and expiry. Expired, wrongly signed, unsigned, wrong-issuer and wrong-audience tokens are distinct typed failures. Because SPEC §9.2 does not pass opaque values across the boundary, verified claims enter through one trusted host binding to an authentication module, which constructs the opaque identity. Negative conformance cases show that another Cork module cannot construct that identity or obtain it by decoding JSON or an error payload. The identity fake is available only to tests.
 2. **#64 react:** a sample component calls a Cork function and displays loading, success and typed failure, and reads back copied state. Unmounting cancels pending work. Later responses from a cancelled request do not update the component. React owns rendering and event handlers; no callbacks cross into Cork. The browser bundle contains no Node-only adapter.
 3. **#65 date-fns and @date-fns/tz:** convert instants to named zones, resolve local times and format dates for a locale. Tests use Australia/Melbourne to cover a skipped local time and a repeated local time, both of which return typed results rather than a silent choice. An unknown zone is a typed failure. Existing UTC `Date` behaviour is unchanged.
-4. An integration example starts a server using the M8 request handler with PostgreSQL, verifies a token, stores a record as JSON text in a `Text` table value, so that it does not need M9, and displays it in the React sample. CI runs it once with real local servers and database, and runs every adapter's contract tests with its fake.
+4. An integration example starts a server using the M8a request handler with PostgreSQL, verifies a token, stores a record as JSON text in a `Text` table value, so that it does not need M9, and displays it in the React sample. CI runs it once with real local servers and database, and runs every adapter's contract tests with its fake.
 
 **Compatibility:** B.
-**Dependencies:** M5 for the individual adapters; M7a2 and M8 for the integrated example only.
+**Dependencies:** M5 for the individual adapters; M7a2 and M8a for the integrated example only.
 **Size:** M, in three PRs at most.
 
 ## M12 · Impact queries
