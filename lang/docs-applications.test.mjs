@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
+import { once } from 'node:events'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -109,5 +110,46 @@ httpClient({})
 `)
   const {status,stdout} = spawnSync(process.execPath,[process.env.CRK_TSC,'--strict','--noEmit','--target','ES2024',
     '--module','NodeNext','types.mts'],{cwd:path('.'),encoding:'utf8'})
+  assert.equal(status,0,stdout)
+})
+
+test('the order service maps an external answer to its reply',{timeout:60000},async t=>{
+  const {path,save,run,take} = lesson(t,'requests')
+  mkdirSync(path('node_modules/@cstmr-ai'),{recursive:true})
+  symlinkSync(root,path('node_modules/@cstmr-ai/cork'))
+  save('Shop.crk','cork host')
+  assert.match(run().out,/Passed +each outcome has its own status/)
+  save('shop.mjs','js')
+  // Let the system choose a free port. Everything else runs as printed.
+  const server = take('js')
+  assert.match(server,/listen\(3000, /)
+  writeFileSync(path('server.mjs'),server.replace('listen(3000, ','listen(0, ')+
+    "server.once('listening', () => console.log(server.address().port))\n")
+  save('check.mjs','js')
+  assert.equal(run().out,take('text').trim())
+  const child = spawn(process.execPath,['server.mjs'],{cwd:path('.'),stdio:['ignore','pipe','inherit']})
+  t.after(()=>child.kill('SIGKILL'))
+  const [port] = await once(child.stdout,'data')
+  const response = await fetch('http://127.0.0.1:'+String(port).trim()+'/orders',{headers:{connection:'close'}})
+  assert.deepEqual([response.status,await response.text()],[405,'Use POST'])
+  const exit = once(child,'exit')
+  child.kill('SIGTERM')
+  assert.deepEqual(await exit,[0,null])
+  if (!process.env.CRK_TSC) return
+  writeFileSync(path('types.mts'),`import { requestHandler } from '@cstmr-ai/cork/lang/adapters/http-handler.mjs'
+import { nodeListener } from '@cstmr-ai/cork/lang/adapters/http-node.mjs'
+import { start } from './out/Shop.js'
+import { network } from './out/HttpFetch.js'
+import { real_clock, real_js, withSignal } from './out/crk_runtime.js'
+const app = await start({ Http: network, Clock: real_clock, Js: real_js })
+nodeListener(requestHandler({
+  handle: (incoming, signal) => withSignal(app, signal).handle(incoming), report: console.error
+}))
+// @ts-expect-error A handler returns a response.
+nodeListener(() => 1)
+`)
+  // This checkout has no types for Node itself, so skip the declarations that import them.
+  const {status,stdout} = spawnSync(process.execPath,[process.env.CRK_TSC,'--strict','--noEmit','--skipLibCheck',
+    '--target','ES2024','--module','NodeNext','types.mts'],{cwd:path('.'),encoding:'utf8'})
   assert.equal(status,0,stdout)
 })

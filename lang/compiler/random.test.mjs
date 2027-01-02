@@ -136,6 +136,18 @@ test('cork run supplies Random',async t => {
   assert.deepEqual(lines,['5'])
 })
 
+// #67: real values come from the host's cryptographic generator, and only from it.
+test('the real Random service draws every byte from the host cryptographic generator',async t => {
+  const application = await start(t)
+  let asked = 0
+  t.mock.method(Math,'random',() => assert.fail('Math.random is not a cryptographic generator'))
+  t.mock.method(globalThis.crypto,'getRandomValues',bytes => { asked += bytes.length; return bytes.fill(0) })
+  assert.equal((await application.id()).args[0],'00000000-0000-4000-8000-000000000000')
+  assert.equal((await application.code()).args[0],'0000000000000000')
+  assert.deepEqual(await application.roll(5n,9n),{tag:'Ok',args:[5n]})
+  assert.ok(asked >= 16 + 10 + 1,String(asked))
+})
+
 test('a Cork provider cannot stand in for the built-in Random',t => {
   const source = 'provider fake : Random do\n  int(a, b) = a\n  uuid() = "fake"\n  short_id() = "fake"\nend\n'
   assert.throws(() => check(source,write(t,source)),/Random is built in/)

@@ -25,6 +25,7 @@ const chapters = [
     ['internationalization','Internationalization'],
     ['data','Decode external data'],
     ['http','Call an HTTP service'],
+    ['requests','Answer web requests'],
     ['modules','Nested modules'],
     ['tables','Owned tables']
   ]],

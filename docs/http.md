@@ -153,4 +153,4 @@ Nothing is retried. The server may have acted on a request that ended in `Networ
 - Response headers are not returned.
 - The adapter is tested on Node.js 24. Browsers hide redirects and are not supported.
 
-See [services and timeouts](services.md) for cancellation and [decode external data](data.md) for larger JSON bodies.
+See [answer web requests](requests.md) for the other direction, [services and timeouts](services.md) for cancellation and [decode external data](data.md) for larger JSON bodies.
