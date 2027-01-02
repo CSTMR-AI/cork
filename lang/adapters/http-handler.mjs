@@ -1,6 +1,7 @@
 // Serve a Cork function from Incoming to Reply as a function from a standard
 // Request to a Response. Answers made here carry only a status phrase.
 import { STATUS_CODES, validateHeaderValue } from 'node:http'
+import { MIMEType } from 'node:util'
 import { readText, reservedHeaders } from './http-shared.mjs'
 
 const methods = new Map(['Get','Head','Post','Put','Patch','Delete','Options'].map(tag => [tag.toUpperCase(),tag]))
@@ -58,14 +59,33 @@ async function decode(request,maxBytes) {
     const [name,...value] = pair.replaceAll('+',' ').split('=')
     return [unescape(name),unescape(value.join('='))]
   })
-  const charset = /;\s*charset\s*=\s*"?([^";\s]+)/i.exec(headers.get('content-type'))?.[1]
-  if (charset && !/^utf-?8$/i.test(charset)) reject(415)
-  if (!/^(identity)?$/i.test(headers.get('content-encoding') ?? '')) reject(415)
-  if (Number(headers.get('content-length')) > maxBytes) reject(413)
+  if (!utf8Type(headers.get('content-type'))) reject(415)
+  if (!list(headers.get('content-encoding')).every(coding => /^(identity)?$/i.test(coding))) reject(415)
+  checkLength(headers.get('content-length'),maxBytes)
   // A standard body does not end when its request is aborted, so stop reading here.
   const stream = request.body?.pipeThrough(new TransformStream(),{signal:request.signal})
   const body = await readText(stream,maxBytes,() => reject(413),() => reject(400))
   return {method:{tag:method,args:[]},path,query,headers:[...headers],body}
+}
+// A header is read as HTTP and the platform define it, never searched for text.
+// One that cannot be read that way is refused. A header sent twice arrives as a
+// list with a comma between its values.
+const list = value => value === null ? [] : value.split(/[ \t]*,[ \t]*/)
+const quoted = /"(?:[^"\\]|\\.)*"/g
+function utf8Type(value) {
+  if (!value) return true
+  // Only a joined list has a comma outside quotes.
+  if (value.replace(quoted,'').includes(',')) return false
+  try {
+    const charset = new MIMEType(value).params.get('charset')
+    return charset === null || /^utf-?8$/i.test(charset)
+  } catch { return false }
+}
+function checkLength(value,maxBytes) {
+  if (value === null) return
+  const [length,...others] = list(value)
+  if (!/^\d+$/.test(length) || others.some(other => other !== length)) reject(400)
+  if (Number(length) > maxBytes) reject(413)
 }
 function unescape(text) {
   try { return decodeURIComponent(text) }
