@@ -140,8 +140,10 @@ export function milestoneClaims(text) {
       const range = new RegExp(dash,'i').test(match[0])
       const available = /\bavailable\b/i.test(after) || (ids.size>1 && /\bavailable\b/i.test(before))
       const planned = /^[\s(:–—-]*(?:(?:is|are|still|now|all) )*planned\b/i.test(after) ||
-        ((range || available) && /\b(?:not|will)\b/i.test(after.split(/\bavailable\b/i)[0]))
-      if (range || available || planned) claims.push({text:line,ids:[...ids],available,planned})
+        ((range || available) && /\b(?:not|will|no longer)\b|n[’']t\b/i.test(after.split(/\bavailable\b/i)[0]))
+      // Only a plain statement can serve as the summary. “Partly available” cannot.
+      const plain = /^ (?:(?:is|are|all|now) )+available\b/i.test(after)
+      if (range || available || planned) claims.push({text:line,ids:[...ids],plain,planned})
     }
   }
   return claims
@@ -172,7 +174,7 @@ export function releaseIssues({version,build,preview,band,summary,home=summary,h
   // Every range on the page must then agree with the roadmap, not just the first.
   const available = [...states].filter(([,state])=>state==='available today').map(([id])=>id)
   const stated = milestoneClaims(summary)
-  if (!stated.some(claim=>claim.available && !claim.planned)) fail('No available milestone range in “'+summary+'”')
+  if (!stated.some(claim=>claim.plain)) fail('No available milestone range in “'+summary+'”')
   const claims = new Map([...stated,...milestoneClaims(home)].map(claim=>[claim.text+claim.ids,claim]))
   for (const {text,ids,planned} of claims.values()) {
     const agrees = planned?!ids.some(id=>available.includes(id)):

@@ -98,13 +98,14 @@ test('release checks follow the target roadmap including planned work',()=>{
   }
   const badge = (name,...rest)=>data.badges.map(row=>row[0]===name?[name,...rest]:row)
   assert.deepEqual(releaseIssues(data),[])
-  for (const range of ['M0–M1','M0-M1','M0 to M1','M0 and M1','Milestones 0 through 1']) assert.deepEqual(releaseIssues({...data,summary:range+' are available'}),[])
+  for (const range of ['M0–M1','M0-M1','M0 to M1','M0 and M1','M0 through M1 are now available. M0–M1','Milestones 0 through 1']) assert.deepEqual(releaseIssues({...data,summary:range+' are available'}),[])
   for (const change of [
     {version:'1.2.4'}, {band:'Developer preview 1.2.4'}, {preview:data.preview+' Planned'},
     {badges:[...data.badges,['preview','Planned','planned']]},
     {summary:'M0 through M2 are available'}, {summary:'M0–M2 are available'}, {summary:'M0 to M0 are available'},
     {summary:'The first two milestones are available'}, {summary:''}, {summary:'M0 through M1 are in progress'},
-    {summary:'M0 through M1 are not available'}, {summary:'M0 is available'}, {summary:'M0 and M2 are available'},
+    {summary:'M0 through M1 are not available'}, {summary:'M0 through M1 are no longer available'},
+    {summary:'M0 through M1 are partly available'}, {summary:'M0 through M1 aren’t available'}, {summary:'M0 is available'}, {summary:'M0 and M2 are available'},
     {summary:data.summary+'. M0 through M2 are available.'}, {summary:data.summary+'. M0 is available.'},
     {home:data.summary+'\nThis build covers M0–M2'}, {home:data.summary+'\nAvailable today: M0, M1 and M2'},
     {home:data.summary+'\nM1 is planned'}, {home:data.summary+'\nM1 through M2 are planned'},
@@ -128,7 +129,7 @@ test('agreeing milestone text passes and each claim is read in full',()=>{
   const release = {version:'1',build:'Cork 1 · commit a',band:'Developer preview 1',preview:'Developer preview 1 · Available today',
     summary:'M0 through M1 are available',headings:['M0 — Available today','M1 — Available today','M2 — Planned'],cards:['M0','M1','M2'],
     badges:[['preview','Available today','available'],['M0','Available today','available'],['M1','Available today','available'],['M2','Planned','planned']]}
-  for (const home of ['M0 through M1 are available. M2 is planned.','M0–M1','M2 is not available yet'])
+  for (const home of ['M0 through M1 are available. M2 is planned.','M0–M1','M2 is not available yet','M2 isn’t available'])
     assert.deepEqual(releaseIssues({...release,home}),[],home)
 })
 
