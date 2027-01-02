@@ -7,7 +7,8 @@ import { error } from './source.mjs'
 // Use the runner's exact substitutions, generated binders and comparison
 // sites. This pass inspects types only. It never instantiates a provider,
 // executes a callback, or draws from a user generator.
-export function checkLaws(tree,positions) {
+// `used` hears which written implementations a law's values reach.
+export function checkLaws(tree,positions,used) {
   const data = tree.filter(d=>d.kind === 'data' || d.kind === 'error')
   const types = new Map(data.map(d=>[d.id,d]))
   const implementations = new Set(tree.filter(d=>d.kind === 'impl').map(d=>d.id+'/'+d.target))
@@ -59,11 +60,14 @@ export function checkLaws(tree,positions) {
     }
   }
 
-  function validate(owner,name,binders,comparisons) {
+  function validate(owner,name,binders,comparisons,law) {
     const walk = goalMemo({transparent})
     function* visit(t,id) {
       while (t.args.length === 1 && transparent(id,t.name)) t = t.args[0]
-      if (implemented(id,t.name)) return
+      if (implemented(id,t.name)) {
+        used?.(law,id === 'compare' ? ['Eq','Observe'] : ['Generate'],t.name)
+        return
+      }
       if (types.get(t.name)?.opaque || id === 'compare' && t.name === 'Fn')
         error(positions[tree.indexOf(owner)],name+' requires '+(id === 'compare' ? 'Eq or Observe' : 'Generate')+' for '+label(t))
       if (walk.active.has(t.name)) return walk.dependsOn(walk.active.get(t.name))
