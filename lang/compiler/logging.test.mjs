@@ -155,6 +155,19 @@ end
   assert.deepEqual(report.checks.filter(c => c.origin === 'example').map(c => c.status),['Passed','Passed'])
 })
 
+test('a field name cannot start another line in snapshot(Log)',async t => {
+  const source = `module Billing export ()
+import Logging (Log, Level(..), Field(..))
+test "a name that needs quoting is quoted" do
+  Log.write(Info, "m", [IntField("a\\nerror Other \\"forged\\"", 1), IntField("b c=2", 3), IntField("user.id", 4)])
+  expect snapshot(Log) == ["info Billing \\"m\\" \\"a\\\\nerror Other \\\\\\"forged\\\\\\"\\"=1 \\"b c=2\\"=3 user.id=4"]
+end
+`
+  const {filename} = write(t,source)
+  const report = await verify(filename,{fresh:true})
+  assert.deepEqual(report.checks.filter(c => c.origin === 'example').map(c => c.status),['Passed'])
+})
+
 // The playground opens a library example as module Main.
 test('the Logging reference example passes under any module name',async t => {
   const example = readFileSync(new URL('../examples/reference/LoggingExamples.crk',import.meta.url),'utf8')
