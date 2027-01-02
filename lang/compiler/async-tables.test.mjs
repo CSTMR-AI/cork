@@ -33,7 +33,7 @@ setup() = do
   stock.read(0)
 end
 `
-const plain = `module Plain export (put, get, both)
+const plain = `module Plain export (put, get, both, contest)
 owns table rows
 transaction change(rows)
 put : Int -> Unit needs Database
@@ -46,6 +46,18 @@ both() = race do
   do
     _ = rows.read(2)
     rows.write(3, 3)
+  end
+end
+# The read wins when the transaction has finished its last write.
+contest : Int -> Int needs Database
+contest(k) = race do
+  do
+    _ = rows.read(k)
+    0
+  end
+  transaction change do
+    rows.write(k, 7)
+    7
   end
 end
 `
@@ -74,24 +86,26 @@ function asyncStore(R) {
     })
   }
 }
-async function plainApp(t,wrap = store => store) {
-  const p = project(t,{Plain:plain})
-  build(p.file('Plain'))
+async function open(t,name,source,wrap = store => store) {
+  const p = project(t,{[name]:source})
+  build(p.file(name))
   const R = await p.load('crk_runtime')
   const store = asyncStore(R)
-  const app = await (await p.load('Plain')).start({Database:R.asyncDatabase(wrap(store))})
+  const app = await (await p.load(name)).start({Database:R.asyncDatabase(wrap(store))})
   t.after(() => app.stop())
   return {R,store,app}
 }
+const plainApp = (t,wrap) => open(t,'Plain',plain,wrap)
+// Run a hook around one operation, wherever the program calls it.
+const hooked = (store,name,hook) => {
+  const wrap = target => name in target ? {...target,[name]:(...args) => hook(() => target[name](...args),args)} : target
+  return {...wrap(store),async begin(...args) { return wrap(await wrap(store).begin(...args)) }}
+}
 
 test('an asynchronous store commits, rolls back and migrates the same program',async t => {
-  const p = project(t,{Stock:stock})
-  build(p.file('Stock'))
-  const R = await p.load('crk_runtime')
-  const store = asyncStore(R), begins = []
-  const adapter = {...store,begin(...args) { begins.push(args.slice(0,2)); return store.begin(...args) }}
-  const app = await (await p.load('Stock')).start({Database:R.asyncDatabase(adapter)})
-  t.after(() => app.stop())
+  const begins = []
+  const {R,store,app} = await open(t,'Stock',stock,store =>
+    ({...store,begin(...args) { begins.push(args.slice(0,2)); return store.begin(...args) }}))
   const read = (table,id) => store.read('Stock.'+table,id)
   assert.equal((await app.move(1)).tag,'Ok')
   assert.deepEqual([await read('stock',1n),await read('log',1n)],[1n,1n])
@@ -166,17 +180,11 @@ test('a defect cancels siblings before rollback waits',async t => {
 })
 
 test('a failed rollback replaces a typed failure and never hides an earlier defect',async t => {
-  const p = project(t,{Stock:stock})
-  build(p.file('Stock'))
-  const R = await p.load('crk_runtime')
   const problem = new Error('rollback')
   async function move(cause) {
-    const store = asyncStore(R)
-    const adapter = {...store,async begin(...args) {
+    const {app} = await open(t,'Stock',stock,store => ({...store,async begin(...args) {
       return {...await store.begin(...args),async write() { throw cause },async rollback() { throw problem }}
-    }}
-    const app = await (await p.load('Stock')).start({Database:R.asyncDatabase(adapter)})
-    t.after(() => app.stop())
+    }}))
     return app.move(1)
   }
   await assert.rejects(move(Object.assign(new Error('busy'),{databaseFailure:'conflict'})),({name,cause}) =>
@@ -195,20 +203,43 @@ test('a commit without a promise is never reported as complete',async t => {
   assert.equal(store.active(),0)
 })
 
-test('a transaction that opens after cancellation is rolled back',async t => {
-  let opening
-  const started = new Promise(done => { opening = done })
-  const {store,app} = await plainApp(t,store => ({...store,async begin(tables,options) {
-    const transaction = await store.begin(tables,options)
-    opening()
-    await new Promise(done => setTimeout(done,10))
-    return transaction
-  }}))
-  const call = assert.rejects(app.put(1),{name:'CrkCancelled'})
-  await started
-  await app.stop()
-  await call
-  assert.equal(store.active(),0)
+test('a call cancelled while an operation is pending ignores how it settles',async t => {
+  const conflict = Object.assign(new Error('late'),{databaseFailure:'conflict'})
+  for (const name of ['read','write','begin','version','setVersion']) for (const late of [conflict,null]) {
+    let stopped, commits = 0
+    const {store,app} = await open(t,'Stock',stock,store => hooked(hooked(store,'commit',run => { commits++; return run() }),
+      name,async (run,args) => {
+        const value = await run()
+        stopped = app.stop()
+        assert.equal(args.at(-1).aborted,true)
+        await new Promise(done => setTimeout(done,2))
+        if (late && name !== 'begin') throw late
+        return value
+      }))
+    const call = name === 'read' ? app.refuse(1) : name.endsWith('ersion') ? app.setup() : app.move(1)
+    await assert.rejects(call,{name:'CrkCancelled'},name)
+    await stopped
+    assert.deepEqual([commits,store.active()],[0,0],name)
+    for (const id of [0n,1n]) assert.equal(await store.read('Stock.stock',id),undefined)
+  }
+})
+
+test('a transaction cancelled after its last write never commits',async t => {
+  // Settle both operations in one turn. The race then cancels a branch with
+  // no operation in progress, so only the check before commit can stop it.
+  const read = Promise.withResolvers(), write = Promise.withResolvers()
+  let writing, commits = 0
+  const {store,app} = await plainApp(t,store => ({...store,
+    async read(...args) { const value = await store.read(...args); read.resolve(); await write.promise; return value },
+    async begin(...args) {
+      const transaction = await store.begin(...args)
+      return {...transaction,
+        async write(...args) { writing = args.at(-1); await transaction.write(...args); await read.promise; write.resolve(); await null },
+        commit() { commits++; return transaction.commit() }}
+    }}))
+  assert.deepEqual(await app.contest(1),{tag:'Ok',args:[0n]})
+  assert.deepEqual([writing.aborted,commits,store.active()],[false,0,0])
+  assert.equal(await store.read('Plain.rows',1n),undefined)
 })
 
 test('a commit that is cancelled after it was sent is observed',async t => {
