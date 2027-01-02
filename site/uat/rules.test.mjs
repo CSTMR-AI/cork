@@ -96,10 +96,12 @@ test('release checks follow the target roadmap including planned work',()=>{
     ]
   }
   assert.deepEqual(releaseIssues(data),[])
+  for (const range of ['M0–M1','M0-M1','M0 to M1']) assert.deepEqual(releaseIssues({...data,summary:range+' are available'}),[])
   for (const change of [
     {version:'1.2.4'}, {band:'Developer preview 1.2.4'}, {preview:data.preview+' Planned'},
     {badges:[...data.badges,['preview','Planned','planned']]},
-    {summary:'M0 through M2 are available'},
+    {summary:'M0 through M2 are available'}, {summary:'M0–M2 are available'}, {summary:'M0 to M0 are available'},
+    {summary:'The first two milestones are available'}, {summary:''},
     {cards:['M0','M1']}, {headings:data.headings.slice(0,2)},
     {badges:data.badges.slice(1)}, {badges:data.badges.map(([id,label,state])=>[id,label,id==='M2'?'available':state])}
   ]) assert.ok(releaseIssues({...data,...change}).length,JSON.stringify(change))

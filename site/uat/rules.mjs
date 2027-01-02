@@ -105,8 +105,10 @@ export function releaseIssues({version,build,preview,band,summary,headings,cards
   for (const id of states.keys()) {
     if (cards.filter(card=>card===id).length!==1) fail('Expected one card for '+id)
   }
-  const range = /M(\d+) through M(\d+) are available/i.exec(summary)
-  if (range) {
+  // An unreadable summary fails, so rewording it cannot skip the comparison.
+  const range = /\bM(\d+)(?:\s*[–—-]\s*|\s+(?:through|to)\s+)M(\d+)\s+are\s+available\b/i.exec(summary)
+  if (!range) fail('No available milestone range in “'+summary+'”')
+  else {
     const available = [...states].filter(([,state])=>state==='available today').map(([id])=>id)
     if (available.length!==Number(range[2])-Number(range[1])+1 ||
         available.some(id=>Number(id.slice(1))<Number(range[1]) || Number(id.slice(1))>Number(range[2])))

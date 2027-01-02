@@ -4,8 +4,8 @@
     "decision_sections": [],
     "rejects_previously_accepted_programs": false,
     "changes_runtime_behaviour_of_accepted_programs": false,
-    "impact": "Extend the website acceptance checks to hit-test hero text and inspect rendered content at all five viewport sizes, including text shown only in the open mobile top menu. The guide states the scope of the checks. Cork source, compiler and runtime contracts stay unchanged.",
-    "evidence": "A paint-contained hero lost lines and an English chapter menu showed Primeros pasos only at narrow widths. Spanish shown only in the open top menu was also missed. All three escaped the earlier checks.",
+    "impact": "Extend the website acceptance checks to hit-test hero text and inspect rendered content at all five viewport sizes, including text shown only in the open mobile top menu or playground catalog. Measure the 360px hero on a touch phone, block page links to the missing recipes route and require a readable milestone range. The guide states the scope of the checks. Cork source, compiler and runtime contracts stay unchanged.",
+    "evidence": "A paint-contained hero lost lines and an English chapter menu showed Primeros pasos only at narrow widths. Spanish shown only in the open top menu was also missed, as was Spanish shown only in the open playground catalog. All escaped the earlier checks.",
     "migration": "Keep existing application pins. Run the website checks with Chromium and review the screenshots for each width.",
     "rollback": "Revert the hit tests and viewport matrix with their fixtures and guide. Applications need no changes.",
     "regression": "site/uat/rendered.test.mjs exercises clipping, overlays, scrolling, responsive menus and links. site/uat/rules.test.mjs verifies that a single missed sample blocks the run."

@@ -33,7 +33,7 @@ async function navigation(page,base,menus) {
   })))
   assert.ok(chapters.length>1 && chapters.every(c=>c.visible),'Missing or hidden chapters')
   const current = chapters.filter(c=>c.current).map(c=>c.href)
-  const url = page.url()
+  const url = page.url().replace(/[?#].*/,'')
   assert.deepEqual(current,url.endsWith('/docs/starter-guide.html')?[]:[url],'Wrong active chapter')
   const section = url.startsWith(new URL('library/',base).href)?'library':'docs'
   const links = chapters.map(c=>c.href)
@@ -66,19 +66,18 @@ export async function english(page) {
   if (phrase) throw new Error('Spanish on an English page near “'+phrase+'”')
 }
 
-// The compact top menu is hidden at rest, so text it reveals needs its own scan.
+// The compact top menu and the playground drawer are hidden at rest, so text
+// they reveal needs its own scan. Leave a failing panel open for the screenshot.
 async function englishStates(page) {
   await english(page)
-  const toggle = page.locator('.toggle')
-  if (!await toggle.isVisible()) return
-  const top = page.locator('#navigation')
-  await toggle.click()
-  await top.waitFor()
-  try {
+  for (const [button,panel] of [['.toggle','#navigation'],['#browse','#catalog']]) {
+    const open = page.locator(button)
+    if (!await open.isVisible()) continue
+    await open.click()
+    await page.locator(panel).waitFor()
     await english(page)
-  } finally {
     await page.keyboard.press('Escape')
-    await top.waitFor({state:'hidden'})
+    await page.locator(panel).waitFor({state:'hidden'})
   }
 }
 
@@ -106,10 +105,12 @@ export async function sweep(pages,{base,local,check,report}) {
   // produce an unrelated browser console failure.
   const desktop = pages.find(page=>page.viewportSize().width===1440)
   const probe = await desktop.context().newPage()
+  let recipesMissing = false
   try {
     await probe.setViewportSize(desktop.viewportSize())
     await check('UAT-LINKS-02',probe,async ()=>{
       const response = await probe.goto(recipes,{waitUntil:'domcontentloaded'})
+      recipesMissing = response.status()!==200
       if (response.request().redirectedFrom()) throw new Error('examples/recipes/ redirected')
       if (response.status()!==200) return ['examples/recipes/ returned HTTP '+response.status()]
       add(recipes,'direct probe')
@@ -120,8 +121,12 @@ export async function sweep(pages,{base,local,check,report}) {
   report.widths = pages.map(page=>page.viewportSize().width)
   for (const [href,from] of pending) {
     const url = new URL(href)
-    if (href===recipes && from!=='direct probe') continue
     const source = from+' → '+url.pathname
+    // The known 404 covers the direct probe only. A page linking there is broken.
+    if (href===recipes && recipesMissing) {
+      await check(linkId,desktop,()=>[source+' is missing'],false)
+      continue
+    }
     const html = /(?:\/|\.html?|\/[^/.]+)$/i.test(url.pathname)
     if (!html) {
       await check(linkId,desktop,async ()=>{

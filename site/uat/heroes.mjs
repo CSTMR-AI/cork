@@ -119,61 +119,70 @@ async function openHome(page,base) {
   await page.locator('#abhide').waitFor({state:'detached'})
 }
 
-export async function heroes(browser,{base,check,note,monitoredPage}) {
-  const widths = [360,768,1000,1024,1280,1440]
-  const original = new Map()
-  // Isolate all substitutions from the experiment, even on a deployed build.
-  const controlled = await browser.newContext({colorScheme:'light'})
-  try {
-    await controlled.route(optimizer+'*',route=>route.fulfill({contentType:'text/javascript',body:''}))
-    const page = await monitoredPage(controlled)
-    const headline = page.locator('h1#hero-headline')
-    for (const width of widths) {
-      await page.setViewportSize({width,height:width===360?800:900})
-      await check('UAT-HERO-01',page,async ()=>{
-        await openHome(page,base)
-        return measure(page,headline,null,text=>original.set(width,text))
-      })
-      for (const [label,value] of Object.entries(variants)) {
-        await check('UAT-HERO-03',page,async ()=>{
-          await headline.evaluate((el,text)=>{el.textContent=text},value)
-          return measure(page,headline,label,text=>note('UAT-HERO-03',label+' · “'+text+'”'))
-        },label)
-      }
-    }
-  } finally { await controlled.close() }
+// Match the touch phone used by the other journeys. Touch is fixed when a
+// context opens, so the phone and desktop widths need separate contexts.
+export const phone = {viewport:{width:360,height:800},isMobile:true,hasTouch:true,colorScheme:'light'}
+const devices = [
+  [phone,[360]],
+  [{viewport:{width:1440,height:900},colorScheme:'light'},[768,1000,1024,1280,1440]]
+]
 
-  // No routing in this context. Load at the requested width before Mida selects a variant.
-  const published = await browser.newContext({colorScheme:'light'})
-  try {
-    const page = await monitoredPage(published)
-    const id = 'UAT-HERO-02'
-    let requested
-    page.on('request',request=>{
-      if (request.url().split('?')[0]===optimizer) requested = true
-    })
-    for (const width of widths) {
-      await page.setViewportSize({width,height:width===360?800:900})
-      await check(id,page,async ()=>{
-        requested = false
-        await openHome(page,base)
-        const baseline = original.get(width)
-        try {
-          await page.waitForFunction(before=>{
-            const h1 = document.querySelector('h1#hero-headline')
-            return h1?.innerText.trim() && h1.innerText.replace(/\s+/g,' ').trim()!==before
-          },baseline,{timeout:3000})
-        } catch (e) {
-          if (!(e instanceof errors.TimeoutError)) throw e
-        }
-        const present = await page.locator('script[src]').evaluateAll((scripts,url)=>
-          scripts.some(script=>script.src.split('?')[0]===url),optimizer)
-        note(id,width+'px · Mida script present: '+present+' · requested: '+requested)
-        return measure(page,page.locator('h1#hero-headline'),null,text=>{
-          const state = !baseline?'baseline unavailable':text===baseline?'variant not observed':'variant observed'
-          note(id,width+'px · '+state+' · “'+text+'”')
+export async function heroes(browser,{base,check,note,monitoredPage}) {
+  const original = new Map()
+  for (const [device,widths] of devices) {
+    // Isolate all substitutions from the experiment, even on a deployed build.
+    const controlled = await browser.newContext(device)
+    try {
+      await controlled.route(optimizer+'*',route=>route.fulfill({contentType:'text/javascript',body:''}))
+      const page = await monitoredPage(controlled)
+      const headline = page.locator('h1#hero-headline')
+      for (const width of widths) {
+        await page.setViewportSize({width,height:device.viewport.height})
+        await check('UAT-HERO-01',page,async ()=>{
+          await openHome(page,base)
+          return measure(page,headline,null,text=>original.set(width,text))
         })
+        for (const [label,value] of Object.entries(variants)) {
+          await check('UAT-HERO-03',page,async ()=>{
+            await headline.evaluate((el,text)=>{el.textContent=text},value)
+            return measure(page,headline,label,text=>note('UAT-HERO-03',label+' · “'+text+'”'))
+          },label)
+        }
+      }
+    } finally { await controlled.close() }
+
+    // No routing in this context. Load at the requested width before Mida selects a variant.
+    const published = await browser.newContext(device)
+    try {
+      const page = await monitoredPage(published)
+      const id = 'UAT-HERO-02'
+      let requested
+      page.on('request',request=>{
+        if (request.url().split('?')[0]===optimizer) requested = true
       })
-    }
-  } finally { await published.close() }
+      for (const width of widths) {
+        await page.setViewportSize({width,height:device.viewport.height})
+        await check(id,page,async ()=>{
+          requested = false
+          await openHome(page,base)
+          const baseline = original.get(width)
+          try {
+            await page.waitForFunction(before=>{
+              const h1 = document.querySelector('h1#hero-headline')
+              return h1?.innerText.trim() && h1.innerText.replace(/\s+/g,' ').trim()!==before
+            },baseline,{timeout:3000})
+          } catch (e) {
+            if (!(e instanceof errors.TimeoutError)) throw e
+          }
+          const present = await page.locator('script[src]').evaluateAll((scripts,url)=>
+            scripts.some(script=>script.src.split('?')[0]===url),optimizer)
+          note(id,width+'px · Mida script present: '+present+' · requested: '+requested)
+          return measure(page,page.locator('h1#hero-headline'),null,text=>{
+            const state = !baseline?'baseline unavailable':text===baseline?'variant not observed':'variant observed'
+            note(id,width+'px · '+state+' · “'+text+'”')
+          })
+        })
+      }
+    } finally { await published.close() }
+  }
 }

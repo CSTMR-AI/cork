@@ -14,8 +14,9 @@ install the pinned browser with `npx playwright-core install --only-shell chromi
   Deployed scripts run normally outside the controlled hero checks.
   Only test trusted sites.
 - Review `uat-report/report.md`, `report.json` and `screenshots/` together.
-  Save these files before the next run. The build label comes from the
-  target's documentation. The runner revision identifies the test checkout.
+  Save these files before the next run, which deletes them. The build label
+  comes from the target's documentation. The runner revision identifies the
+  test checkout.
 
 ## Scope
 
@@ -74,7 +75,8 @@ failures after an individual check fails.
 
 ### Hero rule
 
-Load home at 360, 768, 1000, 1024, 1280 and 1440 CSS pixels. Wait for
+Load home at 360, 768, 1000, 1024, 1280 and 1440 CSS pixels. Use a touch
+phone at 360. Wait for
 the anti-flicker mask to clear and fonts to load. Apply the same checks
 to the original, published and substituted headlines.
 
@@ -141,6 +143,7 @@ must show that version and one available badge. It cannot also say planned.
 release on main. Read milestone IDs and states from the target roadmap
 headings. Every milestone card must match its heading, including planned
 work, and the stated available range must match the available milestones.
+A summary without a readable range, such as “M0 through M5 are available”, fails.
 Check badge styling against its text. Present-tense feature claims such
 as “Opaque types today” are available features. A roadmap proposal marked
 planned does not turn the preview itself into a planned release.
@@ -153,7 +156,8 @@ are known. Known failures stay visible in Markdown and JSON.
 
 Each entry in `known-failures.json` can match once per UAT ID, pathname
 relative to the configured site root and listed viewport width. The only
-known failure is the exact HTTP 404 diagnostic for the recipes probe.
+known failure is the exact HTTP 404 diagnostic for the recipes probe. A page
+that links to the missing recipes route fails UAT-LINKS-01 and blocks.
 Every hero failure blocks.
 
 A changed or additional symptom blocks even within a known journey.
@@ -164,8 +168,8 @@ from develop. A fully fixed journey is marked “unexpected pass”.
 The English scan reads body innerText after load, playground rendering
 and two animation frames. On compact docs pages, scan with the chapter
 menu expanded so the summary and links are rendered. Wherever the top menu
-collapses, scan again with it open, then close it. Repeat the scan after
-each lesson selection in UAT-PLAY-01 and UAT-PLAY-03. Match consecutive three-word phrases and
+or the playground catalog collapses, scan again with it open, then close it.
+Repeat the scan after each lesson selection in UAT-PLAY-01 and UAT-PLAY-03. Match consecutive three-word phrases and
 short labels from the maintained Spanish guide, the generated downloads
 and the playground's Spanish copy, plus common Spanish words. Review new prose
 and translations by hand, especially when testing a deployment with

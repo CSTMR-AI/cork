@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test, { after, before } from 'node:test'
 import { chromium } from 'playwright-core'
 import { headlineIssue } from './rules.mjs'
-import { headlineBox } from './heroes.mjs'
+import { headlineBox, phone } from './heroes.mjs'
 import { contentWidths, english, sweep } from './sweep.mjs'
 
 let browser, page
@@ -97,6 +97,18 @@ test('a transformed text run can shrink inside a normal h1',async ()=>{
   assert.match(issue.message,/intrinsic text area/)
 })
 
+test('the phone context applies styles for touch screens',async ()=>{
+  const context = await browser.newContext(phone)
+  try {
+    const tab = await context.newPage()
+    await tab.setContent(`<meta name="viewport" content="width=device-width"><style>
+      @media(pointer:coarse) { h1 { max-height:1em; overflow:hidden } }
+    </style><section><h1>${sentence}</h1></section>`)
+    const box = await tab.locator('h1').evaluate(headlineBox)
+    assert.match(headlineIssue(box,tab.viewportSize(),sentence).message,/hit test missed/)
+  } finally { await context.close() }
+})
+
 test('a one-pixel layout width also fails',async ()=>{
   assert.match((await hero('h1 { width:1px }','Hi')).message,/collapsed h1 width/)
 })
@@ -122,23 +134,25 @@ test('English scan skips hidden text, code, scripts and translation links',async
   assert.match(await page.locator('body').innerText(),/Español/)
 })
 
-test('the sweep catches Spanish in both mobile menus and discovers width-specific links',async ()=>{
+test('the sweep catches Spanish in every mobile menu, new links to a missing page and width-specific links',async ()=>{
   const base = new URL('https://fixture.test/')
   const context = await browser.newContext()
   const failures = [], visits = [], errors = []
   try {
     await context.route('**/*',route=>{
       const path = new URL(route.request().url()).pathname
+      if (path==='/examples/recipes/') return route.fulfill({status:404,body:'Missing'})
       const chapters = ['/docs/getting-started.html','/docs/language.html','/docs/prompts.html','/library/index.html']
         .map(url=>`<a href="${url}" ${path===url?'aria-current="page"':''}>Chapter</a>`).join('')
       const label = path==='/docs/language.html'?'Primeros pasos':'Documentation menu'
-      // Visible only while the compact top menu is open.
+      // Visible only while the compact top menu or the playground drawer is open.
       const note = path==='/docs/prompts.html'?'<span class="compact">Primeros pasos</span>':''
       return route.fulfill({contentType:'text/html',body:`<!doctype html><html lang="en">
-        <style>.mobile-nav,.toggle,.compact { display:none }
+        <style>.mobile-nav,.toggle,.compact,#browse { display:none }
           @media(max-width:500px) {
             .side,#navigation { display:none }
-            .mobile-nav,.toggle,.compact,.open #navigation { display:block }
+            .mobile-nav,.toggle,.compact,#browse,.open #navigation,.open #catalog { display:block }
+            #catalog { display:none }
           }
         </style><header><button class="toggle">Menu</button><nav id="navigation">${note}
           <a href="/docs/getting-started.html">Docs</a><a href="/docs/prompts.html">Prompts</a>
@@ -147,11 +161,16 @@ test('the sweep catches Spanish in both mobile menus and discovers width-specifi
         </nav></header>
         <div class="side"><nav>${chapters}</nav></div>
         <details class="mobile-nav"><summary>${label}</summary><nav>${chapters}</nav></details>
+        ${path==='/playground.html'?`<button id="browse">Browse</button>
+          <aside id="catalog">Lessons <span class="compact">Primeros pasos</span></aside>`:''}
+        ${path==='/downloads.html'?'<a href="/examples/recipes/">Recipes</a><a href="/docs/prompts.html?from=downloads">Prompts</a>':''}
         <main><p id="intro">Try</p><p id="results">Run</p><div id="next"><button>Next</button></div></main>
         <script>
           const head = document.querySelector('header')
           document.querySelector('.toggle').onclick = ()=>head.classList.toggle('open')
-          onkeydown = e=>{ if (e.key==='Escape') head.classList.remove('open') }
+          const browse = document.querySelector('#browse')
+          if (browse) browse.onclick = ()=>document.body.classList.add('open')
+          onkeydown = e=>{ if (e.key==='Escape') for (const el of [head,document.body]) el.classList.remove('open') }
           if (location.pathname==='/' && innerWidth===768) {
             console.error('tablet')
             requestAnimationFrame(()=>requestAnimationFrame(()=>
@@ -169,18 +188,24 @@ test('the sweep catches Spanish in both mobile menus and discovers width-specifi
     const check = async (id,tab,task)=>{
       const width = tab.viewportSize().width
       try {
-        assert.deepEqual(await task(),undefined)
+        for (const error of await task() || []) failures.push([id,width,error,new URL(tab.url()).pathname])
       } catch (e) { failures.push([id,width,e.message,new URL(tab.url()).pathname]) }
       visits.push([id,width,new URL(tab.url()).pathname])
     }
     await sweep(pages,{base,check,report:{}})
     const issue = 'Spanish on an English page near “primeros pasos”'
-    assert.deepEqual(failures.sort(),[
-      ['UAT-LANG-01',360,issue,'/docs/language.html'],['UAT-LANG-01',360,issue,'/docs/prompts.html']])
+    const links = failures.filter(([id])=>id.startsWith('UAT-LINKS'))
+    assert.deepEqual(links.map(([id,width,message])=>[id,width,message]),[
+      ['UAT-LINKS-02',1440,'examples/recipes/ returned HTTP 404'],
+      ['UAT-LINKS-01',1440,'/downloads.html → /examples/recipes/ is missing']])
+    // The prompts page is also visited through a link with a query.
+    assert.deepEqual(failures.filter(failure=>!links.includes(failure)).map(([id,width,message,path])=>[id,width,message,path]).sort(),
+      ['/docs/language.html','/docs/prompts.html','/docs/prompts.html','/playground.html']
+        .map(path=>['UAT-LANG-01',360,issue,path]))
     assert.deepEqual(errors,[[768,'tablet']])
     for (const [id,path] of [['UAT-LANG-01','/docs/language.html'],['UAT-NAV-01','/docs/language.html'],
       ['UAT-LINKS-01','/tablet.html'],['UAT-LAYOUT-01','/tablet.html']]) {
-      const observed = visits.filter(([key,,url])=>key===id && url===path).map(([,width])=>width)
+      const observed = [...new Set(visits.filter(([key,,url])=>key===id && url===path).map(([,width])=>width))]
       assert.deepEqual(observed.sort((a,b)=>b-a),[1440,1280,1024,768,360])
     }
   } finally { await context.close() }

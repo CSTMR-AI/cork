@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { stripVTControlCharacters } from 'node:util'
 import { chromium } from 'playwright-core'
@@ -8,11 +8,13 @@ import { server } from '../server.mjs'
 import { optimize } from '../mida.mjs'
 import { assess, midaUnavailable } from './rules.mjs'
 import { journeys } from './journeys.mjs'
-import { heroes } from './heroes.mjs'
+import { heroes, phone } from './heroes.mjs'
 import { contentWidths, sweep } from './sweep.mjs'
 
 const local = !process.env.BASE_URL
 const output = 'uat-report'
+// Screenshots from an earlier run would look like evidence for this one.
+await rm(output,{recursive:true,force:true})
 await mkdir(output+'/screenshots',{recursive:true})
 const spec = await readFile(new URL('UATS.md',import.meta.url),'utf8')
 const results = [...spec.matchAll(/^\| (UAT-[A-Z]+-\d+) \|/gm)].map(([,id])=>({
@@ -72,13 +74,14 @@ async function shot(id,page,label='') {
 async function check(id,page,task,capture=true) {
   const row = result(id)
   row.checks++
-  const before = row.failures.length
+  // Widths run in parallel, so count this check's failures rather than the row's.
+  let failed = false
   try {
     const errors = await task()
-    for (const issue of errors || []) fail(id,page,issue)
-  } catch (e) { fail(id,page,e.message) }
+    for (const issue of errors || []) { failed = true; fail(id,page,issue) }
+  } catch (e) { failed = true; fail(id,page,e.message) }
   if (capture) await shot(id,page,typeof capture==='string'?capture:'')
-  else if (row.failures.length>before) await shot(id,page,'failure')
+  else if (failed) await shot(id,page,'failure')
 }
 
 async function writeReport() {
@@ -145,9 +148,7 @@ try {
   await heroes(browser,suite)
   const pages = []
   for (const width of contentWidths) {
-    const mobile = width===360
-    const viewport = {width,height:mobile?800:900}
-    const context = await browser.newContext({viewport,isMobile:mobile,hasTouch:mobile,colorScheme:'light'})
+    const context = await browser.newContext(width===360?phone:{viewport:{width,height:900},colorScheme:'light'})
     await context.grantPermissions(['clipboard-read','clipboard-write'],{origin:base.origin})
     if (local) await context.route(optimize,r=>r.fulfill({contentType:'text/javascript',body:''}))
     const page = await monitoredPage(context)
