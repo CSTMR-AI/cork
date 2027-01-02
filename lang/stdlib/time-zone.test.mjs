@@ -141,6 +141,29 @@ show_time(instant, zone, locale, shape) = Zones.format(instant, zone, locale, sh
   }
   for (const time of [reading(first),reading(last)]) assert.deepEqual(await app.find(time,'Z'),broken)
 
+  const never = {...local,month:2n,day:30n}
+  // A zone name starts with an ASCII letter, so a bare offset is refused before
+  // the host and before the range, although the host would answer it.
+  asked = 0
+  for (const zone of ['+10:00','-03:00','10:00','1',' UTC','','\u00c9/Zone','\u212a']) {
+    const unknown = failed('UnknownZone',zone)
+    answer = () => variant('Done',zoned)
+    assert.deepEqual(await app.convert(instant,zone),unknown,'to_zone '+zone)
+    answer = () => variant('Done',variant('Unique',instant))
+    assert.deepEqual(await app.find(local,zone),unknown,'resolve '+zone)
+    answer = () => variant('Done','12:00')
+    assert.deepEqual(await app.show_time(0n,zone,'xx',variant('TimeOnly')),unknown,'format '+zone)
+    assert.deepEqual(await app.convert(10n**20n,zone),unknown,'to_zone out of range '+zone)
+    assert.deepEqual(await app.find(never,zone),unknown,'resolve a day that does not exist '+zone)
+    assert.deepEqual(await app.show_time(10n**20n,zone,'xx',variant('TimeOnly')),unknown,
+      'format out of range '+zone)
+  }
+  assert.equal(asked,0)
+  for (const zone of ['UTC','z','Etc/GMT+10']) {
+    answer = () => variant('Done','12:00')
+    assert.deepEqual(await app.show_time(0n,zone,'xx',variant('TimeOnly')),ok('12:00'),zone)
+  }
+
   // A request outside the range never reaches the host.
   asked = 0
   const refused = failed('InvalidTime','instant out of range')
