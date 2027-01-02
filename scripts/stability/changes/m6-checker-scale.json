@@ -1,0 +1,13 @@
+[
+  {
+    "class": "C",
+    "decision_sections": [19, 36],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "Traverse law obligations and compare resolved trees iteratively. Reuse proof nodes without losing recursive obligations or changing implementation selection. Keep inline JSON for ordinary reports and use proofId and proofRef for shared evidence too large to fit in a Node string.",
+    "evidence": "On 9c77c013 the 4,000-record law and 2,200-record roundtrip overflowed, and the depth-22 binary record with a recursive leaf exhausted a 96 MB heap. All three now exit 0. A second roundtrip is identical. Depths 11, 14, 22 and 44 store 13, 16, 24 and 46 nodes. Comparing with 9c77c013 preserved 411 acceptances and 636 rejections, with identical JavaScript and declarations on 115 builds.",
+    "migration": "No source edits or pin changes required. Consumers inspecting previously unprintable check reports can resolve proofRef to the corresponding proofId within the report as described in lang/checker/README.md.",
+    "rollback": "Restore the previous compiler pin with its generated files. Deep law and roundtrip checks or large shared derivations may fail again.",
+    "regression": "lang/compiler/checker-scale.test.mjs"
+  }
+]

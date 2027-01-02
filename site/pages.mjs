@@ -81,6 +81,13 @@ const chapters = [
     ['license','License','LICENSE']
   ]]
 ]
+export const spanishDownloads = {
+  archive:'Descargar ZIP del código fuente',
+  other:'Otras descargas',
+  unzip:'Descomprime el archivo y abre la carpeta <code>cork</code>.',
+  compiler:'Descargar'
+}
+
 export const startGuides = {
   'getting-started':{lang:'en',name:'English',lesson:'Try a program',checkout:'from-a-checkout',install:'install-in-an-application'},
   'getting-started-es':{lang:'es',name:'Español',lesson:'Prueba un programa',checkout:'desde-una-copia-local',install:'instala-cork-en-una-aplicación'}
