@@ -2,7 +2,23 @@
 // of built-in interfaces, derived instances, and the types a law is run over.
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { load } from './impact-graph.fixture.mjs'
+
+const cork = fileURLToPath(new URL('../cork',import.meta.url))
+// What a fresh run of verify reports for the law titled "made".
+function outcome(t,source) {
+  const dir = mkdtempSync(join(tmpdir(),'cork-picks-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  writeFileSync(join(dir,'Main.crk'),source)
+  const run = spawnSync(process.execPath,[cork,'verify',join(dir,'Main.crk'),'--fresh','--cases','3','--json'],{encoding:'utf8'})
+  const {checks} = JSON.parse(run.stdout)
+  return checks.find(check=>check.name === 'made').status
+}
 
 const head = `opaque type Coin do
   Coin(Int)
@@ -249,3 +265,35 @@ end
     reaches(t,head+equality+order+reflexive+'opaque type Box(a) do\n  Box(a)\nend\n'+impl,
       ['Main.exact','Main.Eq(Coin)'],'Main.made')
   })
+
+// The graph names an implementation for a law's values exactly when changing it
+// changes what verify finds.
+for (const [pick,extra,moved] of [
+  ['Eq over Observe',equalTo=>`implement Eq(Coin) do
+  equal(x, y) = ${equalTo}
+end
+implement Observe(Coin) do
+  same(x, y, seed, size) = true
+end
+`,'Main.Eq(Coin)'],
+  ['Observe without Eq',equalTo=>`implement Observe(Coin) do
+  same(x, y, seed, size) = ${equalTo}
+end
+`,'Main.Observe(Coin)']])
+  test('verify and the graph pick '+pick,t=>{
+    const source = equalTo=>head+extra(equalTo)+'law "made" for x: Coin do\n  expect x == x\nend\n'
+    assert.equal(outcome(t,source(true)),'Sampled')
+    assert.equal(outcome(t,source(false)),'Failed')
+    const {reach} = load(t,{'Main.crk':source(true)})
+    assert.equal(reach(moved).get('Main.made').conservative,false)
+    assert.ok(moved === 'Main.Observe(Coin)' || !reach('Main.Observe(Coin)').has('Main.made'))
+  })
+
+test('verify and the graph pick a written generator',t=>{
+  const source = made=>head.replace('Coin(n)','Coin('+made+')')+
+    'law "made" for x: Coin do\n  expect match x do\n    Coin(n) -> n > 0\n  end\nend\n'
+  assert.equal(outcome(t,source('1')),'Sampled')
+  assert.equal(outcome(t,source('0')),'Failed')
+  const {reach} = load(t,{'Main.crk':source('1')})
+  assert.equal(reach('Main.Generate(Coin)').get('Main.made').conservative,false)
+})
