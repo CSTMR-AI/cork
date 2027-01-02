@@ -779,3 +779,16 @@ for a different purpose, and its results do not change here.
 The [constant initialization decision](../scripts/stability/decisions/constant-initialization.json)
 records the affected fixtures and requires approval before merge. [Break the
 cycle](../docs/upgrading.md#constant-initialization-cycles) on the previous pin.
+
+## 67. Keep the HTTP contract apart from its fetch provider
+
+`HttpClient` holds the service, data and failures without any foreign import.
+Programs that use it can run their checks in simulated time and in the
+playground. `HttpFetch` connects the same service to one host callback.
+Every status is a response because only the program knows which statuses it
+can handle. Return text so Cork decodes numbers exactly.
+
+Use `Clock.timeout` for time limits. A second setting would give two answers
+to the same question and would not follow simulated time. Map an exception
+or invalid data from the callback to a fixed reason, since a host message
+can quote a URL or a credential.
