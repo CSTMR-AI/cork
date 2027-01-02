@@ -356,3 +356,23 @@ test('a write that resolves with a value is not reported as complete',async t =>
   const {app} = await plainApp(t,store => ({...store,write:async () => false}))
   await assert.rejects(app.both(),{name:'CrkDefect'})
 })
+
+// A barrel that re-exports a module beside the runtime meets every runtime name.
+test('an explicit re-export resolves a name the runtime also exports',{skip:!process.env.CRK_TSC},t => {
+  const types = ['AsyncDatabaseAdapter','AsyncDatabaseRows','AsyncDatabaseTransaction','DatabaseSignal']
+  const p = project(t,{Data:`module Data export (${types.join(', ')}, asyncDatabase)
+${types.map(name => 'error '+name).join('\n')}
+asyncDatabase : Int -> Int
+asyncDatabase(n) = n
+`})
+  build(p.file('Data'))
+  const barrel = "export * from './out/Data.js'\nexport * from './out/crk_runtime.js'\n"
+  const compile = text => {
+    writeFileSync(join(p.dir,'index.mts'),text)
+    return execFileSync(process.env.CRK_TSC,['--strict','--noEmit','--target','ES2022','--module','NodeNext',
+      '--lib','ES2022','--typeRoots',join(p.dir,'none'),'index.mts'],{cwd:p.dir,encoding:'utf8'})
+  }
+  assert.throws(() => compile(barrel),error => [...types,'asyncDatabase'].every(name =>
+    error.stdout.includes("TS2308: Module './out/Data.js' has already exported a member named '"+name+"'")))
+  compile(barrel+`export { ${[...types,'asyncDatabase'].join(', ')} } from './out/Data.js'\n`)
+})
