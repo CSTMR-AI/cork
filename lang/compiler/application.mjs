@@ -73,9 +73,17 @@ export function application(functions,methods,declarations,limit,load,hostKeys =
       allowed.get(group).add(name)
     }
     const defaults = snapshotHost(options.host,allowed)
-    const providers = new Map(), active = new Map()
+    const providers = new Map(), active = new Set(), cancels = new Set()
+    // A call is in flight before it runs any host code. Its first stretch is
+    // synchronous, so a callback can stop the application before invoke has
+    // the promise to join.
+    function track(cancel) {
+      if (stopping) throw new Cancelled()
+      cancels.add(cancel)
+      return () => cancels.delete(cancel)
+    }
     const random = bindings.find(b => b.service === 'Random')?.random?.()
-    const settings = {providers,maxFrames,print:options.print,host:defaults,random}
+    const settings = {providers,maxFrames,print:options.print,host:defaults,random,track}
     try {
       run(function* (env) {
         for (const b of bindings) if (b.install) yield* b.install(env)
@@ -85,11 +93,12 @@ export function application(functions,methods,declarations,limit,load,hostKeys =
     const app = Object.create(null)
     app.stop = () => {
       if (!stopping) {
-        stopping = Promise.allSettled([...active.keys()]).then(() => {
+        // Every call in flight has joined once the current stretch returns.
+        stopping = Promise.resolve().then(() => Promise.allSettled(active)).then(() => {
           providers.clear()
           defaults.clear()
         })
-        for (const controller of active.values()) controller.abort()
+        for (const cancel of cancels) cancel()
       }
       return stopping
     }
@@ -107,7 +116,7 @@ export function application(functions,methods,declarations,limit,load,hostKeys =
       const inputs = args.map((v,i) => transfer(v,m.params[i],defs,true,false,'argument '+(i+1)))
       const controller = new AbortController()
       const call = runReal(functions[m.name],inputs,{...settings,host,signal:controller.signal})
-      active.set(call,controller)
+      active.add(call)
       try {
         return tag('Ok',transfer(await call,m.result,defs,false))
       } catch (cause) {
