@@ -1,0 +1,13 @@
+[
+  {
+    "class": "B",
+    "decision_sections": [],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "Test pgStore across separate processes, an interrupted migration and a lost connection.",
+    "evidence": "Before, one process exercised conflicts and migrations. Two processes now run conflicting transactions and the same migration, and a killed process leaves no rows or version. No shipped behaviour changes.",
+    "migration": "None. This adds tests only.",
+    "rollback": "Remove the tests. Applications are unaffected.",
+    "regression": "lang/adapters/postgres.integration.mjs"
+  }
+]
