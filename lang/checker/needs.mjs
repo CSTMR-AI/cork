@@ -12,7 +12,33 @@ export function inferNeeds(bodies,algebra,bounds) {
     methods.get(sig.provider).set(sig.provider.service+'.'+sig.id,sig)
   }
 
-  function collect(root) {
+  // Every body a call could run, by the name it is called with. Dictionaries
+  // only choose among these.
+  const named = new Map()
+  for (const [key,body] of bodies) {
+    // A provider calls its own methods by signature, everything else by name.
+    const names = typeof key === 'string' ? [key] :
+      [key,key.id,...key.provider ? [key.provider.service+'.'+key.id] : []]
+    for (const name of names) {
+      if (!named.has(name)) named.set(name,[])
+      named.get(name).push(body)
+    }
+  }
+
+  // No fewer services than collect finds, without looking at types.
+  function possible(root) {
+    const needs = new Set(), seen = new Set(), work = [bodies.get(root.id)]
+    for (const body of work) {
+      if (!body || seen.has(body)) continue
+      seen.add(body)
+      for (const service of body.needs) needs.add(service)
+      for (const {callee} of body.calls) appendAll(work,named.get(callee) || [])
+    }
+    return needs
+  }
+
+  // Follow types and proofs, until every service in wanted is found.
+  function collect(root,wanted) {
     const needs = new Set(), visited = new Map(), work = []
     const entries = new Map()
     let next = 0
@@ -183,8 +209,17 @@ export function inferNeeds(bodies,algebra,bounds) {
 
     const given = algebra.exportProofs(root).map(p=>p && bind(p,[],new Map()))
     visit(bodies.get(root.id),given,new Map(),new Map())
-    for (const run of work) run()
+    for (const run of work) {
+      // Growing type arguments can keep this going. Stop at a complete answer.
+      if (wanted.every(service=>needs.has(service))) break
+      run()
+    }
     return needs
   }
-  return new Map([...bounds.keys()].map(sig=>[sig.id,collect(sig)]))
+  // A bound that admits every possible service needs no closer look.
+  return new Map([...bounds].map(([sig,targets])=>{
+    const all = possible(sig)
+    const refused = [...all].filter(service=>targets.some(({granted})=>!granted.includes(service)))
+    return [sig.id,refused.length ? collect(sig,refused) : all]
+  }))
 }
