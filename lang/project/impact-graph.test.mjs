@@ -188,3 +188,14 @@ allowed(n) = Gate.permit(n)
 `)
   assert.deepEqual(impact('Main.allowed').needs,['Main.Gate (service)'])
 })
+
+test('claims that share a title are told apart by their kind, in either order',t=>{
+  const claim = kind=>kind === 'test' ? 'test "same" do\n  expect step == 1\nend\n'
+    : 'law "same" for x: Int do\n  expect x + step > x\nend\n'
+  for (const kinds of [['test','law'],['law','test']]) {
+    const impact = project(t,'step : Int\nstep = 1\n'+kinds.map(claim).join(''))
+    const report = impact('Main.step')
+    assert.deepEqual(report.laws,['Main.same'])
+    assert.deepEqual(report.tests,['Main.same (test)'])
+  }
+})
