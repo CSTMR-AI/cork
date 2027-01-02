@@ -757,5 +757,15 @@ Formats never print a zone name. The work is synchronous, so there is nothing
 to cancel.
 
 The provider does not trust a host answer. A refusal becomes a fixed phrase,
-because a host message can quote its input. A reading that no calendar has, an
-offset of a day or more, or a pair of instants out of order is a `ZoneFailure`.
+because a host message can quote its input. An answer must also be possible for
+its request, or it is a `ZoneFailure`:
+
+- A converted reading is a calendar date whose value as UTC is the instant plus
+  its offset, which is under a day.
+- Each resolved instant is a whole number of seconds, under a day, from the
+  requested reading, and a pair is in order. The reading must exist.
+- A formatted text is not blank, and its instant is in the supported years.
+
+Calendar arithmetic cannot check the rest. Whether the offset is the zone's,
+whether a time was unique, skipped or repeated, and what a formatted text says
+need the zone rules and locale data that only the host has.
