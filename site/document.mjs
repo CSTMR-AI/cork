@@ -5,7 +5,8 @@ import { posix } from 'node:path'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { catalog, commandInfo } from '../lang/project/help.mjs'
 import { escape, icon, slug, linkFrom, rootFor, codeBox, highlight, promptBox } from './markup.mjs'
-import { guides, playground, libraryStart, startGuides } from './pages.mjs'
+import { spanishPlayground } from '../lang/playground/spanish.mjs'
+import { guides, playground, libraryStart, startGuides, spanishDownloads } from './pages.mjs'
 import { relink, markdownPath } from './llm.mjs'
 
 // An extracted archive may itself be inside an unrelated Git checkout.
@@ -39,6 +40,9 @@ const textOf = token=>(token.children || []).map(c=>c.content).join('') || token
 const inventory = new Map()
 export function headings() { return inventory }
 
+// Article headings and their anchors retain section numbers.
+const lessonTitle = heading=>heading.replace(/^\d+[.)]\s+/,'')
+
 // The same relative links work in a checkout, behind a subdirectory and in
 // an extracted offline site. Linked source files get a read-only viewer.
 const localPlayground = 'http://127.0.0.1:4173/playground.html#'
@@ -52,7 +56,7 @@ function destination(page,href,files,routes) {
   let route = docs.get(source)
   if (source==='lang/playground/README.md' && page.guide) {
     const exercise = startGuides[page.key]?.lesson || (page.key==='effects' && 'Print preview')
-    return linkFrom(page.path,playground)+(exercise?'#'+encodeURIComponent(exercise):'')
+    return linkFrom(page.path,playground)+(exercise?'#'+encodeURIComponent(lessonTitle(exercise)):'')
   }
   if (source==='README.md' && hash==='read-the-docs-offline') return linkFrom(page.path,'docs/contributing.html')+'#work-on-documentation'
   if (!route) {
@@ -62,20 +66,14 @@ function destination(page,href,files,routes) {
   return linkFrom(page.path,route)+(hash?'#'+hash:'')
 }
 
-function lessonName({page,heading,sampleLinks,lessons}) {
+function lessonHeading({page,heading,sampleLinks}) {
   if (page.guide) return heading || page.label
   if (page.key==='standard-library') return 'Count words with Dict'
   if (page.key==='samples') {
     const name = 'Sample '+heading.split('.')[0]
     return sampleLinks.has(name) && name
   }
-  if (page.key==='agent') {
-    // A guide topic can contain more than one runnable file.
-    const base = 'Agent guide · '+heading
-    let name = base, n = 1
-    while (lessons.some(row=>row.name===name)) name = base+' '+(++n)
-    return name
-  }
+  if (page.key==='agent') return 'Agent guide · '+heading
 }
 
 md.renderer.rules.fence = (tokens,i,opts,env)=>{
@@ -83,12 +81,18 @@ md.renderer.rules.fence = (tokens,i,opts,env)=>{
   const lang = token.info.trim().split(/\s/)[0] || 'text'
   if (lang==='prompt') return promptBox(token.content,token.info.trim().split(/\s+/)[1],env.heading)
   const options = {lang}
-  const name = token.info.trim()==='crk' && lessonName(env)
-  if (name) {
-    if (env.lessons.some(row=>row.name===name)) throw new Error('Duplicate playground lesson '+name)
+  const heading = token.info.trim()==='crk' && lessonHeading(env)
+  if (heading) {
+    if (env.page.key!=='agent' && env.lessons.some(row=>(row.legacyName ?? row.name)===heading))
+      throw new Error('Duplicate playground lesson '+heading)
+    // Numbered sections can share a title, and agent topics can have several files.
+    const base = lessonTitle(heading)
+    let name = base, n = 1
+    while (env.lessons.some(row=>row.name===name)) name = base+' '+(++n)
+    const legacy = base===heading ? {} : {legacyName:heading}
     const language = startGuides[env.page.key]?.lang ?? 'en'
-    const prompt = language==='es' ? 'Haz un cambio y pulsa Run.' : 'Try a change, then choose Run.'
-    env.lessons.push({name,lang:language,source:token.content,summary:env.page.label+' · '+prompt})
+    const prompt = language==='es' ? spanishPlayground.lesson : 'Try a change, then choose Run.'
+    env.lessons.push({name,...legacy,lang:language,source:token.content,summary:env.page.label+' · '+prompt})
     options.run = true
     options.edit = linkFrom(env.page.path,playground)+'#'+encodeURIComponent(name)
   }
@@ -196,12 +200,12 @@ export function fromMarkdown(page,{search,files,lessons,download,routes,report,t
     }
     if (download.source) afterHeading(start.checkout,
       '<div class="download"><a class="button plain" download href="'+base+'downloads/'+download.source+'">'+icon('download')+
-      (es?'Descargar ZIP del código fuente':'Download source ZIP')+'</a>'+
-      '<a href="'+base+'downloads.html">'+(es?'Otras descargas':'Other downloads')+'</a></div><p>'+
-      (es?'Descomprime el archivo y abre la carpeta <code>cork</code>.':'Unzip the archive and open the <code>cork</code> folder.')+'</p>')
+      (es?spanishDownloads.archive:'Download source ZIP')+'</a>'+
+      '<a href="'+base+'downloads.html">'+(es?spanishDownloads.other:'Other downloads')+'</a></div><p>'+
+      (es?spanishDownloads.unzip:'Unzip the archive and open the <code>cork</code> folder.')+'</p>')
     afterHeading(start.install,
       '<div class="download"><a class="button primary" download href="'+base+'downloads/'+download.filename+'">'+icon('download')+
-      (es?'Descargar':'Download')+' Cork '+escape(download.version)+'</a>'+
+      (es?spanishDownloads.compiler:'Download')+' Cork '+escape(download.version)+'</a>'+
       '<a href="'+base+'downloads/SHA256SUMS.txt">SHA-256</a></div>')
     const languages = guides.filter(g=>startGuides[g.key]).map(g=>{
       const {lang,name} = startGuides[g.key]
