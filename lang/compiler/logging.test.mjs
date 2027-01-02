@@ -267,3 +267,110 @@ test('a sink that returns a promise is a defect, and its rejection is handled',a
   t.after(() => app.stop())
   await assert.rejects(app.note('x'),{name:'CrkDefect',message:'the log sink must not return a promise'})
 })
+
+// The mark that keeps the host log apart is internal. No key or message that a
+// person reads or writes has it, and the public names work wherever the service
+// can arrive, also through providers that the application was built without.
+const layers = {
+  'Svc.crk':`module Svc export (Audit, Trail)
+service Audit do
+  note : () -> Unit
+end
+service Trail do
+  mark : () -> Unit
+end
+`,
+  'App.crk':`module App export (f)
+import Svc (Audit)
+f : () -> Unit needs Audit
+f() = Audit.note()
+`,
+  'Impl.crk':`module Impl export (direct, through, trail)
+import Svc (Audit, Trail)
+import Logging (Log, Level(..), Field(..))
+provider direct : Audit needs Log do
+  note() = Log.write(Info, "direct", [])
+end
+provider through : Audit needs Trail do
+  note() = Trail.mark()
+end
+provider trail : Trail needs Log do
+  mark() = Log.write(Info, "through", [])
+end
+`
+}
+async function layered(t) {
+  const dir = mkdtempSync(join(tmpdir(),'cork-log-layers-'))
+  t.after(() => rmSync(dir,{recursive:true,force:true}))
+  for (const [name,source] of Object.entries(layers)) writeFileSync(join(dir,name),source)
+  const out = join(dir,'out')
+  // The application is built last, so that its declarations know nothing of Logging.
+  for (const name of ['Impl.crk','App.crk']) build(join(dir,name),{out})
+  const from = name => import(pathToFileURL(join(out,name)))
+  const [app,impl,runtime] = await Promise.all(['App.js','Impl.js','crk_runtime.js'].map(from))
+  return {dir,out,app,impl,runtime}
+}
+
+test('a provider brings the host log to an application built without it',async t => {
+  const {app,impl,runtime} = await layered(t)
+  const entries = [], log = runtime.log_sink(entry => entries.push(entry.message))
+  for (const supply of [{Audit:impl.direct,Log:log},{'Svc.Audit':impl.through,'Svc.Trail':impl.trail,'Logging.Log':log}]) {
+    const started = await app.start(supply)
+    assert.equal((await started.f()).tag,'Ok')
+    await started.stop()
+  }
+  assert.deepEqual(entries,['direct','through'])
+  await assert.rejects(app.start({Audit:impl.direct}),{message:'missing Logging.Log'})
+  await assert.rejects(app.start({Audit:impl.through,Trail:impl.trail}),{message:'missing Logging.Log'})
+  await assert.rejects(app.start({Audit:impl.direct,Log:runtime.real_clock}),{message:'invalid provider for Logging.Log'})
+})
+
+test('strict TypeScript takes the public keys of a log that a provider needs',{skip:!process.env.CRK_TSC},async t => {
+  const {out} = await layered(t)
+  writeFileSync(join(out,'client.mts'),`import { start } from './App.js'
+import { direct, through, trail } from './Impl.js'
+import { real_log } from './crk_runtime.js'
+await start({ Audit: direct, Log: real_log })
+await start({ 'Svc.Audit': direct, 'Logging.Log': real_log })
+await start({ Audit: through, Trail: trail, Log: real_log })
+await start({ 'Svc.Audit': through, 'Svc.Trail': trail, 'Logging.Log': real_log })
+// @ts-expect-error The internal name is not a key.
+await start({ Audit: direct, 'Log#host': real_log })
+// @ts-expect-error Nor is the qualified one.
+await start({ Audit: direct, 'Logging.Log#host': real_log })
+// @ts-expect-error The log is needed.
+await start({ Audit: through, Trail: trail })
+`)
+  execFileSync(process.env.CRK_TSC,['--strict','--noEmit','--target','ES2022','--module','NodeNext',join(out,'client.mts')],
+    {encoding:'utf8'})
+})
+
+test('reports, cards and diagnostics name the log without its mark',async t => {
+  const {dir} = await layered(t)
+  const cork = fileURLToPath(new URL('../cork',import.meta.url))
+  const {spawnSync} = await import('node:child_process')
+  writeFileSync(join(dir,'Bad.crk'),`module Bad export (g needs ())
+import Logging (Log, Level(..), Field(..))
+g : () -> Unit needs Log
+g() = Log.write(Info, "x", [])
+`)
+  for (const args of [['check','Impl.crk','--json'],['card','Impl.crk'],['check','Bad.crk','--json'],['check','Bad.crk'],['build','Impl.crk','--json']]) {
+    const {stdout,stderr} = spawnSync(process.execPath,[cork,...args],{cwd:dir,encoding:'utf8'})
+    assert.match(stdout+stderr,/Log|Impl/,args.join(' '))
+    assert.ok(!(stdout+stderr).includes('#host'),args.join(' '))
+  }
+})
+
+test('a sink cannot pass a failure into the program',async t => {
+  const {module,runtime} = await load(t,`module Billing export (f)
+import Logging (Log, Level(..), Field(..))
+f : () -> Unit needs Log, Clock fails Timeout
+f() = Clock.timeout(seconds(1)) do
+  Log.write(Info, "x", [])
+end
+`)
+  const sink = () => { throw new runtime.Failure({tag:'Timeout',args:[]}) }
+  const app = await module.start({Log:runtime.log_sink(sink),Clock:runtime.real_clock})
+  t.after(() => app.stop())
+  await assert.rejects(app.f(),{name:'CrkDefect'})
+})
