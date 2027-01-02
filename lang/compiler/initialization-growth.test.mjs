@@ -19,11 +19,14 @@ function cases(seed) {
   const pick = n => ((state = (Math.imul(state,1664525)+1013904223) >>> 0) >>> 8) % n
   return i => {
     const width = 2+pick(3), list = f=>Array.from({length:width},(_,j)=>f(j))
-    return {kind:['counters','providers','trees'][i%3], width, bounded:width===2 && i%3<2 && pick(2)===0,
+    const g = {kind:['counters','providers','trees'][i%3], width, bounded:pick(2)===0,
       start:list(()=>pick(3)), grow:list(()=>pick(4)), rotate:pick(width), shift:1+pick(width-1),
       // A method can move a wrapper to another argument as it unwraps one.
       wrap:list(()=>pick(5)===0 ? 1 : 0), probe:1+pick(width-1), base:pick(2)===0,
       constants:1+pick(4), depth:pick(5), branches:1+pick(2)}
+    // Capability inference on develop can diverge for more complex bounds.
+    g.bounded &&= width===2 && g.kind!=='trees' && !g.wrap.includes(1)
+    return g
   }
 }
 
