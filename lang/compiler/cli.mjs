@@ -105,6 +105,7 @@ async function execute(argv,output) {
     if (!result.entry) throw new Error('expected exported main with no parameters')
     const builtins = new Set(['Clock','Console','Js','Random'])
     if (result.tree.some(d => d.kind === 'table')) builtins.add('Database')
+    if (result.tree.some(d => d.kind === 'service' && d.id === 'Random')) builtins.delete('Random')
     for (const service of result.entry.needs)
       if (!builtins.has(service)) throw new Error('missing service '+service)
     const { __crk,__load } = await import(pathToFileURL(result.path).href+'?build='+process.hrtime.bigint())

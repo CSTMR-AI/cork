@@ -212,6 +212,18 @@ test('cork run does not supply its Random for a program\'s own',async t => {
   assert.match(errors.join('\n'),/missing service Random/)
 })
 
+test('a program\'s own Random and InvalidRange still run',async t => {
+  const source = 'error InvalidRange(Text)\nservice Random do\n  uuid : () -> Text\nend\nprovider fixed : Random do\n  uuid() = "x"\nend\n'+
+    'test "own service" with Random = fixed do\n  expect Random.uuid() == "x"\nend\n'+
+    'main : () -> Unit fails InvalidRange\nmain() = fail InvalidRange("mine")\n'
+  const {filename} = write(t,source)
+  const {checks} = await verify(filename,{})
+  assert.deepEqual(checks.filter(c => c.origin === 'example').map(c => c.status),['Passed'])
+  const errors = []
+  assert.equal(await cli(['run',filename],{log(){},error:line => errors.push(line)}),1)
+  assert.match(errors.join('\n'),/InvalidRange\("mine"\)/)
+})
+
 test('a constructor named Random does not hide the built-in service',t => {
   const source = 'type Kind do\n  Random\nend\nf : () -> Kind\nf() = Random\ng : () -> Text needs Console, Random\ng() = Random.uuid()\n'
   assert.doesNotThrow(() => check(source,write(t,source)))
