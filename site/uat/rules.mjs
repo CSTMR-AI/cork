@@ -1,9 +1,4 @@
-import { readFileSync } from 'node:fs'
 import { isDeepStrictEqual } from 'node:util'
-import MarkdownIt from 'markdown-it'
-import { parseHTML } from 'linkedom'
-import { spanishPlayground } from '../../lang/playground/spanish.mjs'
-import { spanishDownloads } from '../pages.mjs'
 import known from './known-failures.json' with {type:'json'}
 
 // Each listed symptom can account for one failure per width. A second
@@ -30,72 +25,7 @@ export function midaUnavailable(url,text,siteOrigin) {
     /^Failed to load resource: net::ERR_(BLOCKED_BY_CLIENT|CONNECTION_(CLOSED|FAILED|REFUSED|RESET|TIMED_OUT)|NAME_NOT_RESOLVED|INTERNET_DISCONNECTED|TIMED_OUT|ADDRESS_UNREACHABLE|FAILED)$/.test(text)
 }
 
-export function chapterPaths(base,url,paths) {
-  const english = new URL('docs/getting-started.html',base).href
-  const spanish = new URL('docs/getting-started-es.html',base).href
-  const expected = url===spanish?spanish:english
-  const starts = paths.filter(path=>path===english || path===spanish)
-  if (starts.length!==1 || starts[0]!==expected)
-    throw new Error('Wrong getting started chapter. Expected '+expected+', found '+starts.join(', '))
-  return url===spanish?paths.map(path=>path===spanish?english:path):paths
-}
-
-// Runs inside the page. Only discard download labels checked separately by the journey.
-export function articleContent(el) {
-  const copy = el.cloneNode(true)
-  const labels = [...copy.querySelectorAll('.download a')].map(a=>a.textContent)
-  copy.querySelectorAll('.snippet,.download a').forEach(e=>e.remove())
-  return {labels,prose:copy.textContent}
-}
-
-// The hand-maintained translation is the reference, including lists and tables.
-const guide = name=>parseHTML('<article>'+new MarkdownIt().render(
-  readFileSync(new URL('../../docs/'+name+'.md',import.meta.url),'utf8'))+'</article>').document
-const document = guide('getting-started-es')
-const english = guide('getting-started')
-for (const pre of document.querySelectorAll('pre')) pre.remove()
 export const normalize = text=>text.replace(/\s+/g,' ').trim()
-export const translation = normalize(document.querySelector('article').textContent)
-// Include generated instructions even when they never occur in Markdown.
-// Keep short UI labels whole. Match longer passages by consecutive words
-// so a single translated sentence inside an English summary is enough.
-for (const html of [...Object.values(spanishPlayground),...Object.values(spanishDownloads)])
-  document.querySelector('article').insertAdjacentHTML('beforeend','<p>'+html+'</p>')
-for (const code of document.querySelectorAll('code')) code.replaceWith(' ')
-const words = text=>text.normalize('NFC').toLowerCase().match(/\p{L}+/gu) || []
-const phrases = new Set()
-function addPhrases(tokens) {
-  const size = Math.min(3,tokens.length)
-  if (size) for (let i=size;i<=tokens.length;i++) phrases.add(tokens.slice(i-size,i).join(' '))
-}
-for (const el of document.querySelectorAll('h1,h2,h3,p,li,th,td')) addPhrases(words(el.textContent))
-// A label can be translated alone, so the longer passages miss a short one. Leave
-// out labels the English guide also uses, such as Run and product names.
-export function inlineLabels(translated,original) {
-  const known = ' '+words(original.querySelector('article').textContent).join(' ')+' '
-  return [...translated.querySelectorAll('a,strong,em,button,[alt],[title]')]
-    .flatMap(el=>[el.textContent,el.getAttribute('alt'),el.getAttribute('title')])
-    .map(text=>words(text || '').join(' ')).filter(label=>label && !known.includes(' '+label+' '))
-}
-for (const label of inlineLabels(document,english)) addPhrases(label.split(' '))
-
-export function spanishInEnglish(text) {
-  const tokens = words(text)
-  for (let i=0;i<tokens.length;i++) {
-    for (let size=3;size>0;size--) {
-      const phrase = tokens.slice(i,i+size).join(' ')
-      if (phrases.has(phrase)) return phrase
-    }
-  }
-  return text.toLowerCase().match(/[¿¡]|\b(?:hola|gracias|bienvenidos?|puedes|deberías|ejecuta|ejecutar|comprueba|siguiente|código|ejemplo|descargar|programa|español)\b|(?:aplicación|versión preliminar)/u)?.[0]
-}
-
-export function guideLessons(names) {
-  const errors = []
-  if (!names.includes('Try a program')) errors.push('Missing Try a program')
-  if (names.includes('Prueba un programa')) errors.push('From the guides includes Prueba un programa')
-  return errors
-}
 
 // Runs inside the page. Count only the cards and badges a reader can see.
 export function releaseContent() {

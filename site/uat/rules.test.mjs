@@ -1,7 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { parseHTML } from 'linkedom'
-import { chapterPaths, articleContent, assess, inlineLabels, milestoneClaims, releaseIssues, spanishInEnglish, guideLessons, overflow, headlineIssue, midaUnavailable } from './rules.mjs'
+import { assess, milestoneClaims, releaseIssues, overflow, headlineIssue, midaUnavailable } from './rules.mjs'
 
 const classify = (id,errors)=>assess(id,errors).policy
 const missingSymptoms = (id,errors)=>assess(id,errors).missing
@@ -38,52 +37,6 @@ test('Mida resource refusals are distinct from script errors and unrelated hosts
     assert.ok(!midaUnavailable(other,refusal))
   for (const text of ['Uncaught TypeError: 403','Error: '+refusal,refusal.replace('403','404'),'Failed to load resource: invalid script'])
     assert.ok(!midaUnavailable(url,text))
-})
-
-test('only the Spanish guide substitutes its own chapter, including behind a prefix',()=>{
-  const base = new URL('https://example.org/cork/')
-  const [english,spanish,language] = ['getting-started','getting-started-es','language']
-    .map(name=>new URL('docs/'+name+'.html',base).href)
-  assert.deepEqual(chapterPaths(base,language,[english,language]),[english,language])
-  assert.deepEqual(chapterPaths(base,spanish,[spanish,language]),[english,language])
-  assert.throws(()=>chapterPaths(base,language,[spanish,language]),/Wrong getting started chapter/)
-  assert.throws(()=>chapterPaths(base,spanish,[english,language]),/Wrong getting started chapter/)
-})
-
-test('the article comparison retains instructions beside validated download links',()=>{
-  const {document} = parseHTML('<article><div class="download">Download the compiler here. '+
-    '<a>Descargar Cork 1.2.3</a><a>SHA-256</a></div><div class="snippet">Run</div></article>')
-  const {labels,prose} = articleContent(document.querySelector('article'))
-  assert.deepEqual(labels,['Descargar Cork 1.2.3','SHA-256'])
-  assert.equal(prose.trim(),'Download the compiler here.')
-})
-
-test('Spanish playground and generated download copy on English pages blocks',()=>{
-  for (const text of ['Haz un cambio y pulsa Run.', 'Get started · HAZ UN CAMBIO Y PULSA RUN.',
-    'De las guías','Prueba también','Ejecuta el código para ver los resultados aquí.',
-    'Otras descargas','Descomprime el archivo y abre la carpeta cork.','Descargar ZIP del código fuente'])
-    assert.ok(spanishInEnglish(text),text)
-  for (const text of ['Try a change, then choose Run.', 'Try next', 'Run the code to see results here.',
-    'From the guides', 'Use Node.js 24', 'Other downloads'])
-    assert.equal(spanishInEnglish(text),undefined)
-})
-
-test('English prose and actual guide choices are checked independently',()=>{
-  assert.ok(spanishInEnglish('Desde una copia local'))
-  assert.ok(spanishInEnglish('Puedes ejecutar este programa en una aplicación.'))
-  for (const prose of ['La firma indica qué recibe y qué devuelve la función.',
-    'Aunque cambies main, la prueba sigue comprobando el mismo caso.',
-    'Conserva el archivo y los datos de la revisión para poder repetir el proceso.',
-    'Servicio que proporciona TypeScript'])
-    assert.ok(spanishInEnglish(prose),prose)
-  assert.ok(!spanishInEnglish('Run the program to see the answer.'))
-  assert.ok(!spanishInEnglish('Install Node.js 24 and use npm ci --ignore-scripts.'))
-
-  const lessons = ['Try a program','Prueba un programa']
-  const errors = list=>guideLessons(list).map(message=>({message,page:'/playground.html',width:360}))
-  assert.equal(classify('UAT-LANG-02',errors(lessons)),'blocking')
-  assert.equal(classify('UAT-LANG-02',errors(lessons.slice(1))),'blocking')
-  assert.deepEqual(guideLessons(lessons.slice(0,1)),[])
 })
 
 test('release checks follow the target roadmap including planned work',()=>{
@@ -148,19 +101,6 @@ test('a milestone or list only has to be true while a range names the full set',
   // The summary still has to state the full set itself, and is reported once.
   for (const summary of ['M2 is available','M1 and M2 are available','M0 through M1 are available','M3 is available',''])
     assert.equal(count({summary}),1,summary)
-})
-
-test('translated inline labels block unless the English guide uses them too',()=>{
-  const sentence = 'You can run the example below in the editor interactivo.'
-  assert.equal(spanishInEnglish(sentence),'editor interactivo')
-  assert.equal(spanishInEnglish('Open the Editor\n interactivo'),'editor interactivo')
-  for (const text of ['Press Run again.','Start with main','Use Node.js 24','Open the editor or the interactive playground.'])
-    assert.equal(spanishInEnglish(text),undefined,text)
-  const article = html=>parseHTML('<article>'+html+'</article>').document
-  const translated = article('<p>Abre el <a href="#">editor <em>interactivo</em></a> de <strong>Cork</strong> y pulsa <button>Probar</button>'+
-    '<img alt="Un corcho" title="Mascota"><a href="#">Node.js 24</a><em>42</em></p>')
-  assert.deepEqual(inlineLabels(translated,article('<p>Open Cork on Node.js 24</p>')).sort(),
-    ['editor interactivo','interactivo','mascota','probar','un corcho'])
 })
 
 test('reject document, viewport, container and intrinsic overflow independently',()=>{
