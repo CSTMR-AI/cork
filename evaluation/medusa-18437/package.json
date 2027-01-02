@@ -1,0 +1,12 @@
+{
+  "name": "cork-refund-reproduction",
+  "private": true,
+  "type": "commonjs",
+  "engines": { "node": ">=24" },
+  "scripts": { "test": "node --test check.test.mjs" },
+  "dependencies": {
+    "@medusajs/core-flows": "2.25.0",
+    "@medusajs/framework": "2.25.0",
+    "typescript": "5.9.3"
+  }
+}
