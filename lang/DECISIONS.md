@@ -756,3 +756,14 @@ Checks draw from their seed, which makes failures replayable. One stream per
 check is the simplest rule under the deterministic scheduler, although a new
 draw in one task changes what later draws return. `seeded_random` gives
 JavaScript tests the same property and is predictable by design. See §5.
+
+## 77. Give verified identities one maker
+
+`SignIn.Identity` is opaque, and its provider lives in the same module, so the
+host callback is the only way to obtain one. There is no separate host module,
+because another module could not construct the type. The callback returns an
+outcome name and the subject, never the token or its other claims.
+
+No fake provider is exported. A Cork fake would let any module issue
+identities, and no construct limits a provider to tests. Tests supply a fake
+host callback from JavaScript.

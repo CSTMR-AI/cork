@@ -25,6 +25,12 @@ test('execute every reference example, including imports, without counting impor
   const {entries} = reference()
   for (const owner of new Set(entries.map(e=>e.name.split('.')[0]))) {
     const result = await run(read('../examples/reference/'+owner+'Examples.crk'))
+    // SignIn alone needs its host binding. reference.test.mjs runs its examples.
+    if (owner==='SignIn') {
+      assert.equal(result.ok,false)
+      assert.equal(result.error,'Foreign adapters and integration tests require the local CLI.')
+      continue
+    }
     assert.ok(result.ok,JSON.stringify(result))
     assert.deepEqual(result.checks.map(c=>c.name).sort(),
       entries.filter(e=>e.name.startsWith(owner+'.')).map(e=>e.name).sort())

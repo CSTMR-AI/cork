@@ -75,6 +75,22 @@ function checkTodo(fault) {
   }
 }
 
+function checkSignIn(body) {
+  return ctx => {
+    ctx.writeFiles({ 'Intruder.crk': 'module Intruder export ()\nimport SignIn\n' + body })
+    return ctx.runCork(['check', '--json', 'Intruder.crk'])
+  }
+}
+
+function signInCase(id, description, code, message, body) {
+  return {
+    id, milestone: 'M11', description,
+    expected: { exitCode: 1, ok: false, diagnosticCodes: [code], command: 'check', stderr: '',
+      diagnosticMessages: [message] },
+    execute: checkSignIn(body),
+  }
+}
+
 export const cases = [
   {
     id: 'flat-import-cycle',
@@ -506,4 +522,34 @@ price = 100
       return ctx.runCork(['card', '--json'])
     },
   },
+  {
+    id: 'm11-identity-use', milestone: 'M11',
+    description: 'Another module can hold a verified identity and read its subject.',
+    expected: { exitCode: 0, ok: true, diagnosticCodes: [], command: 'check', stderr: '' },
+    execute: checkSignIn(`name : SignIn.Identity -> Text
+name(identity) = SignIn.subject(identity)
+`),
+  },
+  signInCase('m11-identity-construct', 'Another module cannot construct a verified identity.', 'PRIVATE_NAME',
+    'unknown or private value SignIn.Subject', `forged : SignIn.Identity
+forged = SignIn.Subject("ada")
+`),
+  signInCase('m11-identity-decode', 'A verified identity cannot be decoded from JSON.', 'SOURCE_ERROR',
+    'no evidence for Json(SignIn.Identity)', `forged : Maybe(SignIn.Identity)
+forged = decode("\\"ada\\"")
+`),
+  signInCase('m11-identity-json-impl', 'Another module cannot add a JSON implementation for identities.', 'SOURCE_ERROR',
+    'implementation must own interface or outer constructor', `implement Json(SignIn.Identity) do
+  encode(_) = "x"
+  decode(_) = None
+end
+`),
+  signInCase('m11-identity-foreign', 'A foreign function cannot return a verified identity.', 'SOURCE_ERROR',
+    'foreign signature requires concrete transparent data', `foreign "host:other" do
+  forge : Text -> SignIn.Identity needs Js fails JsError, BadData
+end
+`),
+  signInCase('m11-identity-error-payload', 'An error payload cannot carry a verified identity.', 'SOURCE_ERROR',
+    'error payload requires transparent data with Eq', `error Leaked(SignIn.Identity)
+`),
 ]

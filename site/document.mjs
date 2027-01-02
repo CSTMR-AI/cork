@@ -268,7 +268,9 @@ export function libraryPage(page,pages,search) {
       search.push([item.name,'Library',page.path+'#'+id,item.summary+' '+item.signature])
       html += '<section class="operation"><h2 id="'+id+'"><a href="#'+id+'">'+escape(item.name)+'</a></h2>'+
         '<p>'+escape(item.summary)+'</p><pre tabindex="0" class="signature"><code>'+highlight(item.signature)+'</code></pre>'+
-        codeBox(item.source,{run:true,lang:'crk',title:'Example',edit:'../'+playground+'#'+encodeURIComponent(item.name)})+'</section>'
+        // The playground declines SignIn's host binding, so its examples offer no way there.
+        codeBox(item.source,{lang:'crk',title:'Example',...page.key!=='SignIn' &&
+          {run:true,edit:'../'+playground+'#'+encodeURIComponent(item.name)}})+'</section>'
     }
   }
   return {title,description,html,toc}
