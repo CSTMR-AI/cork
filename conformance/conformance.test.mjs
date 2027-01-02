@@ -38,6 +38,7 @@ const expectedCases = [
   ['m4-pure-export', 'M4', false],
   ['m4-convert-money', 'M4', false],
   ['m10-random-ids', 'M10', false],
+  ['m10-structured-log', 'M10', false],
   ['m5-module-cards', 'M5', false],
   ['m6-init-implementation-check', 'M6', false],
   ['m6-init-implementation-build', 'M6', false],

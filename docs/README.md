@@ -46,6 +46,7 @@ Compare [measured build times, runtime and bundle sizes](benchmarks.md) for a sm
 - [Deploy a Cork build](deployment.md) covers Vite, React, Node, CommonJS and npm libraries.
 - [Owned tables](tables.md) covers read-only views, transactions, migrations and a JavaScript adapter.
 - [Call an HTTP service](http.md) covers requests, typed failures, allowed origins and a fake for tests.
+- [Answer web requests](requests.md) covers a handler, a status for every failure, disconnects and tests without a server.
 - [npm recipes](recipes.md) connects Cork to Node, React, fetch, PostgreSQL, environment variables, jose, pino and Vitest.
 - [Editors and coding agents](tooling.md) covers completions, structured diagnostics and draft checks.
 - [Development evidence](feedback.md) covers opt-in research, privacy, proposals and trials.
