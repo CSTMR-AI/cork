@@ -131,6 +131,44 @@ test('rejects unreadable requests before calling Cork',async () => {
     assert.equal((await accepted(post('x'.repeat(16),init))).status,200)
 })
 
+// The adapter must read each header as HTTP and the platform read it, and
+// refuse one it cannot read that way. Finding text inside a header does neither.
+test('judges every request header it interprets by the rules of HTTP',async () => {
+  const handler = pure(program.echo)
+  const cases = {
+    'content-type':[
+      [200,'text/plain','TEXT/PLAIN; CHARSET=UTF-8','text/plain; charset="utf\\-8"','text/plain; charset=utf8 ; a=b',
+        ' text/plain;charset=utf-8\t','text/plain; note="x;charset=latin1"; charset=utf-8',
+        'text/plain; note="a, b"; charset=utf-8','multipart/form-data; boundary="charset=latin1"',
+        'text/plain; xcharset=latin1','text/plain; charset=utf-8; charset=latin1',''],
+      [415,'text/plain; charset=latin1','text/plain;CharSet="ISO-8859-1"','text/plain ; charset=latin1',
+        'text/plain;;charset=latin1','text/plain; name="notes;charset=utf-8"; charset=iso-8859-1',
+        'text/plain; charset=""','text/plain; charset=latin1; charset=utf-8',
+        'text/plain;charset=utf-8, text/plain;charset=latin1','text/plain; charset="utf-8", a/b; charset=latin1',
+        'text; charset=latin1','charset=utf-8','nonsense']
+    ],
+    'content-encoding':[
+      [200,'','identity','IDENTITY','identity, identity',' identity\t,identity ',','],
+      [415,'gzip','br','identity, gzip','gzip, identity','"identity"','identity;q=1','x-identity']
+    ],
+    'content-length':[
+      [200,'0','1','016',' 16 ','1, 1'],
+      [413,'17','99999999999999999999','17, 17'],
+      [400,'','-1','+1','0x1','1e1','1.0','1 1','1, 2','1,','abc']
+    ]
+  }
+  for (const [name,groups] of Object.entries(cases)) for (const [status,...values] of groups) for (const value of values) {
+    const request = post('x',{headers:{[name.toUpperCase()]:value}})
+    assert.equal((await handler(request)).status,status,name+' '+JSON.stringify(value))
+  }
+  // A header sent twice arrives as one list.
+  for (const [name,first,second,status] of [['content-type','text/plain','text/plain;charset=latin1',415],
+    ['content-encoding','identity','gzip',415],['content-length','1','2',400]]) {
+    const headers = new Headers([[name,first],[name,second]])
+    assert.equal((await handler(post('x',{headers}))).status,status,name+' twice')
+  }
+})
+
 test('maps invalid JSON to the chosen status',async t => {
   const {handler,reports} = await open(t)
   assert.deepEqual(await answer(await handler(post('{secret'))),[400,'1 expected a key'])
@@ -143,12 +181,12 @@ test('returns the status chosen for each failure',async t => {
     if (id === 1n) return false
     if (id === 2n) throw new Error('secret')
     if (id === 3n) return new Promise((_,reject) => signal.addEventListener('abort',() => reject(signal.reason)))
-    return true
+    return id === 4n ? 'not a Bool' : true
   })
   const created = await handler(post('{"id":9007199254740993}'))
   assert.deepEqual(created.headers.getSetCookie(),['a=1','b=2'])
   assert.deepEqual(await answer(created),[201,'9007199254740994'])
-  for (const [id,expected] of [[1,[409,'Sold out']],[404,[404,'']],[2,[502,'']],[3,[504,'']]])
+  for (const [id,expected] of [[1,[409,'Sold out']],[404,[404,'']],[2,[502,'']],[3,[504,'']],[4,[502,'']]])
     assert.deepEqual(await answer(await handler(post('{"id":'+id+'}'))),expected)
   assert.deepEqual(reports,[])
 })
