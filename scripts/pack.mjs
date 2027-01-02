@@ -17,7 +17,8 @@ export function npm(cwd,args,config = {}) {
 // Use the same npm file selection for the download and installation tests.
 export function pack(dest) {
   mkdirSync(dest,{recursive:true})
-  const [info] = JSON.parse(npm(root,['pack','--ignore-scripts','--json','--pack-destination',dest]))
+  const parsed = JSON.parse(npm(root,['pack','--ignore-scripts','--json','--pack-destination',dest]))
+  const info = Array.isArray(parsed) ? parsed[0] : parsed[Object.keys(parsed)[0]]
   const path = join(dest,info.filename)
   const sha256 = createHash('sha256').update(readFileSync(path)).digest('hex')
   return {...info,path,sha256}
