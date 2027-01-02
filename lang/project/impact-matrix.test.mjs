@@ -155,12 +155,18 @@ stamp : () -> Int needs Clock
 stamp() = Clock.now()
 say : () -> Unit needs Console
 say() = Console.print("x")
+delayed : () -> Int needs Clock fails Timeout
+delayed() = do
+  Clock.timeout(milliseconds(1)) do
+    1
+  end
+end
 
 test "frozen clock" with Clock = frozen do
   expect stamp() == 42
 end
 `},[
-  ['Main.frozen',[...m('stamp'),'Main.frozen clock'],m('say')],
+  ['Main.frozen',[...m('stamp delayed'),'Main.frozen clock'],m('say')],
   ['Main.silent',m('say'),m('stamp')]
 ])
 
@@ -191,7 +197,7 @@ end
 `},[
   ['Main.counts',m('up setup shown counts_view bump'),m('label')],
   ['Main.counts_view',m('shown'),m('up')],
-  ['Main.bump',m('up'),m('shown label')],
+  ['Main.bump',m('up shown'),m('label')],
   ['Main.counts migration 1',m('setup'),m('label')],
   ['Main.stamp',m('receipt')]
 ])
@@ -244,6 +250,131 @@ end
   ['A.Refused',['B.caught']],
   ['A.Gate.pass',['Main.fixed','A.Gate pass']],
   ['A.Token',['A.Gate.pass','A.Gate pass','Main.fixed']]
+])
+
+matrix('less direct references',{'Main.crk':`owns table rows : Int
+migration rows 1 do
+  rows.write(seeded, 0)
+end
+seeded : Int
+seeded = 1
+start : Int
+start = 2
+type Inner = { n: Int }
+type Outer = { inner: Inner }
+type Coin = { n: Int }
+opaque type Serial do
+  Serial(Int)
+end
+implement Generate(Serial) do
+  generate(size, n) = Serial(start)
+end
+implement Semigroup(Coin) do
+  concat(a, b) = { n: a.n + b.n }
+end
+holds : List(Serial) -> Bool
+holds(xs) = true
+law "nested" for xs: List(Serial) do
+  expect holds(xs)
+end
+same : (Outer, Outer) -> Bool
+same(a, b) = a == b
+coins : Coin -> Coin
+coins(a) = a <> a
+interface Priced(a) do
+  price : a -> Int
+end
+interface Ranked(a) given Priced(a) do
+  rank : a -> Int
+end
+implement Priced(Coin) do
+  price(c) = c.n
+end
+implement Ranked(Coin) do
+  rank(c) = price(c)
+end
+total : a -> Int given Ranked(a)
+total(x) = price(x)
+totalled : Coin -> Int
+totalled(c) = total(c)
+service Counter do
+  next : () -> Int
+end
+provider counting : Counter do
+  state : Int = start
+  next() = state.get()
+end
+seen : () -> Int needs Counter
+seen() = Counter.next()
+`},[
+  ['Main.seeded',m('rows')],
+  ['Main.start',['Main.Generate(Serial)','Main.nested','Main.counting']],
+  ['Main.Generate(Serial)',['Main.nested']],
+  ['Main.Serial',['Main.holds','Main.nested']],
+  ['Main.Inner',m('same')],
+  ['Main.Semigroup(Coin)',m('coins')],
+  ['Main.Priced(Coin)',m('totalled Ranked(Coin)')],
+  ['Main.rank',m('Ranked(Coin)')],
+  ['Main.Priced',m('Ranked total totalled')],
+  ['Main.Counter.next',m('counting seen')],
+  ['Main.counting',m('seen')]
+])
+
+matrix('names that travel through other modules',{
+  'A.crk':`module A export (Shape(..), Refused, seed, Gate)
+  type Shape do
+    Dot
+  end
+  error Refused
+  seed : Int
+  seed = 1
+  service Gate do
+    pass : () -> Bool
+  end
+end
+`,
+  'B.crk':`module B export (A, asks)
+  import A
+  asks : () -> Bool needs A.Gate
+  asks() = A.Gate.pass()
+end
+`,
+  'Main.crk':`module Main export (size)
+  import B
+  import A (seed)
+  size : Int
+  size = seed
+  dotted : B.A.Shape -> Int
+  dotted(s) = match s do
+    B.A.Dot -> B.A.seed
+  end
+  safe : () -> Int
+  safe() = do
+    outcome = attempt do
+      if size > 0 then size else fail B.A.Refused
+    end
+    match outcome do
+      Ok(n) -> n
+      Err(_) -> 1
+    end
+  end
+  swallow : () -> Int
+  swallow() = do
+    outcome = attempt do
+      if size > 0 then size else fail B.A.Refused
+    end
+    match outcome do
+      Ok(n) -> n
+      Err(B.A.Refused) -> 1
+    end
+  end
+end
+`},[
+  ['A.seed',['Main.size','Main.dotted']],
+  ['A.Shape',['Main.dotted']],
+  ['A.Refused',['Main.safe','Main.swallow']],
+  ['A.Gate',['B.asks']],
+  ['A.Gate.pass',['B.asks']]
 ])
 
 test('a title with a line break stays on one line of the text report',t=>{

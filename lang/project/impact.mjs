@@ -87,5 +87,7 @@ export function impactText({revision,changed,facts,checks,limits}) {
   section('Tests',checks.tests)
   section('Contracts',checks.contracts)
   lines.push('Limits',...limits.map(text=>'  '+text))
-  return lines.join('\n')
+  // A title is free text. One item stays on one line.
+  return lines.map(line=>line.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g,
+    c=>({'\n':'\\n','\r':'\\r','\t':'\\t'})[c] ?? '\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'))).join('\n')
 }
