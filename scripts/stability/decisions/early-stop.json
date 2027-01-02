@@ -2,6 +2,8 @@
   "class": "E",
   "assessment": "early-stop.json#1",
   "section": 71,
+  "approved_by": "Daniel Groch (architecture owner)",
+  "approved_at": "2027-01-02T17:17:00+11:00",
   "affected_consumers": "JavaScript hosts that call app.stop() from a foreign callback, the print option a synchronous database adapter or argument conversion, such as a proxy or getter in an argument, before the call first waits. The number of affected hosts is unknown.",
   "deprecation": "The breaking preview requests cancellation of these calls at once. It takes effect at a cancellation point, so a call that reaches none can still return Ok. Move the wait for stop() out of callbacks on the old pin before upgrading.",
   "migration": "Before, async lookup(id) { await app.stop(); throw new Error('fatal') } could finish because stop() ignored its own call. After, declare let stopped outside the callback, use async lookup(id) { stopped = app.stop(); throw new Error('fatal') } and await stopped outside the callback. Expect CrkCancelled from a stopped call that waits again, where the old build could return Ok.",
