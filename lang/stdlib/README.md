@@ -76,6 +76,16 @@ The client prints `9007199254740993 12.340000`.
 * `Json.Number` carries the original spelling. `as_int` accepts a plain integer, `as_decimal` a plain number with at most six fractional digits and `as_float` a number with a finite binary approximation. Choose Float only when rounding is acceptable. `Json.int` and `Json.decimal` construct numbers. `Json.stringify` validates number spellings, escapes text and writes compact JSON.
 * For a round trip of a known transparent Cork type, the prelude's `encode` and `decode` use the [typed representation](../SPEC.md#9-javascript-target). Integers are decimal strings. Convert opaque dictionaries, sets and dates to entries, lists or ISO text before crossing that boundary.
 
+## Answer a web request
+
+Write a handler from `HttpServer.Incoming` to `HttpServer.Reply`. Leave out `fails`, so the checker rejects any failure you forgot to turn into a status. In the host, `requestHandler` from `@cstmr-ai/cork/lang/adapters/http-handler.mjs` turns it into a function from a standard `Request` to a `Response`. Pass `handle: (incoming, signal) => withSignal(app, signal).handle(incoming)`, so that a client that leaves cancels its own call.
+
+* Unreadable requests never reach Cork. The client gets 400 for a broken path, query or UTF-8, 413 for a body over `maxBytes` (1 MiB by default), 415 for a compressed body or another charset, and 501 for a method outside `Method`. A stopping application answers 503.
+* A defect, an invalid reply or a failure that `handle` still declares becomes a plain 500 with no details. The required `report` callback receives the cause, which can contain private data.
+* Path segments are decoded after splitting. One can contain `/`, `..` or a null character, for example from `..%2Fx`, so never use a segment as a file path without checking it.
+* `decode_body` does not check `content-type`. An application that signs users in with cookies needs its own CSRF defence.
+* To test without a server, call the handler with `new Request(...)`. In a Cork test, call `handle` with a record.
+
 ## Check the library
 
 **Verification** runs the ordinary Cork tests and laws of imported modules. In the source repository use `./lang/cork verify lang/stdlib --fresh --all` for the complete library. The release suite also compares supported dates with UTC, stresses collection operations and tests custom ordering through the compiler.

@@ -14,6 +14,7 @@ Preview 2 and `0.1.0-preview.3` accepted all five cases. Read [Upgrade Cork](doc
 
 ### Other changes
 
+- [Answer web requests](lang/stdlib/README.md#answer-a-web-request) with a Cork function through `requestHandler`, which works on standard `Request` and `Response` objects ([#61](https://github.com/CSTMR-AI/cork/issues/61)).
 - The [`HttpServer`](lang/stdlib/README.md) library module describes web requests and replies and decodes JSON bodies with a typed failure ([#61](https://github.com/CSTMR-AI/cork/issues/61)).
 - Hosts can [cancel one application call](lang/compiler/README.md#application-supplied-callbacks) with an `AbortSignal` through `withSignal`. `app.stop()` still cancels every call ([#61](https://github.com/CSTMR-AI/cork/issues/61)).
 - A [React sample](https://github.com/CSTMR-AI/cork/blob/develop/examples/react/README.md) calls Cork from a component, shows loading, success and a typed failure, and cancels pending work on unmount ([#64](https://github.com/CSTMR-AI/cork/issues/64)).

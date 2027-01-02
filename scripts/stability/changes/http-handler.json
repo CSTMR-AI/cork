@@ -1,0 +1,13 @@
+[
+  {
+    "class": "B",
+    "decision_sections": [69],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "Add an optional host adapter that serves a Cork function on standard Request and Response objects. It is not part of the generated runtime, and nothing loads it unless the host imports it. The HTTP client shares its text reader and behaves as before.",
+    "evidence": "Tests call the handler directly. They cover decoding, limits, every mapped failure, unmapped failures, defects, invalid replies, aborted requests and shutdown. The client contract tests still pass.",
+    "migration": "No migration. Import the adapter in the host to use it.",
+    "rollback": "Serve the route from the earlier host code, or restore the previous compiler pin.",
+    "regression": "lang/adapters/http-handler.test.mjs"
+  }
+]
