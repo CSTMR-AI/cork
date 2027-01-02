@@ -920,6 +920,26 @@ The adapter over `jose` requires an allowlist of public-key algorithms. Shared
 secrets are refused, so a public key can never serve as one. It reports the
 issuer, audience and expiry only after the signature has verified.
 
+## 78. Put structured logging in a standard module
+
+`Log` is `service Log` in `Logging`, not a prelude name. §3.2 never reserved
+it, so an implicit `Log` could change the meaning of existing programs. One
+`write` operation with a level value keeps host and test contracts small.
+`Field` has a constructor for each plain type, so an opaque value cannot be
+logged and redaction needs no type information at run time. The compiler
+records the calling module, because a value that a program passes itself could
+name any module. The runtime replaces `Sensitive` values before the host sink.
+A Cork provider is part of the program and receives them.
+
+A program can declare its own `Logging.Log`, so the runtime marks the service
+it implements and the host providers satisfy that one alone. That mark is
+internal. No key or message that a person reads or writes has it, and the public
+names work wherever the service can arrive, also through a provider that the
+application was built without. An entry becomes
+one line of text. Escaping the characters that JSON escapes is not enough,
+since a reader can break a line at others. Escape every control and separator
+character in the finished line. See §5.
+
 ## 84. Record a defect before its cleanup runs (class E)
 
 A transaction and `ensure` share their caller's frame, so the scheduler learned

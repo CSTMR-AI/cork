@@ -145,8 +145,10 @@ function checkFile(source,tree,library,runnable = false,graph) {
   const providers = new Map()
   services.add('Js')
   if (graph?.hasTables || graph?.bounds.size) services.add('Database')
-  const simulated = id => ['Console','Clock'].includes(id) || (id === 'Random' && !graph?.root.omitRandom) || (graph?.hasTables && id === 'Database')
+  const simulated = id => ['Console','Clock'].includes(id) || (id === 'Random' && !graph?.root.omitRandom) || !!serviceDefs.get(id)?.hostLog || (graph?.hasTables && id === 'Database')
   const serviceDefs = new Map()
+  // Kept out of the inference functions, whose stack frames limit nesting depth.
+  const recordedLog = ref => !!serviceDefs.get(ref.id)?.hostLog && (ref.hostLog = true)
   function define(id, t, sig = {}) {
     if (globals.has(id)) error(sig, 'duplicate declaration ' + id)
     globals.set(id, { type:t, needs:[], fails:[], ...sig })
@@ -435,7 +437,7 @@ function checkFile(source,tree,library,runnable = false,graph) {
     if (x.callee.kind === 'ref' && x.callee.id === 'snapshot' && ctx.test &&
         x.args.length === 1 && x.args[0].kind === 'ref') {
       const id = x.args[0].id
-      if (id === 'Console') return type('List',type('Text'))
+      if (id === 'Console' || !ctx.supplies?.active.get(id) && recordedLog(x.args[0])) return type('List',type('Text'))
       const state = ctx.supplies?.active.get(id)?.state
       if (!state) error(x,'snapshot requires a supplied stateful provider')
       return state.type

@@ -185,6 +185,40 @@ end
 
 `Random.int(low, high)` includes both bounds and fails with `InvalidRange` when they are reversed. `Random.short_id()` returns 16 lower-case letters and digits. A host supplies `real_random`, which uses the cryptographic generator. Tests draw a sequence fixed by their seed, so a failure replays. A JavaScript test can supply `seeded_random(7)` instead. Never use it where a value must be hard to guess.
 
+## Write structured logs
+
+Import the bundled `Logging` module. A function that logs says `needs Log`.
+
+~~~crk
+import Logging (Log, Level(..), Field(..))
+
+accept : (Int, Text) -> Unit needs Log
+accept(id, email) = Log.write(Info, "order accepted", [IntField("order", id), Sensitive("email", email)])
+
+test "an accepted order is logged without the address" do
+  accept(7, "ana@example.com")
+  expect snapshot(Log) == ["info Main \"order accepted\" order=7 email=[redacted]"]
+end
+~~~
+
+> **Warning.** `Sensitive` hides a value from the host sink, from pino and from `snapshot(Log)`. A provider that you write in Cork for `Log` receives the value itself, so treat such a provider as code that handles the secret.
+
+The levels are `Debug`, `Info`, `Warning` and `Error`. The fields are `TextField`, `IntField`, `BoolField`, `DecimalField` and `Sensitive`. An opaque value has no field, so pass a value that its module chose to show. A test reads one line for each entry with `snapshot(Log)`. Control and separator characters appear as `\u` escapes, so one entry is one line. A `TextField` that holds the text `[redacted]` reads the same as a `Sensitive` field.
+
+Each entry names the module that wrote it. The host receives `"[redacted]"` for a `Sensitive` value. The message and the other fields arrive as written, so keep secrets and personal data out of them.
+
+`cork run` writes one JSON line for each entry to standard error, as `real_log` does. An application host supplies `real_log`, or `log_sink(write)` to receive each entry. To write through [pino](https://getpino.io), install it and pass your logger:
+
+```js
+import pino from 'pino'
+import { pino_sink } from '@cstmr-ai/cork/lang/adapters/pino.mjs'
+import { log_sink } from './generated/crk_runtime.js'
+
+const supply = {Log: log_sink(pino_sink(pino()))}
+```
+
+`pino_sink` is tested with pino 10.4.0. It writes the module as `module` and the fields under `fields`, with integers as text. A repeated field name holds a list of its values. The sink runs while the program waits. An error that it throws, or a promise that it returns, is a defect of that call.
+
 ## Convert currencies explicitly
 
 `Money.of` takes a currency marker and an integer number of minor units.

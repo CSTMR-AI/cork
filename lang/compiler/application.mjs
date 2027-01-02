@@ -17,6 +17,18 @@ export function seeded_random(seed) {
   return token
 }
 export const real_js = provider('Js',[])
+// A mark after # keeps a host service apart from a program's own service of the
+// same name. Supply keys and messages use the name alone.
+const publicName = service => service.split('#')[0]
+const hostLog = 'Logging.Log#host'
+// The sink runs synchronously. An error from it is a defect of that call.
+export function log_sink(write) {
+  if (typeof write !== 'function') throw new TypeError('expected a sink function')
+  const token = provider(hostLog,[])
+  providersByToken.get(token).log = write
+  return token
+}
+export const real_log = log_sink(entry => writeLog(entry))
 
 export class CrkStopped extends Error { name = 'CrkStopped' }
 export class CrkCancelled extends Error { name = 'CrkCancelled' }
@@ -35,22 +47,22 @@ function supplies(supply,required) {
   function visit(service) {
     const cycle = path.indexOf(service)
     if (cycle >= 0) {
-      errors.add('cycle '+path.slice(cycle).concat(service).join(' -> '))
+      errors.add('cycle '+path.slice(cycle).concat(service).map(publicName).join(' -> '))
       return
     }
     if (entries.has(service)) return
-    const name = service.split('.').at(-1)
+    const full = publicName(service), name = full.split('.').at(-1)
     // Provider dependencies can reveal a collision after a short key was consumed.
-    if (service !== name && Object.hasOwn(supply,name)) {
+    if (full !== name && Object.hasOwn(supply,name)) {
       const previous = shortNames.get(name)
-      if (previous && previous !== service)
-        errors.add('ambiguous service key '+name+'. Use '+previous+' and '+service)
-      else shortNames.set(name,service)
+      if (previous && previous !== full)
+        errors.add('ambiguous service key '+name+'. Use '+previous+' and '+full)
+      else shortNames.set(name,full)
     }
-    const key = keys.has(service) ? service : name
+    const key = keys.has(full) ? full : name
     const binding = providersByToken.get(Object.getOwnPropertyDescriptor(supply,key)?.value)
-    if (!keys.delete(key)) { errors.add('missing '+service); return }
-    if (binding?.service !== service) { errors.add('invalid provider for '+service); return }
+    if (!keys.delete(key)) { errors.add('missing '+full); return }
+    if (binding?.service !== service) { errors.add('invalid provider for '+full); return }
     entries.set(service,binding)
     path.push(service)
     binding.needs.forEach(visit)
@@ -102,7 +114,8 @@ export function application(functions,methods,declarations,limit,load,hostKeys =
       return () => cancels.delete(cancel)
     }
     const random = bindings.find(b => b.service === 'Random')?.random?.()
-    const settings = {providers,maxFrames,print:options.print,host:defaults,random,track}
+    const log = bindings.find(b => b.service === hostLog)?.log
+    const settings = {providers,maxFrames,print:options.print,host:defaults,random,log,track}
     try {
       run(function* (env) {
         for (const b of bindings) if (b.install) yield* b.install(env)
