@@ -83,7 +83,7 @@ test('an unknown code is a typed failure and is not listed',async ()=>{
   const {page} = await open()
   await submit(page,'TEA-9')
   await answer(page,null)
-  await page.getByRole('alert').getByText('No item with code TEA-9.').waitFor()
+  await page.getByRole('status').getByText('No item with code TEA-9.').waitFor()
   await page.getByText('No lookups yet.').waitFor()
 })
 
@@ -91,7 +91,7 @@ test('a host fault hides the host message and allows a retry',async ()=>{
   const {page} = await open()
   await submit(page,'TEA-1')
   await page.evaluate(()=>window.fake.calls.at(-1).reject(new Error('token=secret')))
-  await page.getByRole('alert').getByText('The lookup failed. Try again.').waitFor()
+  await page.getByRole('status').getByText('The lookup failed. Try again.').waitFor()
   assert.doesNotMatch(await page.locator('body').innerText(),/secret/)
   assert.ok(await page.getByRole('button').isEnabled())
 })
@@ -100,7 +100,7 @@ test('a wrong shape from the host is the same fault',async ()=>{
   const {page} = await open()
   await submit(page,'TEA-1')
   await answer(page,{name:'Green tea',quantity:1.5})
-  await page.getByRole('alert').getByText('The lookup failed. Try again.').waitFor()
+  await page.getByRole('status').getByText('The lookup failed. Try again.').waitFor()
   await page.getByText('No lookups yet.').waitFor()
 })
 
@@ -142,7 +142,7 @@ test('unmounting just after the host answers raises nothing',async ()=>{
 test('two lookups on one page label their own inputs',async ()=>{
   const {page} = await open()
   await page.evaluate(()=>window.second())
-  await page.getByText('Item code').nth(1).click()
+  await page.locator('label').nth(1).click()
   assert.ok(await page.getByRole('textbox').nth(1).evaluate(input=>input===document.activeElement))
 })
 
