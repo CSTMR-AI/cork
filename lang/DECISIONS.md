@@ -748,7 +748,7 @@ outcome, so cleanup cannot turn a defect into an error a caller might handle.
 Keep a commit whose answer was lost
 distinct from one that failed, and never retry it automatically.
 
-## 67. Give asynchronous databases a separate contract
+## 68. Give asynchronous databases a separate contract
 
 PostgreSQL drivers return promises, while the adapter in §58 completes within
 one step. Widening that contract would let existing programs interleave where
