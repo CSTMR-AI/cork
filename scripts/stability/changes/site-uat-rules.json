@@ -1,0 +1,13 @@
+[
+  {
+    "class": "B",
+    "decision_sections": [],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "Add the rules that website acceptance checks will use to judge English copy, release badges, headline geometry and known failures. No command or website page uses them yet. Cork commands, language, runtime and application contracts stay unchanged.",
+    "evidence": "An English playground could list Prueba un programa and a status summary could name a stale milestone range without any test noticing. The rules report both.",
+    "migration": "Keep the existing application pin. No action is needed.",
+    "rollback": "Revert the rules with their unit tests. No application rollback is needed.",
+    "regression": "site/uat/rules.test.mjs exercises every rule and the known failure policy without a browser."
+  }
+]

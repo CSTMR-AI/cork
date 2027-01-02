@@ -1,0 +1,9 @@
+{
+  "UAT-LINKS-02": [
+    {
+      "page": "/examples/recipes/",
+      "widths": [1440],
+      "signature": "examples/recipes/ returned HTTP 404"
+    }
+  ]
+}
