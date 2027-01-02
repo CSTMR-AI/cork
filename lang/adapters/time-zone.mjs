@@ -76,11 +76,12 @@ export function timeZones({locales = {},offsets = intlOffsets()} = {}) {
     format(instant,zone,locale,shape) {
       const {refused,wall:at} = local(instant,zone)
       if (refused) return refused
-      if (!Object.hasOwn(locales,locale)) return {tag:'NoLocale',args:[]}
+      if (!Object.hasOwn(locales,locale)) return done({tag:'NoLocale',args:[]})
       const date = patterns[styles.indexOf(shape.args[0]?.tag)]
       const pattern = shape.tag === 'TimeOnly' ? 'p' : shape.tag === 'DateOnly' ? date : date+'p'
       // The shifted instant read in UTC shows the wall clock of the zone.
-      return done(format(new TZDate(at,'UTC'),pattern,{locale:locales[locale]}))
+      const text = format(new TZDate(at,'UTC'),pattern,{locale:locales[locale]})
+      return done({tag:'Formatted',args:[text]})
     }
   }
 }
