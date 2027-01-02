@@ -732,3 +732,15 @@ Json evidence.
 The [opaque error payload decision](../scripts/stability/decisions/opaque-error-payloads.json)
 covers the rejection of previously accepted declarations. Before upgrading,
 [project opaque values into transparent error data](../docs/migration.md#use-transparent-error-payloads).
+
+## 71. Count a call as in flight before it runs host code (class E)
+
+A call runs synchronously until its first wait. The application used to record
+it only after that stretch, so a callback that stopped the application there
+left its own call running on discarded state. Record the call before it can
+reach any host code (§9.3). Keep the first stretch synchronous and leave the
+cancellation rules of §7.1 alone, so calls that are never stopped are unchanged.
+
+The [early stop decision](../scripts/stability/decisions/early-stop.json)
+covers the changed result. Before upgrading,
+[stop an application without awaiting it in a callback](../docs/migration.md#stop-an-application-from-its-own-callback).
