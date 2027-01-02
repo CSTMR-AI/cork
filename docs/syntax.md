@@ -144,6 +144,8 @@ The checker rejects [constant initialization cycles](../lang/SPEC.md#31-checking
 
 Passing a `given` constraint to a helper introduces a dependency only if the helper uses it to reach a constant. The checker follows inherited operations and field generators too. For example, generating a transparent box can call a custom generator for the value inside it.
 
+Recursion that wraps its type arguments at every call has no last call to check. The checker follows thousands of these calls, then accepts the program if it has found no cycle.
+
 A `with` evaluates each supplied provider’s state initializer even if the body calls no methods. A service call follows the selected method with the dependencies bound when its provider was installed.
 
 ~~~crk

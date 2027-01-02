@@ -277,6 +277,8 @@ The checker rejects a possible initialization cycle when a reference from a cons
 
 Instantiate each call with its own type arguments, evidence and provider bindings. Passing evidence alone invokes no method. An inherited operation uses the selected parent implementation. Structural generation follows the generators of the fields, including user implementations reached through transparent wrappers. A cycle diagnostic gives a closed path through the constants and calls involved.
 
+Recursive calls can build ever larger type arguments, evidence or provider installations, and no algorithm can decide every such case. The checker follows at least the first call of each definition and every reference that does not depend on those arguments. It can stop instantiating further calls after an allowance proportional to the program. Stopping never rejects a program. A cycle reachable only beyond that point is not reported and exhausts the frame limit (§9.1) when read.
+
 Lowercase type variables in a signature stand for all types of the appropriate kind. Each use gets a fresh instantiation. The checker infers local types by unifying them with their context, subject to the union constraints in §6.1. A local binding keeps one type throughout its scope.
 
 The language has no implicit conversions, mutable bindings, nulls, macros or user exceptions. It has no data subtyping apart from the error unions of §6.1. Conditions and the operators `not`, `and` and `or` require Bool.

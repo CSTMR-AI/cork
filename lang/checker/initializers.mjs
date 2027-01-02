@@ -1,40 +1,23 @@
 import { appendAll } from './arrays.mjs'
-import { closure } from './dispatch-closure.mjs'
 import { dictionary } from './interfaces.mjs'
 import { error } from './source.mjs'
-import { evaluateGoals, foldType } from './types.mjs'
+import { foldType } from './types.mjs'
 
-// The concrete interpreter interns immutable types, dictionaries and
-// installations. In particular a provider never acquires a second parent.
-function concrete() {
-  const types = new Map(), entries = new Map()
-  let next = 0
-  const ids = list=>list.map(t=>t?.id)
-  function instantiate(t,vars,memo) {
-    return foldType(t,(part,args)=>{
-      const head = vars.get(part.name)
-      if (head && !args.length) return head
-      const name = head?.name ?? part.name
-      if (head) appendAll(args,head.args)
-      const key = JSON.stringify([name,ids(args)])
-      if (!types.has(key)) types.set(key,{id:next++,name,args})
-      return types.get(key)
-    },memo)
-  }
-  function construct(head,dependencies,type) {
-    if (!entries.has(head)) entries.set(head,new Map())
-    const table = entries.get(head)
-    const key = JSON.stringify([type?.id,ids(dependencies)])
-    if (!table.has(key)) table.set(key,{id:next++,head,dependencies,type})
-    return table.get(key)
-  }
-  function state(body,terms,vars) {
-    const key = JSON.stringify([ids(terms),Array.from(vars,([k,t])=>[k,t?.id])])
-    return {key,run:step=>step(terms)}
-  }
-  return {construct,state,instantiate}
-}
+// Types, dictionaries and supplies can encode unbounded counters, and a
+// method can test one for zero by dispatching on it. Whether a growing call
+// ever reaches a constant is therefore undecidable. Limit the references,
+// arguments and nodes retained for repeated calls. The allowance grows with
+// the program, so ordinary instantiations of its helpers fit. The first call
+// of each body is always expanded.
+const repeatAllowance = 50000, allowancePerReference = 16
+// Look for a cycle each time the graph doubles beyond this many nodes, so a
+// cycle near the initializer does not wait for an unbounded search.
+const firstReport = 1024
 
+// Build one graph of instantiated calls. A node is a body together with its
+// dictionaries, type arguments and captured supplies, so every path in the
+// graph is a path some initializer can take. An ordinary constant is a single
+// node no matter who reads it.
 export function checkInitializers(bodies,algebra,constants,prelude) {
   const roots = new Map(constants.map(sig=>[bodies.get(sig.id),sig]))
   const operations = new Map(algebra.operations.map(op=>[op.id,{operation:op.id}]))
@@ -44,220 +27,255 @@ export function checkInitializers(bodies,algebra,constants,prelude) {
     methods.get(sig.provider).set(sig.provider.service+'.'+sig.id,body)
   }
 
-  const graph = new Map(constants.map(sig=>[sig,new Map()]))
-  let changed = false
+  let budget = repeatAllowance
+  for (const body of bodies.values()) budget += allowancePerReference*body.calls.length
 
-  // Both traversals execute the same transitions. In the closure proof,
-  // type annotations can be erased: finish has already selected every head
-  // and givenEntry projects parents using only the ordered dictionary.
-  function traversal(root,precision) {
-    const work = [], visited = new Map(), reads = new Set()
-    const {construct,state,instantiate} = precision ? closure(precision,work) : concrete()
-    function bind(proof,given,vars) {
-      const memo = new Map()
-      return dictionary(proof,given,(site,resolution,dependencies)=>{
-        const type = resolution && instantiate?.(resolution.t,vars,memo)
-        return construct(resolution?.impl ?? resolution?.rule ?? site.key,dependencies,type)
-      })
+  // Intern immutable types, dictionaries and installations. In particular
+  // a provider never acquires a second parent.
+  const types = new Map(), entries = new Map()
+  let next = 0, spent = 0, repeating = false
+  const ids = list=>list.map(t=>t?.id)
+  function charge(n) { if (repeating) spent += n }
+  function instantiate(t,vars,memo) {
+    return foldType(t,(part,args)=>{
+      const head = vars.get(part.name)
+      if (head && !args.length) return head
+      const name = head?.name ?? part.name
+      if (head) appendAll(args,head.args)
+      const key = JSON.stringify([name,ids(args)])
+      if (!types.has(key)) {
+        types.set(key,{id:next++,name,args})
+        charge(1+args.length)
+      }
+      return types.get(key)
+    },memo)
+  }
+  function construct(head,dependencies,type) {
+    if (!entries.has(head)) entries.set(head,new Map())
+    const table = entries.get(head)
+    const key = JSON.stringify([type?.id,ids(dependencies)])
+    if (!table.has(key)) {
+      table.set(key,{id:next++,head,dependencies,type})
+      charge(1+dependencies.length)
     }
-    function connect(from,to,path) {
-      if (precision || !from || graph.get(from).has(to)) return
-      graph.get(from).set(to,path)
-      changed = true
+    return table.get(key)
+  }
+  function bind(proof,given,vars) {
+    const memo = new Map()
+    return dictionary(proof,given,(site,resolution,dependencies)=>{
+      const type = resolution && instantiate(resolution.t,vars,memo)
+      return construct(resolution?.impl ?? resolution?.rule ?? site.key,dependencies,type)
+    })
+  }
+
+  const nodes = [], calls = new Map(), ordinary = new Map(), instances = new Map()
+  const unknown = new Map()
+  function enter(body,scope,given,vars,origin) {
+    if (!calls.has(body)) calls.set(body,new Map())
+    const known = calls.get(body)
+    const keyOf = ()=>JSON.stringify([origin?.key,scope?.id,ids(given),Array.from(vars,([k,t])=>[k,t?.id])])
+    let key = keyOf()
+    if (!known.has(key) && known.size && spent >= budget) {
+      // Forget the arguments but still follow every direct reference. This
+      // call selects no method that depends on them, so it only reports
+      // paths shared by all its instances. Each body has one such node
+      // per active constant, so the remaining traversal is finite.
+      scope = undefined
+      given = []
+      vars = unknown
+      key = keyOf()
     }
-    function visit(body,scope,given,vars,path,origin=path?.origin) {
+    if (!known.has(key)) {
+      const node = {body,owner:body.owner,scope,given,vars,origin,repeated:known.size>0,to:[]}
+      known.set(key,node)
+      nodes.push(node)
+      if (node.repeated) spent += 1+given.length+vars.size
+    }
+    return known.get(key)
+  }
+
+  function read(sig,given,vars,origin) {
+    const body = bodies.get(sig.id)
+    if (!sig.requirements.length) {
+      if (!ordinary.has(sig)) ordinary.set(sig,enter(body,undefined,[],unknown))
+      return ordinary.get(sig)
+    }
+    // A constrained constant obtains its dictionaries at the read. Keep
+    // that instance private to the constants being initialized. Re-entering
+    // any active instance reads the same unfinished constant cell.
+    for (let p=origin;p;p=p.parent) if (p.sig===sig) return p.node
+    if (spent >= budget) {
+      origin = undefined
+      given = []
+      vars = unknown
+    }
+    const key = JSON.stringify([origin?.key,sig.id,ids(given),Array.from(vars,([k,t])=>[k,t?.id])])
+    if (!instances.has(key)) {
+      const instance = {sig,parent:origin,key}
+      instances.set(key,instance)
+      instance.node = enter(body,undefined,given,vars,instance)
+    }
+    return instances.get(key).node
+  }
+
+  function step(node) {
+    const {body,scope,given,vars,origin} = node
+    function link(to) {
+      node.to.push(to)
+      charge(1)
+    }
+    function visit(body,scope,given,vars) {
       if (!body) return
-      if (path && roots.has(body)) {
-        const sig = roots.get(body)
-        if (!sig.requirements.length) {
-          if (origin) reads.add(sig)
-          connect(origin,sig,path)
-          return
-        }
-        // A constrained constant obtains its dictionaries at the read.
-        // Keep that instance private to this incoming path. Re-entering
-        // any active instance reads the same unfinished constant cell.
-        for (let p=origin;p;p=p.parent) if ((p.sig ?? p)===sig) {
-          reads.add(sig)
-          connect(origin,p,path)
-          return
-        }
-        const instance = {sig,id:sig.id,parent:origin,chain:(origin?.chain ?? '')+'/'+sig.id}
-        if (!precision) graph.set(instance,new Map())
-        connect(origin,instance,path)
-        origin = instance
-        path = undefined
-      }
-      const call = state(body,[scope,...given],vars)
-      const key = (origin?.chain ?? '')+':'+call.key
-      if (!visited.has(body)) visited.set(body,new Set())
-      if (visited.get(body).has(key)) return
-      visited.get(body).add(key)
-      if (body.owner) path = {owner:body.owner,path,origin,vars,given,scope}
-      work.push(()=>call.run(([scope,...given])=>step(body,scope,given,vars,path)))
+      link(roots.has(body) ? read(roots.get(body),given,vars,origin) : enter(body,scope,given,vars,origin))
     }
-
-    function step(body,scope,given,vars,path) {
-      if (body.service) {
-        // Search one installation at a time. Enter the selected method
-        // with that installation, including all simultaneous bindings.
-        if (!scope) return
-        const provider = scope.head.local.get(body.service)
-        if (provider) visit(methods.get(provider)?.get(body.callee),scope,given,vars,path)
-        else visit(body,scope.dependencies[0],given,vars,path)
-        return
-      }
-      if (body.operation) {
-        const [receiver,...args] = given
-        if (!receiver) return
-        const {head} = receiver
-        const sig = head.signatures?.get(body.operation)
-        if (sig) {
-          const actual = new Map(vars)
-          if (instantiate) head.slots.forEach((s,i)=>actual.set(s.name,receiver.type.args[i]))
-          const required = receiver.dependencies.slice(0,head.requirements.length)
-          visit(bodies.get(sig),scope,[...required,...args],actual,path)
-        } else if (body.operation==='generate') {
-          if (head.fields) visit(head,scope,receiver.dependencies,vars,path)
-          else for (const child of receiver.dependencies) visit(body,scope,[child],new Map(),path)
-        }
-        return
-      }
-      if (body.fields) {
-        const slots = new Map(body.vars.map((name,i)=>[name,given[i]?.type]))
-        for (const field of body.fields)
-          visit(operations.get('generate'),scope,[bind(field,given,slots)],new Map(),path)
-        return
-      }
-      const installed = new Map()
-      const lexical = body.library && prelude ? prelude : bodies
-      for (const call of body.calls) {
-        const {callee,node,supplies,service} = call
-        // Synthetic capability edges cover even unused provider methods.
-        if (callee.provider) continue
-        // supplied records the state call before any enclosed expression.
-        if (supplies && !installed.has(supplies))
-          installed.set(supplies,construct(supplies,[installed.get(supplies.outer) ?? scope]))
-        const local = installed.get(supplies) ?? scope
-        const actual = new Map()
-        if (instantiate) for (const [name,t] of call.vars || []) actual.set(name,instantiate(t,vars))
-        const proofs = (node?.proofs || []).map(p=>bind(p,given,vars))
-        const op = operations.get(callee)
-        const target = service ? call : op && (node?.kind==='binary' || !lexical.has(callee))
-          ? op : lexical.get(callee) ?? prelude?.get(callee)
-        visit(target,local,proofs,actual,path)
+    function invoke(operation,scope,[receiver,...args],vars) {
+      if (!receiver) return
+      const {head,dependencies,type} = receiver
+      const sig = head.signatures?.get(operation)
+      if (sig) {
+        const actual = new Map(vars)
+        head.slots.forEach((s,i)=>actual.set(s.name,type.args[i]))
+        const required = dependencies.slice(0,head.requirements.length)
+        visit(bodies.get(sig),scope,[...required,...args],actual)
+      } else if (operation==='generate') {
+        // A derived generator shares one node for each dictionary.
+        if (head.fields) visit(head,scope,dependencies,unknown)
+        else visit(operations.get(operation),scope,dependencies,unknown)
       }
     }
-    if (root) {
-      const given = algebra.exportProofs(root).map(p=>p && bind(p,[],new Map()))
-      visit(bodies.get(root.id),undefined,given,new Map(),undefined,root)
-    } else {
-      // Ordinary entry points may be the only callers of a constrained
-      // constant. No initializer is active until such a call is reached.
-      for (const [id,body] of bodies) if (typeof id==='string' && !roots.has(body))
-        visit(body,undefined,[],new Map())
+    if (body.operation) {
+      for (const child of given) invoke(body.operation,scope,[child],unknown)
+      return
     }
-    let cursor = 0
-    function advance() {
-      if (cursor===work.length) return false
-      const task = work[cursor]
-      work[cursor++] = undefined
-      task()
-      return true
+    if (body.fields) {
+      const slots = new Map(body.vars.map((name,i)=>[name,given[i]?.type]))
+      for (const field of body.fields) invoke('generate',scope,[bind(field,given,slots)],unknown)
+      return
     }
-    return {reads,advance}
+    const installed = new Map()
+    const lexical = body.library && prelude ? prelude : bodies
+    for (const {callee,node:site,supplies,service,vars:solved} of body.calls) {
+      // Synthetic capability edges cover even unused provider methods.
+      if (callee.provider) continue
+      // supplied records the state call before any enclosed expression.
+      if (supplies && !installed.has(supplies))
+        installed.set(supplies,construct(supplies,[installed.get(supplies.outer) ?? scope]))
+      const local = installed.get(supplies) ?? scope
+      const actual = new Map()
+      for (const [name,t] of solved || []) actual.set(name,instantiate(t,vars))
+      const proofs = (site?.proofs || []).map(p=>bind(p,given,vars))
+      if (service) {
+        // Enter the selected method with its own installation, including
+        // all simultaneous bindings.
+        const from = installation(local,service)
+        if (from) visit(methods.get(from.head.local.get(service))?.get(callee),from,proofs,actual)
+      } else if (operations.has(callee) && (site?.kind==='binary' || !lexical.has(callee)))
+        invoke(callee,local,proofs,actual)
+      else visit(lexical.get(callee) ?? prelude?.get(callee),local,proofs,actual)
+    }
   }
 
-  // Interleave all roots so a concrete cycle can be reported even while
-  // another initialization is still unfolding. Scheduling affects only
-  // the cost of searching, never the validity of an edge or a back edge.
-  // A round gives each search time for concrete calls and the extra
-  // projections used by the grammar. Neither quantum limits call depth.
-  const callsPerRound = 64, projectionsPerRound = 512
-  const pending = new Set()
-  function searchFrom(root) {
-    pending.add({root,exact:traversal(root),precision:2})
+  for (const sig of constants) {
+    const given = algebra.exportProofs(sig).map(p=>p && bind(p,[],unknown))
+    read(sig,given,unknown)
   }
-  for (const root of constants) searchFrom(root)
-  if (constants.some(sig=>sig.requirements.length)) searchFrom()
-  while (pending.size) {
-    changed = false
-    for (const search of pending) {
-      const {root,exact} = search
-      for (let i=0;i<callsPerRound;i++) {
-        if (!exact.advance()) { pending.delete(search); break }
-      }
-      if (!pending.has(search)) continue
-      // Each constrained instance has only one incoming path. Its only
-      // exits are a read of an ordinary constant or a repeated active
-      // constant. Certify all such destinations, refining if a possible
-      // destination has no concrete witness yet.
-      const upper = search.upper ??= traversal(root,search.precision++)
-      for (let i=0;i<projectionsPerRound;i++) {
-        if (upper.advance()) continue
-        if ([...upper.reads].every(sig=>exact.reads.has(sig))) pending.delete(search)
-        else search.upper = null
-        break
-      }
+  // Ordinary entry points may be the only callers of a constrained constant.
+  if (constants.some(sig=>sig.requirements.length)) {
+    for (const [id,body] of bodies) if (typeof id==='string' && !roots.has(body))
+      enter(body,undefined,[],unknown)
+  }
+  // Constants precede the instances of constrained ones in diagnostics.
+  const report = ()=>reportCycle(nodes,[...Array.from(ordinary,([sig,node])=>({sig,node})),...instances.values()])
+  let expanded = 0, due = firstReport
+  for (const node of nodes) {
+    repeating = node.repeated
+    step(node)
+    // Only the edges and the name are needed once a call is expanded.
+    node.body = node.scope = node.given = node.vars = node.origin = undefined
+    if (++expanded===due) {
+      report()
+      due *= 2
     }
-    if (changed) reportCycle(graph)
+  }
+  report()
+}
+
+// Each installation remembers the nearest supply of a service, so nested
+// installations do not search the whole stack again.
+function installation(scope,service) {
+  const path = []
+  let found
+  for (let s=scope;s;s=s.dependencies[0]) {
+    if (s.head.local.has(service)) { found = s; break }
+    if (s.nearest?.has(service)) { found = s.nearest.get(service); break }
+    path.push(s)
+  }
+  if (path.length) (path[0].nearest ??= new Map()).set(service,found)
+  return found
+}
+
+// Tarjan's algorithm with an explicit stack. Mark the nodes of each strongly
+// connected component. A constant inside a closed path reads itself.
+function markComponents(nodes) {
+  for (const node of nodes) node.index = node.component = undefined
+  const open = []
+  let count = 0
+  for (const start of nodes) {
+    if (start.index!==undefined) continue
+    const work = [start]
+    while (work.length) {
+      const node = work.at(-1)
+      if (node.index===undefined) {
+        node.index = node.low = count++
+        node.cursor = 0
+        open.push(node)
+      }
+      if (node.cursor<node.to.length) {
+        const to = node.to[node.cursor++]
+        if (to.index===undefined) work.push(to)
+        else if (!to.component) node.low = Math.min(node.low,to.index)
+        continue
+      }
+      work.pop()
+      if (work.length) work.at(-1).low = Math.min(work.at(-1).low,node.low)
+      if (node.low!==node.index) continue
+      let member
+      do {
+        member = open.pop()
+        member.component = node
+      } while (member!==node)
+    }
   }
 }
 
-// Kosaraju's two passes on constants only. Preserve declaration order for
-// diagnostics and reconstruct one closed path inside the first cyclic SCC.
-function reportCycle(graph) {
-  const reverse = new Map([...graph.keys()].map(sig=>[sig,[]]))
-  const seen = new Set(), order = [], components = new Map()
-  function* finish(sig) {
-    seen.add(sig)
-    for (const to of graph.get(sig).keys()) {
-      reverse.get(to).push(sig)
-      if (!seen.has(to)) yield [to]
-    }
-    order.push(sig)
-  }
-  for (const sig of graph.keys()) if (!seen.has(sig)) evaluateGoals(finish,sig)
-  for (const sig of order.reverse()) {
-    if (components.has(sig)) continue
-    const members = [sig]
-    components.set(sig,members)
-    for (const member of members) for (const from of reverse.get(member)) {
-      if (components.has(from)) continue
-      components.set(from,members)
-      members.push(from)
-    }
-  }
-  for (const [root,edges] of graph) {
-    const members = components.get(root)
-    if (members.length===1 && !edges.has(root)) continue
+function reportCycle(nodes,constants) {
+  markComponents(nodes)
+  const cells = new Set(constants.map(c=>c.node))
+  for (const {sig,node:root} of constants) {
+    // Reconstruct a shortest closed path inside the component.
     const queue = [root], previous = new Map()
     for (const from of queue) {
-      for (const to of graph.get(from).keys()) {
-        if (components.get(to)!==members || previous.has(to)) continue
+      for (const to of from.to) {
+        if (to.component!==root.component || previous.has(to)) continue
         previous.set(to,from)
         queue.push(to)
       }
       if (previous.has(root)) break
     }
-    const names = [root.id]
-    let method = false, to = root
-    do {
-      const from = previous.get(to)
-      for (let p=graph.get(from).get(to);p;p=p.path) {
-        const {owner} = p
-        if (typeof owner==='string') { names.push(owner); continue }
-        method = true
-        if (owner.kind==='provider') names.push(owner.id+'.state')
-        else names.push(owner.provider ? owner.provider.id+'.'+owner.id : owner.id)
-      }
-      to = from
-    } while (to!==root)
-    // Keep the ordinary helper's historical position after "through".
-    if (!method && names.length>2 && edges.has(root)) {
-      names.shift()
-      names.push(names[0])
+    if (!previous.has(root)) continue
+    const names = []
+    let plain = true
+    for (let node=previous.get(root);node!==root;node=previous.get(node)) {
+      const {owner} = node
+      if (!owner) continue
+      if (typeof owner==='string') names.push(owner)
+      else if (owner.kind==='provider') names.push(owner.id+'.state')
+      else names.push(owner.provider ? owner.provider.id+'.'+owner.id : owner.id)
+      if (typeof owner!=='string' || cells.has(node)) plain = false
     }
-    error(root.sig ?? root,'constant initialization cycle through '+names.reverse().join(' -> '))
+    names.reverse()
+    // Keep the ordinary helper's historical position after "through".
+    const path = plain && names.length ? [names.at(-1),sig.id,...names] : [sig.id,...names,sig.id]
+    error(sig,'constant initialization cycle through '+path.join(' -> '))
   }
 }

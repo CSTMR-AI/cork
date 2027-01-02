@@ -748,19 +748,33 @@ A later supply cannot redirect calls made through an earlier installation.
 Counting all methods would reject unrelated implementations and unused
 operations. Check the entire import graph, including generic helpers.
 
-After evidence resolution, build a separate graph of constant reads.
-Keep a path for each edge with the type substitutions, ordered dictionaries
-and captured supplies used to select its calls. Include inherited methods
+After evidence resolution, build one graph of instantiated calls. A node is
+a body with the type arguments, ordered dictionaries and captured supplies
+that select its calls. An ordinary constant is one node for all its readers. Include inherited methods
 and the generators selected for derived fields. A constant with constraints
 receives evidence at each read, so two callers can select different methods.
 
-Reject a self-edge or a strongly connected component with multiple constants.
-Report a closed path from the witnessed edges. For growing recursion, a
-finite grammar can establish that every possible read already has a witness.
-Keep jointly constructed dictionaries and supplies together in its rules.
-If the grammar admits an additional read, continue concrete traversal and
-refine the grammar. A matching type shape or dispatch profile alone cannot
-establish a cycle or justify stopping the traversal.
+Reject a constant on a closed path in a strongly connected component of this
+graph, and report that path. Every node is a concrete call, so a matching
+type shape or dispatch profile never establishes a cycle.
+
+Polymorphic recursion can build a new dictionary at each call, and a method
+can test its depth by dispatch. Two arguments are enough to encode a counter
+machine, so no checker can decide every such program. An earlier design
+refined a grammar of the possible calls until it proved the search complete.
+It exhausted memory on acyclic programs for which it found no proof, such as
+two arguments that grow at different rates.
+
+Instead give repeated calls of the same bodies an allowance that grows with
+the size of the program. The first call of each body is always expanded.
+Beyond the allowance, forget a call's arguments and follow only the
+references that do not depend on them. This terminates, still finds every
+cycle through direct references, and never rejects a program without a
+cycle. A cycle that appears only after thousands of growing calls can pass.
+As before this change, reading it exhausts the language frame limit.
+
+Keep capability inference (§62) separate. It approximates growing recursion
+for a different purpose, and its results do not change here.
 
 The [constant initialization decision](../scripts/stability/decisions/constant-initialization.json)
 records the affected fixtures and requires approval before merge. [Break the
