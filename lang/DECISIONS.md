@@ -733,6 +733,21 @@ The [opaque error payload decision](../scripts/stability/decisions/opaque-error-
 covers the rejection of previously accepted declarations. Before upgrading,
 [project opaque values into transparent error data](../docs/migration.md#use-transparent-error-payloads).
 
+## 66. Let a table list its database failures
+
+Adding typed failures to every table would reject functions that omit them, so
+let each table opt in. Put the clause on the table rather than on a
+transaction, so single reads, single writes and migrations are covered too. Name
+the errors in a library module that the owner imports, which reserves no names.
+Keep unlisted failures as defects so that a change of adapter never hides one.
+
+End the transaction on any listed failure, even inside `attempt`. Databases such
+as PostgreSQL reject every later statement in a failed transaction, so a handler
+inside the block could not continue. The first database error decides the
+outcome, so cleanup cannot turn a defect into an error a caller might handle.
+Keep a commit whose answer was lost
+distinct from one that failed, and never retry it automatically.
+
 ## 75. Keep zone rules in the host and report both readings
 
 `Date` stays a civil date with UTC conversions. Named zones depend on data that
@@ -786,6 +801,18 @@ It drops unfamiliar headers when the origin changes, since any of them could
 hold a credential. The test fake replaces only `fetch`, so the same contract
 tests cover both.
 
+## 71. Count a call as in flight before it runs host code (class E)
+
+A call runs synchronously until its first wait. The application used to record
+it only after that stretch, so a callback that stopped the application there
+left its own call running on discarded state. Record the call before it can
+reach any host code (§9.3). Keep the first stretch synchronous and leave the
+cancellation rules of §7.1 alone, so calls that are never stopped are unchanged.
+
+The [early stop decision](../scripts/stability/decisions/early-stop.json)
+covers the changed result. Before upgrading,
+[stop an application without awaiting it in a callback](../docs/migration.md#stop-an-application-from-its-own-callback).
+
 ## 77. Give verified identities one maker
 
 `SignIn.Identity` is opaque, and its provider lives in the same module, so the
@@ -796,3 +823,7 @@ outcome name and the subject, never the token or its other claims.
 No fake provider is exported. A Cork fake would let any module issue
 identities, and no construct limits a provider to tests. Tests supply a fake
 host callback from JavaScript.
+
+The adapter over `jose` requires an allowlist of public-key algorithms. Shared
+secrets are refused, so a public key can never serve as one. It reports the
+issuer, audience and expiry only after the signature has verified.

@@ -880,6 +880,32 @@ apply pending versions in one transaction and return Unit. A stored version
 ahead of the declarations is a defect. Checking and building never run
 migrations.
 
+**Database failures.** By default a failure in the database is a defect. An
+owner can name failures to handle with a clause after the value type, as in
+`owns table refunds : Int fails WriteConflict, CommitUnknown`. The names must
+come from the bundled module `DatabaseErrors`, which the owner imports.
+
+| Error | Meaning |
+|---|---|
+| `WriteConflict` | A competing transaction won. Nothing was written. |
+| `UniqueViolation(Text)` | A write broke the named unique constraint. Nothing was written. |
+| `DatabaseUnavailable` | There was no connection, or it was lost before commit. Nothing was written. |
+| `CommitUnknown` | The connection was lost during commit. The changes may or may not be stored. |
+
+Each read, write and `migrate` outside a transaction can fail with the errors
+its table lists. So can a read through a view. A transaction can fail with the
+errors of every table in its declaration. Operations inside the block add no
+failures of their own, because a listed failure always ends the whole
+transaction. It passes any `attempt` or `retry` inside the block and leaves
+from the transaction after rollback. A failure that is not listed stays a
+defect. A read, write or migration step uses the list of its own table. Opening
+or committing a transaction uses the lists of all its tables.
+
+When a declared table lists failures, the first database error ends the
+transaction. Later operations in cleanup repeat it without reaching the
+database. A database failure during cleanup never replaces an earlier defect or
+cancellation.
+
 Transaction and migration bodies may access only their declared tables.
 They may call ordinary helpers without service needs or block parameters.
 They cannot directly use other services, provider state, outer blocks,
@@ -1187,7 +1213,7 @@ await app.stop();
 2. **Starting.** `start` checks the supply as a `with` does (§6.2) and is stricter in one way. A `with` accepts a binding that its body does not use. `start` rejects an entry that the application does not need, because at run time it looks the same as a misspelt one. The Promise rejects with a TypeError naming every service that is missing, not needed or part of a cycle. Otherwise `start` loads the foreign modules, evaluates each provider's initial state once and resolves to the application object.
 3. **Calls.** The object has a `stop` and one wrapper per exported function that needs a service. Functions that need none are exported directly from the module. Each call runs as a child task of the scope and returns a Promise of a tagged Result. A declared failure becomes `Err` holding the error's tagged object. Cancellation and defects reject the Promise with the host error kinds `CrkCancelled` and `CrkDefect`.
 4. **Sharing.** Calls in flight are siblings under one scope, so §6.2 and §7 apply unchanged. They share provider state, do not interleave between waits, and each owns its own children. A defect ends only the call it arose in.
-5. **Stopping.** `stop()` requests cancellation of the calls in flight, joins them, runs cleanup, discards the cells and resolves. A call made afterwards rejects with `CrkStopped`.
+5. **Stopping.** `stop()` requests cancellation of the calls in flight, joins them, runs cleanup, discards the cells and resolves. A call is in flight from before it first runs host code until it settles, so a callback can stop its own call. A call made afterwards rejects with `CrkStopped`.
 6. **Options.** `options.maxFrames` sets the frame budget of §9.1.
 
 The generated TypeScript declarations describe these calling conventions, including the shape of the supply, so a TypeScript host sees a missing service at compile time. A bigint cannot pass through `JSON.stringify`. For each exported type with Json, the generated module exports an encoder and a decoder named after it, such as `encodeTodo` and `decodeTodo`.

@@ -1,0 +1,15 @@
+[
+  {
+    "class": "B",
+    "decision_sections": [
+      77
+    ],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "Add an optional sign-in adapter over jose and a fake for tests. Neither is part of the generated runtime, and jose is not a dependency of the published package.",
+    "evidence": "The same outcome tests run against the adapter with real signed tokens and against the fake.",
+    "migration": "No migration. Install jose 6.3.1 and pass signIn(...) as the sign_in host group.",
+    "rollback": "Supply your own verify_token callback.",
+    "regression": "lang/adapters/sign-in.test.mjs"
+  }
+]
