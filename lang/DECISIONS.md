@@ -743,7 +743,9 @@ Keep unlisted failures as defects so that a change of adapter never hides one.
 
 End the transaction on any listed failure, even inside `attempt`. Databases such
 as PostgreSQL reject every later statement in a failed transaction, so a handler
-inside the block could not continue. Keep a commit whose answer was lost
+inside the block could not continue. The first database error decides the
+outcome, so cleanup cannot turn a defect into an error a caller might handle.
+Keep a commit whose answer was lost
 distinct from one that failed, and never retry it automatically.
 
 ## 67. Give asynchronous databases a separate contract
