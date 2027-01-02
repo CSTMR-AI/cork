@@ -42,6 +42,10 @@ This checkout includes the [Money library](services.md#convert-currencies-explic
 
 [Read a module card](modules.md#read-a-module-card) for a public module or a whole project with `cork card`. Inspect checked interfaces, data, dependencies and capabilities separately from declared checks and commentary. The Billing conformance case pins the entire card.
 
+### M6 · Constant initialization cycles — Available today
+
+This checkout checks [constant initialization](syntax.md#constants-and-equations) through interface implementations and providers. The [migration guide](upgrading.md#constant-initialization-cycles) explains how to break a cycle on the previous pin.
+
 ### M7a · Asynchronous PostgreSQL — In progress
 
 [Keep Cork-managed tables in PostgreSQL](tables.md#use-postgresql) through the `pg` package and [handle conflicts and lost connections](tables.md#handle-database-failures) as typed failures. A second driver and ownership of tables that another tool migrates are planned next.

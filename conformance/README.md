@@ -74,6 +74,15 @@ The active `m5-module-cards` case pins the full `cards` array and project
 and Money by name only. A leaked constructor or a missing section fails
 the comparison.
 
+## M6 constant initialization
+
+Eight active cases pin the cycle paths from both `check --json` and
+`build --json` for an interface implementation, a supplied provider,
+repeated installations of a provider with different dependencies and two
+constants linked by an imported generic helper. As for a direct cycle,
+a single-file check returns `SOURCE_ERROR` (exit 1) and a single-file build
+returns `COMMAND_ERROR` (exit 2) with the source location in the message.
+
 ## M7a asynchronous tables
 
 The active `m7a-async-transactions` case runs the [shared database suite](../lang/adapters/conformance.mjs)
