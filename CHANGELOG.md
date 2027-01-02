@@ -16,6 +16,7 @@ Preview 2 and `0.1.0-preview.3` accepted all four cases. Read [Upgrade Cork](doc
 - A [React sample](https://github.com/CSTMR-AI/cork/blob/develop/examples/react/README.md) calls Cork from a component, shows loading, success and a typed failure, and cancels pending work on unmount ([#64](https://github.com/CSTMR-AI/cork/issues/64)).
 - The [`HttpClient` and `HttpFetch`](lang/stdlib/README.md) library modules describe HTTP calls with typed failures and pass them to a host callback ([#60](https://github.com/CSTMR-AI/cork/issues/60)).
 - Playground lesson titles and new Edit links omit guide section numbers. Existing numbered bookmarks still open the same examples.
+- The [`TimeZone` and `TimeZoneHost`](lang/stdlib/README.md) library modules convert instants to named zones, report skipped and repeated local times and format for a locale through a host callback ([#65](https://github.com/CSTMR-AI/cork/issues/65)).
 - Syntax errors caused by `let`, `const`, `return`, braces around code or `=>` now name the Cork form to write instead.
 - The home page wraps long headlines and shows one availability badge for the developer preview. Planned milestones keep their own badges.
 - The [`SignIn`](lang/stdlib/README.md) library module turns a host-verified sign-in token into an opaque identity, with a typed failure for each rejection ([#63](https://github.com/CSTMR-AI/cork/issues/63)).

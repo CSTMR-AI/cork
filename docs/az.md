@@ -495,3 +495,6 @@ Generated from the library reference, command help, parser, lexer and diagnostic
 - [`Maybe.zip`](../lang/examples/reference/MaybeExamples.crk#L25) · Pair two optional values if both are present.
 - [`Prelude.zip`](../lang/examples/reference/PreludeExamples.crk#L201) · Pair corresponding elements up to the length of the shorter list.
 - [`List.zip_with`](../lang/examples/reference/ListExamples.crk#L25) · Combine two lists pairwise up to the end of the shorter one.
+- [`TimeZone.Zones.format`](../lang/examples/reference/TimeZoneExamples.crk#L49) · Format a date for a locale the host supplies.
+- [`TimeZone.Zones.resolve`](../lang/examples/reference/TimeZoneExamples.crk#L29) · A skipped local time returns both readings for the program to choose from.
+- [`TimeZone.Zones.to_zone`](../lang/examples/reference/TimeZoneExamples.crk#L14) · Read an instant in a named zone. This provider stands in for the host in a test.
