@@ -2,13 +2,17 @@ import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { validateHeaderName, validateHeaderValue } from 'node:http'
 import { execFileSync } from 'node:child_process'
+import { once } from 'node:events'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { Hono } from 'hono'
 import { check } from '../checker/check.mjs'
 import { build } from '../compiler/build.mjs'
 import { requestHandler } from './http-handler.mjs'
+import { nodeListener } from './http-node.mjs'
 
 const source = `module Shop export (handle, loose, echo, SoldOut, Unknown)
 import HttpClient (Method(..))
@@ -25,7 +29,7 @@ end
 order : Incoming -> Int needs Js, Clock fails InvalidBody, SoldOut, Unknown, Timeout, JsError, BadData
 order(incoming) = do
   id = decode_body(incoming, body -> Json.decode_at(body, [Json.Key("id")], Json.as_int))
-  found = Clock.timeout(milliseconds(200)) do
+  found = Clock.timeout(milliseconds(if id == 3 then 200 else 60000)) do
     reserve(id)
   end
   if id == 404 then fail Unknown(id) else if not found then fail SoldOut else id + 1
@@ -67,6 +71,32 @@ before(async () => {
 })
 after(() => rmSync(dir,{recursive:true,force:true}))
 
+// Each transport turns a handler into a function with the same signature. The
+// direct call is the fake. The others send the request to a server on loopback.
+async function remote(t,handler) {
+  const server = createServer(nodeListener(handler,assert.fail)).listen(0,'127.0.0.1')
+  await once(server,'listening')
+  t.after(() => { server.closeAllConnections(); server.close() })
+  return async request => {
+    const {pathname,search} = new URL(request.url), {method,headers,signal} = request
+    const body = request.body ? await request.arrayBuffer() : undefined
+    return fetch('http://127.0.0.1:'+server.address().port+pathname+search,{method,headers,body,signal})
+  }
+}
+const transports = {
+  direct:async (_,handler) => handler,
+  node:remote,
+  hono(t,handler) {
+    const app = new Hono()
+    app.all('*',context => handler(context.req.raw))
+    return remote(t,app.fetch)
+  }
+}
+function contract(name,body) {
+  for (const [transport,connect] of Object.entries(transports))
+    test(name+' · '+transport,{timeout:20000},t => body(t,handler => connect(t,handler)))
+}
+
 async function open(t,reserve = () => true,method = 'handle') {
   const {real_js,real_clock,withSignal} = runtime, reports = []
   const app = await program.start({Js:real_js,Clock:real_clock},{host:{stock:{reserve}}})
@@ -84,9 +114,9 @@ const pure = (handle,options) => requestHandler({
 const post = (body,init) => new Request('http://shop.test/orders',{method:'POST',body,...init})
 const answer = async response => [response.status,await response.text()]
 
-test('decodes the method, path, query, headers and body',async () => {
+contract('decodes the method, path, query, headers and body',async (t,connect) => {
   let incoming
-  const handler = pure(value => { incoming = value; return program.echo(value) },{maxBytes:64})
+  const handler = await connect(pure(value => { incoming = value; return program.echo(value) },{maxBytes:64}))
   const response = await handler(new Request('http://shop.test/orders/a%2Fb/%E9%9B%AA/?tag=x+y&tag=%2B&flag&k=a=b',
     {method:'PATCH',headers:{'X-Tag':'One'},body:'\ufeff{"id":9007199254740993}'}))
   assert.deepEqual(await answer(response),[200,'{"id":9007199254740993}'])
@@ -95,12 +125,12 @@ test('decodes the method, path, query, headers and body',async () => {
     query:[['tag','x y'],['tag','+'],['flag',''],['k','a=b']],body:'{"id":9007199254740993}'})
   assert.deepEqual(headers.find(([name]) => name === 'x-tag'),['x-tag','One'])
   await handler(new Request('http://shop.test'))
-  assert.deepEqual(incoming,{method:{tag:'Get',args:[]},path:[],query:[],headers:[],body:''})
+  assert.deepEqual({...incoming,headers:[]},{method:{tag:'Get',args:[]},path:[],query:[],headers:[],body:''})
 })
 
-test('passes unusual path segments through unchanged',async () => {
+contract('passes unusual path segments through unchanged',async (t,connect) => {
   let path
-  const handler = pure(incoming => { path = incoming.path; return program.echo(incoming) })
+  const handler = await connect(pure(incoming => { path = incoming.path; return program.echo(incoming) }))
   await handler(new Request('http://shop.test/files/..%2Fx/%00/a%5Cb//c'))
   assert.deepEqual(path,['files','../x','\0','a\\b','','c'])
   // The URL parser resolves a whole dot segment, encoded or not, before this.
@@ -108,8 +138,8 @@ test('passes unusual path segments through unchanged',async () => {
   assert.deepEqual(path,['b','c'])
 })
 
-test('rejects unreadable requests before calling Cork',async () => {
-  const handler = pure(() => assert.fail('called Cork'))
+contract('rejects unreadable requests before calling Cork',async (t,connect) => {
+  const handler = await connect(pure(() => assert.fail('called Cork')))
   const text = type => ({headers:{'content-type':type}})
   for (const [request,status,phrase] of [
     [new Request('http://shop.test/%ff'),400,'Bad Request'],
@@ -117,16 +147,11 @@ test('rejects unreadable requests before calling Cork',async () => {
     [new Request('http://shop.test/?a=%ff'),400,'Bad Request'],
     [post(new Uint8Array([0xff])),400,'Bad Request'],
     [post('x'.repeat(17)),413,'Payload Too Large'],
-    [post('x',{headers:{'content-length':'17'}}),413,'Payload Too Large'],
     [post('x',{headers:{'content-encoding':'gzip'}}),415,'Unsupported Media Type'],
     [post('x',text('text/plain; charset="latin1"')),415,'Unsupported Media Type'],
     [new Request('http://shop.test/',{method:'PROPFIND'}),501,'Not Implemented']
   ]) assert.deepEqual(await answer(await handler(request)),[status,phrase])
-  let pulled = 0
-  const endless = new ReadableStream({pull(c) { pulled++; c.enqueue(new Uint8Array(8)) }})
-  assert.equal((await handler(post(endless,{duplex:'half'}))).status,413)
-  assert.ok(pulled < 10,'read past the limit')
-  const accepted = pure(program.echo)
+  const accepted = await connect(pure(program.echo))
   for (const init of [{},text('application/json; charset=UTF-8'),{headers:{'content-encoding':'identity'}}])
     assert.equal((await accepted(post('x'.repeat(16),init))).status,200)
 })
@@ -169,25 +194,38 @@ test('judges every request header it interprets by the rules of HTTP',async () =
   }
 })
 
-test('maps invalid JSON to the chosen status',async t => {
+test('stops at a declared or actual body limit',async () => {
+  const handler = pure(() => assert.fail('called Cork'))
+  let pulled = 0
+  const endless = () => new ReadableStream({pull(c) { pulled++; c.enqueue(new Uint8Array(8)) }})
+  assert.equal((await handler(post(endless(),{duplex:'half'}))).status,413)
+  assert.ok(pulled < 10,'read past the limit')
+  pulled = 0
+  assert.equal((await handler(post(endless(),{duplex:'half',headers:{'content-length':'17'}}))).status,413)
+  assert.ok(pulled < 2,'read a body declared too large')
+})
+
+contract('maps invalid JSON to the chosen status',async (t,connect) => {
   const {handler,reports} = await open(t)
-  assert.deepEqual(await answer(await handler(post('{secret'))),[400,'1 expected a key'])
-  for (const body of ['{}','{"id":"secret"}','[1]']) assert.deepEqual(await answer(await handler(post(body))),[422,''])
+  const send = await connect(handler)
+  assert.deepEqual(await answer(await send(post('{secret'))),[400,'1 expected a key'])
+  for (const body of ['{}','{"id":"secret"}','[1]']) assert.deepEqual(await answer(await send(post(body))),[422,''])
   assert.deepEqual(reports,[])
 })
 
-test('returns the status chosen for each failure',async t => {
+contract('returns the status chosen for each failure',async (t,connect) => {
   const {handler,reports} = await open(t,(id,signal) => {
     if (id === 1n) return false
     if (id === 2n) throw new Error('secret')
     if (id === 3n) return new Promise((_,reject) => signal.addEventListener('abort',() => reject(signal.reason)))
     return id === 4n ? 'not a Bool' : true
   })
-  const created = await handler(post('{"id":9007199254740993}'))
+  const send = await connect(handler)
+  const created = await send(post('{"id":9007199254740993}'))
   assert.deepEqual(created.headers.getSetCookie(),['a=1','b=2'])
   assert.deepEqual(await answer(created),[201,'9007199254740994'])
   for (const [id,expected] of [[1,[409,'Sold out']],[404,[404,'']],[2,[502,'']],[3,[504,'']],[4,[502,'']]])
-    assert.deepEqual(await answer(await handler(post('{"id":'+id+'}'))),expected)
+    assert.deepEqual(await answer(await send(post('{"id":'+id+'}'))),expected)
   assert.deepEqual(reports,[])
 })
 
@@ -215,23 +253,23 @@ requestHandler({ handle: incoming => app.handle(incoming) })
   execFileSync(process.env.CRK_TSC,['--strict','--noEmit','--target','ES2024','--module','NodeNext','types.mts'],{cwd:dir,stdio:'inherit'})
 })
 
-test('a defect is reported and never described to the client',async t => {
+contract('a defect is reported and never described to the client',async (t,connect) => {
   const {handler,reports} = await open(t)
   const {real_js,real_clock} = runtime
   // No host callback is bound, which is a configuration defect.
   const broken = await program.start({Js:real_js,Clock:real_clock})
   t.after(() => broken.stop())
-  const response = await requestHandler({
+  const send = await connect(requestHandler({
     handle:incoming => broken.handle(incoming),report:problem => { reports.push(problem) }
-  })(post('{"id":7}'))
-  assert.deepEqual([...response.headers],[['content-type','text/plain;charset=UTF-8']])
+  }))
+  const response = await send(post('{"id":7}'))
   assert.deepEqual(await answer(response),generic)
   assert.equal(reports[0].kind,'defect')
   assert.ok(reports[0].error instanceof runtime.CrkDefect && /host callback/.test(reports[0].error.message))
-  assert.equal((await handler(post('{"id":7}'))).status,201)
+  assert.equal((await (await connect(handler))(post('{"id":7}'))).status,201)
 })
 
-test('an invalid reply sends none of its headers',async () => {
+contract('an invalid reply sends none of its headers',async (t,connect) => {
   const cookie = ['set-cookie','session=secret']
   for (const reply of [
     {status:101n,headers:[cookie],body:''},
@@ -240,18 +278,21 @@ test('an invalid reply sends none of its headers',async () => {
     {status:200n,headers:[cookie,['Content-Length','1']],body:''}
   ]) {
     const reports = []
-    const response = await pure(() => reply,{report:problem => { reports.push(problem.kind) }})(post('x'))
-    assert.deepEqual([...response.headers.keys()],['content-type'])
+    const handler = await connect(pure(() => reply,{report:problem => { reports.push(problem.kind) }}))
+    const response = await handler(post('x'))
+    assert.deepEqual(response.headers.getSetCookie(),[])
+    assert.equal(response.headers.get('x'),null)
     assert.deepEqual(await answer(response),generic)
     assert.deepEqual(reports,['defect'])
   }
   for (const status of [204n,205n,304n]) {
-    const response = await pure(() => ({status,headers:[cookie],body:'dropped'}))(post('x'))
-    assert.equal(response.body,null)
+    const handler = await connect(pure(() => ({status,headers:[cookie],body:'dropped'})))
+    const response = await handler(post('x'))
+    assert.equal(await response.text(),'')
     assert.equal(response.headers.get('set-cookie'),cookie[1])
   }
-  const head = await pure(program.echo)(new Request('http://shop.test',{method:'HEAD'}))
-  assert.deepEqual([head.body,head.headers.get('content-type')],[null,'text/plain;charset=UTF-8'])
+  const head = await (await connect(pure(program.echo)))(new Request('http://shop.test',{method:'HEAD'}))
+  assert.deepEqual([await head.text(),head.headers.get('content-type')],['','text/plain;charset=UTF-8'])
 })
 
 // Response and Headers accept more than HTTP does, so the adapter must not
@@ -318,27 +359,30 @@ test('a failing report does not change the response',async t => {
   assert.deepEqual(unhandled,[])
 })
 
-test('an aborted request cancels its call',{timeout:10000},async t => {
+contract('a client that leaves cancels its own call',async (t,connect) => {
   const started = Promise.withResolvers(), aborted = Promise.withResolvers()
   const {handler,reports} = await open(t,(id,signal) => id !== 1n || new Promise(resolve => {
     signal.addEventListener('abort',() => { aborted.resolve(); resolve(true) })
     started.resolve()
   }))
-  const client = new AbortController()
-  const gone = handler(post('{"id":1}',{signal:client.signal}))
+  const send = await connect(handler), client = new AbortController()
+  // A direct call gets the answer that no real client would receive.
+  const gone = send(post('{"id":1}',{signal:client.signal})).then(r => r.status,error => error.name)
   await started.promise
-  const other = handler(post('{"id":5}'))
+  const other = send(post('{"id":5}'))
   client.abort()
   await aborted.promise
-  assert.equal((await gone).status,499)
+  assert.ok([499,'AbortError'].includes(await gone))
   assert.equal((await other).status,201)
-  // Leaving during the upload, or before the request arrives, never reaches Cork.
+  assert.deepEqual(reports,[])
+})
+
+test('a client that leaves before the call starts never reaches Cork',{timeout:10000},async () => {
   const unused = pure(() => assert.fail('called Cork')), leaving = new AbortController()
   const upload = unused(post(new ReadableStream(),{duplex:'half',signal:leaving.signal}))
   leaving.abort()
   assert.equal((await upload).status,499)
   assert.equal((await unused(post('x',{signal:AbortSignal.abort()}))).status,499)
-  assert.deepEqual(reports,[])
 })
 
 test('a stopping application answers 503',{timeout:10000},async t => {
