@@ -1,0 +1,163 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { execFileSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+import { check } from '../checker/check.mjs'
+import { verify } from '../verify/runner.mjs'
+import { build } from './build.mjs'
+
+const billing = `module Billing export (refund, note)
+import Logging (Log, Level(..), Field(..))
+
+module Audit export (record)
+  import Logging (Log, Level(..), Field(..))
+  record : Int -> Unit needs Log
+  record(id) = Log.write(Debug, "recorded", [IntField("order", id)])
+end
+
+refund : (Int, Text) -> Unit needs Log
+refund(id, card) = do
+  Log.write(Info, "refunded", [IntField("order", id), Sensitive("card", card), BoolField("partial", false), DecimalField("rate", 1.5d)])
+  Audit.record(id)
+end
+note : Text -> Unit needs Log
+note(text) = do
+  Log.write(Warning, text, [TextField("__proto__", "x"), TextField("msg", text)])
+  Log.write(Error, text, [])
+end
+`
+
+function write(t,source,name = 'Billing') {
+  const dir = mkdtempSync(join(tmpdir(),'cork-log-'))
+  t.after(() => rmSync(dir,{recursive:true,force:true}))
+  const filename = join(dir,name+'.crk')
+  writeFileSync(filename,source)
+  return {dir,filename}
+}
+
+async function load(t,source = billing) {
+  const {dir,filename} = write(t,source)
+  const out = join(dir,'out')
+  build(filename,{out})
+  const from = name => import(pathToFileURL(join(out,name)))
+  return {out,module:await from('Billing.js'),runtime:await from('crk_runtime.js')}
+}
+
+test('a host sink receives levels, the emitting module and typed fields, without sensitive values',async t => {
+  const {module,runtime} = await load(t)
+  const entries = []
+  const app = await module.start({Log:runtime.log_sink(entry => entries.push(entry))})
+  t.after(() => app.stop())
+  await app.refund(9007199254740993n,'4111 1111 1111 1111')
+  await app.note('hello')
+  assert.deepEqual(entries,[
+    {level:'info',module:'Billing',message:'refunded',fields:[{name:'order',value:9007199254740993n},
+      {name:'card',value:'[redacted]'},{name:'partial',value:false},{name:'rate',value:'1.5'}]},
+    {level:'debug',module:'Billing.Audit',message:'recorded',fields:[{name:'order',value:9007199254740993n}]},
+    {level:'warning',module:'Billing',message:'hello',fields:[{name:'__proto__',value:'x'},{name:'msg',value:'hello'}]},
+    {level:'error',module:'Billing',message:'hello',fields:[]}
+  ])
+  assert.ok(!JSON.stringify(entries,(_,v) => typeof v === 'bigint' ? String(v) : v).includes('4111'))
+})
+
+test('real_log writes one JSON line for each entry to standard error',async t => {
+  const {out} = await load(t)
+  const script = `import { start } from './Billing.js'
+import { real_log } from './crk_runtime.js'
+const app = await start({Log:real_log})
+await app.refund(7n,'secret-card')
+await app.stop()`
+  writeFileSync(join(out,'host.mjs'),script)
+  const result = (await import('node:child_process')).spawnSync(process.execPath,[join(out,'host.mjs')],{encoding:'utf8'})
+  assert.equal(result.stdout,'')
+  const lines = result.stderr.trim().split('\n').map(line => JSON.parse(line))
+  assert.deepEqual(lines.map(l => [l.level,l.module,l.fields[0].value]),[['info','Billing','7'],['debug','Billing.Audit','7']])
+  assert.ok(!result.stderr.includes('secret-card'))
+})
+
+const checked = `module Billing export (refund)
+import Logging (Log, Level(..), Field(..))
+refund : Int -> Unit needs Log
+refund(id) = Log.write(Info, "refunded", [IntField("order", id), Sensitive("card", "4111")])
+test "entries are recorded" do
+  refund(7)
+  expect snapshot(Log) == []
+end
+`
+
+test('a Cork test reads the recorded entries',async t => {
+  const report = await verify(write(t,checked).filename)
+  const failed = report.checks.find(c => c.origin === 'example')
+  assert.equal(failed.comparison.left,String.raw`["info Billing \"refunded\" order=7 card=[redacted]"]`)
+})
+
+test('logging needs Log, and an opaque value is not a field',t => {
+  const missing = checked.replace(' needs Log','')
+  assert.throws(() => check(missing,write(t,missing)),/omits needs/)
+  const opaque = `module Billing export (f, Card)
+import Logging (Log, Level(..), Field(..))
+opaque type Card do
+  Card(Text)
+end
+f : Card -> Unit needs Log
+f(card) = Log.write(Info, "x", [TextField("card", card)])
+`
+  assert.throws(() => check(opaque,write(t,opaque)),/type mismatch|expected Text|Card/)
+})
+
+test("a program's own Logging module and Log service keep their meaning",async t => {
+  const own = `module Billing export (f)
+service Log do
+  write : Text -> Unit
+end
+provider quiet : Log do
+  write(_) = ()
+end
+f : () -> Unit
+f() = with Log = quiet do Log.write("x") end
+`
+  const {module} = await load(t,own)
+  assert.equal(module.f(),null)
+})
+
+test('redaction happens at the host: a Cork provider receives the value, sinks and snapshot(Log) do not',async t => {
+  const source = `module Billing export (shipped)
+import Logging (Log, Level(..), Field(..))
+emit : () -> Unit needs Log
+emit() = Log.write(Info, "charged", [Sensitive("card", "4111")])
+
+provider seen : Log do
+  state : List(Field) = []
+  write(_, _, fields) = state.put(fields)
+end
+
+shipped : () -> Unit needs Log
+shipped() = emit()
+
+test "a provider in the program receives the value" do
+  received = with Log = seen do
+    emit()
+    snapshot(Log)
+  end
+  expect received == [Sensitive("card", "4111")]
+end
+test "the recorded entries are redacted" do
+  emit()
+  expect snapshot(Log) == ["info Billing \\"charged\\" card=[redacted]"]
+end
+`
+  const {filename} = write(t,source)
+  const report = await verify(filename,{fresh:true})
+  assert.deepEqual(report.checks.filter(c => c.origin === 'example').map(c => c.status),['Passed','Passed'])
+})
+
+// The playground opens a library example as module Main.
+test('the Logging reference example passes under any module name',async t => {
+  const example = readFileSync(new URL('../examples/reference/LoggingExamples.crk',import.meta.url),'utf8')
+  const report = await verify(write(t,example.replace('module LoggingExamples','module Main'),'Main').filename,{fresh:true})
+  assert.deepEqual(report.checks.filter(c => c.origin === 'example').map(c => c.status),['Passed'])
+})

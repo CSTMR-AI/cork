@@ -17,6 +17,14 @@ export function seeded_random(seed) {
   return token
 }
 export const real_js = provider('Js',[])
+// The sink runs synchronously. An error from it is a defect of that call.
+export function log_sink(write) {
+  if (typeof write !== 'function') throw new TypeError('expected a sink function')
+  const token = provider('Logging.Log',[])
+  providersByToken.get(token).log = write
+  return token
+}
+export const real_log = log_sink(entry => writeLog(entry))
 
 export class CrkStopped extends Error { name = 'CrkStopped' }
 export class CrkCancelled extends Error { name = 'CrkCancelled' }
@@ -83,7 +91,8 @@ export function application(functions,methods,declarations,limit,load,hostKeys =
       return () => cancels.delete(cancel)
     }
     const random = bindings.find(b => b.service === 'Random')?.random?.()
-    const settings = {providers,maxFrames,print:options.print,host:defaults,random,track}
+    const log = bindings.find(b => b.service === 'Logging.Log')?.log
+    const settings = {providers,maxFrames,print:options.print,host:defaults,random,log,track}
     try {
       run(function* (env) {
         for (const b of bindings) if (b.install) yield* b.install(env)

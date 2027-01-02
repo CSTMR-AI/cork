@@ -206,6 +206,20 @@ function parseDecimal(s) {
   if (!parts) return none
   return some(decimal(BigInt(parts[1]+parts[2]+(parts[3] || '').padEnd(6,'0'))))
 }
+// A provider in the program takes the call. Otherwise the entry goes to the
+// host, and this is where sensitive values stop.
+export const logger = (env,id,module) => env.providers.get(id) ?? function* (env,level,message,fields) {
+  // A linked name has a suffix. These constructor names have no underscore.
+  const kind = value => value.tag.split('_')[0]
+  env.log({level:kind(level).toLowerCase(),module,message,fields:array(fields).map(field => {
+    const [name,value] = field.args, type = kind(field)
+    return {name,value:type === 'Sensitive' ? '[redacted]' : type === 'DecimalField' ? show(value).replace(/d$/,'') : value}
+  })})
+  return null
+}
+const logLine = ({level,module,message,fields}) => [level,module,show(message),...fields.map(({name,value}) =>
+  name+'='+(value === '[redacted]' ? value : show(value)))].join(' ')
+const writeLog = entry => console.error(JSON.stringify(entry,(_,v) => typeof v === 'bigint' ? String(v) : v))
 export function primitives() {
   const p = Object.create(null)
   for (const id of ['Failed','Completed','Cancelled','Crashed','None','Timeout']) p[id] = tag(id)

@@ -17,6 +17,15 @@ export type Dependencies<T> = T[keyof T] extends Provider<string, infer N> ? N :
 export declare const real_clock: Provider<"Clock">;
 export declare const real_console: Provider<"Console">;
 export declare const real_random: Provider<"Random">;
+export interface LogEntry {
+  readonly level: "debug" | "info" | "warning" | "error";
+  readonly module: string;
+  readonly message: string;
+  /** A sensitive value arrives as "[redacted]". A decimal arrives as text. */
+  readonly fields: readonly {readonly name: string; readonly value: string | bigint | boolean}[];
+}
+export declare function log_sink(write: (entry: LogEntry) => void): Provider<"Logging.Log">;
+export declare const real_log: Provider<"Logging.Log">;
 /** For tests only. The values can be predicted from the seed. */
 export declare function seeded_random(seed: number): Provider<"Random">;
 export declare const real_js: Provider<"Js">;

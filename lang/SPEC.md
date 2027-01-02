@@ -658,6 +658,8 @@ Clock, Console and Random are services that the host supplies. A program lists t
 
 **Optional standard modules**
 
+The standard `Logging` module declares `service Log`, whose one operation is `write(level, message, fields)`. The host supplies it. An entry carries the name of the module whose source refers to the operation, and each `Sensitive` value is replaced with `[redacted]` before the host receives it. A test needs no supply: it records one line for each entry, which `snapshot(Log)` returns. A provider in the program replaces the host and receives the arguments as written. A program's own `Logging` module or `Log` service is ordinary code.
+
 After the normal import search (§3.2), the compiler searches its [standard library](stdlib/README.md). These are ordinary named Cork modules. The module sources define the public signatures, semantics, examples and laws. They share the same visibility and single-definition rules as application modules. No extra unqualified names are opened by installing them.
 
 The optional `Json` module handles ordinary wire JSON with explicit number spellings and structured lookup errors. The prelude `Json(a)` interface still uses the typed representation in §9. These APIs can be used together.

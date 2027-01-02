@@ -835,3 +835,14 @@ host callback from JavaScript.
 The adapter over `jose` requires an allowlist of public-key algorithms. Shared
 secrets are refused, so a public key can never serve as one. It reports the
 issuer, audience and expiry only after the signature has verified.
+
+## 78. Put structured logging in a standard module
+
+`Log` is `service Log` in `Logging`, not a prelude name. §3.2 never reserved
+it, so an implicit `Log` could change the meaning of existing programs. One
+`write` operation with a level value keeps host and test contracts small.
+`Field` has a constructor for each plain type, so an opaque value cannot be
+logged and redaction needs no type information at run time. The compiler
+records the calling module, because a value that a program passes itself could
+name any module. The runtime replaces `Sensitive` values before the host sink.
+A Cork provider is part of the program and receives them. See §5.
