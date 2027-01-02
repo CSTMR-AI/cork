@@ -161,6 +161,23 @@ used = Pot(make(1))
 `,{},'used -> Eq(Pot) substitution?')
 })
 
+test('the generators and comparisons of a built-in law with no comparison of its own',()=>{
+  also(`opaque type Box do Box(Int) end
+implement Generate(Box) do
+  generate(s, n) = Box(n)
+end
+implement Eq(Box) do
+  equal(x, y) = true
+end
+implement Semigroup(Box) do
+  concat(x, y) = x
+end
+implement Monoid(Box) do
+  empty() = Box(0)
+end
+`,{},'Generate(Box) -> Monoid(Box) dispatch','Eq(Box) -> Monoid(Box) dispatch')
+})
+
 test('a contract law',()=>{
   also(coin+`service Till do
   charge : Coin -> Int

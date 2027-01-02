@@ -902,7 +902,9 @@ it. A second record type can come to fit a literal, a new or renamed
 declaration can shadow or collide with another, and a second table can leave a
 view unable to choose one.
 
-Two things are left out by design. The `Eq` and `Json` laws that `cork verify`
+Three things are left out by design. The `Eq` and `Json` laws that `cork verify`
 generates for data types are not declarations, so nothing lists them. Errors
 that come from adding a declaration, such as a clash of generated export names
-or of host bindings, have no existing dependency to report.
+or of host bindings, have no existing dependency to report. A built-in
+declaration, such as the service `Clock` or `Console`, cannot be edited, so no
+record names one.
