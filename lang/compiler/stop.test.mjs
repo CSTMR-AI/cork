@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url'
 import { setTimeout as wait } from 'node:timers/promises'
 import { build } from './build.mjs'
 
-const source = `module App export (one, two, tidy, say, save, sized)
+const source = `module App export (one, two, tidy, say, save, sized, shout, held)
 foreign "host:api" do
   first : Int -> Int needs Js fails JsError, BadData
   second : Int -> Int needs Js fails JsError, BadData
@@ -43,6 +43,18 @@ save(n) = do
 end
 sized : List(Int) -> Int needs Js fails JsError, BadData
 sized(xs) = first(length(xs))
+shout : List(Int) -> Unit needs Console
+shout(xs) = Console.print(show(length(xs)))
+held : Int -> Int needs Js fails JsError, BadData
+held(n) = ensure x = first(n) do
+  x
+cleanup status do
+  result = attempt do clean(x) end
+  match result do
+    Ok(_) -> ()
+    Err(_) -> ()
+  end
+end
 end
 `
 
@@ -118,9 +130,29 @@ test('stop covers every host entry point and a call still reading its arguments'
     assert.deepEqual(context.log,['CrkCancelled','stopped'],name)
   }
   const context = await open(t)
-  await context.call('sized',new Proxy([],{ownKeys(xs) { context.stopped ??= context.stop(); return Reflect.ownKeys(xs) }}))
+  await context.call('sized',proxy(context))
   await context.stopped
   assert.deepEqual([...context.log].sort(),['CrkCancelled','stopped'])
+})
+
+// A stopping argument proxy, as a host that shuts down while it hands over data.
+const proxy = context => new Proxy([],{ownKeys(xs) { context.stopped ??= context.stop(); return Reflect.ownKeys(xs) }})
+
+test('stop while reading arguments drops a body that has not started',async t => {
+  const printed = [], context = await open(t,{},{print:line => printed.push(line)})
+  await context.call('shout',proxy(context))
+  await context.stopped
+  assert.deepEqual([...context.log].sort(),['CrkCancelled','stopped'])
+  assert.deepEqual(printed,[])
+})
+
+test('stop during a synchronous acquisition cancels once the resource is held',async t => {
+  const callbacks = {}, context = await open(t,callbacks)
+  callbacks.first = stopping(context,false)
+  await context.call('held',1)
+  await context.stopped
+  // No wait follows, yet the body is skipped, cleanup runs and the call is cancelled.
+  assert.deepEqual(context.log,['first','clean','CrkCancelled','stopped'])
 })
 
 test('stop joins every call, including nested and simultaneous ones',async t => {

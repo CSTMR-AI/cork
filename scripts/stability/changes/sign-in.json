@@ -1,0 +1,15 @@
+[
+  {
+    "class": "B",
+    "decision_sections": [
+      77
+    ],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "Add the SignIn library module, which passes a token to a host callback and returns an opaque identity. Programs that do not import it are unaffected. A local module with the same name still takes precedence.",
+    "evidence": "Before this change, import SignIn failed with an unknown module. A program now receives an identity or a typed failure for every answer of the callback, including an exception and invalid data.",
+    "migration": "No migration. Import SignIn and supply the callback.",
+    "rollback": "Supply another Tokens provider, or remove the import and restore the previous compiler pin with its generated files.",
+    "regression": "lang/stdlib/sign-in.test.mjs"
+  }
+]
