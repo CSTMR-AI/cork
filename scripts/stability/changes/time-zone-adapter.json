@@ -1,0 +1,15 @@
+[
+  {
+    "class": "B",
+    "decision_sections": [
+      75
+    ],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "Add an optional date-fns adapter for TimeZoneHost and a fake with fixed zone rules. Add date-fns 4.4.0 and @date-fns/tz 1.5.0 as pinned development dependencies. The package still has no runtime dependencies.",
+    "evidence": "The contract tests cover skipped and repeated Melbourne times and unknown zones and locales on the runtime's zone data and on fixed rules. The package test checks that date-fns is not installed with Cork.",
+    "migration": "No migration. Install the two packages in the application and pass timeZones to the host. Run npm ci --ignore-scripts in a checkout to install the test dependencies.",
+    "rollback": "Supply your own callbacks, or restore the previous compiler pin and contributor lockfile.",
+    "regression": "lang/adapters/time-zone.test.mjs"
+  }
+]

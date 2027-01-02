@@ -740,7 +740,12 @@ changes with the host, so `TimeZone` is a service and `TimeZoneHost` connects
 it to host callbacks. A local time can be skipped or repeated. `resolve`
 returns both instants, because only the program knows which one it means.
 
-Formats never print a zone name. The adapter answers synchronously by design,
+The adapter reads offsets from `Intl`, to the second. `tzOffset` in
+`@date-fns/tz` 1.5.0 drops the sign of offsets between -01:00 and 00:00 and
+accepts any text that contains an offset. `date-fns` and `TZDate` format a
+wall clock already shifted to the zone, so the system zone cannot change it.
+
+The application imports the locales it allows. Formats never print a zone name. The adapter answers synchronously by design,
 so it has nothing to cancel. A callback may also return a promise, which the
 provider awaits.
 

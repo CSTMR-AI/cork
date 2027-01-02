@@ -52,6 +52,9 @@ try {
     }
   }
   const json = JSON.parse(readFileSync(join(installed,'package.json')))
+  // The application installs date-fns. Cork does not bring it.
+  assert(!existsSync(join(cwd,'node_modules/date-fns')))
+  assert(!existsSync(join(cwd,'node_modules/@date-fns/tz')))
   assert.equal(json.name,pkg.name)
   assert.equal(json.version,pkg.version)
   assert.deepEqual(Object.keys(json.dependencies || {}),[])
