@@ -44,18 +44,18 @@ show_time(instant, zone, locale, shape) = Zones.format(instant, zone, locale, sh
   const instant = wall(local)-36000000n
   const pair = [wall(local)-39600000n,wall(local)-36000000n]
   const calls = {
-    convert:[() => app.convert(instant,'Z'),zoned,zoned,'instant out of range',[instant,'Z']],
+    convert:[() => app.convert(instant,'Z'),zoned,zoned,[instant,'Z']],
     find:[() => app.find(local,'Z'),variant('Repeated',...pair.map(Number)),variant('Repeated',...pair),
-      'no such date or time',[local,'Z']],
-    show_time:[() => app.show_time(0n,'Z','xx',variant('TimeOnly')),'12:00','12:00','instant out of range',
+      [local,'Z']],
+    show_time:[() => app.show_time(0n,'Z','xx',variant('TimeOnly')),'12:00','12:00',
       [0n,'Z','xx',variant('TimeOnly')]]
   }
-  for (const [name,[call,value,expected,reason,request]] of Object.entries(calls)) {
+  for (const [name,[call,value,expected,request]] of Object.entries(calls)) {
     for (const [reply,result] of [
       [() => variant('Done',value),{tag:'Ok',args:[expected]}],
       [() => variant('NoZone'),failed('UnknownZone','Z')],
-      // Only the fixed phrase reaches the caller, whatever the host wrote.
-      [() => variant('Invalid','synthetic host detail'),failed('InvalidTime',reason)],
+      // The request is a possible one, so a host cannot refuse it as invalid.
+      [() => variant('Invalid','synthetic host detail'),failed('ZoneFailure','time zone adapter failed')],
       [() => Promise.reject(new Error('secret')),failed('ZoneFailure','time zone adapter failed')],
       // A broken host stays within the declared failures and its message is not repeated.
       [() => { throw new Error('secret') },failed('ZoneFailure','time zone adapter failed')],
@@ -125,6 +125,23 @@ show_time(instant, zone, locale, shape) = Zones.format(instant, zone, locale, sh
   // No answer is possible for a reading that does not exist.
   const never = {...local,month:2n,day:30n}
   await finds(never,variant('Unique',wall(never)),false)
+
+  // Invalid: a host may refuse only a request that may be impossible. The fixed
+  // phrase reaches the caller, whatever the host wrote.
+  const refuses = async (label,call,reason,expected) => {
+    answer = () => variant('Invalid','synthetic host detail')
+    assert.deepEqual(await call(),expected ? failed('InvalidTime',reason) : broken,label)
+  }
+  // An offset can carry an instant within a day of either end out of the supported years.
+  for (const [at,expected] of [[0n,false],[first+day,false],[last-day,false],[first+day-1n,true],
+    [last-day+1n,true],[first-1n,true],[10n**20n,true]]) {
+    await refuses('to_zone '+at,() => app.convert(at,'Z'),'instant out of range',expected)
+    await refuses('format '+at,() => app.show_time(at,'Z','xx',variant('TimeOnly')),
+      'instant out of range',expected)
+  }
+  for (const [time,expected] of [[local,false],[reading(first),false],[reading(last),false],
+    [never,true],[{...local,year:0n},true],[{...local,year:10000n},true],[{...local,hour:24n},true]])
+    await refuses('resolve '+String(Object.values(time)),() => app.find(time,'Z'),'no such date or time',expected)
 
   // format: only a supported instant can be formatted, and never as nothing.
   const formats = (at,value,expected) => check(() => app.show_time(at,'Z','xx',variant('TimeOnly')),value,
