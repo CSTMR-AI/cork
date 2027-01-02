@@ -4,6 +4,8 @@ A shop accepts orders as JSON. For each order it asks a stock service whether th
 
 `HttpServer` describes the request and the reply as plain Cork records. Cork chooses the status. A small adapter connects your function to Node or to a web framework. This feature is on `develop` and is not in any release yet.
 
+To follow along, [install Cork in an application](getting-started.md#install-in-an-application) from an archive made on `develop`, and work in that application. There, `npx --no-install cork` runs the command that this guide calls `cork`.
+
 ## Write the handler
 
 Save this as `Shop.crk`. It calls the stock service through the [HTTP client](http.md).
@@ -58,7 +60,7 @@ order : Incoming -> Text
 order(incoming) = do
   item = decode_body(incoming, body -> Json.decode_at(body, [Json.Key("item")], Json.as_text))
   response = Clock.timeout(seconds(2)) do
-    Http.send(request(Get, "https://stock.example.com/items/" <> encode_component(item)))
+    Http.send(request(Get, "https://stock.example.com/stock?item=" <> encode_component(item)))
   end
   match response.status do
     200 -> item
@@ -72,8 +74,8 @@ reply(status, body) = { status: status, headers: [], body: body }
 
 provider stock : Http needs Clock do
   send(call) = match call.url do
-    "https://stock.example.com/items/tea" -> { status: 200, body: "" }
-    "https://stock.example.com/items/slow" -> do
+    "https://stock.example.com/stock?item=tea" -> { status: 200, body: "" }
+    "https://stock.example.com/stock?item=slow" -> do
       Clock.wait(seconds(5))
       { status: 200, body: "" }
     end
@@ -98,6 +100,8 @@ Run the test and build the program.
 cork verify Shop.crk --cases 20
 cork build Shop.crk
 ~~~
+
+The item goes into the query on purpose. `encode_component` leaves dots alone, and as a path segment an item of `..` would change which path is requested.
 
 `handle` has no `fails` clause. If you add a failure to `order` and forget to give it a status, the check fails. A reply without a `content-type` header is sent as plain UTF-8 text.
 
@@ -155,8 +159,8 @@ import { fakeFetch } from '@cstmr-ai/cork/lang/adapters/http-fake.mjs'
 import { openShop } from './shop.mjs'
 
 const { handler, stop } = await openShop(fakeFetch(request => {
-  if (request.url.endsWith('/tea')) return new Response('')
-  if (request.url.endsWith('/jam')) return new Response('', { status: 404 })
+  if (request.url.endsWith('=tea')) return new Response('')
+  if (request.url.endsWith('=jam')) return new Response('', { status: 404 })
   throw new Error('offline')
 }))
 for (const body of ['{"item":"tea"}', '{"item":"jam"}', '{"item":"ice"}', 'tea']) {
