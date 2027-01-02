@@ -103,7 +103,8 @@ export const descriptions = {
   Date:'Validate calendar dates, calculate intervals and format values.',
   Json:'Parse and decode external data while preserving exact numeric input and error paths.',
   Csv:'Read and write rows with quoted fields, commas and line breaks.',
-  Url:'Encode and decode components and query parameters.'
+  Url:'Encode and decode components and query parameters.',
+  HttpClient:'Call an HTTP service and get its status and body text, with typed failures.'
 }
 
 export function libraryPages(entries) {
