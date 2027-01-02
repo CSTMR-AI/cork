@@ -32,8 +32,8 @@ async function navigation(page,base,menus) {
     href:a.href,current:a.getAttribute('aria-current')==='page',visible:!!a.innerText.trim() && !!a.getClientRects().length
   })))
   assert.ok(chapters.length>1 && chapters.every(c=>c.visible),'Missing or hidden chapters')
-  const current = chapters.filter(c=>c.current).map(c=>plain(c.href))
   const plain = href=>href.replace(/[?#].*/,'')
+  const current = chapters.filter(c=>c.current).map(c=>plain(c.href))
   const url = plain(page.url())
   assert.deepEqual(current,url.endsWith('/docs/starter-guide.html')?[]:[url],'Wrong active chapter')
   const section = url.startsWith(new URL('library/',base).href)?'library':'docs'

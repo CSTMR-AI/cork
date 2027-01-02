@@ -219,11 +219,12 @@ test('the sweep catches Spanish in every mobile menu, new links to a missing pag
       'UAT-LINKS-01 · /downloads.html → /examples/recipes/ is missing · /downloads.html',
       'UAT-LINKS-01 · /library/index.html → /menu-only.html HTTP 404 · /menu-only.html',
       'UAT-LINKS-02 · examples/recipes/ returned HTTP 404 · /examples/recipes/'])
-    // The prompts page is also visited through a link with a query.
-    assert.deepEqual(failures.filter(failure=>!links.includes(failure)).map(([id,width,message,path])=>[id,width,message,path]).sort(),
-      ['/docs/language.html','/docs/prompts.html','/docs/prompts.html','/playground.html']
-        .map(path=>['UAT-LANG-01',360,issue,path]))
-    assert.deepEqual(errors,[[768,'tablet']])
+    // Some pages are also visited through a link with a query.
+    const other = failures.filter(failure=>!links.includes(failure)).map(f=>f.join(' · '))
+    assert.deepEqual([...new Set(other)].sort(),['/docs/language.html','/docs/prompts.html','/playground.html']
+      .map(path=>['UAT-LANG-01',360,issue,path].join(' · ')))
+    // The fixture also loads a deliberately missing page.
+    assert.deepEqual(errors.filter(([,text])=>!text.includes('404 (Not Found)')),[[768,'tablet']])
     for (const [id,path] of [['UAT-LANG-01','/docs/language.html'],['UAT-NAV-01','/docs/language.html'],
       ['UAT-LINKS-01','/tablet.html'],['UAT-LAYOUT-01','/tablet.html']]) {
       const observed = [...new Set(visits.filter(([key,,url])=>key===id && url===path).map(([,width])=>width))]
