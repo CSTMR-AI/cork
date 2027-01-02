@@ -74,3 +74,9 @@ test('the generated page carries the offline worker and an escaped, local refere
   assert.ok(!inline('</script>').includes('<'))
   assert.equal(JSON.parse(inline('</script>')),'</script>')
 })
+
+test('a main that needs Random runs',async ()=>{
+  const result = await run('main : () -> Text needs Random\nmain() = Random.uuid()')
+  assert.ok(result.ok,JSON.stringify(result))
+  assert.match(result.value,/^"[0-9a-f-]{36}"$/)
+})

@@ -198,3 +198,10 @@ test('reference examples appear on bundled operations and never on a project nam
   assert.doesNotMatch(hover().value,/STRASSE|test "Text.upper"/)
   assert.equal(upper().documentation,undefined)
 })
+
+test('the editor completes the members of Random',t=>{
+  const {open,request} = fixture(t)
+  open('M','f : () -> Text needs Random\nf() = Random.')
+  const labels = request('completion','M',{position:{line:1,character:13}}).map(c=>c.label)
+  assert.deepEqual(['int','short_id','uuid'].filter(name=>!labels.includes(name)),[])
+})

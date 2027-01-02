@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -132,4 +134,55 @@ test('cork run supplies Random',async t => {
   const lines = [], output = {log:line => lines.push(line),error:line => lines.push(line)}
   assert.equal(await cli(['run',filename],output),0,lines.join('\n'))
   assert.deepEqual(lines,['5'])
+})
+
+test('a Cork provider cannot stand in for the built-in Random',t => {
+  const source = 'provider fake : Random do\n  int(a, b) = a\n  uuid() = "fake"\n  short_id() = "fake"\nend\n'
+  assert.throws(() => check(source,write(t,source)),/Random is built in/)
+})
+
+test('integration checks draw from the seeded stream and replay',async t => {
+  const {filename} = write(t,'id : () -> Text needs Random\nid() = Random.uuid()\nintegration test "probe" do\n  expect id() == ""\nend\n')
+  const run = async options => (await verify(filename,{integration:true,...options})).checks.find(c => c.name === 'probe')
+  const first = await run({seed:13}), again = await run({seed:13}), other = await run({seed:14})
+  assert.equal(first.status,'Failed')
+  assert.equal(again.comparison.left,first.comparison.left)
+  assert.notEqual(other.comparison.left,first.comparison.left)
+  const replayed = await run({replay:first.replay})
+  assert.deepEqual([replayed.status,replayed.comparison.left],['Failed',first.comparison.left])
+})
+
+test('an exported InvalidRange of its own still gives valid declarations',t => {
+  const {dir,filename} = write(t,`module Mix export (InvalidRange, f)
+error InvalidRange(Text)
+f : Int -> Int needs Random fails InvalidRange, Prelude.InvalidRange
+f(x) = if x == 0 then fail InvalidRange("mine") else Random.int(x, 0)
+`,'Mix')
+  const out = join(dir,'out')
+  build(filename,{out})
+  writeFileSync(join(out,'host.mts'),`import {start, decodeInvalidRange, type InvalidRange} from './Mix.js'
+import {real_random} from './crk_runtime.js'
+const app = await start({Random:real_random})
+const result = await app.f(1)
+if (result.tag === 'Err') {
+  const error = result.args[0]
+  if (error.tag === 'Prelude.InvalidRange') { const low: bigint = error.args[0]; void low }
+  else { const text: string = error.args[0]; void text }
+}
+const own: InvalidRange = decodeInvalidRange('')
+const text: string = own.args[0]
+void text
+`)
+  const tsc = createRequire(import.meta.url).resolve('typescript/bin/tsc')
+  const compiled = spawnSync(process.execPath,[tsc,'--noEmit','--strict','--target','es2024','--module','nodenext',
+    join(out,'host.mts'),join(out,'Mix.d.ts')],{encoding:'utf8'})
+  assert.equal(compiled.status,0,compiled.stdout)
+})
+
+test('a range wider than one random request is still drawn',async t => {
+  const application = await start(t)
+  const high = 1n << 524296n
+  const {tag,args:[value]} = await application.roll(0n,high)
+  assert.equal(tag,'Ok')
+  assert.ok(value >= 0n && value <= high)
 })
