@@ -66,6 +66,22 @@ export async function english(page) {
   if (phrase) throw new Error('Spanish on an English page near “'+phrase+'”')
 }
 
+// The compact top menu is hidden at rest, so text it reveals needs its own scan.
+async function englishStates(page) {
+  await english(page)
+  const toggle = page.locator('.toggle')
+  if (!await toggle.isVisible()) return
+  const top = page.locator('#navigation')
+  await toggle.click()
+  await top.waitFor()
+  try {
+    await english(page)
+  } finally {
+    await page.keyboard.press('Escape')
+    await top.waitFor({state:'hidden'})
+  }
+}
+
 async function layout(page,width) {
   const scrollWidth = await page.evaluate(()=>document.documentElement.scrollWidth)
   const issue = overflow(width,scrollWidth)
@@ -141,7 +157,7 @@ export async function sweep(pages,{base,local,check,report}) {
       await check('UAT-LAYOUT-01',page,()=>layout(page,width),home)
       if (docs) await check('UAT-NAV-01',page,()=>navigation(page,base,menus),sample)
       if (!url.pathname.endsWith('/docs/getting-started-es.html'))
-        await check('UAT-LANG-01',page,()=>english(page),home)
+        await check('UAT-LANG-01',page,()=>englishStates(page),home)
       return true
     }))
     if (!inspected.some(Boolean)) continue

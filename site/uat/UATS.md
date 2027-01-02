@@ -17,6 +17,15 @@ install the pinned browser with `npx playwright-core install --only-shell chromi
   Save these files before the next run. The build label comes from the
   target's documentation. The runner revision identifies the test checkout.
 
+## Scope
+
+The bench catches realistic regressions, such as overflow, clipping, covered
+or squashed text, broken links and untranslated copy. It does not defend
+against a page that deliberately hides text from the checks. Examples outside
+its scope are `opacity:0` on part of a headline and a root `overflow:hidden`
+that stops readers scrolling. The screenshot review below covers appearance
+that the checks do not measure.
+
 ## Visual review before publish
 
 Before any corklang.dev publish, a reviewer must look at the UAT run’s
@@ -154,9 +163,9 @@ from develop. A fully fixed journey is marked “unexpected pass”.
 
 The English scan reads body innerText after load, playground rendering
 and two animation frames. On compact docs pages, scan with the chapter
-menu expanded so the summary and links are rendered. Repeat the scan
-after each lesson selection in
-UAT-PLAY-01 and UAT-PLAY-03. Match consecutive three-word phrases and
+menu expanded so the summary and links are rendered. Wherever the top menu
+collapses, scan again with it open, then close it. Repeat the scan after
+each lesson selection in UAT-PLAY-01 and UAT-PLAY-03. Match consecutive three-word phrases and
 short labels from the maintained Spanish guide, the generated downloads
 and the playground's Spanish copy, plus common Spanish words. Review new prose
 and translations by hand, especially when testing a deployment with

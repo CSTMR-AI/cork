@@ -122,7 +122,7 @@ test('English scan skips hidden text, code, scripts and translation links',async
   assert.match(await page.locator('body').innerText(),/Español/)
 })
 
-test('the sweep catches rendered mobile Spanish and discovers width-specific links',async ()=>{
+test('the sweep catches Spanish in both mobile menus and discovers width-specific links',async ()=>{
   const base = new URL('https://fixture.test/')
   const context = await browser.newContext()
   const failures = [], visits = [], errors = []
@@ -132,18 +132,26 @@ test('the sweep catches rendered mobile Spanish and discovers width-specific lin
       const chapters = ['/docs/getting-started.html','/docs/language.html','/docs/prompts.html','/library/index.html']
         .map(url=>`<a href="${url}" ${path===url?'aria-current="page"':''}>Chapter</a>`).join('')
       const label = path==='/docs/language.html'?'Primeros pasos':'Documentation menu'
+      // Visible only while the compact top menu is open.
+      const note = path==='/docs/prompts.html'?'<span class="compact">Primeros pasos</span>':''
       return route.fulfill({contentType:'text/html',body:`<!doctype html><html lang="en">
-        <style>.mobile-nav { display:none }
-          @media(max-width:500px) { .side { display:none } .mobile-nav { display:block } }
-        </style><nav id="navigation">
+        <style>.mobile-nav,.toggle,.compact { display:none }
+          @media(max-width:500px) {
+            .side,#navigation { display:none }
+            .mobile-nav,.toggle,.compact,.open #navigation { display:block }
+          }
+        </style><header><button class="toggle">Menu</button><nav id="navigation">${note}
           <a href="/docs/getting-started.html">Docs</a><a href="/docs/prompts.html">Prompts</a>
           <a href="/library/index.html">Library</a><a href="/playground.html">Playground</a>
           <a href="/downloads.html">Downloads</a>
-        </nav>
+        </nav></header>
         <div class="side"><nav>${chapters}</nav></div>
         <details class="mobile-nav"><summary>${label}</summary><nav>${chapters}</nav></details>
         <main><p id="intro">Try</p><p id="results">Run</p><div id="next"><button>Next</button></div></main>
         <script>
+          const head = document.querySelector('header')
+          document.querySelector('.toggle').onclick = ()=>head.classList.toggle('open')
+          onkeydown = e=>{ if (e.key==='Escape') head.classList.remove('open') }
           if (location.pathname==='/' && innerWidth===768) {
             console.error('tablet')
             requestAnimationFrame(()=>requestAnimationFrame(()=>
@@ -162,11 +170,13 @@ test('the sweep catches rendered mobile Spanish and discovers width-specific lin
       const width = tab.viewportSize().width
       try {
         assert.deepEqual(await task(),undefined)
-      } catch (e) { failures.push([id,width,e.message]) }
+      } catch (e) { failures.push([id,width,e.message,new URL(tab.url()).pathname]) }
       visits.push([id,width,new URL(tab.url()).pathname])
     }
     await sweep(pages,{base,check,report:{}})
-    assert.deepEqual(failures,[['UAT-LANG-01',360,'Spanish on an English page near “primeros pasos”']])
+    const issue = 'Spanish on an English page near “primeros pasos”'
+    assert.deepEqual(failures.sort(),[
+      ['UAT-LANG-01',360,issue,'/docs/language.html'],['UAT-LANG-01',360,issue,'/docs/prompts.html']])
     assert.deepEqual(errors,[[768,'tablet']])
     for (const [id,path] of [['UAT-LANG-01','/docs/language.html'],['UAT-NAV-01','/docs/language.html'],
       ['UAT-LINKS-01','/tablet.html'],['UAT-LAYOUT-01','/tablet.html']]) {
