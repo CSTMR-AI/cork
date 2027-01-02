@@ -70,6 +70,8 @@ function cardRepair({code,message,view,owner},node) {
   if (/^specify a local table /.test(message)) return 'Add from followed by the name of a table owned by this module.'
   const table = message.match(/^unknown local table (\S+)$/)
   if (table) return 'Declare the local table '+table[1]+' here or use an existing table owned by this module.'
+  if (/^expected a table failure /.test(message))
+    return 'Import DatabaseErrors and list WriteConflict, UniqueViolation, DatabaseUnavailable or CommitUnknown.'
   if (/^expected table value type /.test(message)) return 'Use Int, Bool or Text as the table value type.'
   if (/^unknown table operation /.test(message)) return 'Use read, write or migrate on the owned table.'
   if (/module name must match/.test(message)) return 'Rename the file to match the module header, including letter case.'

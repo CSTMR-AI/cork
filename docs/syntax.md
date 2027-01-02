@@ -635,7 +635,7 @@ The caller accounts for the block even if it never runs. The block keeps the cal
 
 ### Tables, views and transactions
 
-`owns table name : T` · `publishes view public_name from name` · `transaction action(name, …)` · `transaction action do … end` · [Owned tables](../lang/SPEC.md#64-owned-tables)
+`owns table name : T` · `owns table name : T fails WriteConflict` · `publishes view public_name from name` · `transaction action(name, …)` · `transaction action do … end` · [Owned tables](../lang/SPEC.md#64-owned-tables)
 
 Keys are `Int`. Values are `Int` by default or explicitly `Int`, `Bool` or `Text`. Only the owner accesses the table directly. Export a read-only view. Without `from`, Cork tries the name without `_view`, then the sole local table.
 
@@ -661,6 +661,8 @@ end
 `write` returns `Unit`. `read` returns `Maybe(T)`. Both require `Database`. Outside transactions writes take effect immediately. Inside, normal return commits the declared changes together. An escaping failure, cancellation or defect [discards them](idioms.md#how-do-i-roll-back-several-writes).
 
 ### Migrations
+
+List [database failures](tables.md#handle-database-failures) after `fails` to handle them as typed errors. They come from the library module `DatabaseErrors`.
 
 `migration tableName version do … end` · `tableName.migrate()` · [Table authority](../lang/DECISIONS.md#58-keep-table-authority-in-the-declaring-module)
 

@@ -90,7 +90,7 @@ function declaration(d) {
     }
     case 'import': return 'import ' + d.id + (d.entries ? ' ' + group(d.entries,e => e.id + (e.expose ? '(..)' : '')) : '')
     case 'uses': return 'uses ' + join(d.ids,x => x)
-    case 'table': return 'owns table '+d.id+(d.row ? ' : '+d.row : '')
+    case 'table': return 'owns table '+d.id+(d.row ? ' : '+d.row : '')+clause('fails',d.fails)
     case 'view': return 'publishes view '+d.id+(d.from ? ' from '+d.from : '')
     case 'migration': return 'migration '+d.table+' '+d.version+' '+expr(d.body)
     case 'transactionDecl': return 'transaction '+d.transaction+group(d.tables,x=>x)

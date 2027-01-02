@@ -60,11 +60,36 @@ function completedWrite(result) {
   if (result !== undefined) throw new TypeError('database adapter must complete synchronously and return undefined')
   return null
 }
-export function writeRow(env,key,id,value) {
-  return completedWrite(storeFor(env).write(key,id,value))
+
+// A table lists the failures it handles. Turn a matching adapter error into
+// that typed error. Every other error keeps its identity and is a defect.
+function databaseFailure(cause,failures) {
+  const kind = cause instanceof Error ? cause.databaseFailure : undefined
+  if (typeof kind !== 'string' || !failures || !Object.hasOwn(failures,kind)) return cause
+  const args = kind === 'unique' ? [String(cause.constraint ?? '').toWellFormed()] : []
+  return new Failure(tag(failures[kind],...args))
 }
-export function readRow(env,key,row,id) {
-  const value = storeFor(env).read(key,id)
+// A failed transaction cannot continue. Mark its failure so that no handler
+// inside the block catches it, and repeat it without calling the adapter.
+function request(env,failures,operation) {
+  const {scope} = env.database
+  if (scope?.ended) throw scope.ended
+  try { return operation(storeFor(env)) }
+  catch (cause) {
+    const error = databaseFailure(cause,scope ? scope.failures : failures)
+    if (scope && error instanceof Failure) {
+      error.boundary = scope
+      scope.ended = error
+    }
+    throw error
+  }
+}
+
+export function writeRow(env,key,id,value,failures) {
+  return request(env,failures,store => completedWrite(store.write(key,id,value)))
+}
+export function readRow(env,key,row,id,failures) {
+  const value = request(env,failures,store => store.read(key,id))
   if (value === undefined) return none
   if (typeof value !== {Int:'bigint',Bool:'boolean',Text:'string'}[row])
     throw new TypeError('database adapter expected '+row+' in '+key)
@@ -73,29 +98,31 @@ export function readRow(env,key,row,id) {
 
 // Transaction bodies retain their frame until the last call returns. A typed
 // failure or a defect unwinds through here before any caller can handle it.
-export function* transaction(env,keys,body) {
-  const adapter = storeFor(env).begin(keys)
+export function* transaction(env,keys,body,failures) {
+  const adapter = request(env,failures,store => store.begin(keys))
   requireMethods(adapter,['rollback','commit','read','write','version','setVersion'])
+  const scope = {failures}, inner = {...env,database:{adapter,scope}}
   try {
-    const value = yield* body({...env,database:{adapter}})
-    completedWrite(adapter.commit())
+    const value = yield* body(inner)
+    request(inner,failures,() => completedWrite(adapter.commit()))
     return value
   } catch (cause) {
     completedWrite(adapter.rollback())
+    if (cause instanceof Failure && cause.boundary === scope) delete cause.boundary
     throw cause
   }
 }
 
-export function* migrate(env,key,steps) {
+export function* migrate(env,key,steps,failures) {
   return yield* transaction(env,[key],function* (scope) {
     const adapter = storeFor(scope)
-    const version = adapter.version(key)
+    const version = request(scope,failures,() => adapter.version(key))
     if (!Number.isSafeInteger(version) || version < 0 || version > steps.length)
       throw new Error('unsupported migration version for '+key)
     for (let i = version; i < steps.length; i++) {
       yield* steps[i](scope)
-      completedWrite(adapter.setVersion(key,i+1))
+      request(scope,failures,() => completedWrite(adapter.setVersion(key,i+1)))
     }
     return null
-  })
+  },failures)
 }

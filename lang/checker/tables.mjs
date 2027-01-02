@@ -1,5 +1,10 @@
 import { error } from './parser.mjs'
 
+// The bundled DatabaseErrors module names the failures an asynchronous adapter
+// can report. Keep these kinds in step with the adapter contract.
+const failureKinds = new Map([['WriteConflict','conflict'],['UniqueViolation','unique'],
+  ['DatabaseUnavailable','unavailable'],['CommitUnknown','unknown']])
+
 // Keep adapter keys independent of the separator chosen for this build.
 // A table capability belongs to the declaring module and is never exported.
 export function declareTables(m) {
@@ -28,7 +33,20 @@ export function denyTable(pos,entry) {
     {code:'TABLE_OWNERSHIP',owner:owner.name,table:id,view})
 }
 
-export function linkTables(m,findValue) {
+export function linkTables(m,findValue,findType,bundled) {
+  // Owners link before their consumers, so views already see these entries.
+  for (const d of m.decls) {
+    if (d.kind !== 'table' || !d.fails) continue
+    const failures = {}
+    for (const id of d.fails) {
+      const item = findType(id,d)
+      const kind = item && bundled(item.owner) && item.owner.name === 'DatabaseErrors' && failureKinds.get(item.id)
+      if (!kind) error(d,'expected a table failure from the library module DatabaseErrors, got '+id)
+      if (failures[kind]) error(d,'duplicate table failure '+id)
+      failures[kind] = item.key
+    }
+    d.storage.failures = failures
+  }
   const transactions = new Map(), versions = new Map()
   function owned(id,d) {
     const item = findValue(id,d)
@@ -49,18 +67,23 @@ export function linkTables(m,findValue) {
     if (d.kind === 'transactionDecl') {
       if (transactions.has(d.transaction)) error(d,'duplicate transaction '+d.transaction)
       const keys = new Set()
+      let failures
       for (const id of d.tables) {
         const key = owned(id,d)
+        const listed = findValue(id,d).d.storage.failures
+        if (listed) failures = {...failures,...listed}
         if (keys.has(key)) error(d,'duplicate table '+key)
         keys.add(key)
       }
-      transactions.set(d.transaction,[...keys])
+      transactions.set(d.transaction,{keys:[...keys],failures})
     }
   }
   return function linkAccess(x,item) {
     if (x.kind === 'transaction') {
-      x.keys = transactions.get(x.transaction)
-      if (!x.keys) error(x,'undeclared transaction '+x.transaction)
+      const declared = transactions.get(x.transaction)
+      if (!declared) error(x,'undeclared transaction '+x.transaction)
+      x.keys = declared.keys
+      if (declared.failures) x.failures = declared.failures
     }
     if (!['table','view'].includes(item?.d?.kind)) return
     const op = x.callee.field

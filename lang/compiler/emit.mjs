@@ -9,6 +9,8 @@ const thunk = code => gen('return ' + code)
 const primitiveLoops = new Set(['find','all','any','each','reverse','take','drop','at','last','flatten','zip','filter','reject','sort_by'])
 const prelude = checkPrelude({tree:true}).tree
 
+const failures = x => x.failures ? ','+q(x.failures) : ''
+
 function literal(s) {
   if (s === '()') return 'null'
   if (s === 'true' || s === 'false') return s
@@ -118,14 +120,14 @@ export function emitDefinitions(items, library = false, verify = false, scope = 
       }
       case 'transaction': {
         const body = gen('return '+e(x.body),'$env')
-        return '(yield* R.transaction($env,'+q(x.keys)+','+body+'))'
+        return '(yield* R.transaction($env,'+q(x.keys)+','+body+failures(x)+'))'
       }
       case 'call': {
         if (x.storage) {
           const {op,key,row} = x.storage
-          if (op === 'migrate') return '(yield* R.migrate($env,'+q(key)+',$g['+q('#migrations:'+key)+']))'
-          if (op === 'read') return 'R.readRow($env,'+q(key)+','+q(row)+','+e(x.args[0])+')'
-          return 'R.writeRow($env,'+q(key)+','+x.args.map(e).join(',')+')'
+          if (op === 'migrate') return '(yield* R.migrate($env,'+q(key)+',$g['+q('#migrations:'+key)+']'+failures(x.storage)+'))'
+          if (op === 'read') return 'R.readRow($env,'+q(key)+','+q(row)+','+e(x.args[0])+failures(x.storage)+')'
+          return 'R.writeRow($env,'+q(key)+','+x.args.map(e).join(',')+failures(x.storage)+')'
         }
         if (verify && x.callee.id === 'snapshot') {
           const id = x.args[0].id

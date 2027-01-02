@@ -51,6 +51,8 @@ export declare function decimalFromString(text: string): Decimal;
 export declare function decimalToString(value: Decimal): string;
 
 export type DatabaseValue = bigint | boolean | string;
+/** Set as databaseFailure on an Error that an adapter throws. A table can list the matching typed error. */
+export type DatabaseFailure = "conflict" | "unique" | "unavailable" | "unknown";
 export interface DatabaseRows {
   read(table: string, id: bigint): DatabaseValue | undefined;
   write(table: string, id: bigint, value: DatabaseValue): void;

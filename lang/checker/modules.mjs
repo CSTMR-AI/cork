@@ -14,6 +14,9 @@ export function findImport(file,id,paths,hasSource = existsSync) {
     .map(dir => resolve(dir,id.split('.')[0]+'.crk')).find(hasSource)
 }
 
+// A local module can have the same name. Compare with the path an import tries.
+const bundled = m => !!m.file && resolve(m.file) === resolve(standardDirectory,m.name+'.crk')
+
 // Types and modules occupy the same slot. A lookup must still request the
 // right kind of declaration (a module alone cannot be used as a type).
 function slot(space,id) {
@@ -488,7 +491,7 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
       bounds.get(item.d).push({module:m,entry:e,granted:item.capabilities})
     }
     const findValue = (id,pos) => find('value',id,pos).entry
-    const linkAccess = linkTables(m,findValue)
+    const linkAccess = linkTables(m,findValue,(id,pos) => find('type',id,pos).entry,bundled)
     const visited = new WeakSet()
     function walk(x,pub = false,pattern = false) {
       if (!x || typeof x !== 'object' || visited.has(x)) return

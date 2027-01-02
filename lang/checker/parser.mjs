@@ -503,10 +503,13 @@ function read(tokens, raw, parts) {
     // Contextual forms keep existing functions such as transaction(n) legal.
     if (peek() === 'owns' && peek(1) === 'table') {
       take('owns'); take('table')
-      const id = lower()
-      if (!eat(':')) return { ...pos,kind:'table',id }
-      tokens[i-1].signature = true
-      return { ...pos,kind:'table',id,row:upper() }
+      const d = { ...pos,kind:'table',id:lower() }
+      if (eat(':')) {
+        tokens[i-1].signature = true
+        d.row = upper()
+      }
+      if (eat('fails')) d.fails = commas(qualified)
+      return d
     }
     if (peek() === 'publishes' && peek(1) === 'view') {
       take('publishes'); take('view')

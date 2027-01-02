@@ -175,6 +175,11 @@ bigint, boolean or string according to the table declaration.
   the adapter must still allow `rollback()` to discard the changes. Writes,
   version updates, commit and rollback return `undefined`. Adapter errors
   propagate as defects.
+- To report a failure that a table can [list](../SPEC.md#64-owned-tables), throw
+  an `Error` whose `databaseFailure` is `"conflict"`, `"unique"`,
+  `"unavailable"` or `"unknown"`. Use `unknown` only when a commit may have been
+  applied. Add `constraint` to a unique violation. Tables that do not list the
+  failure still report a defect with the original error as its cause.
 
 The simulation rejects a commit when a listed table has changed since
 `begin`. Data lasts only as long as the in-memory store. The compiler checks
