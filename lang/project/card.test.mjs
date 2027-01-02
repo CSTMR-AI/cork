@@ -335,3 +335,46 @@ test('card boundary repairs match the failing declaration',t=>{
     assert.match(card().diagnostics[0].suggestion,repair)
   }
 })
+
+const unknown = [
+  ['x : Int\nx = veryDistantName',/Declare veryDistantName .*qualified name/,'x : Int','veryDistantName : Int\nveryDistantName = 1\nx : Int'],
+  ['x : Int\nx = Nope.value',/qualifier.*exported value.*Nope\.value\./,'Nope.value','1'],
+  ['service Counter do get : () -> Int end\nx : () -> Int needs Counter\nx() = Counter.farAwayThing()',
+    /declared method.*Counter\.farAwayThing\./,'farAwayThing','get'],
+  ['type R = { x: Int }\nf : R -> Int\nf(r) = r.distant',/Replace distant with .*fields include x\./,'distant','x'],
+  ['type R = { x: Int }\nf : () -> R\nf() = { distant: 1 }',/Replace distant with .*fields include x\./,'distant','x'],
+  ['type R = { aa: Int, bb: Int, cc: Int, dd: Int, ee: Int, ff: Int }\nf : R -> Int\nf(r) = r.distant',
+    /fields include aa, bb, cc, dd, ee\./,'distant','ff']
+]
+
+test('card names the repair for an unknown name or field',t=>{
+  const {write,card,run} = fixture(t,{'App.crk':'module App export ()'})
+  for (const [body,repair,before,after] of unknown) {
+    const source = 'module App export ()\n'+body
+    write('App.crk',source)
+    const result = card()
+    assert.equal(result.status,1)
+    assert.match(result.diagnostics[0].code,/^UNKNOWN_(NAME|FIELD)$/)
+    assert.match(result.diagnostics[0].suggestion,repair)
+    assert.match(run('card').stderr,repair)
+    write('App.crk',source.replace(before,after))
+    assert.equal(card().status,0,body)
+  }
+})
+
+test('card keeps nearby spellings ahead of its own repairs',t=>{
+  const {write,card} = fixture(t,{'App.crk':'module App export ()'})
+  for (const body of ['total : Int\ntotal = 1\nx : Int\nx = totl','type R = { total: Int }\nf : R -> Int\nf(r) = r.totl']) {
+    write('App.crk','module App export ()\n'+body)
+    assert.equal(card().diagnostics[0].suggestion,'Check the spelling. Nearby names include total.')
+  }
+})
+
+test('only card adds repairs for unknown names and fields',t=>{
+  const {root,write} = fixture(t,{'App.crk':'module App export ()'})
+  for (const [body] of unknown) {
+    write('App.crk','module App export ()\n'+body)
+    const result = spawnSync(process.execPath,[cork,'check',join(root,'src/App.crk'),'--suggest','--json'],{cwd:root,encoding:'utf8'})
+    assert.equal(JSON.parse(result.stdout).diagnostics[0].suggestion,undefined)
+  }
+})

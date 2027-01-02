@@ -42,7 +42,19 @@ const hints = [
 
 // The card is unavailable until the whole project checks. Preserve the
 // checker's diagnostic and offer a boundary repair even for linker errors.
-function cardRepair({code,message,view,owner},node) {
+function cardRepair({code,message,view,owner},error) {
+  const node = error?.node
+  // Close spellings replace these two once the source has been read.
+  // The message has the public spelling. actual can be a linked identifier.
+  const unknown = message.match(/^unknown (?:name|field) (\S+)$/)?.[1]
+  if (code === 'UNKNOWN_NAME') return unknown.includes('.') ?
+    'Check the qualifier and use a declared method or exported value in place of '+unknown+'.' :
+    'Declare '+unknown+' in scope or use a qualified name from an imported module.'
+  if (code === 'UNKNOWN_FIELD') {
+    const fields = error?.details?.names?.slice(0,5)
+    return 'Replace '+unknown+' with a declared field of this record.'+
+      (fields?.length ? ' Available fields include '+fields.join(', ')+'.' : '')
+  }
   if (code === 'TABLE_OWNERSHIP') return view ? 'Read through '+view+' or move the write into '+owner+'.' :
     'Publish a read-only view or move the operation into '+owner+'.'
   if (code === 'READ_ONLY_VIEW') return 'Move the write into the table owner '+owner+' and export a function for it.'
@@ -114,7 +126,7 @@ export function explain(message,file,command,status,error,read,revision) {
     issue.suggestion = issue.expected ? 'Use '+issue.expected+': for argument '+issue.position+' of '+issue.callee :
       'Pass argument '+issue.position+' of '+issue.callee+' without a label'
   }
-  if (command === 'card') issue.suggestion ??= cardRepair(issue,error?.node)
+  if (command === 'card') issue.suggestion ??= cardRepair(issue,error)
   if (error?.diagnosticMessage !== undefined) issue.message = display
   if (!issue.file || !issue.line) return issue
   let source = error?.source
