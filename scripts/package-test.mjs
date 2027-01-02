@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { tmpdir } from 'node:os'
+import { fileURLToPath } from 'node:url'
 import { compilerRevision } from '../lang/verify/identity.mjs'
 import { npm, pack, packed } from './pack.mjs'
 import MarkdownIt from 'markdown-it'
@@ -55,7 +56,21 @@ try {
   // The application installs date-fns. Cork does not bring it.
   assert(!existsSync(join(cwd,'node_modules/date-fns')))
   assert(!existsSync(join(cwd,'node_modules/@date-fns/tz')))
+  // The application installs jose. Cork does not bring it.
+  assert.match(pkg.devDependencies.jose,/^\d+\.\d+\.\d+$/,'jose is pinned exactly')
+  assert(!existsSync(join(cwd,'node_modules/jose')))
   assert.equal(json.name,pkg.name)
+  // The fake's declarations work for a consumer without jose.
+  writeFileSync(join(cwd,'fake.mts'),`import { signInFake } from './node_modules/${pkg.name}/lang/adapters/sign-in-fake.mjs'
+signInFake().refuse('NoKeys')
+// @ts-expect-error A refusal cannot verify anyone.
+signInFake().refuse('Verified')
+`)
+  const tsc = fileURLToPath(new URL('../node_modules/typescript/bin/tsc',import.meta.url))
+  try {
+    execFileSync(process.execPath,[tsc,'--noEmit','--strict','--module','nodenext','--target','es2023','fake.mts'],
+      {cwd,encoding:'utf8',timeout:120000})
+  } catch (cause) { assert.fail(cause.stdout) }
   assert.equal(json.version,pkg.version)
   assert.deepEqual(Object.keys(json.dependencies || {}),[])
   assert.deepEqual(Object.keys(json.optionalDependencies || {}),[])
