@@ -1,78 +1,99 @@
 import { foldType, resolve } from './types.mjs'
 
-// Intern one ordered argument DAG in postorder. IDs are local to this key:
-// shared and independently allocated copies produce the same table. A
-// validation-wide interner would retain even the substitutions we decline
-// to cache. Only the current binder's names become numeric positions.
-export function goalKey(id,t,binders,transparent) {
-  const nodes = new Map(), folded = new Map()
-  const name = part=>binders?.get(part.name) ?? part.name
-  function intern(part,args) {
-    if (args.length === 1 && transparent?.(id,part.name)) return args[0]
-    const shape = JSON.stringify([name(part),part.slots && [...part.slots].sort(),args])
-    if (!nodes.has(shape)) nodes.set(shape,nodes.size)
-    return nodes.get(shape)
+// Number each distinct type bottom up, including the slot origins inside
+// it. Shared and independently allocated copies get the same number, so a
+// key stays short however large the type is. Numbers are never reused.
+export function typeKeys(transparent) {
+  let shapes = new Map(), folded = new Map(), next = 0
+  const keys = {
+    bytes:0,
+    of(id,t) {
+      const group = transparent ? id : ''
+      if (!folded.has(group)) folded.set(group,new WeakMap())
+      const number = (part,args)=>{
+        if (args.length === 1 && transparent?.(id,part.name)) return args[0]
+        const shape = JSON.stringify([part.name,part.slots && [...part.slots].sort(),args])
+        if (!shapes.has(shape)) {
+          shapes.set(shape,next++)
+          keys.bytes += 128+2*shape.length
+        }
+        return shapes.get(shape)
+      }
+      // Only arguments are substituted into prerequisites. The mark on the
+      // goal itself cannot trigger growth, even when the same node as an
+      // argument would need its mark.
+      const args = t.args.map(a=>foldType(a,number,folded.get(group)))
+      return id+'/'+t.name+'/'+args.join()
+    },
+    clear() {
+      shapes = new Map()
+      folded = new Map()
+      keys.bytes = 0
+    }
   }
-  // Only arguments are substituted into prerequisites. The mark on the
-  // goal itself cannot trigger growth, even when the same node as an
-  // argument would need its mark.
-  const roots = t.args.map(a=>foldType(a,intern,folded))
-  return JSON.stringify([id,name(t),roots,[...nodes.keys()]])
+  return keys
 }
 
-const substitutions = 8, budget = 2*1024*1024
+const budget = 2*1024*1024, attempts = 4
 
-// Charge each substitution to the source obligation that produced it,
-// but look it up across all sites in the same assumption scope.
-// Proofs are already owned by the caller, so reuse checks walk the actual
-// evidence rather than retaining a parallel graph of unadmitted entries.
-export function goalMemo({binders,transparent,reusable} = {}) {
-  const path = [], active = new Map()
-  const scopeTable = ()=>({buckets:new Map(),index:new Map()})
-  const closed = scopeTable(), admitted = new Set()
-  const retained = {get entries() { return admitted.size },bytes:0}
-  let scopes = new Set()
+// Reuse completed goals within one validation or derivation.
+//
+// With `reusable` the results are proofs. An acyclic proof is kept until the
+// derivation ends. The evidence already owns it, and dropping it would
+// derive and store the same proof again on every later path. All other reuse
+// is optional: open and recursive results, matches across slot origins, and
+// every law check. Those entries share one budget and are dropped together
+// when it fills. The walk then continues as if they had never been cached.
+export function goalMemo({transparent,reusable} = {}) {
+  const path = [], active = new Map(), keys = typeKeys(transparent)
+  const closed = new Map()
+  let scopes = new Set(), acyclic = new Map(), used = 0
 
   function origins(t) {
-    const keys = new Set(), parts = new Set(t.args)
+    const marks = new Set(), parts = new Set(t.args)
     for (const input of parts) {
       const part = resolve(input)
-      for (const slot of part.slots || []) keys.add(slot.slice(0,slot.lastIndexOf('/')))
+      for (const slot of part.slots || []) marks.add(slot.slice(0,slot.lastIndexOf('/')))
       for (const a of part.args) parts.add(a)
     }
-    return keys
+    return marks
   }
 
   function dependsOn(index) {
     const frame = path.at(-1)
+    frame.cyclic = true
     frame.needs ??= new Set()
     frame.needs.add(index)
   }
 
-  function use({result,needs}) {
-    if (path.length && needs) for (const index of needs) dependsOn(index)
+  function use({result,needs,cyclic}) {
+    if (path.length) {
+      if (cyclic) path.at(-1).cyclic = true
+      if (needs) for (const index of needs) dependsOn(index)
+    }
     return result
   }
 
-  function enter(goal,id,t,{key,structural,site = id+'/'+t.name} = {}) {
-    let cacheKey, marks
+  function enter(goal,id,t,{key,structural} = {}) {
+    const exactKey = keys.of(id,t)
+    if (reusable && acyclic.has(exactKey)) return acyclic.get(exactKey)
+    const index = reusable ? goal : exactKey
+    let marks
     function lookup(scope) {
-      if (!scope.index.size) return
-      // Evidence also has a solved identity without slot origins. Reuse
-      // across origins requires checking for growth in the actual proof.
-      if (!key) cacheKey ??= goalKey(id,t,binders,transparent)
-      const candidates = scope.index.get(key ? goal : cacheKey)
-      if (!candidates) return
-      cacheKey ??= goalKey(id,t,binders,transparent)
-      for (const entry of candidates) {
-        const exact = entry.cacheKey === cacheKey
+      const entries = scope.get(index)
+      // Different slot origins share a goal. Try only the latest few, since
+      // rejecting a proof can mean walking all of it.
+      for (let i=entries?.length-1, n=0; i>=0 && n<attempts; i--, n++) {
+        const entry = entries[i], exact = entry.exactKey === exactKey
         if (entry.needs?.has(-1)) {
           if (exact && scope === path.at(-1)?.scope) return use(entry)
           continue
         }
-        if (!key) return use(entry)
+        if (!reusable) return use(entry)
         if (!exact) marks ??= origins(t)
-        if (reusable(entry.result,active,exact ? undefined : marks)) return use(entry)
+        if (!reusable(entry.result,active,exact ? undefined : marks)) continue
+        if (!entry.cyclic) acyclic.set(exactKey,entry.result)
+        return use(entry)
       }
     }
     for (const scope of scopes) {
@@ -82,54 +103,48 @@ export function goalMemo({binders,transparent,reusable} = {}) {
     const hit = lookup(closed)
     if (hit) return hit
     if (goal !== null) active.set(goal,path.length)
-    // Keep only short lookup keys on the active path. A chain of
-    // decreasing argument suffixes would otherwise take quadratic space.
-    const frame = {goal,site,id,t,key,structural}
-    if (cacheKey?.length <= 1024) frame.cacheKey = cacheKey
+    const frame = {goal,index,key,exactKey,structural}
     // An open structural proof cannot bypass an implementation edge.
-    if (key && !structural) {
+    if (reusable && !structural) {
       frame.outer = scopes
       scopes = new Set()
     }
     path.push(frame)
   }
 
-  function discard(entry) {
-    const {target,site,index,bytes} = entry
-    const candidates = target.index.get(index)
-    candidates.delete(entry)
-    if (!candidates.size) target.index.delete(index)
-    const bucket = target.buckets.get(site)
-    bucket.splice(bucket.indexOf(entry),1)
-    if (!bucket.length) target.buckets.delete(site)
-    admitted.delete(entry)
-    retained.bytes -= bytes
+  // A growing rule closes its own goal differently, so a proof completed
+  // earlier may contain that goal. Share acyclic proofs only among the
+  // rule's new argument obligations. Other lookups check the active goals.
+  function grow() {
+    dependsOn(-1)
+    path.at(-1).acyclic = acyclic
+    acyclic = new Map()
   }
 
-  // Reserve space for the most recent substitutions. Freezing a full
-  // bucket on its first K misses would expand every later branching proof.
-  function remember(target,entry) {
-    const {site,index,bytes} = entry
-    if (bytes > budget) return
-    const bucket = target.buckets.get(site)
-    if (bucket?.length === substitutions) discard(bucket[0])
-    while (retained.bytes+bytes > budget) discard(admitted.values().next().value)
-    if (!target.buckets.has(site)) target.buckets.set(site,[])
-    if (!target.index.has(index)) target.index.set(index,new Set())
-    entry.target = target
-    target.buckets.get(site).push(entry)
-    target.index.get(index).add(entry)
-    admitted.add(entry)
-    retained.bytes += bytes
+  function flush() {
+    closed.clear()
+    for (const frame of path) frame.scope?.clear()
+    used = 0
+    if (!reusable) keys.clear()
+  }
+
+  function remember(scope,entry) {
+    entry.bytes = 256+2*entry.index.length+32*(entry.needs?.size || 0)
+    if (entry.bytes > budget) return
+    if (used+entry.bytes+(reusable ? 0 : keys.bytes) > budget) flush()
+    if (!scope.has(entry.index)) scope.set(entry.index,[])
+    scope.get(entry.index).push(entry)
+    used += entry.bytes
   }
 
   function leave(result) {
-    const {goal,key,site,id,t,cacheKey:shortKey,needs,scope,outer} = path.pop()
-    if (scope) {
-      scopes.delete(scope)
-      for (const bucket of scope.buckets.values()) while (bucket.length) discard(bucket.at(-1))
+    const frame = path.pop(), {goal,index,exactKey,needs,cyclic} = frame
+    if (frame.scope) {
+      scopes.delete(frame.scope)
+      for (const entries of frame.scope.values()) for (const entry of entries) used -= entry.bytes
     }
-    if (outer) scopes = outer
+    if (frame.outer) scopes = frame.outer
+    if (frame.acyclic) acyclic = frame.acyclic
     if (goal !== null) active.delete(goal)
     needs?.delete(path.length)
 
@@ -143,18 +158,14 @@ export function goalMemo({binders,transparent,reusable} = {}) {
       owner = path[index]
     }
     if (owner && !owner.scope) {
-      owner.scope = scopeTable()
+      owner.scope = new Map()
       scopes.add(owner.scope)
     }
-    // Charge UTF-16 keys, entry/index overhead and dependency indices. Oversized
-    // results run uncached and still propagate every assumption.
-    const cacheKey = shortKey ?? goalKey(id,t,binders,transparent)
-    const chars = (typeof site === 'string' ? site.length : 0)+cacheKey.length+(goal?.length || 0)
-    const bytes = 512+2*chars+32*(needs?.size || 0)
-    const entry = {index:key ? goal : cacheKey,site,cacheKey,result,needs,bytes}
+    const entry = {index,exactKey,result,needs,cyclic}
+    if (reusable && !cyclic) acyclic.set(exactKey,result)
     if (owner || !needs?.size) remember(owner ? owner.scope : closed,entry)
     return use(entry)
   }
 
-  return {path,active,enter,leave,dependsOn,retained}
+  return {path,active,enter,leave,dependsOn,grow,get retained() { return used+(reusable ? 0 : keys.bytes) }}
 }

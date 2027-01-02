@@ -55,20 +55,20 @@ export function checkLaws(tree,positions) {
         const actual = t.args[part.name]
         return args.length ? appliedType(actual.name,args.concat(actual.args)) : actual
       })
-      yield [obligation,id,field]
+      yield [obligation,id]
     }
   }
 
   function validate(owner,name,binders,comparisons) {
     const walk = goalMemo({transparent})
-    function* visit(t,id,site) {
+    function* visit(t,id) {
       while (t.args.length === 1 && transparent(id,t.name)) t = t.args[0]
       if (implemented(id,t.name)) return
       if (types.get(t.name)?.opaque || id === 'compare' && t.name === 'Fn')
         error(positions[tree.indexOf(owner)],name+' requires '+(id === 'compare' ? 'Eq or Observe' : 'Generate')+' for '+label(t))
       if (walk.active.has(t.name)) return walk.dependsOn(walk.active.get(t.name))
       const goal = types.has(t.name) ? t.name : null
-      if (walk.enter(goal,id,t,{site})) return
+      if (walk.enter(goal,id,t)) return
       yield* obligations(t,id)
       walk.leave(true)
     }

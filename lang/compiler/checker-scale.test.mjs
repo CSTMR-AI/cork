@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { sameTree } from '../checker/resolved.mjs'
 import { check } from '../checker/check.mjs'
-import { goalKey, goalMemo } from '../checker/goals.mjs'
+import { goalMemo, typeKeys } from '../checker/goals.mjs'
 import { type } from '../checker/types.mjs'
 import { random } from '../verify/inputs.mjs'
 
@@ -25,7 +25,7 @@ const branching = depth=>'module Branching export (pay, T0)\n'+records('Leaf',de
 const cli = fileURLToPath(new URL('../cork',import.meta.url))
 
 function run(args,input,flags = [],compiler = cli) {
-  const result = spawnSync(process.execPath,[...flags,compiler,...args],{input,encoding:'utf8',timeout:60000})
+  const result = spawnSync(process.execPath,[...flags,compiler,...args],{input,encoding:'utf8',timeout:60000,maxBuffer:64*1024*1024})
   assert.ifError(result.error)
   assert.equal(result.status,0,result.stderr || result.stdout.slice(0,400))
   assert.equal(result.stderr,'')
@@ -477,44 +477,83 @@ test('law memo keys preserve sharing inside substituted type arguments',()=>{
     ['--max-old-space-size=96'])
 })
 
-test('canonical goals rename only bound variables and preserve slot origins',()=>{
-  const key = (names,left,right,slots)=>goalKey('Eq',type('Pair',type(left),{...type(right),slots}),
-    new Map(names.map((name,i)=>[name,i])))
-  const pair = key(['a','b'],'a','b')
-  assert.equal(pair,key(['y','x'],'y','x'))
-  assert.notEqual(pair,key(['a','b'],'b','a'))
-  assert.notEqual(pair,key(['a','b'],'a','a'))
-  assert.notEqual(key([],'a','a'),key([],'b','b'))
-  assert.notEqual(pair,key(['a','b'],'a','b',new Set(['Eq/Tree/0'])))
-  assert.equal(key([],'a','b',new Set(['x','y'])),key([],'a','b',new Set(['y','x'])))
+test('goal keys preserve argument order, repeated variables and slot origins',()=>{
+  const keys = typeKeys()
+  const key = (left,right,slots)=>keys.of('Eq',type('Pair',type(left),{...type(right),slots}))
+  const pair = key('a','b')
+  assert.equal(pair,key('a','b'))
+  for (const [left,right] of [['b','a'],['a','a'],['b','b']]) assert.notEqual(pair,key(left,right))
+  assert.notEqual(pair,key('a','b',new Set(['Eq/Tree/0'])))
+  assert.equal(key('a','b',new Set(['x','y'])),key('a','b',new Set(['y','x'])))
+  assert.notEqual(pair,keys.of('Ord',type('Pair',type('a'),type('b'))))
+  const before = keys.of('Eq',type('Box',type('Deep',type('a'))))
+  keys.clear()
+  assert.notEqual(before,keys.of('Eq',type('Box',type('Deep',type('a')))))
 })
 
-test('closed and recursive memo storage is bounded and released with its owner',()=>{
-  const walk = goalMemo()
-  function fill(owner) {
-    for (let i=0;i<1024;i++) {
-      assert.equal(walk.enter('Box','generate',type('Box',type('T'+owner+'_'+i))),undefined)
+test('optional reuse stays within its budget and is released with its owner',()=>{
+  const limit = 2*1024*1024, width = 'A'.repeat(512)
+  for (const reusable of [undefined,()=>true]) {
+    const walk = goalMemo({reusable})
+    const visit = (name,owner)=>{
+      assert.equal(walk.enter(name,'generate',type(name)),undefined)
       if (owner !== undefined) walk.dependsOn(owner)
-      walk.leave(true)
+      walk.leave({})
+      assert.ok(walk.retained <= limit)
     }
+    walk.enter('Root','generate',type('Root'))
+    walk.enter('Inner','generate',type('Inner'))
+    visit('Open',1)
+    const open = walk.retained
+    for (let i=0;i<8192;i++) visit('Open'+i+width,1)
+    walk.leave({})
+    if (reusable) assert.ok(walk.retained < open)
+    walk.leave({})
   }
-  walk.enter('Root','generate',type('Root'))
-  fill(0)
-  walk.enter('Inner','generate',type('Inner'))
-  fill(1)
-  assert.equal(walk.retained.entries,2*8)
-  walk.leave(true)
-  assert.equal(walk.retained.entries,8+1)
-  walk.leave(true)
-  fill()
-  assert.equal(walk.retained.entries,8+2)
-  for (let i=0;i<512;i++) {
-    const head = 'Wide'+i
-    walk.enter(head,'generate',type(head,type('A'.repeat(8192))))
-    walk.leave(true)
+  // Acyclic proofs survive any number of later budgeted entries.
+  const walk = goalMemo({reusable:()=>true}), first = {}
+  walk.enter('First','generate',type('First'))
+  walk.leave(first)
+  for (let i=0;i<8192;i++) {
+    walk.enter('Next'+i+width,'generate',type('Next'+i+width))
+    walk.leave({})
   }
-  assert.ok(walk.retained.entries < 512)
-  assert.ok(walk.retained.bytes <= 2*1024*1024)
+  assert.equal(walk.enter('First','generate',type('First')),first)
+})
+
+// Each level drops one argument and appends another, so a field sees
+// 2^(n-1) different substitutions. All of them recur on later paths.
+function shifting(params,depth) {
+  const names = Array.from({length:params},(_,i)=>'p'+i)
+  const next = (i,last)=>'T'+(i+1)+'('+[...names.slice(1),last].join(', ')+')'
+  return 'module Shift export (pay, T0)\n'+
+    Array.from({length:depth},(_,i)=>`type T${i}(${names.join(', ')}) = { x: ${next(i,'Int')}, y: ${next(i,'Bool')} }\n`).join('')+
+    `type T${depth}(${names.join(', ')}) = { ${names.map(n=>'v'+n+': '+n).join(', ')} }\n`+
+    generate.replace('T0','T0('+names.map(()=>'Int').join(', ')+')')
+}
+
+test('many substitutions at one field keep sharing under a 96 MB heap',t=>{
+  const dir = mkdtempSync(join(tmpdir(),'cork-shift-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const file = join(dir,'Shift.crk')
+  for (const params of [4,5,7]) {
+    const source = shifting(params,18)
+    writeFileSync(file,source)
+    compare(['roundtrip',file])
+    stdin('Shift.crk',source,smallHeap)
+    // Bounded exports omit the evidence from the report, so develop also
+    // finishes check under this heap.
+    const root = /-> (T0\(.*\))/.exec(source)[1]
+    compare(['check','--stdin','Shift.crk','--suggest','--json'],
+      source.replace('pay,','pay needs (),').replace('-> '+root,'-> '+root+' given Generate('+root+')'))
+  }
+  // Seven parameters reach 128 argument lists once the original ones have
+  // shifted out. Each needs one proof per record.
+  const nodes = new Set(check(shifting(7,18)).evidence)
+  for (const p of nodes) for (const child of p.dependencies) nodes.add(child)
+  let expected = 2 // Int and Bool
+  for (let i=0;i<=18;i++) expected += 2**Math.min(i,7)
+  assert.equal(nodes.size,expected)
 })
 
 test('eligibility keys retain concrete diagnostics, implementation boundaries and argument order',()=>{
@@ -536,8 +575,8 @@ law "compare" for x: Wrap(List(Secret)) do expect x == x end`),
 
 // In the first family one site sees ten substitutions. In the second,
 // ten sites feed the same generic declaration in the same order at every
-// level. A fixed set of the first eight, or a single rotating bucket for
-// the whole declaration, would cause one of these proofs to explode.
+// level. A small allowance per site or declaration would make one of
+// these proofs explode.
 for (const fanout of [false,true]) {
   test('branching proofs keep sharing across '+(fanout ? 'source fields' : 'late substitutions'),()=>{
     const width = 10, depth = fanout ? 4 : 14

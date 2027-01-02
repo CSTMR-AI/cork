@@ -4,8 +4,8 @@
     "decision_sections": [19, 36],
     "rejects_previously_accepted_programs": false,
     "changes_runtime_behaviour_of_accepted_programs": false,
-    "impact": "Bound substituted goal storage in each recursive scope. Law checks reuse ordered declaration obligations. Proofs preserve concrete arguments, slot origins, implementation boundaries and recursive closure.",
-    "evidence": "A depth-18 law branching through List(a) and Maybe(a) before returning to T0(Int) passed on 885bcdf and exhausted a 96 MB heap on 5ed4c68. It now passes. Generated checks compare completion, diagnostics and roundtrips with 885bcdf at depths 4, 8, 12, 16 and 18 under the same heap. Tests also check cache saturation and proof growth.",
+    "impact": "Keep every acyclic proof for the whole derivation, as 885bcdf does. Limit all other goal reuse to 2 MiB per validation or proof search. Law checks reuse ordered declaration obligations. Proofs preserve concrete arguments, slot origins, implementation boundaries and recursive closure.",
+    "evidence": "A depth-18 law branching through List(a) and Maybe(a) before returning to T0(Int) passed on 885bcdf and exhausted a 96 MB heap on 5ed4c68. It now passes. Generated checks compare completion, diagnostics and roundtrips with 885bcdf at depths 4, 8, 12, 16 and 18 under the same heap. A chain of 19 generic records that shifts its type arguments passed roundtrip on 885bcdf and exhausted the same heap on 896ea26, which kept only eight substitutions per field. It passes again with identical output. Tests also check budget saturation and proof growth.",
     "migration": "Keep existing source, generated files and compiler pins. No migration is required.",
     "rollback": "Restore the previous supported compiler and matching generated files. Deep checks may reach the previous compiler's resource limits again.",
     "regression": "lang/compiler/checker-scale.test.mjs"
