@@ -19,12 +19,13 @@ Cork now has its own distribution. The compiler still reads the same source file
 ## Upgrade to 0.2.0-preview.3
 
 This is a breaking preview. The earlier preview 3 pin was `0.1.0-preview.3`.
-Both that pin and preview 2 accepted the five cases below. Check your
+Both that pin and preview 2 accepted the six cases below. Check your
 [record access](#move-hidden-record-access-into-the-defining-module),
 [service keys](#qualify-colliding-service-keys),
 [handling of host defects](#handle-rejected-application-calls),
-[error payloads](#use-transparent-error-payloads) and
-[stops requested by callbacks](#stop-an-application-from-its-own-callback).
+[error payloads](#use-transparent-error-payloads),
+[stops requested by callbacks](#stop-an-application-from-its-own-callback) and
+[providers for built-in services](#replace-a-provider-for-clock-or-console).
 Keep the previous compiler, lockfile and output available while testing.
 
 ## Rename a preview module called Prelude
@@ -162,6 +163,56 @@ can finish. The old runtime already behaved this way once a call had waited for
 anything. A stopped call that waits again now rejects with `CrkCancelled` where
 it could return `Ok`. To roll back, drain the new application
 and restore the previous deployment and lockfile together.
+
+## Replace a provider for Clock or Console
+
+A provider declared for `Clock` or `Console` was accepted and then ignored. Calls reached the host although the function no longer listed the service in `needs`. The checker now refuses the declaration.
+
+Before, this passed `cork check` and read the real time:
+
+```text
+provider fixed : Clock do
+  wait(d) = ()
+  hold(d) = ()
+  now() = 42
+end
+main : () -> Int
+main() = with Clock = fixed do
+  Clock.now()
+end
+```
+
+After, declare a service of your own and list `Clock` where the host is used:
+
+```cork
+service Time do
+  now : () -> Int
+end
+
+provider system_time : Time needs Clock do
+  now() = Clock.now()
+end
+
+provider fixed_time : Time do
+  now() = 42
+end
+
+stamp : () -> Int needs Time
+stamp() = Time.now()
+
+main : () -> Int needs Clock
+main() = with Time = system_time do
+  stamp()
+end
+
+test "the time can be fixed" with Time = fixed_time do
+  expect stamp() == 42
+end
+```
+
+In a test that only needs simulated time or printed lines, remove the provider. Tests already start with a simulated clock, and `snapshot(Console)` returns the lines printed.
+
+To roll back, restore the previous source, compiler pin, lockfile and generated files together.
 
 ## Evaluate preview 3
 
