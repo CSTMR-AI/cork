@@ -128,3 +128,39 @@ test('a provider installed only around other work is still reported',t => {
     .replace('main : () -> Int\nmain','main : () -> Int needs Console\nmain')
   assert.deepEqual(check(t,source).diagnostics.map(d => d.code),['CAPABILITY_EXCEEDED'])
 })
+
+// An implementation that breaks the purity rule rejects the program. Finding
+// that out must not depend on the bound analysis coming to an end (#120).
+const text = `implement Step(Text) do
+  step(_,_) = 42
+  done(_) = do
+    Console.print("x")
+    42
+  end
+end
+`
+const impure = source => source.replace('loop : (',text+'loop : (')
+const omits = (t,source) => assert.deepEqual(check(t,source).diagnostics.map(d => d.code),['MISSING_EFFECT'])
+
+test('an unused impure implementation does not bring the hang back',t => {
+  omits(t,impure(wraps))
+  omits(t,impure(pairs))
+})
+
+// main selects Step(Text), and never the operation that prints.
+test('an impure operation that is never called does not bring the hang back',t => {
+  omits(t,impure(wraps).replace('loop(Box(Box(0)),Box(0),4)','loop(Box(Box(0)),Box(0),4) + step("x",0)'))
+})
+
+test('an impure operation the export calls still exceeds the bound',t => {
+  const source = impure(wraps).replace('loop(Box(Box(0)),Box(0),4)','loop(Box(Box(0)),Box(0),4) + done("x")')
+  assert.deepEqual(check(t,source).diagnostics.map(d => d.code),['CAPABILITY_EXCEEDED'])
+})
+
+// The provider method has the name of an interface operation, not its role.
+test('a provider method named like an operation adds nothing until installed',t => {
+  const source = wraps.replace('loop : (',`service Log do step : () -> Unit end
+provider loud : Log needs Console do step() = Console.print("never") end
+loop : (`)
+  assert.equal(check(t,source).ok,true)
+})
