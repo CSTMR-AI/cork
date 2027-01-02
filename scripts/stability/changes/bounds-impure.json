@@ -1,0 +1,13 @@
+[
+  {
+    "class": "C",
+    "decision_sections": [],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "Checking a bounded export finishes when the module also omits an effect, such as in an implementation that nothing calls. Accepted programs are unchanged and are no longer analysed by following types. A rejected program whose analysis needs more than 10000 steps reports the omitted effect instead of the exceeded bound. No generated code changes.",
+    "evidence": "The program of issue #120 reports MISSING_EFFECT under a 96 MB heap. With no omitted effect, an implementation can use no service, so the services the calls can reach are exact without types.",
+    "migration": "None.",
+    "rollback": "Restore lang/checker/needs.mjs and lang/checker/check.mjs.",
+    "regression": "lang/checker/bounds-growth.test.mjs"
+  }
+]
