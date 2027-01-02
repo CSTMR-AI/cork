@@ -1,7 +1,7 @@
 // One contract for every Database store. A harness describes how to open a
 // fresh store and, for asynchronous ones, how to provoke real failures.
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -128,6 +128,35 @@ end
 end
 `
 
+// Only notes list a failure. The parent comes before the module it reads.
+const desk = `module Desk export (peek, file)
+import DatabaseErrors (UniqueViolation, DatabaseUnavailable)
+peek : Int -> Maybe(Text) needs Database fails UniqueViolation, DatabaseUnavailable
+peek(k) = Shelf.notes_view.read(k)
+file : (Int, Text, Text) -> Unit needs Database fails UniqueViolation, DatabaseUnavailable
+file(k, note, entry) = Shelf.file(k, note, entry)
+module Shelf export (notes_view, file)
+import DatabaseErrors (UniqueViolation, DatabaseUnavailable)
+owns table notes : Text fails UniqueViolation, DatabaseUnavailable
+owns table audit : Text
+publishes view notes_view
+transaction change(notes, audit)
+file : (Int, Text, Text) -> Unit needs Database fails UniqueViolation, DatabaseUnavailable
+file(k, note, entry) = transaction change do
+  ensure do
+    retry(attempts(3)) do
+      audit.write(k, entry)
+      notes.write(k, note)
+    end
+  cleanup status do
+    notes.write(k + 1, note)
+    audit.write(k + 1, entry)
+  end
+end
+end
+end
+`
+
 // Override single operations while keeping the rest of a real adapter.
 export function intercept(adapter,{transaction:inner = {},...outer}) {
   const wrap = (target,names,hooks) => Object.fromEntries(names.map(name => [name,(...args) => {
@@ -178,11 +207,18 @@ const cancelled = {name:'CrkCancelled'}
  *   losing(applied)     an adapter that loses its connection during commit
  */
 export function databaseConformance(test,name,open,{async}) {
-  let dir, runtime, program
+  let dir, runtime, program, other
   test.before(async () => {
     dir = mkdtempSync(join(tmpdir(),'cork-store-'))
     buildLedger(dir)
     ;({runtime,program} = await loadLedger(dir))
+    if (async) {
+      const file = join(dir,'desk','Desk.crk'), output = name => import(pathToFileURL(join(dir,'desk','out',name+'.js')))
+      mkdirSync(join(dir,'desk'))
+      writeFileSync(file,desk)
+      build(file)
+      other = {runtime:await output('crk_runtime'),program:await output('Desk')}
+    }
   })
   test.after(() => rmSync(dir,{recursive:true,force:true}))
 
@@ -299,6 +335,32 @@ export function databaseConformance(test,name,open,{async}) {
     assert.equal(writes,1)
     assert.deepEqual(await app.get(3),ok(none))
     assert.equal((await app.persist(4,'free')).tag,'Ok')
+  })
+
+  asynchronous('handles only the failures of the table and keeps the first error',async ({store},t) => {
+    const shelf = name => 'Desk.Shelf.'+name
+    await store.unique(shelf('notes'),'one_note')
+    await store.unique(shelf('audit'),'one_entry')
+    const writes = []
+    async function start(adapter) {
+      const app = await other.program.start({Database:other.runtime.asyncDatabase(adapter)})
+      t.after(() => app.stop())
+      return app
+    }
+    const app = await start(intercept(store.adapter,{transaction:{
+      write(next,table) { writes.push(table); return next() }}}))
+    const signal = new AbortController().signal
+    await store.adapter.write(shelf('notes'),100n,'taken',signal)
+    await store.adapter.write(shelf('audit'),100n,'taken',signal)
+    // Both tables break a constraint. Only notes list it, so order matters.
+    await assert.rejects(app.file(1,'taken','taken'),({name,cause}) =>
+      name === 'CrkDefect' && cause.databaseFailure === 'unique' && cause.constraint === 'one_entry')
+    assert.deepEqual(writes.splice(0),[shelf('audit')])
+    assert.deepEqual(await app.file(1,'taken','free'),failed('UniqueViolation','one_note'))
+    assert.deepEqual(writes,[shelf('audit'),shelf('notes')])
+    assert.deepEqual(await app.peek(1),ok(none))
+    assert.deepEqual(await app.peek(100),ok(some('taken')))
+    assert.deepEqual(await (await start(await store.unreachable())).peek(1),failed('DatabaseUnavailable'))
   })
 
   asynchronous('reports an unavailable database from every operation',async ({store,start}) => {
