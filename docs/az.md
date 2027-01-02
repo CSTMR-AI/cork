@@ -263,6 +263,7 @@ Generated from the library reference, command help, parser, lexer and diagnostic
 - [`cork library`](../lang/project/help.mjs#L46) · Browse available modules and signatures.
 - [`Text.lines`](../lang/examples/reference/TextExamples.crk#L120) · Split on CR, LF or CRLF and preserve blank lines, including a trailing one.
 - [`Json.list_of`](../lang/examples/reference/JsonExamples.crk#L41) · Decode JSON array items. Prefix the reader's Missing and Expected errors with the item index and pass Invalid through unchanged.
+- [`Logging.Log.write`](../lang/examples/reference/LoggingExamples.crk#L6) · Write a structured log entry with a level, a message and typed fields, redacting secrets.
 - [`Text.lower`](../lang/examples/reference/TextExamples.crk#L5) · Convert to Unicode lowercase without a locale.
 - [`cork lsp`](../lang/project/help.mjs#L131) · Serve editor features over stdio.
 - [`Prelude.lte`](../lang/examples/reference/PreludeExamples.crk#L9) · Compare two ordered values for less than or equal.

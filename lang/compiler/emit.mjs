@@ -67,6 +67,7 @@ export function emitDefinitions(items, library = false, verify = false, scope = 
       return 'R.select('+global+',$env,'+q(x.id)+','+q(keys)+','+q(vars || [])+','+operation+','+q(x.proofs.map(p=>p.type))+')'
     }
     if (x.stateMethod) return '$cell['+q(x.stateMethod)+']'
+    if (x.logFrom) return 'R.$logger($env,'+q(x.id)+','+q(x.logFrom)+')'
     if (x.providerMethod) return '$env.providers.get('+q(x.id)+')'
     const name = global+'['+q(x.id)+']'
     return constants.has(x.id) ? '(yield* '+name+'($env))' : name
@@ -132,6 +133,7 @@ export function emitDefinitions(items, library = false, verify = false, scope = 
         }
         if (verify && x.callee.id === 'snapshot') {
           const id = x.args[0].id
+          if (x.args[0].hostLog) return '($env.report.log ?? []).slice()'
           return id === 'Console' ? '$env.report.console.slice()' :
             '(yield* $env.providers.get('+q(id+'.#state')+').get())'
         }

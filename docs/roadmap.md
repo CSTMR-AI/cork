@@ -42,6 +42,10 @@ This checkout includes the [Money library](services.md#convert-currencies-explic
 
 [Read a module card](modules.md#read-a-module-card) for a public module or a whole project with `cork card`. Inspect checked interfaces, data, dependencies and capabilities separately from declared checks and commentary. The Billing conformance case pins the entire card.
 
+### M8 · HTTP client and request handler — In progress
+
+[Call an HTTP service](http.md) over Node’s built-in `fetch` with typed failures, a list of allowed origins and a test fake. The client is in this checkout and in no release. A handler for incoming web requests is planned next.
+
 ## Later
 
 Other directions include impact queries, a searchable index of policies and types, and typed background jobs. There is no release date for these proposals.

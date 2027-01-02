@@ -222,7 +222,10 @@ function emitModule(m,tree,items,imports,options,graph,mapping) {
       types.push((helper ? 'export' : 'export type')+' { '+d.id+' as '+(exported.get(d.id) || d.id)+' };')
     }
   }
-  const service = id => graph.origins.get(id) || id
+  // The runtime marks the service that it implements, so that a program's own
+  // service of the same name does not accept its providers.
+  const hosted = new Set(tree.filter(d => d.kind === 'service' && d.hostLog).map(d => d.id))
+  const service = id => (graph.origins.get(id) || id)+(hosted.has(id) ? '#host' : '')
   const methods = [], signatures = []
   const runtimeType = 'import("./crk_runtime.js").'
   const union = names => names.map(q).join(' | ') || 'never'
@@ -270,18 +273,25 @@ function emitModule(m,tree,items,imports,options,graph,mapping) {
     // short names against the combined application and provider requirements.
     const dependencies = runtimeType+'Dependencies<T>'
     let supply
+    // The mark of a hosted service is internal, so supply keys leave it out. A
+    // provider from a module this one never imports can bring such a service, so
+    // strip it wherever a program's own service can be supplied.
+    const open = required.some(name => !['Clock','Console','Database','Js','Random'].includes(name))
+    const named = name => open ? '$Public<'+name+'>' : name
+    if (open) types.push('type $Public<K> = K extends `${infer N}#host` ? N : K;')
     if (required.some(name => name.includes('.'))) {
       types.push(
         'type $ServiceName<K extends string> = K extends `${string}.${infer N}` ? $ServiceName<N> : K;',
-        'type $Key<S extends string, K extends S, Keys> = K extends Keys ? K :',
+        'type $Pick<S extends string, K extends S, Keys> = K extends Keys ? K :',
         '  $ServiceName<K> extends $ServiceName<Exclude<S, K>> ? K : $ServiceName<K>;',
+        'type $Key<S extends string, K extends S, Keys> = $Pick<$Public<S>, $Public<K> & $Public<S>, Keys>;',
         'type $Bindings<S extends string, Keys> = { [K in S as $Key<S, K, Keys>]: '+runtimeType+'Provider<K, string> };',
         'type $Supply<S extends string, Keys extends PropertyKey> = $Bindings<S, Keys> &',
         '  Record<Exclude<Keys, keyof $Bindings<S, Keys>>, never>;',
         'type $Needs<T> = string extends '+dependencies+' ? never : '+dependencies+';')
       supply = 'start<T extends object>(supply: T & $Supply<'+union(required)+' | $Needs<T>, keyof T>'
     } else {
-      types.push('type $Supply<S extends string> = { [K in S as K extends `${string}.${infer N}` ? N : K]: '+runtimeType+'Provider<K, string> };')
+      types.push('type $Supply<S extends string> = { [K in S as '+named('K')+' extends `${string}.${infer N}` ? N : '+named('K')+']: '+runtimeType+'Provider<K, string> };')
       supply = 'start<T extends $Supply<'+union(required)+'>>(supply: T & $Supply<'+dependencies+'>'
     }
     types.push('export interface $Methods {')
