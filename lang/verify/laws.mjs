@@ -21,6 +21,13 @@ function* nodes(root) {
   }
 }
 
+// The written implementation verification takes for a law's values: of Eq and
+// Observe the first that exists to compare, and Generate to draw. `has` says
+// whether one is written. A requirement names its interface itself. Impact
+// queries ask here too, so they cannot pick differently.
+export const picked = (id,has) =>
+  (id === 'compare' ? ['Eq','Observe'] : id === 'generate' ? ['Generate'] : [id]).find(has)
+
 export function plan(bundle,options,gen) {
   const {tree,checks,runtime:R,definitions:g,data} = bundle
   const defs = new Map(data.map(d => [d.id,d]))
@@ -29,10 +36,11 @@ export function plan(bundle,options,gen) {
   const run = (f,...args) => R.run(f,args,{...options,report})
   const implemented = (id,t,method) => g[id+'/'+t.name+'/'+method]
   const compare = (t,a,b,meta) => {
-    const eq = implemented('Eq',t,'equal')
-    if (eq) return run(eq,a,b)
-    const same = implemented('Observe',t,'same')
-    if (same) {
+    const method = {Eq:'equal',Observe:'same'}
+    const pick = picked('compare',id => implemented(id,t,method[id]))
+    if (pick === 'Eq') return run(implemented(pick,t,method[pick]),a,b)
+    if (pick) {
+      const same = implemented(pick,t,method[pick])
       for (let i=0;i<20;i++) {
         const seed = (meta.seed+i) >>> 0
         if (!run(same,a,b,BigInt(seed),BigInt(meta.size))) {
@@ -64,31 +72,54 @@ export function plan(bundle,options,gen) {
   // Include concrete arguments actually used in the checked file, in
   // addition to the fixed suite. Skip unresolved variables and callbacks.
   const used = new Map()
-  for (const node of nodes(tree)) {
-    if (node.inferred && !node.inferred.includes('->') && !node.inferred.includes('?')) {
-      const t = readType(node.inferred)
-      const concrete = a => /^[A-Z]/.test(a.name) && a.args.every(concrete)
-      if (concrete(t) && defs.has(t.name)) {
-        if (!used.has(t.name)) used.set(t.name,new Map())
-        used.get(t.name).set(label(t),t.args)
-      }
-    }
+  const concrete = a => /^[A-Z]/.test(a.name) && a.args.every(concrete)
+  function usedType(node) {
+    if (!node.inferred || node.inferred.includes('->') || node.inferred.includes('?')) return
+    const t = readType(node.inferred)
+    if (concrete(t) && defs.has(t.name)) return t
   }
+  for (const node of nodes(tree)) {
+    const t = usedType(node)
+    if (!t) continue
+    if (!used.has(t.name)) used.set(t.name,new Map())
+    used.get(t.name).set(label(t),t.args)
+  }
+  // The declarations whose expressions gave each of those types. Wanted only
+  // by a caller that asks what selected a substitution.
+  const sources = new Map()
+  if (options.sources) for (const d of tree)
+    for (const part of ['interface','service'].includes(d.kind) ? d.methods : [d])
+      for (const node of nodes(part)) {
+        const t = usedType(node)
+        if (!t) continue
+        if (!sources.has(label(t))) sources.set(label(t),new Set())
+        sources.get(label(t)).add(part)
+      }
   function substitutions(d) {
     const vars = d.head.args.filter(a => a.name !== '_')
+    const selected = new Set(), fixed = new Set(suite.map(label))
     const choices = vars.map((v,i) => {
       const reqs = d.requirements.filter(r => r.type.name === v.name)
       if (!reqs.length) return [Int]
       const extras = [...(used.get(d.target)?.values() || [])].map(args => args[i+args.length-vars.length])
       const unique = new Map([...suite,...extras].filter(Boolean).map(t => [label(t),t]))
-      return [...unique.values()].filter(t => reqs.every(r => ['Eq','Json','Show','Generate'].includes(r.id) ||
+      const chosen = [...unique.values()].filter(t => reqs.every(r => ['Eq','Json','Show','Generate'].includes(r.id) ||
         (r.id === 'Ord' && ['Bool','Text','Int','Decimal','Float'].includes(t.name)) ||
         (['Semigroup','Monoid'].includes(r.id) && ['Text','List'].includes(t.name)) ||
         tree.some(x => x.kind === 'impl' && x.id === r.id && x.target === t.name)))
+      // Only a type the suite lacks depends on the program that uses it.
+      if (options.sources) {
+        const added = new Set(chosen.map(label).filter(name => !fixed.has(name)))
+        for (const [name,args] of used.get(d.target) || []) {
+          const arg = args[i+args.length-vars.length]
+          if (arg && added.has(label(arg))) for (const part of sources.get(name) || []) selected.add(part)
+        }
+      }
+      return chosen
     })
     const rows = product(choices,4096)
     if (!rows?.length) throw new SyntaxError('no suite substitution for '+d.id+'('+d.target+')')
-    return rows.map(row => T(d.target,...row))
+    return Object.assign(rows.map(row => T(d.target,...row)),{selected})
   }
   const checksByKey = new Map(checks.map((check,index) => [check.key,index]))
   const covered = new Set()
@@ -103,7 +134,8 @@ export function plan(bundle,options,gen) {
         String(d.checkIndex)+':'+owner.methods.indexOf(law)
       const check = options.validate ? null : checks[checksByKey.get(key)]
       if (!options.validate && check == null) continue
-      for (const target of d.kind === 'impl' ? substitutions(d) : [null]) {
+      const targets = d.kind === 'impl' ? substitutions(d) : [null]
+      for (const target of targets) {
         const vars = new Map()
         if (target) vars.set(owner.variable,target)
         function concrete(t) {
@@ -121,7 +153,7 @@ export function plan(bundle,options,gen) {
             if (x.kind === 'binary' && ['==','!='].includes(x.op))
               comparisons.push(substitute(readType(x.left.inferred),vars))
           }
-          options.validate(d,scope+title,types,comparisons)
+          options.validate(d,scope+title,types,comparisons,law,target,targets.selected)
           continue
         }
         jobs.push({

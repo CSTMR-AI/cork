@@ -7,6 +7,7 @@ import { type, appliedType, fn, fresh, union, resolve, solve, accept, instantiat
 import { resolved } from './resolved.mjs'
 import { inferNeeds } from './needs.mjs'
 import { instances } from './interfaces.mjs'
+import { recorder } from './decisions.mjs'
 import { coverage } from './patterns.mjs'
 
 // These operations cross the boundary of the language (scheduler, text,
@@ -28,6 +29,7 @@ export function check(source, options = {}) {
   const collector = options.textWarnings ?? textWarnings()
   const graph = load(source,{...options,scanSource:collector.scan})
   if (options.holes) graph.holes = []
+  if (options.graph) graph.decisions = []
   if (options.localTypes) graph.localTypes = new Map()
   let report
   try {
@@ -848,8 +850,17 @@ function checkFile(source,tree,library,runnable = false,graph) {
   algebra.finish()
   if (library) preludeBodies = bodies
   const report = { definitions:checked, tests, evidence:algebra.evidence }
+  const record = graph?.decisions && recorder(graph,items,algebra,graph.decisions)
+  if (record) {
+    record.tables()
+    record.bounds()
+    record.exports(definitions)
+    for (const [parent,child] of algebra.prerequisites) graph.decisions.push({dependency:parent,dependant:child,kind:'prerequisite',conservative:false})
+  }
   if (tree) report.tree = resolved(items)
-  if (!library && items.some(d=>['impl','contract','law'].includes(d.kind)))
-    checkLaws(report.tree || resolved(items),items)
+  if (!library && items.some(d=>['impl','contract','law'].includes(d.kind))) {
+    const checked = report.tree || resolved(items)
+    checkLaws(checked,items,...(record?.laws(checked) ?? []))
+  }
   return report
 }

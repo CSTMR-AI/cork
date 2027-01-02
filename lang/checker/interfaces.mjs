@@ -140,12 +140,15 @@ export function instances(items, arities, data, errors) {
       get(r.id,r)
       if (!slots.some(s => s.name === r.type.name) || r.type.args.length) error(r,'expected smaller implementation parameter')
     }
-    explicit.set(key,{...d,slots})
+    explicit.set(key,{...d,slots,written:d})
   }
+  const required = []
   for (const d of explicit.values()) {
     const iface = get(d.id,d)
     for (const p of iface.parents) {
-      if (!explicit.has(keyOf(p.id,d.head)) && !builtin(p.id,d.head)) error(d,'missing parent ' + p.id)
+      const parent = explicit.get(keyOf(p.id,d.head))
+      if (!parent && !builtin(p.id,d.head)) error(d,'missing parent ' + p.id)
+      if (parent) required.push([parent.written,d.written])
     }
     d.signatures = new Map()
     const ops = signatures(iface)
@@ -352,5 +355,8 @@ export function instances(items, arities, data, errors) {
     }
     requests.length = 0
   }
-  return { methods, operations, request, finish, evidence, validate, exportProofs }
+  // The dictionary this checker would pass for a concrete type, with its
+  // parents, derived parts and requirements.
+  const dictionary = (id,t,pos)=>prove(id,t,[],pos)
+  return { methods, operations, request, finish, evidence, validate, exportProofs, dictionary, prerequisites:required }
 }

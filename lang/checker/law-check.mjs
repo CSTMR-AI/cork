@@ -1,4 +1,4 @@
-import { plan } from '../verify/laws.mjs'
+import { plan, picked } from '../verify/laws.mjs'
 import { inputs, label } from '../verify/inputs.mjs'
 import { goalMemo } from './goals.mjs'
 import { appliedType, evaluateGoals, foldType } from './types.mjs'
@@ -7,17 +7,20 @@ import { error } from './source.mjs'
 // Use the runner's exact substitutions, generated binders and comparison
 // sites. This pass inspects types only. It never instantiates a provider,
 // executes a callback, or draws from a user generator.
-export function checkLaws(tree,positions) {
+// `used` hears each written implementation an authored law's values can reach,
+// and whether that is only possible, because collection stopped early.
+// `instance` hears each type an implementation is taken at: a substitution a law
+// runs over, with the declarations that put its types into the program, and
+// each generator or comparison of a law's values.
+export function checkLaws(tree,positions,used,instance) {
   const data = tree.filter(d=>d.kind === 'data' || d.kind === 'error')
   const types = new Map(data.map(d=>[d.id,d]))
   const implementations = new Set(tree.filter(d=>d.kind === 'impl').map(d=>d.id+'/'+d.target))
   const bundle = {tree,data,definitions:Object.create(null),checks:[]}
   const gen = inputs(bundle,{})
   const bodies = new Map()
-  function implemented(id,head) {
-    const has = op=>implementations.has(op+'/'+head)
-    return id === 'compare' ? has('Eq') || has('Observe') : has('Generate')
-  }
+  const pickFor = (id,head)=>picked(id,op=>implementations.has(op+'/'+head))
+  const implemented = (id,head)=>!!pickFor(id,head)
 
   // A value parameter can only contribute its eligibility. An applied
   // constructor parameter can inspect the head of its substitution, so
@@ -59,7 +62,53 @@ export function checkLaws(tree,positions) {
     }
   }
 
-  function validate(owner,name,binders,comparisons) {
+  // Collection is apart from the check below. That stops at a type it has
+  // already entered, and so does not look behind the first Box of Box(Box(Token)).
+  const written = tree.filter(d=>d.kind === 'impl')
+  const size = t=>foldType(t,(part,args)=>args.reduce((sum,n)=>sum+n,1))
+  function collect(law,binders,comparisons) {
+    const seen = new Set()
+    const work = [...binders.map(t=>[t,'Generate']),...comparisons.map(t=>[t,'compare'])]
+    while (work.length) {
+      const [t,id] = work.pop()
+      // A type that grows at each step never repeats, so stop by its size.
+      if (size(t) > 200 || seen.size >= 1000) {
+        possible(law,t)
+        continue
+      }
+      const key = id+' '+label(t)
+      if (seen.has(key)) continue
+      seen.add(key)
+      const pick = pickFor(id,t.name)
+      const found = written.filter(d=>d.target === t.name && d.id === pick)
+      // A written implementation reaches an argument only through what it requires.
+      for (const d of found) {
+        used(law,d.id,d.target,false)
+        instance?.(law,d,t,[])
+        for (const r of d.requirements) {
+          const at = d.head.args.findIndex(a=>a.name === r.type.name)
+          if (t.args[at]) work.push([t.args[at],r.id])
+        }
+      }
+      if (!found.length) for (const part of obligations(t,id)) work.push(part)
+    }
+  }
+  // Every implementation for a type that `t` can contain.
+  function possible(law,t) {
+    const heads = new Set(), work = [t]
+    while (work.length) {
+      const part = work.pop()
+      for (const a of part.args) work.push(a)
+      if (heads.has(part.name)) continue
+      heads.add(part.name)
+      const d = types.get(part.name)
+      for (const field of d?.fields ?? []) work.push(field.value)
+      for (const c of d?.constructors ?? []) for (const a of c.args) work.push(a)
+    }
+    for (const d of written) if (heads.has(d.target)) used(law,d.id,d.target,true)
+  }
+
+  function validate(owner,name,binders,comparisons,law,target,selected) {
     const walk = goalMemo({transparent})
     function* visit(t,id) {
       while (t.args.length === 1 && transparent(id,t.name)) t = t.args[0]
@@ -74,6 +123,8 @@ export function checkLaws(tree,positions) {
     }
     for (const t of binders) evaluateGoals(visit,t,'generate')
     for (const t of comparisons) evaluateGoals(visit,t,'compare')
+    if (used && law) collect(law,binders,comparisons)
+    if (instance && target) instance(law,owner,target,selected)
   }
-  plan(bundle,{validate},gen)
+  plan(bundle,{validate,sources:!!instance},gen)
 }

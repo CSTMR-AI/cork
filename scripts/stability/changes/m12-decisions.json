@@ -1,0 +1,13 @@
+[
+  {
+    "class": "A",
+    "decision_sections": [],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "A check asked for its graph also records which declarations the checker and verifier resolved. Diagnostics, reports and generated code are unchanged.",
+    "evidence": "lang/checker/decisions.test.mjs and the checker, verify, project, agent and compiler tests.",
+    "migration": "None.",
+    "rollback": "Remove lang/checker/decisions.mjs and its calls.",
+    "regression": "lang/checker/decisions.test.mjs"
+  }
+]

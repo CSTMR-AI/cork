@@ -61,7 +61,7 @@ end
 migration counts 2 do
   ()
 end
-`,'counts -> counts migration 1 declaration','counts -> counts migration 2 declaration',
+`,'Main.counts -> counts migration 1 declaration','Main.counts -> counts migration 2 declaration',
   'counts migration 1 -> counts migration 2 prerequisite')
 })
 
@@ -70,7 +70,7 @@ test('a service an export bound names',()=>{
 service Gate do permit : Int -> Bool end
 f : () -> Int
 f() = 1
-`,'Gate -> f type')
+`,'Main.Gate -> Main.f type')
 })
 
 test('the Show implementation cork run takes for the result of main',()=>{
