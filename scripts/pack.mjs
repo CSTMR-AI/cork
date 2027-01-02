@@ -14,10 +14,16 @@ export function npm(cwd,args,config = {}) {
   })
 }
 
+// npm 11 and earlier print an array. npm 12 prints an object keyed by package name.
+export function packed(output) {
+  const [info] = Object.values(JSON.parse(output))
+  return info
+}
+
 // Use the same npm file selection for the download and installation tests.
 export function pack(dest) {
   mkdirSync(dest,{recursive:true})
-  const [info] = JSON.parse(npm(root,['pack','--ignore-scripts','--json','--pack-destination',dest]))
+  const info = packed(npm(root,['pack','--ignore-scripts','--json','--pack-destination',dest]))
   const path = join(dest,info.filename)
   const sha256 = createHash('sha256').update(readFileSync(path)).digest('hex')
   return {...info,path,sha256}

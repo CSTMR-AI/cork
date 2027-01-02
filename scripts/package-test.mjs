@@ -4,9 +4,13 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { dirname, join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { compilerRevision } from '../lang/verify/identity.mjs'
-import { npm, pack } from './pack.mjs'
+import { npm, pack, packed } from './pack.mjs'
 import MarkdownIt from 'markdown-it'
 import pkg from '../package.json' with {type:'json'}
+
+// Test both output formats whichever npm runs this file.
+for (const output of [[{filename:'a.tgz'}],{'@scope/a':{filename:'a.tgz'}}])
+  assert.equal(packed(JSON.stringify(output)).filename,'a.tgz')
 
 const tmp = mkdtempSync(join(tmpdir(),'cork package '))
 try {
