@@ -320,6 +320,14 @@ for (const provider of providers) test('the first error that ends a transaction 
   await assert.rejects(held.app.acquire(),{name:'CrkCancelled'})
   assert.deepEqual(held.calls,['begin','write','write','rollback'])
   await stopped
+  if (provider === 'database') return
+  // Cancelling a pending write ends the transaction. Its late error and the
+  // later cleanup writes cannot replace that outcome.
+  const pending = await open(t,mixed,provider)
+  pending.fail(['write',() => { stopped = pending.app.stop(); throw problem('conflict') }])
+  await assert.rejects(pending.app.unwind(1),{name:'CrkCancelled'})
+  assert.deepEqual(pending.calls,['begin','write','rollback'])
+  await stopped
 })
 
 for (const provider of providers) test('an ending failure passes every retry without running the block again with '+provider,async t => {
