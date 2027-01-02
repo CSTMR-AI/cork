@@ -40,6 +40,14 @@ const expectedCases = [
   ['m10-random-ids', 'M10', false],
   ['m10-structured-log', 'M10', false],
   ['m5-module-cards', 'M5', false],
+  ['m6-init-implementation-check', 'M6', false],
+  ['m6-init-implementation-build', 'M6', false],
+  ['m6-init-provider-check', 'M6', false],
+  ['m6-init-provider-build', 'M6', false],
+  ['m6-init-reinstalled-provider-check', 'M6', false],
+  ['m6-init-reinstalled-provider-build', 'M6', false],
+  ['m6-init-modules-check', 'M6', false],
+  ['m6-init-modules-build', 'M6', false],
   ['m7a-async-transactions', 'M7a', false],
   ['m11-identity-use', 'M11', false],
   ['m11-identity-construct', 'M11', false],
@@ -312,7 +320,7 @@ test('strict mode accepts all active milestones', async () => {
   const { status, report } = await runInjectedCases(cases, matching)
   assert.equal(status, 0)
   assert.equal(report.ok, true)
-  assert.deepEqual(report.summary, { total: 35, passed: 35, failed: 0, pending: 0, knownGaps: 0, runnerErrors: 0 })
+  assert.deepEqual(report.summary, { total: 43, passed: 43, failed: 0, pending: 0, knownGaps: 0, runnerErrors: 0 })
   const text = formatReport(report)
   assert.doesNotMatch(text, /Pending|Known gaps/)
   assert.match(text, /^PASS \[M5\] m5-module-cards/m)

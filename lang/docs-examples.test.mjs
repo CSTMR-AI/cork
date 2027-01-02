@@ -68,19 +68,19 @@ end
   }
 })
 
-test('constants and equations describe the limits of cycle detection',() => {
+test('constants and equations describe cycle detection through method calls',() => {
   const cycle = /constant initialization cycle/
   assert.throws(()=>check('x : Int\nx = x'),cycle)
   assert.throws(()=>check('x : Int\nx = read()\nread : () -> Int\nread() = x'),cycle)
-  check(`interface Read(a) do read : a -> Int end
+  assert.throws(()=>check(`interface Read(a) do read : a -> Int end
 implement Read(Bool) do read(_) = x end
 x : Int
-x = read(true)`)
-  check(`service Read do read : () -> Int end
+x = read(true)`),cycle)
+  assert.throws(()=>check(`service Read do read : () -> Int end
 provider local : Read do read() = x end
 x : Int
-x = with Read = local do Read.read() end`)
-  assert.match(section('Constants and equations'),/skips interface implementation and provider equations/i)
+x = with Read = local do Read.read() end`),cycle)
+  assert.match(section('Constants and equations'),/interface implementations and providers/i)
 })
 
 test('a provider cannot call its own service directly but a helper can use a separate supply',async () => {
