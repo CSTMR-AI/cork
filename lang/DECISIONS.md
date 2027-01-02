@@ -818,6 +818,15 @@ rollback, so a sibling cannot write in the meantime. The general problem in
 [#23](https://github.com/CSTMR-AI/cork/issues/23) is unchanged.
 
 
+## 69. Cancel one application call through a signal view
+
+A server must stop one disconnected client's work while other calls continue.
+`app.stop()` cancels every call, and a new application per request would lose
+provider state. Accept the standard `AbortSignal` with the cancellation rules
+of `stop()`. Export a runtime function, since a new application method could
+hide an exported Cork function and would change every generated declaration.
+Remove each listener when its call ends, because a signal can outlive calls.
+
 ## 71. Count a call as in flight before it runs host code (class E)
 
 A call runs synchronously until its first wait. The application used to record
