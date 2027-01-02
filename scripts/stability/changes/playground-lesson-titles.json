@@ -1,0 +1,13 @@
+[
+  {
+    "class": "B",
+    "decision_sections": [],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "The documentation playground accepts unnumbered lesson fragments alongside existing numbered bookmarks. Lesson labels and generated Edit links use the new spelling. Guide anchors, source, language selection and application contracts stay unchanged.",
+    "evidence": "The tutorial previously generated only #2.%20Price%20the%20cards. Both that bookmark and #Price%20the%20cards select the same source. The site checks the entire lesson catalog for numbered titles and duplicate names.",
+    "migration": "Rebuild the documentation bundle. Readers can keep existing bookmarks and projects can keep their compiler pins.",
+    "rollback": "Restore the previous site bundle and use numbered bookmarks on that build.",
+    "regression": "site/test.mjs checks titles, uniqueness and generated links. site/browser.mjs checks the old bookmark and source in Chromium."
+  }
+]
