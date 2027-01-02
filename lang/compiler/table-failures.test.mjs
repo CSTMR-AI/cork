@@ -58,6 +58,7 @@ function project(t,files) {
 const problem = (databaseFailure,fields) => Object.assign(new Error('database '+databaseFailure),{databaseFailure},fields)
 const failed = (tag,...args) => ({tag:'Err',args:[{tag,args}]})
 
+const providers = ['database','asyncDatabase']
 // Record every call to the store. A fault names an operation and optionally
 // its table and key. It throws its cause, or calls a function.
 async function open(t,source = stock,provider = 'database') {
@@ -156,8 +157,8 @@ test('listed failures from an adapter reach the caller as typed errors',async t 
   assert.equal(store.read('Stock.stock',0n),undefined)
 })
 
-test('a database failure leaves the transaction past attempt and retry, then rolls back',async t => {
-  const {app,store,calls,fail} = await open(t)
+for (const provider of providers) test('a database failure leaves the transaction past attempt and retry, then rolls back with '+provider,async t => {
+  const {app,store,calls,fail} = await open(t,stock,provider)
   fail(['write',problem('conflict'),'Stock.stock'])
   assert.deepEqual(await app.move(1),failed('WriteConflict'))
   assert.deepEqual(calls,['begin','write','write','rollback'])
@@ -267,7 +268,6 @@ end
     assert.deepEqual(await app[name](1),failed('WriteConflict'),name)
 })
 
-const providers = ['database','asyncDatabase']
 for (const provider of providers) test('each operation handles the failures of its own table and begin and commit those of all with '+provider,async t => {
   const {app,calls,fail} = await open(t,mixed,provider)
   const causes = {conflict:failed('WriteConflict'),unavailable:failed('DatabaseUnavailable'),
