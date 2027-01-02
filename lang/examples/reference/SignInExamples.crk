@@ -1,0 +1,24 @@
+module SignInExamples export ()
+import SignIn
+
+# Verify a token. This provider stands in for the host and refuses every token.
+provider refusing : SignIn.Tokens do
+  verify(token) = fail SignIn.TokenExpired
+end
+
+test "SignIn.Tokens.verify" do
+  expect (with SignIn.Tokens = refusing do
+    SignIn.Tokens.verify("token")
+  end) fails SignIn.TokenExpired
+end
+
+# Read who a verified identity names. Only a verified token gives an identity.
+provider closed : SignIn.Tokens do
+  verify(token) = fail SignIn.SignInFailure("no sign-in host")
+end
+
+test "SignIn.subject" do
+  expect (with SignIn.Tokens = closed do
+    SignIn.subject(SignIn.Tokens.verify("token"))
+  end) fails SignIn.SignInFailure("no sign-in host")
+end

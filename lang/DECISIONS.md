@@ -733,19 +733,6 @@ The [opaque error payload decision](../scripts/stability/decisions/opaque-error-
 covers the rejection of previously accepted declarations. Before upgrading,
 [project opaque values into transparent error data](../docs/migration.md#use-transparent-error-payloads).
 
-## 67. Keep the HTTP contract apart from its fetch provider
-
-`HttpClient` holds the service, data and failures without any foreign import.
-Programs that use it can run their checks in simulated time and in the
-playground. `HttpFetch` connects the same service to one host callback.
-Every status is a response because only the program knows which statuses it
-can handle. Return text so Cork decodes numbers exactly.
-
-Use `Clock.timeout` for time limits. A second setting would give two answers
-to the same question and would not follow simulated time. Map an exception
-or invalid data from the callback to a fixed reason, since a host message
-can quote a URL or a credential.
-
 ## 75. Keep zone rules in the host and report both readings
 
 `Date` stays a civil date with UTC conversions. Named zones depend on data that
@@ -778,3 +765,27 @@ for its request, or it is a `ZoneFailure`:
 Calendar arithmetic cannot check the rest. Whether the offset is the zone's and
 whether a time was unique, skipped or repeated need the zone rules that only the
 host has.
+
+## 67. Keep the HTTP contract apart from its fetch provider
+
+`HttpClient` holds the service, data and failures without any foreign import.
+Programs that use it can run their checks in simulated time and in the
+playground. `HttpFetch` connects the same service to one host callback.
+Every status is a response because only the program knows which statuses it
+can handle. Return text so Cork decodes numbers exactly.
+
+Use `Clock.timeout` for time limits. A second setting would give two answers
+to the same question and would not follow simulated time. Map an exception
+or invalid data from the callback to a fixed reason, since a host message
+can quote a URL or a credential.
+
+## 77. Give verified identities one maker
+
+`SignIn.Identity` is opaque, and its provider lives in the same module, so the
+host callback is the only way to obtain one. There is no separate host module,
+because another module could not construct the type. The callback returns an
+outcome name and the subject, never the token or its other claims.
+
+No fake provider is exported. A Cork fake would let any module issue
+identities, and no construct limits a provider to tests. Tests supply a fake
+host callback from JavaScript.
