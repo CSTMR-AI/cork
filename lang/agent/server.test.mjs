@@ -12,10 +12,10 @@ import { revisionOf } from '../checker/diagnostics.mjs'
 import { invoke, rootDirectory, tools } from './tools.mjs'
 import { serve, session } from './server.mjs'
 
-function fixture(t) {
+function fixture(t,name = 'project') {
   const dir = mkdtempSync(join(tmpdir(),'crk-mcp-'))
   t.after(()=>rmSync(dir,{recursive:true,force:true}))
-  const {root,manifest,main} = init(join(dir,'project'))
+  const {root,manifest,main} = init(join(dir,name))
   const tool = (name,args)=>invoke(root,'crk_'+name,args)
   return {dir,root,manifest,main,tool}
 }
@@ -46,6 +46,98 @@ test('initialization, negotiation and tools follow the read-only stdio protocol'
   assert.equal(answer(request(undefined,'notifications/cancelled')),undefined)
   assert.equal(answer(hello).error.code,-32600)
   assert.equal(session(root)(request(1,'initialize',{protocolVersion:'future'})).result.protocolVersion,'2025-11-25')
+})
+
+function checkSession(root) {
+  const answer = session(root)
+  answer(hello)
+  answer(ready)
+  return args=>answer(request(3,'tools/call',{name:'crk_check',arguments:args})).result
+}
+
+test('crk_check keeps the syntax diagnostic for a long binding name',t=>{
+  const {root} = fixture(t)
+  const source = 'let '+'x'.repeat(70000)+' = 1'
+  const {structuredContent:data} = checkSession(root)({drafts:[{file:'src/Main.crk',source}]})
+  assert.equal(data.error,undefined)
+  const [issue] = data.diagnostics
+  assert.equal(issue.code,'SOURCE_ERROR')
+  assert.deepEqual(issue.span,{start:4,end:70004})
+  assert.match(issue.message,/Cork has no let\. Write x = value inside do … end\.$/)
+})
+
+test('crk_check fits interpolation warnings to the UTF-8 result including draft metadata',t=>{
+  const {root,main} = fixture(t,'project-🌷')
+  const check = checkSession(root)
+  const quiet = check().structuredContent
+  assert.equal(quiet.ok,true)
+  assert.ok(!('warnings' in quiet) && !('warningsOmitted' in quiet))
+  const source = 'xs : List(Text)\nxs = ['+Array(1500).fill('"${name}"').join(',')+']\n'
+  writeFileSync(main,source)
+  const file = 'src/Main.crk'
+  for (const args of [{},{drafts:[{file,source}]}]) {
+    const {isError,content,structuredContent:data} = check(args)
+    assert.equal(isError,false)
+    assert.equal(data.ok,true)
+    assert.deepEqual(data.diagnostics,[])
+    if (args.drafts) assert.equal(data.drafts[0].sourceRevision,revisionOf(source))
+    assert.equal(content[0].text,JSON.stringify(data))
+    const bytes = Buffer.byteLength(content[0].text)
+    assert.ok(bytes <= 192*1024)
+    assert.ok(data.warnings.length > 0 && data.warningsOmitted > 0)
+    assert.equal(data.warnings.length+data.warningsOmitted,1500)
+    assert.equal(data.warnings[0].code,'TEXT_INTERPOLATION')
+    assert.match(data.warnings[0].message,/Main\.crk:2:7:/)
+    assert.ok(bytes+1+Buffer.byteLength(JSON.stringify(data.warnings.at(-1))) > 192*1024)
+  }
+})
+
+test('crk_check keeps a successful result even when only its original fields fit',t=>{
+  const {root} = fixture(t)
+  const check = checkSession(root)
+  const drafts = Array.from({length:32},(_,i)=>{
+    const file = 'src/M'+i+'.crk', source = 'module M'+i+' export ()\nx : Text\nx = "ok"'
+    writeFileSync(join(root,file),source)
+    return {file,source}
+  })
+  // Redundant path components resolve away but are echoed in draft revisions.
+  let left = 192*1024-Buffer.byteLength(check({drafts}).content[0].text)
+  for (const [i,row] of drafts.entries()) {
+    const bytes = Math.floor(left/(drafts.length-i))
+    row.file = '界'.repeat(Math.floor((bytes-4)/3))+'a'.repeat((bytes-4)%3)+'/../'+row.file
+    left -= bytes
+  }
+  const full = check({drafts})
+  assert.equal(full.isError,false)
+  assert.equal(Buffer.byteLength(full.content[0].text),192*1024)
+  const path = drafts[0].file
+  drafts[0].file = 'a'+path
+  assert.match(check({drafts}).structuredContent.error,/Result is too large/)
+  drafts[0].file = path
+  drafts[0].source = drafts[0].source.replace('ok','${name}')
+  const warned = check({drafts})
+  assert.equal(warned.isError,false)
+  assert.equal(warned.structuredContent.drafts.length,32)
+  assert.equal(warned._meta.warningsOmitted,1)
+  assert.equal(Buffer.byteLength(warned.content[0].text),192*1024)
+  // Removing eight three-byte characters makes room for just the count.
+  drafts[0].file = path.slice(8)
+  const counted = check({drafts})
+  assert.equal(counted.isError,false)
+  assert.equal(counted.structuredContent.warningsOmitted,1)
+  assert.equal(counted.structuredContent.warnings,undefined)
+})
+
+test('crk_check reports one warning for a nested literal shared by two entries',t=>{
+  const {root,main} = fixture(t)
+  writeFileSync(join(root,'src/A.crk'),'module A export (B)\n  module B export (x)\n    x : Text\n    x = "${name}"\n  end\nend\n')
+  writeFileSync(main,'module Main export ()\nimport A.B')
+  writeFileSync(join(root,'src/Other.crk'),'module Other export ()\nimport A.B')
+  const result = checkSession(root)().structuredContent
+  assert.equal(result.entries,2)
+  assert.equal(result.warnings.length,1)
+  assert.match(result.warnings[0].message,/A\.crk:4:9:/)
+  assert.ok(!('warningsOmitted' in result))
 })
 
 test('the client can check unsaved changes, inspect holes and repair dependencies without touching disk',t=>{

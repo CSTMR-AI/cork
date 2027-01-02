@@ -67,4 +67,9 @@ produce the pinned `CAPABILITY_EXCEEDED` message. Adding AUD and NZD directly
 must produce `TYPE_MISMATCH`. Converting AUD to NZD with a directional rate
 must pass.
 
-Only `m5-module-cards` remains pending. There are no known gaps.
+## M5 module cards
+
+The active `m5-module-cards` case pins the full `cards` array and project
+`revision` in addition to the outcome tuple. Billing exports an Int constant
+and Money by name only. A leaked constructor or a missing section fails
+the comparison. There are no pending cases or known gaps.

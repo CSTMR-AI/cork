@@ -40,9 +40,49 @@ const hints = [
   [/expected nonzero Int literal divisor/,'DIVISOR',()=> 'Use div or mod with a variable divisor and handle None.']
 ]
 
+// The card is unavailable until the whole project checks. Preserve the
+// checker's diagnostic and offer a boundary repair even for linker errors.
+function cardRepair({code,message,view,owner},node) {
+  if (code === 'TABLE_OWNERSHIP') return view ? 'Read through '+view+' or move the write into '+owner+'.' :
+    'Publish a read-only view or move the operation into '+owner+'.'
+  if (code === 'READ_ONLY_VIEW') return 'Move the write into the table owner '+owner+' and export a function for it.'
+  if (code === 'CAPABILITY_EXCEEDED') return 'Remove the ungranted service dependency or review and widen the export bound.'
+  const representation = message.match(/^hidden or unavailable representation (\w+)$/)
+  if (representation) {
+    const name = representation[1]
+    const action = node?.kind === 'module' ? 'Export' : 'Import'
+    return action+' the bare type '+name+' instead of '+name+'(..), or remove the entry if the type is unavailable.'
+  }
+  if (/^hidden record /.test(message)) return 'Use the defining module’s exported operations to construct or inspect this record.'
+  const missing = message.match(/^unknown or private name (\w+)$/)
+  if (missing && node?.kind === 'module')
+    return 'Declare '+missing[1]+' in this module or remove it from the export list.'
+  if (code === 'PRIVATE_NAME' || /^(cannot (?:import|re-export) private module|public signature mentions private) /.test(message))
+    return 'Use a public export or add the intended name to its owner’s export list.'
+  if (/^needs (applies only to|requires a) .*export/.test(message))
+    return 'Remove the needs clause or put it on an exported function or value.'
+  if (/^undeclared dependency /.test(message)) return 'Add the imported module to uses or remove the import.'
+  if (/^declared dependency .*behind a qualifier/.test(message)) return 'Remove the import list and qualify references with the module name.'
+  if (/^import cycle /.test(message)) return 'Remove a cyclic reference or move the shared declarations into a separate module.'
+  if (/^cannot export table /.test(message)) return 'Remove the table from the export list and publish a view for readers.'
+  const unpublished = message.match(/^publish view (\w+) in the module exports$/)
+  if (unpublished) return 'Add '+unpublished[1]+' to the module export list.'
+  if (/^specify a local table /.test(message)) return 'Add from followed by the name of a table owned by this module.'
+  const table = message.match(/^unknown local table (\S+)$/)
+  if (table) return 'Declare the local table '+table[1]+' here or use an existing table owned by this module.'
+  if (/^expected table value type /.test(message)) return 'Use Int, Bool or Text as the table value type.'
+  if (/^unknown table operation /.test(message)) return 'Use read, write or migrate on the owned table.'
+  if (/module name must match/.test(message)) return 'Rename the file to match the module header, including letter case.'
+  if (/^no crk\.json found/.test(message)) return 'Run cork card from a directory with crk.json or pass a source directory. See cork help card.'
+  if (code === 'COMMAND_ERROR') return 'Check the reported project settings and arguments with cork help card.'
+  return 'Correct the reported declaration and rerun cork check --suggest before requesting a card.'
+}
+
 export function explain(message,file,command,status,error,read,revision) {
   const location = message.match(/^(?:(.*?):)?(\d+):(\d+): (.*)$/s)
-  const text = location?.[4] || message
+  const display = location?.[4] || message
+  // Classify the original problem, even when the displayed hint mentions another one.
+  const text = error?.diagnosticMessage ?? display
   const issue = {message:text,code:command === 'run' && status === 1 ? 'TYPED_FAILURE' : 'COMMAND_ERROR',file}
   if (location) Object.assign(issue,{code:'SOURCE_ERROR',file:location[1]?.trim() || file,line:+location[2],column:+location[3]})
   if (error?.file) issue.file = error.file
@@ -51,7 +91,7 @@ export function explain(message,file,command,status,error,read,revision) {
   Object.assign(issue,details)
   const mismatch = text.match(/^expected (.+), found (.+)$/)
   const missing = text.match(/^(\S+) omits (needs|fails) (\S+)/)
-  if (mismatch && (details.code === 'TYPE_MISMATCH' || !error && command !== 'parse')) {
+  if (mismatch && (details.code === 'TYPE_MISMATCH' || (!error || error.messageOnly) && command !== 'parse')) {
     Object.assign(issue,{code:'TYPE_MISMATCH',expected:mismatch[1],actual:mismatch[2],
       suggestion:'Supply '+mismatch[1]+' at this expression or change the enclosing signature if its contract is incorrect.'})
   }
@@ -64,12 +104,18 @@ export function explain(message,file,command,status,error,read,revision) {
   }
   if (!issue.suggestion && !details.code && command !== 'run') for (const [pattern,code,hint] of hints) {
     const m = text.match(pattern)
-    if (m) { issue.code = code; issue.suggestion = hint(m); break }
+    if (m) {
+      issue.code = code
+      if (command !== 'card' || code !== 'PRIVATE_NAME') issue.suggestion = hint(m)
+      break
+    }
   }
   if (issue.code === 'ARGUMENT_LABEL') {
     issue.suggestion = issue.expected ? 'Use '+issue.expected+': for argument '+issue.position+' of '+issue.callee :
       'Pass argument '+issue.position+' of '+issue.callee+' without a label'
   }
+  if (command === 'card') issue.suggestion ??= cardRepair(issue,error?.node)
+  if (error?.diagnosticMessage !== undefined) issue.message = display
   if (!issue.file || !issue.line) return issue
   let source = error?.source
   if (source === undefined) {

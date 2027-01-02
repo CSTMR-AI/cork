@@ -1,0 +1,13 @@
+[
+  {
+    "class": "A",
+    "decision_sections": [],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "The documentation playground groups lessons by guide language. Existing lesson links and runnable source stay unchanged.",
+    "evidence": "The English list previously included Prueba un programa with an English prompt. The English list now shows only English lessons, and the Spanish guide opens the same program with Spanish instructions.",
+    "migration": "Rebuild the documentation site. Keep existing bookmarks and compiler pins.",
+    "rollback": "Restore the previous documentation bundle.",
+    "regression": "site/browser.mjs"
+  }
+]

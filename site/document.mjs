@@ -86,7 +86,9 @@ md.renderer.rules.fence = (tokens,i,opts,env)=>{
   const name = token.info.trim()==='crk' && lessonName(env)
   if (name) {
     if (env.lessons.some(row=>row.name===name)) throw new Error('Duplicate playground lesson '+name)
-    env.lessons.push({name,source:token.content,summary:env.page.label+' · Try a change, then choose Run.'})
+    const language = startGuides[env.page.key]?.lang ?? 'en'
+    const prompt = language==='es' ? 'Haz un cambio y pulsa Run.' : 'Try a change, then choose Run.'
+    env.lessons.push({name,lang:language,source:token.content,summary:env.page.label+' · '+prompt})
     options.run = true
     options.edit = linkFrom(env.page.path,playground)+'#'+encodeURIComponent(name)
   }

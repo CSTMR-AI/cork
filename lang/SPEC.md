@@ -70,7 +70,7 @@ A number starts with one or more decimal digits. It may have a decimal point fol
 
 Double quotes delimit Text. Write Unicode scalars directly except for controls, double quotes and backslashes. The escapes are `\n`, `\r`, `\t`, `\"`, `\\`, `\#` and `\u{hex}`. The last form encodes one scalar in one to six hexadecimal digits.
 
-Text has no interpolation. An unescaped `#{` inside a literal is a syntax error whose message shows the `<>` and `show` form, because readers of Elixir expect it to insert a value. Write `\#{` for those two characters.
+Text has no interpolation. An unescaped `#{` inside a literal is a syntax error whose message shows the `<>` and `show` form, because readers of Elixir expect it to insert a value. Write `\#{` for those two characters. `${name}` is ordinary text. After decoding escapes, check warns once per literal containing `${` followed by optional whitespace, an ASCII letter or `_`, and a later `}`. For example, `"\u{24}{name}"` and `"${name}"` have the same value and produce the same warning.
 
 The operator tokens are `|>`, `->`, `==`, `!=`, `<=`, `>=`, `<>`, `<`, `>`, `+`, `-`, `*`, `//`, `/`, `%`, `=`, `..`, `.`, `:`, `,`, `|`, `?` and `_`, plus the brackets. Longest match applies, so `<>` is one token and `a<b` needs no space.
 
@@ -1301,6 +1301,7 @@ One-shot commands offer `--json` with revision, locations, diagnostic codes, exp
 | `cork build --check` | compare managed project outputs without writing files |
 | `cork learn [TOPIC]`, `cork examples [TERM]` | read the guide and search numbered examples |
 | `cork explore [DIR]` | inspect modules, services, imports, exports and declared checks |
+| `cork card [DIR or MODULE]` | check a project and describe public module boundaries, declared checks, commentary and omissions without executing adapters or claims |
 | `cork arch diff --base REF [DIR]` | compare modules, visibility, export names, kinds and signatures, and dependencies with a git ref ([known limits](../docs/modules.md#what-to-review-by-hand)) |
 | `cork check --suggest` | check without loading foreign code and explain common repairs |
 | `cork format`, `cork build`, `cork run FILE` | format, compile, execute main() and print its result with `show` |

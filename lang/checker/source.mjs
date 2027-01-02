@@ -1,7 +1,8 @@
 import { appendAll } from './arrays.mjs'
 
-export function error(at, message, details) {
-  const err = new SyntaxError(`${at.line}:${at.column}: ${message}`)
+export function error(at, message, details, display = message) {
+  const err = new SyntaxError(`${at.line}:${at.column}: ${display}`)
+  if (display !== message) Object.defineProperty(err,'diagnosticMessage',{value:message})
   err.offset = at.start
   err.node = at
   err.details = details
@@ -34,6 +35,26 @@ function validateText(t) {
     const n = parseInt(hex,16)
     if (hex?.length > 6 || n > 0x10ffff || (n >= 0xd800 && n <= 0xdfff)) error(t,'invalid Unicode scalar')
   }
+}
+
+// Share one collector across a project's entry graphs. The loader supplies
+// the physical path and the validated tokens before splitting nested modules.
+export function textWarnings() {
+  const seen = new Set(), warnings = []
+  function scan(path,file,tokens) {
+    if (seen.has(path)) return
+    seen.add(path)
+    for (const t of tokens) {
+      if (!t.text.startsWith('"')) continue
+      const value = textValue(t.text)
+      // Any closing brace after the first qualifying prefix suffices. Never
+      // search the same suffix again for each unclosed prefix.
+      const start = value.search(/\$\{\s*[A-Za-z_]/)
+      if (start < 0 || !value.includes('}',start)) continue
+      warnings.push({code:'TEXT_INTERPOLATION',message:`warning: ${file}:${t.line}:${t.column}: Text has no interpolation, so \${…} stays as written. Join with <> and show(value).`})
+    }
+  }
+  return {scan,warnings}
 }
 
 // Store every token including trivia, indexed by half-open UTF-8 byte span.

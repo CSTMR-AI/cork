@@ -19,13 +19,18 @@ function references(x,refs,graph) {
     if (!['effects','inferred','proofs'].includes(key)) references(child,refs,graph)
 }
 
-function signature(name,d,m,display,parent) {
+export function signatureParts(d,display,parent) {
   const needs = parent?.kind === 'service' ? [display(parent.id)] : d.needs.map(display)
   const fails = d.fails.map(display)
   const given = d.requirements.map(r=>display(r.id+'('+ty(r.type)+')'))
   if (parent?.kind === 'interface') given.unshift(display(parent.id)+'('+parent.variable+')')
+  return {type:display(ty(d.type)),needs,fails,given}
+}
+
+function signature(name,d,m,display,parent) {
+  const {type,needs,fails,given} = signatureParts(d,display,parent)
   const parameters = d.type.params?.map(p=>({label:p.label,block:!!p.block,type:display(ty(p.type))}))
-  return {name,location:location(m,d),type:display(ty(d.type)),parameters,needs,fails,given}
+  return {name,location:location(m,d),type,parameters,needs,fails,given}
 }
 
 // A catalog describes static source relationships, never runtime coverage.

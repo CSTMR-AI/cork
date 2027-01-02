@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
-import { tokenize } from '../checker/source.mjs'
+import { textWarnings, tokenize } from '../checker/source.mjs'
 import { parse } from '../checker/parser.mjs'
 import { findImport } from '../checker/modules.mjs'
 import { check } from '../checker/check.mjs'
@@ -137,9 +137,10 @@ export function plan(project,{readSource = read,holes = false} = {}) {
     if (kind !== 'token' || !/^[A-Za-z]/.test(id)) continue
     while (id.includes(projectSeparator)) projectSeparator += '_'
   }
+  const collector = textWarnings()
   const checkFile = file => {
     try {
-      const result = check(snapshot(file),{filename:file,paths:project.paths,projectSeparator,tree:true,graph:true,readSource:snapshot,holes})
+      const result = check(snapshot(file),{filename:file,paths:project.paths,projectSeparator,tree:true,graph:true,readSource:snapshot,holes,textWarnings:collector})
       return {file,...result}
     } catch (e) { e.file ??= file; throw e }
   }
@@ -158,7 +159,7 @@ export function plan(project,{readSource = read,holes = false} = {}) {
   }
   const moduleGraph = checked.flatMap(({graph}) => graph.order.map(m => ({name:m.name,dependencies:[...m.imports.keys()]})))
   const revision = fingerprint('crk-project-1',[...modules.keys()].map(file=>[relative(project.root,file),texts.get(file)]))
-  return {project,revision,modules,roots:checkedRoots,checked,moduleGraph}
+  return {project,revision,modules,roots:checkedRoots,checked,moduleGraph,warnings:collector.warnings}
 }
 
 export function summary({project,revision,modules,roots}) {

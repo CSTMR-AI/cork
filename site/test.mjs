@@ -8,7 +8,7 @@ import { parse } from 'parse5'
 import MarkdownIt from 'markdown-it'
 import { buildSite, out } from './build.mjs'
 import { baseline, cases } from '../conformance/cases.mjs'
-import { guides } from './pages.mjs'
+import { guides, startGuides } from './pages.mjs'
 import { relink } from './llm.mjs'
 import { slug } from './markup.mjs'
 import { server } from './server.mjs'
@@ -364,8 +364,9 @@ test('reference Run and Edit controls select only complete browser examples',()=
 test('each runnable guide fence opens the exact source in a fresh compiler and yields evidence',async ()=>{
   const programs = guides.filter(p=>p.guide || ['samples','agent','standard-library'].includes(p.key))
     .flatMap(p=>fences(p.file).filter(t=>t.info==='crk')
-      .filter((_,i)=>p.key!=='samples' || ![3,6].includes(i)).map(t=>t.content))
-  assert.deepEqual(data.lessons.map(r=>r.source),programs)
+      .filter((_,i)=>p.key!=='samples' || ![3,6].includes(i))
+      .map(t=>({source:t.content,lang:startGuides[p.key]?.lang ?? 'en'})))
+  assert.deepEqual(data.lessons.map(({source,lang})=>({source,lang})),programs)
   assert.deepEqual(data.lessons,state.lessons)
   const checks = []
   for (const {name,source} of data.lessons) {
@@ -489,7 +490,12 @@ test('home and roadmap distinguish this build from proposals and explain website
   const {all} = pages.get('index.html')
   const cards = all.filter(n=>attr(n,'class')==='status-card')
   const roadmap = content(pages.get('docs/roadmap.html').all.find(n=>n.tagName==='main'))
-  const status = ['Available today','Available today','Available today','Available today','Available today','Planned']
+  const status = Array(6).fill('Available today')
+  const preview = all.find(n=>attr(n,'class')==='status-note')
+  assert.ok(content(preview).startsWith('Developer preview '+pkg.version))
+  const badges = [...nodes(preview)].filter(n=>n.tagName==='span')
+  assert.deepEqual(badges.map(n=>[attr(n,'class'),content(n)]),[['status available','Available today']])
+  assert.match(content(all.find(n=>attr(n,'class')==='frame status-band')),/M0 through M5 are available/)
   assert.deepEqual(cards.map(card=>content([...nodes(card)].find(n=>n.tagName==='span'))),status)
   for (const [i,feature] of ['conformance','nested modules','owned tables','to-do','currency-typed money','module cards'].entries()) {
     assert.match(content(cards[i]),new RegExp('M'+i+'.*'+feature,'is'))

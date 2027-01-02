@@ -41,7 +41,7 @@ define('init','Create a working project','[DIR]',['init demo --agent','init shop
 define('doctor','Check project paths, compiler and output inventory','[DIR]',['doctor','doctor app --json'],paths,
   ['Inspects disk without loading adapters. Use build --check to test freshness.'])
 define('learn','Read the short guide, an agent prompt, a topic, a command or a sample','[TOPIC | NUMBER | prompt NAME | all]',
-  ['learn','learn prompts','learn prompt first','learn effects','learn verification','learn 3','learn help build'])
+  ['learn','learn prompts','learn prompt first','learn habits','learn effects','learn verification','learn 3','learn help build'])
 define('examples','Find numbered samples by word or title','[WORDS]',['examples checkout','examples 3'])
 define('library','Browse available modules and signatures','[MODULE]',['library','library Text','library Prelude'])
 define('find','Search library operations by task and get runnable tests','WORDS',
@@ -60,6 +60,10 @@ define('arch','Compare architecture snapshots','diff --base REF [DIR]',
    'Check interface implementations and manifest source changes separately. Equivalent built-in spellings and error unions can appear changed.'])
 define('explore','Map imports, exports, services and declared checks','[FILE | DIR]',['explore --json'],paths,
   ['Private nested modules remain visible for inspection. Only public signatures count as exports.'])
+define('card','Describe public module boundaries and declared checks','[DIR | MODULE]',
+  ['card --json','card Billing.Refunds','card app'],paths,
+  ['Checks the whole project without loading adapters or running contracts.',
+   'Use a dotted public module name in the nearest project or add --project DIR.'])
 define('context','Get focused source, types, callers, checks and edit paths','[NAME] [FILE | DIR]',
   ['context Main.twice --max-bytes 4096','context Text.words --library'],{
     ...paths,...lib,'--max-bytes N':'Limit the UTF-8 content excerpt, minimum 256 and default 8192. JSON metadata is extra.'

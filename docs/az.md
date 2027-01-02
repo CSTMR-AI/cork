@@ -59,18 +59,19 @@ Generated from the library reference, command help, parser, lexer and diagnostic
 ## B
 
 - [`BLOCK_ESCAPE`](diagnostics.md#block_escape) · Diagnostic. A caller block would escape its scope or run in a forbidden context.
-- [`cork build`](../lang/project/help.mjs#L99) · Compile ES modules and TypeScript declarations.
+- [`cork build`](../lang/project/help.mjs#L103) · Compile ES modules and TypeScript declarations.
 
 ## C
 
 - [`CALL_ARITY`](diagnostics.md#call_arity) · Diagnostic. The target cannot be called with this many arguments.
 - [`CAPABILITY_EXCEEDED`](diagnostics.md#capability_exceeded) · Diagnostic. An export requires a service outside its declared bound.
 - [`Text.capitalise`](../lang/examples/reference/TextExamples.crk#L147) · Change case by making the first scalar uppercase and the rest lowercase.
+- [`cork card`](../lang/project/help.mjs#L63) · Describe public module boundaries and declared checks.
 - [`CATCHALL_WARNING`](diagnostics.md#catchall_warning) · Diagnostic. Five modules import Shared. Project check warns at five importers for Shared, Common, Core or Utils and eight for other names. Look in `warnings`. Exit status stays zero.
 - [`Number.ceil`](../lang/examples/reference/NumberExamples.crk#L35) · Round a finite float up toward positive infinity. Nonfinite values give None.
 - [`Prelude.chain`](../lang/examples/reference/PreludeExamples.crk#L41) · Flat-map a container using a function that returns another container of the same kind.
 - [`Text.chars`](../lang/examples/reference/TextExamples.crk#L35) · Split text into Unicode scalars. A combining mark occupies its own slot.
-- [`cork check`](../lang/project/help.mjs#L75) · Validate types, effects and imports.
+- [`cork check`](../lang/project/help.mjs#L79) · Validate types, effects and imports.
 - [`List.chunks`](../lang/examples/reference/ListExamples.crk#L50) · Split a list into batches of at most size items. A nonpositive size gives an empty list.
 - [`Prelude.clamp`](../lang/examples/reference/PreludeExamples.crk#L259) · Limit a value to an inclusive lower and upper bound.
 - [`cleanup`](syntax.md#reserved-words) · Reserved word
@@ -88,7 +89,7 @@ Generated from the library reference, command help, parser, lexer and diagnostic
 - [`Prelude.contains`](../lang/examples/reference/PreludeExamples.crk#L126) · Test for a value in a foldable container using equality.
 - [`Set.contains`](../lang/examples/reference/SetExamples.crk#L36) · Check set membership.
 - [`Text.contains`](../lang/examples/reference/TextExamples.crk#L85) · Check for a literal substring anywhere in the text.
-- [`cork context`](../lang/project/help.mjs#L63) · Get focused source, types, callers, checks and edit paths.
+- [`cork context`](../lang/project/help.mjs#L67) · Get focused source, types, callers, checks and edit paths.
 - [`contract`](syntax.md#reserved-words) · Reserved word
 - [`Money.convert`](../lang/examples/reference/MoneyExamples.crk#L54) · Exchange minor units at a rational rate with ties to even.
 - [`Prelude.count`](../lang/examples/reference/PreludeExamples.crk#L121) · Count the values that pass a predicate.
@@ -123,7 +124,7 @@ Generated from the library reference, command help, parser, lexer and diagnostic
 ## E
 
 - [`Prelude.each`](../lang/examples/reference/PreludeExamples.crk#L231) · Run an effectful block sequentially and collect its results in input order.
-- [`cork edit`](../lang/project/help.mjs#L82) · Preview a revision-checked patch against dependent code.
+- [`cork edit`](../lang/project/help.mjs#L86) · Preview a revision-checked patch against dependent code.
 - [`else`](syntax.md#reserved-words) · Reserved word
 - [`Dict.empty`](../lang/examples/reference/DictExamples.crk#L5) · Create an empty immutable dictionary. Use an annotation when the key and value types are unknown.
 - [`Prelude.empty`](../lang/examples/reference/PreludeExamples.crk#L19) · Get the Monoid identity for a known type, such as empty text or a list.
@@ -173,7 +174,7 @@ Generated from the library reference, command help, parser, lexer and diagnostic
 - [`Prelude.fold`](../lang/examples/reference/PreludeExamples.crk#L46) · Reduce a foldable value from a seed. The callback takes the accumulator first.
 - [`for`](syntax.md#reserved-words) · Reserved word
 - [`foreign`](syntax.md#reserved-words) · Reserved word
-- [`cork format`](../lang/project/help.mjs#L87) · Print, check or apply canonical formatting.
+- [`cork format`](../lang/project/help.mjs#L91) · Print, check or apply canonical formatting.
 - [`Prelude.format_decimal`](../lang/examples/reference/PreludeExamples.crk#L314) · Format a decimal amount such as money with zero to six places, rounding ties to even.
 - [`Dict.frequencies`](../lang/examples/reference/DictExamples.crk#L106) · Count occurrences of each distinct item to build a frequency table.
 - [`Number.from_cents`](../lang/examples/reference/NumberExamples.crk#L65) · Convert integer cents to an exact decimal currency amount.
@@ -194,7 +195,7 @@ Generated from the library reference, command help, parser, lexer and diagnostic
 ## H
 
 - [`cork help`](../lang/project/help.mjs#L27) · Discover commands and flags.
-- [`cork hole`](../lang/project/help.mjs#L71) · Explain an unfilled expression and suggest values.
+- [`cork hole`](../lang/project/help.mjs#L75) · Explain an unfilled expression and suggest values.
 
 ## I
 
@@ -213,7 +214,7 @@ Generated from the library reference, command help, parser, lexer and diagnostic
 - [`Json.int`](../lang/examples/reference/JsonExamples.crk#L85) · Create a JSON number from an exact integer, retaining every digit.
 - [`integration`](syntax.md#reserved-words) · Reserved word
 - [`interface`](syntax.md#reserved-words) · Reserved word
-- [`cork interop`](../lang/project/help.mjs#L95) · Inspect JavaScript exports, data types and required adapters.
+- [`cork interop`](../lang/project/help.mjs#L99) · Inspect JavaScript exports, data types and required adapters.
 - [`Set.intersection`](../lang/examples/reference/SetExamples.crk#L56) · Keep members shared by both sets.
 - [`List.intersperse`](../lang/examples/reference/ListExamples.crk#L80) · Insert a separator between neighbouring elements.
 - [`INVALID_DRAFT`](diagnostics.md#invalid_draft) · Diagnostic. The proposed project overlay is invalid. Here it contains no files.
@@ -260,7 +261,7 @@ Generated from the library reference, command help, parser, lexer and diagnostic
 - [`Text.lines`](../lang/examples/reference/TextExamples.crk#L120) · Split on CR, LF or CRLF and preserve blank lines, including a trailing one.
 - [`Json.list_of`](../lang/examples/reference/JsonExamples.crk#L41) · Decode JSON array items. Prefix the reader's Missing and Expected errors with the item index and pass Invalid through unchanged.
 - [`Text.lower`](../lang/examples/reference/TextExamples.crk#L5) · Convert to Unicode lowercase without a locale.
-- [`cork lsp`](../lang/project/help.mjs#L127) · Serve editor features over stdio.
+- [`cork lsp`](../lang/project/help.mjs#L131) · Serve editor features over stdio.
 - [`Prelude.lte`](../lang/examples/reference/PreludeExamples.crk#L9) · Compare two ordered values for less than or equal.
 
 ## M
@@ -276,7 +277,7 @@ Generated from the library reference, command help, parser, lexer and diagnostic
 - [`match`](syntax.md#reserved-words) · Reserved word
 - [`Prelude.max`](../lang/examples/reference/PreludeExamples.crk#L254) · Return the larger of two ordered values.
 - [`Prelude.maximum`](../lang/examples/reference/PreludeExamples.crk#L146) · Find the largest value, returning None when empty.
-- [`cork mcp`](../lang/project/help.mjs#L129) · Serve read-only project tools to a coding agent.
+- [`cork mcp`](../lang/project/help.mjs#L133) · Serve read-only project tools to a coding agent.
 - [`Number.mean`](../lang/examples/reference/NumberExamples.crk#L80) · Calculate the arithmetic average of a list of decimals, or None for an empty list.
 - [`Number.median`](../lang/examples/reference/NumberExamples.crk#L85) · Sort decimals and average the two middle values for even counts. An empty list gives None.
 - [`Dict.merge`](../lang/examples/reference/DictExamples.crk#L94) · Combine dictionaries. The right side replaces any shared keys.
@@ -290,7 +291,7 @@ Generated from the library reference, command help, parser, lexer and diagnostic
 - [`module`](syntax.md#reserved-words) · Reserved word
 - [`MODULE_NOT_FOUND`](diagnostics.md#module_not_found) · Diagnostic. Import resolution cannot find this module.
 - [`Date.month`](../lang/examples/reference/DateExamples.crk#L10) · Read the month number from 1 to 12.
-- [`cork mutate`](../lang/project/help.mjs#L119) · Assess which changes the tests can detect.
+- [`cork mutate`](../lang/project/help.mjs#L123) · Assess which changes the tests can detect.
 
 ## N
 
@@ -319,7 +320,7 @@ Generated from the library reference, command help, parser, lexer and diagnostic
 - [`Date.parse`](../lang/examples/reference/DateExamples.crk#L35) · Parse a strict ISO date in YYYY-MM-DD form. Invalid dates give None.
 - [`Json.parse`](../lang/examples/reference/JsonExamples.crk#L5) · Read JSON without rounding large IDs or discarding duplicate keys.
 - [`Number.parse`](../lang/examples/reference/NumberExamples.crk#L55) · Read a finite float from decimal text with an optional exponent. Overflow gives None.
-- [`cork parse`](../lang/project/help.mjs#L93) · Inspect the lossless source tree.
+- [`cork parse`](../lang/project/help.mjs#L97) · Inspect the lossless source tree.
 - [`Prelude.parse_decimal`](../lang/examples/reference/PreludeExamples.crk#L309) · Parse decimal text with at most six fractional places, without exponent notation.
 - [`Prelude.parse_float`](../lang/examples/reference/PreludeExamples.crk#L420) · Parse a finite float with an optional exponent and no surrounding whitespace.
 - [`Prelude.parse_int`](../lang/examples/reference/PreludeExamples.crk#L279) · Read a base-ten integer with optional minus sign. Spaces and fractions give None.
@@ -329,7 +330,7 @@ Generated from the library reference, command help, parser, lexer and diagnostic
 - [`Url.path`](../lang/examples/reference/UrlExamples.crk#L15) · Build a path with a leading slash and individually escaped segments.
 - [`Number.percent`](../lang/examples/reference/NumberExamples.crk#L75) · Calculate part as a percentage of total. A zero total gives None.
 - [`Number.pow`](../lang/examples/reference/NumberExamples.crk#L30) · Raise an integer to a nonnegative power. Negative exponents give None.
-- [`cork prelude`](../lang/project/help.mjs#L94) · Inspect the checked prelude.
+- [`cork prelude`](../lang/project/help.mjs#L98) · Inspect the checked prelude.
 - [`Prelude.prepend`](../lang/examples/reference/PreludeExamples.crk#L186) · Add an item to the beginning of a list. Pass the list first.
 - [`PRIVATE_NAME`](diagnostics.md#private_name) · Diagnostic. The requested name is unknown or hidden at this module boundary.
 - [`Result.problem`](../lang/examples/reference/ResultExamples.crk#L17) · Keep the error as Some or discard a success as None.
@@ -354,13 +355,13 @@ Generated from the library reference, command help, parser, lexer and diagnostic
 - [`List.remove_at`](../lang/examples/reference/ListExamples.crk#L90) · Delete the element at a zero-based index if present.
 - [`List.repeat`](../lang/examples/reference/ListExamples.crk#L10) · Create a list of n copies of a value, empty for nonpositive counts.
 - [`Text.replace`](../lang/examples/reference/TextExamples.crk#L105) · Replace all non-overlapping literal matches. An empty search leaves the string unchanged.
-- [`cork replay`](../lang/project/help.mjs#L116) · Reproduce a counterexample with the saved seed and shrink path.
+- [`cork replay`](../lang/project/help.mjs#L120) · Reproduce a counterexample with the saved seed and shrink path.
 - [`retry`](syntax.md#reserved-words) · Reserved word
 - [`Prelude.reverse`](../lang/examples/reference/PreludeExamples.crk#L181) · Reverse the order of items in a list.
 - [`Prelude.right`](../lang/examples/reference/PreludeExamples.crk#L340) · Extract the second component of a pair.
 - [`Number.round`](../lang/examples/reference/NumberExamples.crk#L45) · Round a finite float to the nearest integer, breaking exact ties toward even.
-- [`cork roundtrip`](../lang/project/help.mjs#L92) · Check lossless and formatted source round trips.
-- [`cork run`](../lang/project/help.mjs#L104) · Execute a zero-argument main with real services.
+- [`cork roundtrip`](../lang/project/help.mjs#L96) · Check lossless and formatted source round trips.
+- [`cork run`](../lang/project/help.mjs#L108) · Execute a zero-argument main with real services.
 - [`List.runs_by`](../lang/examples/reference/ListExamples.crk#L45) · Group adjacent items with equal keys. Nonadjacent runs stay separate.
 
 ## S
@@ -371,13 +372,13 @@ Generated from the library reference, command help, parser, lexer and diagnostic
 - [`Text.scalar`](../lang/examples/reference/TextExamples.crk#L157) · Turn a valid Unicode scalar number into one character. Surrogates give None.
 - [`Money.scale`](../lang/examples/reference/MoneyExamples.crk#L37) · Multiply a price by an integer quantity.
 - [`List.scan`](../lang/examples/reference/ListExamples.crk#L100) · Collect the initial accumulator followed by every running total or intermediate result.
-- [`cork search`](../lang/project/help.mjs#L69) · Find functions by compatible signature.
+- [`cork search`](../lang/project/help.mjs#L73) · Find functions by compatible signature.
 - [`Prelude.seconds`](../lang/examples/reference/PreludeExamples.crk#L440) · Construct a duration from a count of seconds.
 - [`Text.segments`](../lang/examples/reference/TextExamples.crk#L55) · Group adjacent characters by key, preserving separators and spacing.
 - [`List.sequence`](../lang/examples/reference/ListExamples.crk#L110) · Turn a list of results into a result of a list, keeping the first error.
 - [`service`](syntax.md#reserved-words) · Reserved word
 - [`Prelude.show`](../lang/examples/reference/PreludeExamples.crk#L56) · Format a value as readable Cork text with quotes and escapes for strings.
-- [`cork show`](../lang/project/help.mjs#L67) · Inspect one declaration and its users.
+- [`cork show`](../lang/project/help.mjs#L71) · Inspect one declaration and its users.
 - [`Number.sign`](../lang/examples/reference/NumberExamples.crk#L15) · Return -1 for a negative integer, 0 for zero and 1 for a positive integer.
 - [`SIGNATURE_SYNTAX`](diagnostics.md#signature_syntax) · Diagnostic. The parameter or arrow syntax is invalid.
 - [`Dict.singleton`](../lang/examples/reference/DictExamples.crk#L11) · Create a dictionary with one key and value.
@@ -415,6 +416,7 @@ Generated from the library reference, command help, parser, lexer and diagnostic
 - [`Prelude.text_code`](../lang/examples/reference/PreludeExamples.crk#L385) · Return the code point of one Unicode scalar. Empty and longer strings give None.
 - [`Prelude.text_ends_with`](../lang/examples/reference/PreludeExamples.crk#L375) · Check for a specific literal suffix.
 - [`Prelude.text_index`](../lang/examples/reference/PreludeExamples.crk#L380) · Find the first occurrence of a substring and return its Unicode scalar offset.
+- [`TEXT_INTERPOLATION`](diagnostics.md#text_interpolation) · Diagnostic. A Text literal contains a placeholder such as `${name}` after escapes are decoded. Cork keeps the placeholder as text. Check reports one entry per matching literal in `warnings`. Exit status stays zero.
 - [`Prelude.text_join`](../lang/examples/reference/PreludeExamples.crk#L365) · Join strings using the labelled separator.
 - [`Prelude.text_length`](../lang/examples/reference/PreludeExamples.crk#L345) · Count Unicode scalar values. An emoji can use more than one UTF-16 code unit.
 - [`Prelude.text_lower`](../lang/examples/reference/PreludeExamples.crk#L350) · Convert a string to lowercase with locale-independent Unicode rules.
@@ -463,15 +465,15 @@ Generated from the library reference, command help, parser, lexer and diagnostic
 - [`Result.value`](../lang/examples/reference/ResultExamples.crk#L11) · Keep the successful value as Some or discard the error as None.
 - [`Dict.values`](../lang/examples/reference/DictExamples.crk#L77) · List values in ascending key order, keeping duplicate values.
 - [`Maybe.values`](../lang/examples/reference/MaybeExamples.crk#L45) · Drop None and unwrap every Some in input order, including false and zero.
-- [`cork verify`](../lang/project/help.mjs#L107) · Run tests, laws and service contracts.
+- [`cork verify`](../lang/project/help.mjs#L111) · Run tests, laws and service contracts.
 - [`cork version`](../lang/project/help.mjs#L35) · Identify the compiler, runtime and platform.
 
 ## W
 
-- [`cork watch`](../lang/project/help.mjs#L122) · Recheck, rebuild or verify a project on changes.
+- [`cork watch`](../lang/project/help.mjs#L126) · Recheck, rebuild or verify a project on changes.
 - [`Date.weekday`](../lang/examples/reference/DateExamples.crk#L65) · Find the ISO weekday from Monday 1 through Sunday 7.
 - [`when`](syntax.md#reserved-words) · Reserved word
-- [`cork why`](../lang/project/help.mjs#L73) · Trace static dependencies for a check or declaration.
+- [`cork why`](../lang/project/help.mjs#L77) · Trace static dependencies for a check or declaration.
 - [`with`](syntax.md#reserved-words) · Reserved word
 - [`Result.with_default`](../lang/examples/reference/ResultExamples.crk#L23) · Unwrap Ok or supply an eager default for Err.
 - [`Text.words`](../lang/examples/reference/TextExamples.crk#L125) · Split a string on ECMAScript whitespace and line terminators and skip empty words.

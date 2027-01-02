@@ -111,7 +111,8 @@ function execute(root,command,args,buffers) {
   const installed = command === 'library' || args.library
   const planned = installed ? undefined : checked(root,command,args,buffers)
   if (command === 'check') return {revision:planned.revision,modules:planned.modules.size,entries:planned.roots.length,
-    sourceRevision:args.file ? revisionOf(args.source) : undefined,drafts:args.drafts ? planned.drafts : undefined,diagnostics:[]}
+    sourceRevision:args.file ? revisionOf(args.source) : undefined,drafts:args.drafts ? planned.drafts : undefined,diagnostics:[],
+    ...(planned.warnings.length ? {warnings:planned.warnings} : {})}
   if (command === 'interop') {
     const result = interopReport(planned.checked.map(c=>c.graph),planned.revision)
     if (args.module) result.modules = result.modules.filter(m=>m.name === args.module)
@@ -142,8 +143,8 @@ export function invoke(root,id,args = {}) {
     if (!(error instanceof SyntaxError) && !error.node && !error.file)
       return {ok:false,error:error.message,code:error.details?.code}
     // Only report the inspected snapshot. Never reopen a diagnostic path.
-    const issue = diagnostic((error.file ? error.file+':' : '')+error.message,error.file,'check',1,
-      {...error,source:buffers.get(error.file) ?? error.source ?? ''})
+    error.source = buffers.get(error.file) ?? error.source ?? ''
+    const issue = diagnostic((error.file ? error.file+':' : '')+error.message,error.file,'check',1,error)
     return {ok:false,diagnostics:[issue]}
   }
 }
