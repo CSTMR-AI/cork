@@ -238,7 +238,7 @@ test('prelude implements the library reference and checks its bodies', async () 
   const library = spec.split('## 5. Library reference')[1].split('~~~text\n')[1].split('~~~')[0]
   const prelude = readFileSync(new URL('prelude.crk',import.meta.url),'utf8')
   for (const line of library.trim().split('\n')) {
-    const signature = line.replace(/^(Clock|Console)\./,'').replace(/ needs (Clock|Console)$/,'')
+    const signature = line.replace(/^(Clock|Console|Random)\./,'').replace(/ needs (Clock|Console|Random)\b/,'')
     assert.ok(prelude.includes(signature),line)
   }
   const names = checkPrelude().definitions.map(d => d.name)

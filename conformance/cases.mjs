@@ -521,6 +521,17 @@ converted() = Money.convert(Money.of(Money.AUD, 500), Money.rate(Money.AUD, Mone
 `),
   },
   {
+    id: 'm10-random-ids',
+    milestone: 'M10',
+    description: 'A function cannot draw a random value without needs Random.',
+    expected: { exitCode: 1, ok: false, diagnosticCodes: ['MISSING_EFFECT'], command: 'check', stderr: '',
+      diagnosticMessages: ['id omits needs Random'] },
+    execute: checkM4(`module Wallet export (id)
+id : () -> Text
+id() = Random.uuid()
+`),
+  },
+  {
     id: 'm5-module-cards',
     milestone: 'M5',
     description: 'Billing exposes an Int constant and hides the representation of Money.',

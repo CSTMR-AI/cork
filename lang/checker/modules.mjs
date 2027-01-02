@@ -2,9 +2,24 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { basename, dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseTokens, error } from './parser.mjs'
-import { preludeNames } from './prelude.mjs'
+import { preludeNames, randomNames, earlierPreludeNames, usesRandom } from './prelude.mjs'
 import { declareTables, denyTable, linkTableFailures, linkTables } from './tables.mjs'
 import { tokenize } from './source.mjs'
+
+// Whether declarations need distinct linker keys. This stays out of load, whose
+// frame is on the stack while it parses: more locals there lose nesting depth.
+function linkage(root,source,needed) {
+  const shadows = names => root.decls.some(d =>
+    (d.kind === 'provider' || /^[A-Z]/.test(d.id) && d.kind !== 'impl') && names.has(d.id) ||
+    // Foreign signatures are module values, including names like Json.decode.
+    d.kind === 'foreign' && d.methods.some(op=>names.has(op.id)) ||
+    d.constructors?.some(c => names.has(c.id)))
+  const linkedAnyway = needed || /\bPrelude\./.test(source) || shadows(earlierPreludeNames)
+  // A program that had one of Random's names first, and does not use Random, is
+  // checked without it. Linking it would rename its public declarations.
+  root.omitRandom = !linkedAnyway && shadows(randomNames) && !usesRandom(root,source)
+  return linkedAnyway || !root.omitRandom && shadows(preludeNames)
+}
 
 // Load once per physical file. Resolve imports relative to the importer, even
 // when that importer was itself found via a search directory.
@@ -248,11 +263,7 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
   // spell a generated key, even when it contains double underscores.
   const hasTables = order.some(m => m.decls.some(d => d.kind === 'table'))
   const hasBounds = order.some(m => m.header?.entries.some(e => e.needs))
-  const linked = hasBounds || hasTables || !!projectSeparator || order.length > 1 || /\bPrelude\./.test(source) ||
-    root.decls.some(d => (d.kind === 'provider' || /^[A-Z]/.test(d.id) && d.kind !== 'impl') && preludeNames.has(d.id) ||
-      // Foreign signatures are module values, including names like Json.decode.
-      d.kind === 'foreign' && d.methods.some(op=>preludeNames.has(op.id)) ||
-      d.constructors?.some(c => preludeNames.has(c.id)))
+  const linked = linkage(root,source,hasBounds || hasTables || !!projectSeparator || order.length > 1)
   const spelling = new WeakMap()
   const entry = [...(root.header ? [root.header] : []),...root.items]
   function remember(x) {

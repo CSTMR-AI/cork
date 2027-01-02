@@ -796,7 +796,19 @@ to the same question and would not follow simulated time. Map an exception
 or invalid data from the callback to a fixed reason, since a host message
 can quote a URL or a credential.
 
-<<<<<<< ours
+## 76. Make randomness a built-in service
+
+A function that draws a value says `needs Random`, so signatures and export
+bounds show it (§3.2 already names the service). It sits in the prelude like
+`Clock`, so no import is needed and a program's own `Random` service or
+`InvalidRange` error takes precedence. A program that had one of these names
+first, and does not use `Random`, is checked without the service, so its
+generated files do not change. The host generator is cryptographic.
+Checks draw from their seed, which makes failures replayable. One stream per
+check is the simplest rule under the deterministic scheduler, although a new
+draw in one task changes what later draws return. `seeded_random` gives
+JavaScript tests the same property and is predictable by design. See §5.
+
 ## 71. Count a call as in flight before it runs host code (class E)
 
 A call runs synchronously until its first wait. The application used to record
