@@ -911,9 +911,14 @@ covers the rejection of previously accepted programs.
 A list of dependencies made from syntax alone misses what the checker and the
 verifier decide elsewhere: the dictionaries of a closed `given` that nothing
 calls, a parent implementation, the table and earlier version of a migration,
-the service in an export bound, the `Show` that `cork run` takes for `main`,
-and what `verify` picks for a law. So a check asked for its graph records these,
-for impact queries to read.
+the service in an export bound, the `Show` that the checker requires for the
+result of `main`, and what `verify` picks for a law. So a check can record these
+for impact queries to read. It does so only when asked for the records. Builds,
+editors and project commands ask for a graph and pay nothing for them.
+
+What a written implementation's requirement leads to in a law is marked as one
+that may matter, since the implementation may never use it. Past the collection
+limit, only implementations for the types a value can contain are listed.
 
 The record describes the program as checked. It has one limit. An edit can
 create a match that did not exist, and nothing in the accepted program refers to

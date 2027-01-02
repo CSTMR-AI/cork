@@ -70,34 +70,39 @@ export function checkLaws(tree,positions,used,instance) {
     const seen = new Set()
     const work = [...binders.map(t=>[t,'Generate']),...comparisons.map(t=>[t,'compare'])]
     while (work.length) {
-      const [t,id] = work.pop()
+      // `maybe` marks what only a written implementation's requirement led to.
+      // The implementation may never use it.
+      const [t,id,maybe = false] = work.pop()
       // A type that grows at each step never repeats, so stop by its size.
       if (size(t) > 200 || seen.size >= 1000) {
         possible(law,t)
         continue
       }
-      const key = id+' '+label(t)
+      const key = maybe+' '+id+' '+label(t)
       if (seen.has(key)) continue
       seen.add(key)
       const pick = pickFor(id,t.name)
       const found = written.filter(d=>d.target === t.name && d.id === pick)
       // A written implementation reaches an argument only through what it requires.
       for (const d of found) {
-        used(law,d.id,d.target,false)
+        used(law,d.id,d.target,maybe)
         instance?.(law,d,t,[])
         for (const r of d.requirements) {
           const at = d.head.args.findIndex(a=>a.name === r.type.name)
-          if (t.args[at]) work.push([t.args[at],r.id])
+          if (t.args[at]) work.push([t.args[at],r.id,true])
         }
       }
-      if (!found.length) for (const part of obligations(t,id)) work.push(part)
+      if (!found.length) for (const [part,next] of obligations(t,id)) work.push([part,next,maybe])
     }
   }
   // Every implementation for a type that `t` can contain.
   function possible(law,t) {
-    const heads = new Set(), work = [t]
+    const heads = new Set(), seen = new Set(), work = [t]
     while (work.length) {
       const part = work.pop()
+      // Arguments such as Pair(a,a) share one object, many levels deep.
+      if (seen.has(part)) continue
+      seen.add(part)
       for (const a of part.args) work.push(a)
       if (heads.has(part.name)) continue
       heads.add(part.name)

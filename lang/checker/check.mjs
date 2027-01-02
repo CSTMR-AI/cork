@@ -29,7 +29,8 @@ export function check(source, options = {}) {
   const collector = options.textWarnings ?? textWarnings()
   const graph = load(source,{...options,scanSource:collector.scan})
   if (options.holes) graph.holes = []
-  if (options.graph) graph.decisions = []
+  // Every build asks for a graph. Only impact queries ask for the records too.
+  if (options.graph && options.decisions) graph.decisions = []
   if (options.localTypes) graph.localTypes = new Map()
   let report
   try {
