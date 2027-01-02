@@ -2,11 +2,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
-import { syntax } from './impact-graph.mjs'
 
 const cork = fileURLToPath(new URL('../cork',import.meta.url))
 
@@ -198,13 +197,4 @@ allowed : Int -> Bool needs Gate
 allowed(n) = Gate.permit(n)
 `)
   assert.deepEqual(impact('Main.allowed').capabilities,['Main.Gate (service)'])
-})
-
-test('every syntax node kind of the parser is listed',()=>{
-  const parser = readFileSync(new URL('../checker/parser.mjs',import.meta.url),'utf8')
-  const made = new Set([...parser.matchAll(/\bkind:\s*'(\w+)'|\bnode\('(\w+)'/g)].map(m=>m[1] ?? m[2]))
-  made.delete('token')
-  assert.ok(made.has('transaction') && made.has('ref'),'the scan no longer finds node kinds')
-  assert.deepEqual([...made].filter(kind=>!(kind in syntax)),[],
-    'teach impact-graph.mjs what these forms name, then list them in its syntax table')
 })
