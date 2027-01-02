@@ -54,7 +54,7 @@ The [local server](../examples/recipes/browser.mjs) bundles React and React DOM 
 
 ## Call Cork from a component
 
-The [React sample](../examples/react/README.md) shows loading, success and a typed failure around an effectful call. Each mounted component starts its own application, and unmounting stops it. That aborts the pending host call.
+The [React sample](https://github.com/CSTMR-AI/cork/blob/develop/examples/react/README.md) shows loading, success and a typed failure around an effectful call. Each mounted component starts its own application, and unmounting stops it. That aborts the pending host call.
 
 ## Cancel fetch and substitute a fake
 
