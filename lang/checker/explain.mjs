@@ -45,12 +45,13 @@ const hints = [
 function cardRepair({code,message,view,owner},node) {
   // Close spellings replace these two once the source has been read.
   // The message has the public spelling. actual can be a linked identifier.
-  const unknown = message.match(/^unknown (?:name|field) (\S+)$/)?.[1]
-  if (code === 'UNKNOWN_NAME') return unknown.includes('.') ?
+  // A note about a hidden Prelude name can follow it.
+  const unknown = message.match(/^unknown (?:name|field) (\S+)/)?.[1]
+  if (unknown && code === 'UNKNOWN_NAME') return unknown.includes('.') ?
     'Check the qualifier and use a declared method or exported value in place of '+unknown+'.' :
     'Declare '+unknown+' in scope or use a qualified name from an imported module.'
   // Do not list the fields. The record can be hidden from the public card.
-  if (code === 'UNKNOWN_FIELD') return 'Replace '+unknown+' with a declared field of this record.'
+  if (unknown && code === 'UNKNOWN_FIELD') return 'Replace '+unknown+' with a declared field of this record or remove it.'
   if (code === 'TABLE_OWNERSHIP') return view ? 'Read through '+view+' or move the write into '+owner+'.' :
     'Publish a read-only view or move the operation into '+owner+'.'
   if (code === 'READ_ONLY_VIEW') return 'Move the write into the table owner '+owner+' and export a function for it.'

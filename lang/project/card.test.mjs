@@ -341,8 +341,8 @@ const unknown = [
   ['x : Int\nx = Nope.value',/qualifier.*exported value.*Nope\.value\./,'Nope.value','1'],
   ['service Counter do get : () -> Int end\nx : () -> Int needs Counter\nx() = Counter.farAwayThing()',
     /declared method.*Counter\.farAwayThing\./,'farAwayThing','get'],
-  ['type R = { x: Int }\nf : R -> Int\nf(r) = r.distant',/Replace distant with a declared field of this record\.$/m,'distant','x'],
-  ['type R = { x: Int }\nf : () -> R\nf() = { distant: 1 }',/Replace distant with a declared field of this record\.$/m,'distant','x']
+  ['type R = { x: Int }\nf : R -> Int\nf(r) = r.distant',/Replace distant with a declared field of this record or remove it\.$/m,'distant','x'],
+  ['type R = { x: Int }\nf : () -> R\nf() = { distant: 1 }',/Replace distant with a declared field of this record or remove it\.$/m,'distant','x']
 ]
 
 test('card names the repair for an unknown name or field',t=>{
@@ -387,4 +387,26 @@ test('a field repair does not list the fields of a hidden record',t=>{
     assert.match(result.diagnostics[0].suggestion,/Replace missingAmount with a declared field/)
     assert.doesNotMatch(result.diagnostics[0].suggestion+run('card','App').stderr,/privateNonce/)
   }
+})
+
+test('repairs survive a note about a hidden Prelude name and name an extra field',t=>{
+  const {write,card} = fixture(t,{'App.crk':'module App export ()'})
+  const shadow = value=>'type R = { count: Int }\ntotal : Int\ntotal = 1\n'+
+    'f : (Int -> Int, R) -> Int\nf(count,r) = '+value
+  for (const [body,code,repair] of [
+    [shadow('count(totl)'),'UNKNOWN_NAME',/^Check the spelling\. Nearby names include total\.$/],
+    [shadow('count(veryDistantName)'),'UNKNOWN_NAME',/^Declare veryDistantName in scope /],
+    [shadow('count(count(veryDistantName))'),'UNKNOWN_NAME',/^Declare veryDistantName in scope /],
+    [shadow('count(Distant.method(1))'),'UNKNOWN_NAME',/ in place of Distant\.method\.$/],
+    [shadow('count(r.absentAmount)'),'UNKNOWN_FIELD',/^Replace absentAmount with .* or remove it\.$/],
+    ['type R = { count: Int }\nf : R -> R\nf(r) = { r | count: 1, distant: 2 }','UNKNOWN_FIELD',
+      /^Replace distant with .* or remove it\.$/]
+  ]) {
+    write('App.crk','module App export ()\n'+body)
+    const [issue] = card('App').diagnostics
+    assert.equal(issue.code,code,body)
+    assert.match(issue.suggestion,repair)
+  }
+  write('App.crk','module App export ()\ntype R = { count: Int }\nf : R -> R\nf(r) = { r | count: 1 }')
+  assert.deepEqual(card('App').diagnostics ?? [],[])
 })
