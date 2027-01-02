@@ -185,3 +185,35 @@ test('comments and layout change no edge',t=>{
     .map(([from,to])=>[from,[...to].map(([name,kinds])=>[name,[...kinds]])]))
   assert.equal(edges(noted),edges(plain))
 })
+
+test('a provider that only writes a changed table passes the change to its callers',t=>{
+  const reach = main(t,`owns table counts
+service Log do
+  note : () -> Unit
+end
+provider stored : Log needs Database do
+  note() = counts.write(0, 1)
+end
+use : () -> Unit needs Log
+use() = Log.note()
+`)
+  has(reach('Main.counts'),'Main.stored','Main.Log.note','Main.use')
+})
+
+test('a type that only a signature names reaches the implementations',t=>{
+  const reach = main(t,`type Ticket = { n: Int }
+service Gate do
+  permit : Ticket -> Bool
+end
+provider open : Gate do
+  permit(ticket) = true
+end
+interface Priced(a) do
+  price : (a, Ticket) -> Int
+end
+implement Priced(Int) do
+  price(n, ticket) = n
+end
+`)
+  has(reach('Main.Ticket'),'Main.Gate.permit','Main.open','Main.price','Main.Priced(Int)')
+})
