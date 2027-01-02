@@ -72,7 +72,7 @@ must pass.
 The active `m5-module-cards` case pins the full `cards` array and project
 `revision` in addition to the outcome tuple. Billing exports an Int constant
 and Money by name only. A leaked constructor or a missing section fails
-the comparison. There are no pending cases or known gaps.
+the comparison.
 
 ## M6 constant initialization
 
@@ -82,3 +82,11 @@ repeated installations of a provider with different dependencies and two
 constants linked by an imported generic helper. As for a direct cycle,
 a single-file check returns `SOURCE_ERROR` (exit 1) and a single-file build
 returns `COMMAND_ERROR` (exit 2) with the source location in the message.
+
+## M7a asynchronous tables
+
+The active `m7a-async-transactions` case runs the [shared database suite](../lang/adapters/conformance.mjs)
+on the asynchronous fake, without a server. It covers commits across several
+tables, rollback after failures, cancellation and defects, and released
+connections. A run that selects no tests fails.
+There are no pending cases or known gaps.

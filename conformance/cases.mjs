@@ -654,6 +654,13 @@ main() = x
 `,
   }, 7, 'App.x -> Reader.fetch -> Reader.read -> App.y -> App.x'),
   {
+    id: 'm7a-async-transactions',
+    milestone: 'M7a',
+    description: 'An asynchronous store commits several tables together and rolls back failures, cancellation and defects.',
+    expected: { exitCode: 0, ok: true, diagnosticCodes: [], command: 'test', stderr: '' },
+    execute: ctx => ctx.runTests('lang/adapters/adapters.test.mjs', 'asynchronous fake: '),
+  },
+  {
     id: 'm11-identity-use', milestone: 'M11',
     description: 'Another module can hold a verified identity and read its subject.',
     expected: { exitCode: 0, ok: true, diagnosticCodes: [], command: 'check', stderr: '' },

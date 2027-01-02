@@ -20,6 +20,25 @@ function checkBuildRun(t,source) {
   return run('run').trim()
 }
 
+test('a constrained constant that reaches itself with other evidence is refused',t=>{
+  const source = `module App export (main)
+interface Value(a) do obtain : () -> a end
+implement Value(Int) do obtain() = 42 end
+implement Value(Bool) do obtain() = value(0) == 42 end
+value : a -> Int given Value(a)
+value = do
+  n: a = obtain()
+  x -> 42
+end
+main : () -> Int
+main() = value(true)
+`
+  assert.throws(()=>check(source),/constant initialization cycle through value -> obtain -> value/)
+  const rewritten = source.replace(/value = do\n  n: a = obtain\(\)\n  x -> 42\nend/,'value(x) = do\n  n: a = obtain()\n  42\nend')
+  assert.notEqual(rewritten,source)
+  assert.equal(checkBuildRun(t,rewritten),'42')
+})
+
 test('only selected operations and supplied methods contribute to initialization',t=>{
   const source = `module App export (main needs ())
 interface Read(a) do

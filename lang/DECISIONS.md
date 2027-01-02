@@ -779,7 +779,10 @@ Keep capability inference (§62) separate. It approximates growing recursion
 for a different purpose, and its results do not change here.
 
 The [constant initialization decision](../scripts/stability/decisions/constant-initialization.json)
-records the affected fixtures and requires approval before merge. [Break the
+records the affected fixtures. It was approved for `develop` under the
+architecture owner's standing approval of 2 January 2027, including the
+refusal of a constrained constant that reaches itself with different evidence.
+[Break the
 cycle](../docs/upgrading.md#constant-initialization-cycles) on the previous pin.
 
 ## 66. Let a table list its database failures
