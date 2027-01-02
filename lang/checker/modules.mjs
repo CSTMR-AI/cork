@@ -3,7 +3,7 @@ import { basename, dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseTokens, error } from './parser.mjs'
 import { preludeNames } from './prelude.mjs'
-import { declareTables, denyTable, linkTables } from './tables.mjs'
+import { declareTables, denyTable, linkTableFailures, linkTables } from './tables.mjs'
 import { tokenize } from './source.mjs'
 
 // Load once per physical file. Resolve imports relative to the importer, even
@@ -439,8 +439,10 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
       publications.get(item.d).push({module:m,entry:entries.get(item.id)})
     }
   }
+  for (const m of order) inModule(m.file,m.text,()=>
+    linkTableFailures(m,(id,pos) => finder(m)('type',id,pos).entry,bundled))
   for (const m of order) inModule(m.file,m.text,()=>link(m))
-  function link(m) {
+  function finder(m) {
     function missing({space,id,dep,prefix,name},pos) {
       const hidden = dep && lookupBinding(dep.scope,space,name)
       if (hidden?.d.kind === 'table') denyTable(pos,hidden)
@@ -456,7 +458,7 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
       }
       error(pos,message)
     }
-    function find(space,id,pos) {
+    return function find(space,id,pos) {
       const result = resolveName(m.scope,space,id)
       if (result.missing) missing(result.missing,pos)
       if (result.prelude && pos.kind === 'ref') pos.prelude = true
@@ -466,6 +468,9 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
       }
       return result
     }
+  }
+  function link(m) {
+    const find = finder(m)
     function use(space,id,pos,pub = false) {
       const {entry:item,prelude} = find(space,id,pos)
       if (pub && item?.owner) for (const {module:exporter,entry} of pub) {
@@ -491,7 +496,7 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
       bounds.get(item.d).push({module:m,entry:e,granted:item.capabilities})
     }
     const findValue = (id,pos) => find('value',id,pos).entry
-    const linkAccess = linkTables(m,findValue,(id,pos) => find('type',id,pos).entry,bundled)
+    const linkAccess = linkTables(m,findValue)
     const visited = new WeakSet()
     function walk(x,pub = false,pattern = false) {
       if (!x || typeof x !== 'object' || visited.has(x)) return
