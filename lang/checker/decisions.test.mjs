@@ -83,6 +83,13 @@ main() = Coin(1)
 `,'Show(Coin) -> main dispatch')
 })
 
+test('what verify draws for the laws of a built-in interface, for its implementation',()=>{
+  has(coin+`implement Observe(Coin) do
+  same(x, y, seed, size) = true
+end
+`,'Generate(Coin) -> Observe(Coin) dispatch')
+})
+
 test('what verify takes for the values of a law',()=>{
   has(coin+`eq_one : Coin -> Bool
 eq_one(c) = true
