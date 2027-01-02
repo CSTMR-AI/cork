@@ -804,3 +804,7 @@ outcome name and the subject, never the token or its other claims.
 No fake provider is exported. A Cork fake would let any module issue
 identities, and no construct limits a provider to tests. Tests supply a fake
 host callback from JavaScript.
+
+The adapter over `jose` requires an allowlist of public-key algorithms. Shared
+secrets are refused, so a public key can never serve as one. It reports the
+issuer, audience and expiry only after the signature has verified.
