@@ -9,8 +9,9 @@ import { error } from './source.mjs'
 // executes a callback, or draws from a user generator.
 // `used` hears each written implementation an authored law's values can reach,
 // and whether that is only possible, because collection stopped early.
-// `instance` hears each substitution an implementation runs a law over, and
-// the declarations that put its types into the program.
+// `instance` hears each type an implementation is taken at: a substitution a law
+// runs over, with the declarations that put its types into the program, and
+// each generator or comparison of a law's values.
 export function checkLaws(tree,positions,used,instance) {
   const data = tree.filter(d=>d.kind === 'data' || d.kind === 'error')
   const types = new Map(data.map(d=>[d.id,d]))
@@ -86,6 +87,7 @@ export function checkLaws(tree,positions,used,instance) {
       // A written implementation reaches an argument only through what it requires.
       for (const d of found) {
         used(law,d.id,d.target,false)
+        instance?.(law,d,t,[])
         for (const r of d.requirements) {
           const at = d.head.args.findIndex(a=>a.name === r.type.name)
           if (t.args[at]) work.push([t.args[at],r.id])
