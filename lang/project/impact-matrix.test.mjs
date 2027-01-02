@@ -124,7 +124,14 @@ end
   ['Main.fixed',[...m('asks closes wired gate'),'Main.Gate[Main.fixed]']]
 ])
 
-matrix('built-in services',{'Main.crk':`provider frozen : Clock do
+// Only a program's own service can have a provider, even under a built-in name.
+matrix('services named like built-in ones',{'Main.crk':`service Clock do
+  wait : Int -> Unit
+  hold : Int -> Unit
+  now : () -> Int
+end
+service Console do print : Text -> Unit end
+provider frozen : Clock do
   wait(d) = ()
   hold(d) = ()
   now() = 42
@@ -136,11 +143,10 @@ stamp : () -> Int needs Clock
 stamp() = Clock.now()
 say : () -> Unit needs Console
 say() = Console.print("x")
-delayed : () -> Int needs Clock fails Timeout
+delayed : () -> Int needs Clock
 delayed() = do
-  Clock.timeout(milliseconds(1)) do
-    1
-  end
+  Clock.wait(1)
+  stamp()
 end
 
 test "frozen clock" with Clock = frozen do

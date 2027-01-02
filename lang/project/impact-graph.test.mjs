@@ -31,10 +31,14 @@ use_price(n) = price(n)
 `)
   includes(impact('Main.Priced').callers,'Main.price','Main.use_price','Main.Priced(Int)')
   includes(impact('Main.price').callers,'Main.use_price')
-  // Kept apart: develop's checker fails on a built-in provider beside an implementation.
-  const quiet = project(t,`provider silent : Console do
+  // The host supplies the built-in Console and Clock. A program provides only its
+  // own service, which may share a built-in name.
+  const quiet = project(t,`service Console do print : Text -> Unit end
+provider silent : Console do
   print(text) = ()
 end
+stamp : () -> Int needs Clock
+stamp() = Clock.now()
 
 test "quiet" with Console = silent do
   Console.print("x")
@@ -42,6 +46,7 @@ test "quiet" with Console = silent do
 end
 `)
   includes(quiet('Main.silent').tests,'Main.quiet')
+  assert.deepEqual(quiet('Main.stamp').needs,['Clock'])
 })
 
 test('a table that is both written and read keeps both meanings',t=>{
