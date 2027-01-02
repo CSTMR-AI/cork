@@ -1,0 +1,73 @@
+module TimeZone export (
+  Zones,
+  LocalTime(..),
+  Zoned(..),
+  Resolution(..),
+  Style(..),
+  Shape(..),
+  UnknownZone,
+  UnknownLocale,
+  InvalidTime,
+  ZoneFailure
+)
+
+# A wall clock reading. It names no zone, so it may be skipped or repeated.
+type LocalTime = {
+  year: Int,
+  month: Int,
+  day: Int,
+  hour: Int,
+  minute: Int,
+  second: Int,
+  millisecond: Int
+}
+
+# The offset is local time minus UTC.
+type Zoned = { local: LocalTime, offset_seconds: Int }
+
+# Instants are Unix milliseconds. Neither result chooses for the program.
+type Resolution do
+  Unique(Int)
+  Skipped(Int, Int)
+  Repeated(Int, Int)
+end
+
+type Style do
+  Short
+  Medium
+  Long
+  Full
+end
+
+type Shape do
+  DateOnly(Style)
+  DateAndTime(Style)
+  TimeOnly
+end
+
+error UnknownZone(Text)
+
+error UnknownLocale(Text)
+
+error InvalidTime(Text)
+
+# The host could not answer.
+error ZoneFailure(Text)
+
+# Zones are IANA names such as Australia/Melbourne.
+service Zones do
+  to_zone : (Int, Text) -> Zoned fails UnknownZone, InvalidTime, ZoneFailure
+  resolve : (LocalTime, Text) -> Resolution fails UnknownZone, InvalidTime, ZoneFailure
+  format : (Int, Text, Text, Shape) -> Text
+    fails UnknownZone, UnknownLocale, InvalidTime, ZoneFailure
+end
+
+provider unavailable : Zones do
+  to_zone(_, _) = fail ZoneFailure("no zone data")
+  resolve(_, _) = fail ZoneFailure("no zone data")
+  format(_, _, _, _) = fail ZoneFailure("no zone data")
+end
+
+test "a provider can stand in for the host" with Zones = unavailable do
+  expect Zones.to_zone(0, "Australia/Melbourne") fails ZoneFailure("no zone data")
+end

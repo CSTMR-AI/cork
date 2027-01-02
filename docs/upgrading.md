@@ -82,7 +82,7 @@ async function logOnce(app, consume, reportFailure) {
 
 ### Stopping from a callback
 
-**Class E · changed behaviour.** A callback can call `app.stop()` before its call has waited for anything. Previously `stop()` resolved at once and the call ran on, often to `Ok`. The call is now cancelled at its next wait, and `stop()` resolves after it settles. [Update the host](migration.md#stop-an-application-from-its-own-callback) if it awaits `stop()` inside a callback or expects `Ok` from that call.
+**Class E · changed behaviour.** A callback can call `app.stop()` before its call has waited for anything. Previously `stop()` resolved at once and the call ran on, often to `Ok`. Cancellation is now requested at once and takes effect at the call's next wait, so a call that reaches none keeps its result. There are two exceptions, which reject with `CrkCancelled`: a body that has not started does not run, as when reading an argument stops the application, and a call that stops while acquiring a resource releases it without running its body. `stop()` resolves after the call settles. [Update the host](migration.md#stop-an-application-from-its-own-callback) if it awaits `stop()` inside a callback or expects `Ok` from that call.
 
 - **Verify** · Call `app.stop()` from the first callback of a test call, then return a promise that settles later. The old build resolves `stop()` first. The new one rejects the call with `CrkCancelled` and resolves `stop()` afterwards.
 - **Rollback** · Drain the candidate and restore the previous deployment and lockfile as a unit. Call `stop()` outside callbacks to get the same result on both pins.

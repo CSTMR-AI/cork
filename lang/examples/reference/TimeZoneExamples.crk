@@ -1,0 +1,55 @@
+module TimeZoneExamples export ()
+import TimeZone
+
+# Read an instant in a named zone. This provider stands in for the host in a test.
+provider clock : TimeZone.Zones do
+  to_zone(instant, zone) = do
+    time = { year: 1970, month: 1, day: 1, hour: 10, minute: 0, second: 0, millisecond: instant }
+    { local: time, offset_seconds: 36000 }
+  end
+  resolve(local, zone) = fail TimeZone.ZoneFailure("unused")
+  format(instant, zone, locale, shape) = fail TimeZone.ZoneFailure("unused")
+end
+
+test "TimeZone.Zones.to_zone" do
+  zoned = with TimeZone.Zones = clock do
+    TimeZone.Zones.to_zone(0, "Australia/Melbourne")
+  end
+  expect zoned.local.hour == 10
+  expect zoned.offset_seconds == 36000
+end
+
+# A skipped local time returns both readings for the program to choose from.
+provider spring : TimeZone.Zones do
+  to_zone(instant, zone) = fail TimeZone.ZoneFailure("unused")
+  resolve(local, zone) = TimeZone.Skipped(1822491000000, 1822494600000)
+  format(instant, zone, locale, shape) = fail TimeZone.ZoneFailure("unused")
+end
+
+test "TimeZone.Zones.resolve" do
+  at_two = { year: 2027, month: 10, day: 3, hour: 2, minute: 30, second: 0, millisecond: 0 }
+  found = with TimeZone.Zones = spring do
+    TimeZone.Zones.resolve(at_two, "Australia/Melbourne")
+  end
+  expect found == TimeZone.Skipped(1822491000000, 1822494600000)
+end
+
+# Format a date for a locale the host supplies.
+provider printer : TimeZone.Zones do
+  to_zone(instant, zone) = fail TimeZone.ZoneFailure("unused")
+  resolve(local, zone) = fail TimeZone.ZoneFailure("unused")
+  format(
+    instant,
+    zone,
+    locale,
+    shape
+  ) = if locale == "en-AU" then "1 Jan 1970" else fail TimeZone.UnknownLocale(locale)
+end
+
+test "TimeZone.Zones.format" do
+  shape = TimeZone.DateOnly(TimeZone.Medium)
+  text = with TimeZone.Zones = printer do
+    TimeZone.Zones.format(0, "Australia/Melbourne", "en-AU", shape)
+  end
+  expect text == "1 Jan 1970"
+end
