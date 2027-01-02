@@ -78,7 +78,7 @@ The client prints `9007199254740993 12.340000`.
 
 ## Call an HTTP service
 
-Import `HttpClient` to call `Http.send`. Import `HttpFetch` too, so that the build writes its `network` provider to `HttpFetch.js`. In the host, import `httpClient` from `@cstmr-ai/cork/lang/adapters/http.mjs`. Start the application with `{ Http: network, Js: real_js }` and pass `httpClient({ origins: ['https://api.example.com'] })` as the `http_client` host group. The list holds every origin that the program may contact. Leave out a default port: the adapter refuses `https://api.example.com:443` at startup.
+Import `HttpClient` to call `Http.send`. Import `HttpFetch` too, so that the build writes its `network` provider to `HttpFetch.js`. In the host, import `httpClient` from `@cstmr-ai/cork/lang/adapters/http.mjs`. Start the application with `{ Http: network, Js: real_js }` and pass `httpClient({ origins: ['https://api.example.com'] })` as the `http_client` host group. The list holds every origin that the program may contact. Leave out a default port: the adapter refuses `https://api.example.com:443` at startup. Follow the [HTTP guide](../../docs/http.md) for a complete program.
 
 * The origin list also applies to redirects. Only `accept`, `accept-language`, `content-language` and `content-type` headers follow a redirect to another origin.
 * `Clock.timeout` and `app.stop()` abort the request. Nothing is retried, and a server may have acted on a request that failed or timed out.
