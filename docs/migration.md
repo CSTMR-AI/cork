@@ -137,13 +137,16 @@ compiler, lockfile, generated files, adapters and matching data together.
 Suppose a foreign callback calls `app.stop()` on a fatal error before its call
 has waited for anything. The old runtime resolved `stop()` while the call was
 still running, so a host could close resources that were in use. The new one
-cancels the call and resolves `stop()` only after the call and its cleanup end.
+requests cancellation of the call and resolves `stop()` only after the call and
+its cleanup end. The request takes effect at the next wait. A call that reaches
+no further wait keeps its result.
 
 ~~~js
 // Before: the callback waited for a stop that ignored its own call
 // async lookup(id) { await app.stop(); throw new Error('fatal') }
 
 // After: request the stop, then let the callback finish
+let stopped
 async function lookup(id) {
   stopped = app.stop()
   throw new Error('fatal')
@@ -152,8 +155,9 @@ async function lookup(id) {
 ~~~
 
 Do not await `stop()` inside a callback. It waits for that callback, so neither
-can finish. Later callbacks already behaved this way. Expect `CrkCancelled`
-instead of `Ok` from the stopped call. To roll back, drain the new application
+can finish. The old runtime already behaved this way once a call had waited for
+anything. A stopped call that waits again now rejects with `CrkCancelled` where
+it could return `Ok`. To roll back, drain the new application
 and restore the previous deployment and lockfile together.
 
 ## Evaluate preview 3

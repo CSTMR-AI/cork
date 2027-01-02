@@ -1,0 +1,49 @@
+module HttpClient export (
+  Http,
+  Method(..),
+  Request(..),
+  Response(..),
+  NetworkFailure,
+  BadResponse,
+  RequestRefused,
+  request
+)
+
+type Method do
+  Get
+  Head
+  Post
+  Put
+  Patch
+  Delete
+  Options
+end
+
+type Request = { method: Method, url: Text, headers: List((Text, Text)), body: Maybe(Text) }
+
+# The body is the original text, so the caller decides how to decode numbers.
+type Response = { status: Int, body: Text }
+
+# No complete response arrived. The server may still have acted on the request.
+error NetworkFailure(Text)
+
+error BadResponse(Text)
+
+# The request broke a rule of the client and was not sent.
+error RequestRefused(Text)
+
+# Every status is a response. Wrap a call in Clock.timeout to limit its time.
+service Http do
+  send : Request -> Response fails NetworkFailure, BadResponse, RequestRefused
+end
+
+request : (Method, Text) -> Request
+request(method, url) = { method: method, url: url, headers: [], body: None }
+
+provider unavailable : Http do
+  send(_) = fail NetworkFailure("ECONNREFUSED")
+end
+
+test "a provider can stand in for the network" with Http = unavailable do
+  expect Http.send(request(Get, "https://api.example/")) fails NetworkFailure("ECONNREFUSED")
+end

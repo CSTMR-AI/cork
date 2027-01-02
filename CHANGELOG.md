@@ -10,10 +10,11 @@ Preview 2 and `0.1.0-preview.3` accepted all five cases. Read [Upgrade Cork](doc
 - [Qualify colliding service keys](docs/migration.md#qualify-colliding-service-keys). JavaScript startup rejects a short key shared by two services even when the other key is fully qualified. [Check both keys on each pin](docs/upgrading.md#ambiguous-service-keys).
 - [Handle rejected application calls](docs/migration.md#handle-rejected-application-calls). A falsy value thrown by a console callback or database adapter now triggers `CrkDefect`. A rolled-back commit could previously return `Ok`.
 - Error payloads containing opaque values now fail to compile, including values nested in records, containers or error unions. [Use transparent data or a safe projection from the owner](docs/migration.md#use-transparent-error-payloads).
-- [Stop an application from its own callback](docs/migration.md#stop-an-application-from-its-own-callback). `app.stop()` now cancels and joins a call even when it runs before that call first waits. The call could previously return `Ok` after `stop()` had resolved.
+- [Stop an application from its own callback](docs/migration.md#stop-an-application-from-its-own-callback). `app.stop()` now requests cancellation of a call and joins it even when it runs before that call first waits. The call could previously return `Ok` after `stop()` had resolved.
 
 ### Other changes
 
+- The [`HttpClient` and `HttpFetch`](lang/stdlib/README.md) library modules describe HTTP calls with typed failures and pass them to a host callback ([#60](https://github.com/CSTMR-AI/cork/issues/60)).
 - Playground lesson titles and new Edit links omit guide section numbers. Existing numbered bookmarks still open the same examples.
 - Syntax errors caused by `let`, `const`, `return`, braces around code or `=>` now name the Cork form to write instead.
 - The home page wraps long headlines and shows one availability badge for the developer preview. Planned milestones keep their own badges.
