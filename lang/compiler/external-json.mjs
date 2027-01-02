@@ -28,7 +28,7 @@ function* fromJson(defs,env,iface,type,value) {
     if (path.length > 256) expected(path,'at most 256 nested containers')
     const custom = !top && (defs.$instances || defs)[iface+'/'+t.name+'/'+named('from_json')]
     if (custom) {
-      const result = yield call(custom,[v],env)
+      const result = yield call(activate(custom,t),[v],env)
       if (result.tag === 'Ok') return result.args[0]
       const [problem] = result.args
       if (problem.tag === named('Invalid')) throw new Problem(problem)

@@ -74,6 +74,8 @@ export function plan(bundle,options,gen) {
       }
     }
   }
+  // A derived JSON decoder needs no law of its own, and the suite types have one.
+  const external = new Set(tree.filter(d => d.kind === 'interface' && d.externalJson).map(d => d.id))
   function substitutions(d) {
     const vars = d.head.args.filter(a => a.name !== '_')
     const choices = vars.map((v,i) => {
@@ -84,6 +86,8 @@ export function plan(bundle,options,gen) {
       return [...unique.values()].filter(t => reqs.every(r => ['Eq','Json','Show','Generate'].includes(r.id) ||
         (r.id === 'Ord' && ['Bool','Text','Int','Decimal','Float'].includes(t.name)) ||
         (['Semigroup','Monoid'].includes(r.id) && ['Text','List'].includes(t.name)) ||
+        // Operators pass no types, so their implementations cannot decode.
+        (external.has(r.id) && suite.includes(t) && !['Eq','Ord','Semigroup'].includes(d.id)) ||
         tree.some(x => x.kind === 'impl' && x.id === r.id && x.target === t.name)))
     })
     const rows = product(choices,4096)
@@ -271,7 +275,7 @@ export function plan(bundle,options,gen) {
       }
     }
   }
-  for (const d of tree.filter(d => d.kind === 'impl')) {
+  for (const d of tree.filter(d => d.kind === 'impl' && !external.has(d.id))) {
     for (const target of substitutions(d)) schedule(d.id,target,false,d)
   }
   if (options.validate) return jobs

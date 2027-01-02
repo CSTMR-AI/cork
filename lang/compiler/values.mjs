@@ -402,6 +402,13 @@ function resolveKey(key,env) {
   const [iface,name] = key.split('/')
   return iface+'/'+(env.dictionary?.[name] || name)
 }
+// Run a generic implementation with the dictionary of the type it was chosen for.
+function activate(fn,type) {
+  if (!fn.slots || !type) return fn
+  const dictionary = Object.fromEntries(fn.slots.map((v,i) => [v,type.args[i].name]))
+  const typeArguments = new Map(fn.slots.map((v,i) => [v,type.args[i]]))
+  return function* (caller,...args) { return yield* fn({...caller,dictionary,typeArguments},...args) }
+}
 export function select(defs,env,name,keys,variables,operation,types = []) {
   const concrete = i => types[i] && (env.typeArguments ? substitute(types[i],env.typeArguments) : types[i])
   const resolved = keys.map(k => resolveKey(k,env))
@@ -414,7 +421,7 @@ export function select(defs,env,name,keys,variables,operation,types = []) {
   // Prelude bodies resolve user implementations in the current program.
   // Keep function lookup in the prelude so shadowing cannot replace helpers.
   const checked = (defs.$instances || defs)[resolved[0]+'/'+name]
-  if (checked) return checked
+  if (checked) return activate(checked,concrete(0))
   const target = resolved[0].split('/')[1]
   if (name === 'encode') return builtin(x=>jsonEncode(x,concrete(0),defs.$types))
   const iface = resolved[0].split('/')[0]

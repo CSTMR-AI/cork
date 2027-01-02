@@ -55,6 +55,7 @@ export function emitDefinitions(items, library = false, verify = false, scope = 
   const requirements = new Map(declarations.map(d => [d.id,d.requirements.map(r => r.type.name)]))
   const operations = new Set([...prelude,...scope].filter(d => d.kind === 'interface')
     .flatMap(d => d.methods.filter(m => m.kind === 'sig').map(m => m.id)))
+  const decoders = new Set([...prelude,...scope].filter(d => d.kind === 'interface' && d.externalJson).map(d => d.id))
   let serial = 0
 
   function reference(x) {
@@ -199,7 +200,14 @@ export function emitDefinitions(items, library = false, verify = false, scope = 
       lines.push(mark(d)+'($g['+name+']??=[]).push('+gen('return '+expr(d.body),'$env')+');')
     }
     if (d.kind === 'impl') for (const [name,eqs] of group(d.methods))
-      lines.push(global+'['+q(d.id+'/'+d.target+'/'+name)+']='+definition(eqs)+';')
+    {
+      const key = global+'['+q(d.id+'/'+d.target+'/'+name)+']'
+      lines.push(key+'='+definition(eqs)+';')
+      // A decoder needs the type arguments of the implementation it runs in.
+      const slots = d.head.args.filter(a => a.name !== '_').map(a => a.name)
+      if (slots.length && [d,...d.requirements].some(r => decoders.has(r.id)))
+        lines.push(key+'.slots='+JSON.stringify(slots)+';')
+    }
     if (d.kind === 'provider') {
       const body = ['const $cell=R.cell('+(d.state ? expr(d.state.value) : 'null')+');']
       if (verify) body.push('$env.providers.set('+q(d.service+'.#state')+',$cell);')

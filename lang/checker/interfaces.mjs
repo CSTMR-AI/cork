@@ -61,7 +61,7 @@ function specialize(root,variable,head) {
 }
 
 export function instances(items, arities, data, errors) {
-  const interfaces = new Map(), explicit = new Map(), methods = [], operations = [], externalReads = new Set()
+  const interfaces = new Map(), explicit = new Map(), methods = [], operations = []
   const evidence = [], requests = []
   for (const d of items.filter(d => d.kind === 'interface')) {
     if (interfaces.has(d.id)) error(d,'duplicate interface ' + d.id)
@@ -93,7 +93,6 @@ export function instances(items, arities, data, errors) {
     for (const m of signatures(d)) {
       if (m.type.name !== 'Fn' || m.type.params.some(p => p.block) || m.needs.length || m.fails.length)
         error(m,'interface operations require pure ordinary functions')
-      if (d.externalJson) externalReads.add(m.id)
       operations.push({ ...m, requirements:[{ id:d.id,type:type(d.variable) },...m.requirements] })
     }
   }
@@ -289,7 +288,7 @@ export function instances(items, arities, data, errors) {
           if (path.slice(start).some(p=>!p.structural)) error(pos,'cyclic evidence for '+goal)
           let rule = rules.get(key)
           if (!rule) {
-            rule = {vars:d.vars,fields:[],method:external(id) ? get(id,pos).methods[0].id : 'generate'}
+            rule = {vars:d.vars,fields:[]}
             const general = new Map(rules).set(key,rule)
             const given = d.vars.map(n=>({id,type:type(n)}))
             const local = context.scope(given,general)
@@ -363,5 +362,5 @@ export function instances(items, arities, data, errors) {
     }
     requests.length = 0
   }
-  return { methods, operations, externalReads, request, finish, evidence, validate, exportProofs }
+  return { methods, operations, request, finish, evidence, validate, exportProofs }
 }
