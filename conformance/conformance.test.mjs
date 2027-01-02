@@ -38,6 +38,11 @@ const expectedCases = [
   ['m4-pure-export', 'M4', false],
   ['m4-convert-money', 'M4', false],
   ['m5-module-cards', 'M5', false],
+  ['m11-identity-use', 'M11', false],
+  ['m11-identity-construct', 'M11', false],
+  ['m11-identity-decode', 'M11', false],
+  ['m11-identity-json-impl', 'M11', false],
+  ['m11-identity-error-payload', 'M11', false],
 ]
 
 function sink() {
