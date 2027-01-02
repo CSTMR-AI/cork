@@ -99,6 +99,11 @@ try {
       for (const name of names) {
         await browse(name)
         assert.equal(await $('title').innerText(),name)
+        // SignIn alone needs its host binding. reference.test.mjs runs its examples.
+        if (name.startsWith('SignIn.')) {
+          assert.equal(await run(/require the local CLI/),'Foreign adapters and integration tests require the local CLI.')
+          continue
+        }
         const result = await run(/Passed/)
         assert.ok(result.includes(name),name+' · '+result)
       }

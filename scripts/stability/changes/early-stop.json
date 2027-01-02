@@ -7,7 +7,7 @@
     "decision": "early-stop",
     "rejects_previously_accepted_programs": false,
     "changes_runtime_behaviour_of_accepted_programs": true,
-    "impact": "app.stop() called before a call first waits now cancels and joins that call. It resolved early and the call ran on. Foreign callbacks, the print option, synchronous database adapters and argument conversion can all run in that stretch.",
+    "impact": "app.stop() called before a call first waits now requests cancellation of that call and joins it. The request takes effect at the next wait, and a call that reaches none keeps its result, except that a body not yet started is dropped, as when argument conversion stops the application, and a call acquiring a resource releases it without running its body. Both then reject with CrkCancelled. stop() resolved early and the call ran on. Foreign callbacks, the print option, synchronous database adapters and argument conversion can all run in that stretch.",
     "evidence": "Before, a first callback that called app.stop() and returned 1 after 100 ms gave Ok(1) after stop() had resolved. Now the call rejects with CrkCancelled and stop() resolves afterwards. Calls that are never stopped keep their results, order and synchronous first stretch.",
     "migration": "Do not await stop() inside a callback. It now waits for that callback even in the first stretch, as it already did later in a call. Handle CrkCancelled from a call that stops its own application.",
     "rollback": "Drain the application and restore the previous compiler, lockfile and generated files together. Calling stop() outside callbacks behaves the same on both pins.",
