@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { pathToFileURL } from 'node:url'
@@ -48,7 +48,7 @@ show_time(instant, zone, locale, shape) = Zones.format(instant, zone, locale, sh
     convert:[() => app.convert(instant,'Z'),zoned,zoned,[instant,'Z']],
     find:[() => app.find(local,'Z'),variant('Repeated',...pair.map(Number)),variant('Repeated',...pair),
       [local,'Z']],
-    show_time:[() => app.show_time(0n,'Z','xx',variant('TimeOnly')),'12:00','12:00',
+    show_time:[() => app.show_time(0n,'Z','xx',variant('TimeOnly')),variant('Formatted','12:00'),'12:00',
       [0n,'Z','xx',variant('TimeOnly')]]
   }
   for (const [name,[call,value,expected,request]] of Object.entries(calls)) {
@@ -61,7 +61,9 @@ show_time(instant, zone, locale, shape) = Zones.format(instant, zone, locale, sh
       // A broken host stays within the declared failures and its message is not repeated.
       [() => { throw new Error('secret') },failed('ZoneFailure','time zone adapter failed')],
       [() => variant('Done'),failed('ZoneFailure','time zone adapter failed')],
-      [() => variant('NoLocale'),name === 'show_time' ? failed('UnknownLocale','xx') :
+      // Only format has a locale to refuse, and it says so inside Done.
+      [() => variant('NoLocale'),failed('ZoneFailure','time zone adapter failed')],
+      [() => variant('Done',variant('NoLocale')),name === 'show_time' ? failed('UnknownLocale','xx') :
         failed('ZoneFailure','time zone adapter failed')]
     ]) {
       answer = reply
@@ -127,7 +129,7 @@ show_time(instant, zone, locale, shape) = Zones.format(instant, zone, locale, sh
   await finds(reading(last),variant('Skipped',last-3600000n,last+36000000n),true)
 
   // format: text that is blank in any script is not an answer.
-  const formats = (at,value,expected) => check(() => app.show_time(at,'Z','xx',variant('TimeOnly')),value,
+  const formats = (at,value,expected) => check(() => app.show_time(at,'Z','xx',variant('TimeOnly')),variant('Formatted',value),
     expected ? ok(value) : broken,'format '+at+' '+JSON.stringify(value))
   await formats(first,'12:00',true)
   await formats(last,'12:00',true)
@@ -151,7 +153,7 @@ show_time(instant, zone, locale, shape) = Zones.format(instant, zone, locale, sh
     assert.deepEqual(await app.convert(instant,zone),unknown,'to_zone '+zone)
     answer = () => variant('Done',variant('Unique',instant))
     assert.deepEqual(await app.find(local,zone),unknown,'resolve '+zone)
-    answer = () => variant('Done','12:00')
+    answer = () => variant('Done',variant('Formatted','12:00'))
     assert.deepEqual(await app.show_time(0n,zone,'xx',variant('TimeOnly')),unknown,'format '+zone)
     assert.deepEqual(await app.convert(10n**20n,zone),unknown,'to_zone out of range '+zone)
     assert.deepEqual(await app.find(never,zone),unknown,'resolve a day that does not exist '+zone)
@@ -160,7 +162,7 @@ show_time(instant, zone, locale, shape) = Zones.format(instant, zone, locale, sh
   }
   assert.equal(asked,0)
   for (const zone of ['UTC','z','Etc/GMT+10']) {
-    answer = () => variant('Done','12:00')
+    answer = () => variant('Done',variant('Formatted','12:00'))
     assert.deepEqual(await app.show_time(0n,zone,'xx',variant('TimeOnly')),ok('12:00'),zone)
   }
 
@@ -177,4 +179,11 @@ show_time(instant, zone, locale, shape) = Zones.format(instant, zone, locale, sh
     assert.deepEqual(await app.find(time,'Z'),failed('InvalidTime','no such date or time'),
       'resolve '+String(Object.values(time)))
   assert.equal(asked,0)
+
+  // A TypeScript adapter cannot answer NoLocale where there is no locale.
+  const types = readFileSync(join(dir,'out','TimeZoneHost.d.ts'),'utf8')
+  const line = start => types.split('\n').find(text => text.trim().startsWith(start))
+  assert.doesNotMatch(line('type $InputAnswer__TimeZoneHost'),/NoLocale/)
+  for (const name of ['to_zone','resolve']) assert.doesNotMatch(line('readonly "'+name+'"'),/Formatting/,name)
+  assert.match(line('readonly "format"'),/Formatting/)
 })

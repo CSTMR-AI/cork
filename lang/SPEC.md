@@ -649,7 +649,7 @@ Random.short_id : () -> Text needs Random
 
 **Built-in services**
 
-Clock, Console and Random are services that the host supplies. A program lists them in `needs` like any other service. Js is also a host service, and only `foreign` declarations introduce it (§9.3).
+Clock, Console and Random are services that the host supplies. A program lists them in `needs` like any other service. Js is also a host service, and only `foreign` declarations introduce it (§9.3). A program cannot declare a provider for a built-in service, so a need for the built-in Clock, Console or Random always means the host's, or the simulation of a test.
 
 * `Clock.wait` suspends for a duration and is a cancellation point. `Clock.hold` suspends for the same time but a cancellation request takes effect only when it has elapsed. Fakes use it to stand for foreign work that cannot be interrupted (§7.2).
 * `Clock.now` returns whole milliseconds. A real host counts from the Unix epoch. The simulated clock of a test counts from zero.
@@ -1227,6 +1227,7 @@ await app.stop();
 4. **Sharing.** Calls in flight are siblings under one scope, so §6.2 and §7 apply unchanged. They share provider state, do not interleave between waits, and each owns its own children. A defect ends only the call it arose in.
 5. **Stopping.** `stop()` requests cancellation of the calls in flight, joins them, runs cleanup, discards the cells and resolves. A call is in flight from before it first runs host code until it settles, so a callback can stop its own call. A call made afterwards rejects with `CrkStopped`.
 6. **Options.** `options.maxFrames` sets the frame budget of §9.1.
+7. **Cancelling one call.** `withSignal(app, signal)`, exported by `crk_runtime.js`, returns a view of the call methods. When the `AbortSignal` aborts, the calls in flight through that view are cancelled under the same rules as `stop()`, and later ones reject with `CrkCancelled` before running. Other calls continue, and provider state is shared. It accepts an application, a `withHost` view or another signal view. In the last case either signal cancels the call.
 
 The generated TypeScript declarations describe these calling conventions, including the shape of the supply, so a TypeScript host sees a missing service at compile time. A bigint cannot pass through `JSON.stringify`. For each exported type with Json, the generated module exports an encoder and a decoder named after it, such as `encodeTodo` and `decodeTodo`.
 

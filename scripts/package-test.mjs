@@ -53,6 +53,9 @@ try {
     }
   }
   const json = JSON.parse(readFileSync(join(installed,'package.json')))
+  // The application installs date-fns. Cork does not bring it.
+  assert(!existsSync(join(cwd,'node_modules/date-fns')))
+  assert(!existsSync(join(cwd,'node_modules/@date-fns/tz')))
   // The application installs jose. Cork does not bring it.
   assert.match(pkg.devDependencies.jose,/^\d+\.\d+\.\d+$/,'jose is pinned exactly')
   assert(!existsSync(join(cwd,'node_modules/jose')))

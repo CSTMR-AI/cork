@@ -105,7 +105,7 @@ Progress is measured only by waves and WPs. A WP counts to the degree that the b
 - Keep 2–3 packets going in separate worktrees, and never wait on CI or review.
 - Write "Done when" and the acceptance assertions before coding.
 - Keep PRs to about 400 changed lines or fewer.
-- Allow at most 2 BLOCKING fix rounds, then split or escalate.
+- Allow at most 2 BLOCKING fix rounds per PR. On the second BLOCKING fix round, write down the assumption the failed fixes share and test it before a third attempt, which goes in a split or escalated PR.
 - Seat reviews start on push, in parallel with CI. Findings are marked BLOCKING or MINOR, and only BLOCKING findings fail a review or count as a round.
 
 ### 4. Supervisor kernel

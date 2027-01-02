@@ -1,0 +1,16 @@
+[
+  {
+    "class": "D",
+    "decision_sections": [
+      86
+    ],
+    "rejects_previously_accepted_programs": true,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "decision": "builtin-providers",
+    "impact": "A program that declares a provider for the built-in Clock or Console no longer compiles. Programs with providers for their own services, including one of the same name inside a module, are unaffected. Generated code for programs that still compile is unchanged.",
+    "evidence": "On 354be45 a function exported with needs () installed a Console provider, passed cork check and printed through the real console. The same shape with Clock returned the real time.",
+    "migration": "Declare a service of your own, give it a provider that needs Clock or Console, and supply a fake in tests. See docs/migration.md.",
+    "rollback": "Restore the previous compiler pin, lockfile and generated files together. No stored data changes format.",
+    "regression": "lang/compiler/capabilities.test.mjs"
+  }
+]

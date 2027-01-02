@@ -1,0 +1,30 @@
+module HttpServer export (Incoming(..), Reply(..), InvalidBody, decode_body)
+import HttpClient (Method(..))
+import Json
+
+# Path segments and query values are decoded, and header names are lower case.
+# A segment can hold a slash or "..", so never use one as a file path.
+type Incoming = {
+  method: Method,
+  path: List(Text),
+  query: List((Text, Text)),
+  headers: List((Text, Text)),
+  body: Text
+}
+
+type Reply = { status: Int, headers: List((Text, Text)), body: Text }
+
+# Problems from the Json library give a position or a path and never repeat the
+# received value.
+error InvalidBody(Json.Problem)
+
+decode_body : (Incoming, Json.Value -> Result(a, Json.Problem)) -> a fails InvalidBody
+decode_body(incoming, decoder) = match chain(Json.parse(incoming.body), decoder) do
+  Ok(value) -> value
+  Err(problem) -> fail InvalidBody(problem)
+end
+
+test "a body that is not JSON is a typed failure" do
+  incoming = { method: Post, path: [], query: [], headers: [], body: "{" }
+  expect decode_body(incoming, Json.as_text) fails InvalidBody(Json.Invalid(1, "expected a key"))
+end

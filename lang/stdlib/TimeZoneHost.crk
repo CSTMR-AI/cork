@@ -15,14 +15,19 @@ import TimeZone (
 type Answer(a) do
   Done(a)
   NoZone
-  NoLocale
   Invalid(Text)
+end
+
+# Only format takes a locale, so only its answer can refuse one.
+type Formatting do
+  Formatted(Text)
+  NoLocale
 end
 
 foreign "host:time_zone" do
   to_zone : (Int, Text) -> Answer(Zoned) needs Js fails JsError, BadData
   resolve : (LocalTime, Text) -> Answer(Resolution) needs Js fails JsError, BadData
-  format : (Int, Text, Text, Shape) -> Answer(Text) needs Js fails JsError, BadData
+  format : (Int, Text, Text, Shape) -> Answer(Formatting) needs Js fails JsError, BadData
 end
 
 # A request is checked before the host sees it, and an answer must be possible
@@ -148,10 +153,10 @@ provider host_zones : Zones needs Js do
     end
     match result do
       Ok(
-        Done(text)
+        Done(Formatted(text))
       ) -> if not is_blank(text) then text else fail ZoneFailure("time zone adapter failed")
+      Ok(Done(NoLocale)) -> fail UnknownLocale(locale)
       Ok(NoZone) -> fail UnknownZone(zone)
-      Ok(NoLocale) -> fail UnknownLocale(locale)
       _ -> fail ZoneFailure("time zone adapter failed")
     end
   end
