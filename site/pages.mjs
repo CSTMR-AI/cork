@@ -112,6 +112,7 @@ export const descriptions = {
   Csv:'Read and write rows with quoted fields, commas and line breaks.',
   Url:'Encode and decode components and query parameters.',
   HttpClient:'Call an HTTP service and get its status and body text, with typed failures.',
+  TimeZone:'Convert instants to named time zones and format them for a locale, with typed failures.',
   SignIn:'Verify a sign-in token through the host and receive an identity that no other module can construct.'
 }
 
