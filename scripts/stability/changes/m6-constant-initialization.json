@@ -1,0 +1,15 @@
+[
+  {
+    "class": "D",
+    "decision_sections": [65],
+    "rejects_previously_accepted_programs": true,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "decision": "constant-initialization",
+    "impact": "Reject possible constant initialization cycles through selected implementations, provider methods and provider state under SPEC §3.1. See lang/DECISIONS.md §65.",
+    "evidence": "On develop 9c77c013b9d5415a0fd4ab340f74c76208929012 only two existing fixtures change acceptance, both in lang/docs-examples.test.mjs. The Read(Bool) literal at offset 3171 now reports x -> read -> x and the local : Read literal at 3286 reports x -> local.read -> x. The archived M4 corpus contains the same two literals at 3163 and 3278. The same two literals change acceptance on develop 0a00a0d8d8455149436e757180495fee18d65793. No existing example or conformance input changes acceptance. A new regression in lang/compiler/initialization.test.mjs covers a cycle through the inherited Step operations one, two and three that also passed on develop. lang/compiler/initialization-growth.test.mjs covers acyclic programs whose dictionaries grow without bound at different rates, which complete in a 96 MB heap with the same result as on develop. New M6 cases pin check and build for both #36 reproducers and a cycle through Reader.fetch between App.x and App.y.",
+    "migration": "Replace the recursive read in the selected method or state initializer with an independent input. Check and build on both pins, verify fresh and exercise the first read. See docs/upgrading.md.",
+    "rollback": "Restore the previous compiler pin, lockfile and generated tree including its runtime. Retain the repaired source.",
+    "regression": "lang/compiler/initialization.test.mjs",
+    "notes": "Run node scripts/check-m4-acceptance.mjs with and without --m6 for the exact fixture and diagnostic comparisons. Run node conformance/run.mjs --strict for both CLI commands. In a file with a constant, an evidence error in a definition is now reported before an error in a law, contract or test, where develop reported the other first. The same programs are accepted."
+  }
+]

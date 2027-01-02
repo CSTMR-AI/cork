@@ -6,6 +6,7 @@ import { parse, error } from './parser.mjs'
 import { type, appliedType, fn, fresh, union, resolve, solve, accept, instantiate, substitute, members, show, payloadTypes } from './types.mjs'
 import { resolved } from './resolved.mjs'
 import { inferNeeds } from './needs.mjs'
+import { checkInitializers } from './initializers.mjs'
 import { instances } from './interfaces.mjs'
 import { recorder } from './decisions.mjs'
 import { coverage } from './patterns.mjs'
@@ -123,8 +124,9 @@ function checkFile(source,tree,library,runnable = false,graph) {
   const items = graph?.items || parse(source)
   const moduleName = items[0].kind === 'module' ? items[0].id : 'Main'
   const localNames = new Set(items.flatMap(d => [d.id,...(d.constructors || []).map(c => c.id)]))
-  const dependencies = new Map()
-  const bodies = library || graph?.bounds.size ? new Map() : null
+  const constants = []
+  const bodies = library || graph?.bounds.size || items.some(d=>d.kind === 'eq' && d.params === null)
+    ? new Map() : null
   let owner
   let nextSlot = 0
   const arities = new Map(baseArities)
@@ -178,9 +180,7 @@ function checkFile(source,tree,library,runnable = false,graph) {
 
   function setOwner(id) {
     owner = id
-    if (!owner) return
-    if (!dependencies.has(owner)) dependencies.set(owner,new Set())
-    if (bodies && !bodies.has(owner)) bodies.set(owner,{needs:new Set(),calls:[]})
+    if (owner && bodies && !bodies.has(owner)) bodies.set(owner,{owner,library,needs:new Set(),calls:[]})
   }
   function recordCall(callee,supplies,node,service,vars) {
     if (bodies && owner) bodies.get(owner).calls.push({callee,supplies,node,service,vars})
@@ -328,13 +328,13 @@ function checkFile(source,tree,library,runnable = false,graph) {
   const ownNames = new Set(items.filter(d => d.kind === 'sig' || d.kind === 'provider').map(d => d.id))
   const child = ctx => ({ ...ctx, locals:new Map(ctx.locals) })
   function supplied(x,ctx,expected) {
-    const supplies = new Map(ctx.supplies)
+    const active = new Map(ctx.supplies?.active)
     const local = new Map()
     for (const b of x.bindings) {
       const p = providers.get(b.provider)
       if (!p || p.service !== b.service) error(b,'incorrect provider for ' + b.service)
-      if (supplies.has(b.service)) error(b,'duplicate or shadowing supply ' + b.service)
-      supplies.set(b.service,p)
+      if (active.has(b.service)) error(b,'duplicate or shadowing supply ' + b.service)
+      active.set(b.service,p)
       local.set(b.service,p)
     }
     const visiting = new Set(), done = new Set()
@@ -350,12 +350,14 @@ function checkFile(source,tree,library,runnable = false,graph) {
       visiting.delete(service)
       done.add(service)
     }
+    // Keep each simultaneous installation separate from enclosing supplies.
+    const supplies = {active,local,outer:ctx.supplies}
     // Every binding must be well supplied, even if no method is called.
     for (const [service,provider] of local) {
       expand(service)
       // The provider's inferred needs see the same simultaneous supplies
       // as its declared needs, even when the body never calls its methods.
-      recordCall(provider.id,supplies)
+      recordCall(provider,supplies)
     }
     const actual = effects()
     const t = infer(x.body,{ ...ctx, effects:actual, supplies },expected)
@@ -376,7 +378,6 @@ function checkFile(source,tree,library,runnable = false,graph) {
     const origin = graph?.origins.get(root)
     node.ref = origin ? origin+node.id.slice(root.length) :
       (localNames.has(root) ? moduleName : 'Prelude') + '.' + node.id
-    if (owner) dependencies.get(owner).add(node.id)
     if (!g) {
       const m = graph?.context.get(node)
       const names = new Set([...ctx.locals.keys(),...[...globals.keys()].filter(id=>!graph?.origins.has(id.split('.')[0]))])
@@ -439,8 +440,8 @@ function checkFile(source,tree,library,runnable = false,graph) {
     if (x.callee.kind === 'ref' && x.callee.id === 'snapshot' && ctx.test &&
         x.args.length === 1 && x.args[0].kind === 'ref') {
       const id = x.args[0].id
-      if (id === 'Console' || !ctx.supplies?.get(id) && recordedLog(x.args[0])) return type('List',type('Text'))
-      const state = ctx.supplies?.get(id)?.state
+      if (id === 'Console' || !ctx.supplies?.active.get(id) && recordedLog(x.args[0])) return type('List',type('Text'))
+      const state = ctx.supplies?.active.get(id)?.state
       if (!state) error(x,'snapshot requires a supplied stateful provider')
       return state.type
     }
@@ -708,7 +709,7 @@ function checkFile(source,tree,library,runnable = false,graph) {
     const { type:t, value } = provider.state
     validate(t)
     const actual = effects()
-    setOwner(bodies && provider.id)
+    setOwner(provider)
     infer(value,{ locals:new Map(), effects:actual },t)
     setOwner(null)
     if (actual.needs.size || actual.fails.size) error(value,'state initializer must be pure')
@@ -724,14 +725,15 @@ function checkFile(source,tree,library,runnable = false,graph) {
   let missing
   for (const [sig,eqs] of definitions) {
     // Methods have distinct bodies even when their names coincide.
-    if (bodies && sig.provider) {
-      setOwner(sig.provider.id)
+    if (graph?.bounds.size && sig.provider) {
+      setOwner(sig.provider)
       recordCall(sig)
     }
-    setOwner(sig.provider || sig.implementation ? bodies && sig : sig.id)
+    setOwner(sig.provider || sig.implementation ? sig : sig.id)
     if (library && !eqs.length && primitives.has(sig.id)) continue
     if (!eqs.length) error(sig,'missing equation ' + sig.id)
     const constant = eqs[0].params === null
+    if (constant) constants.push(sig)
     const t = sig.type
     if (!constant && t.name !== 'Fn') error(sig,'expected function signature')
     if (constant && (sig.implementation || sig.provider || sig.fails.length || sig.needs.length || t.params?.some(p => p.block)))
@@ -769,18 +771,10 @@ function checkFile(source,tree,library,runnable = false,graph) {
     checkBounds()
   }
   if (missing) missingEffect(...missing)
-  for (const [sig,eqs] of definitions) {
-    if (!eqs.length || eqs[0].params !== null) continue
-    const visited = new Set()
-    function walk(name) {
-      if (visited.has(name)) return
-      visited.add(name)
-      for (const target of dependencies.get(name) || []) {
-        if (target === sig.id) error(sig,'constant initialization cycle through ' + name)
-        walk(target)
-      }
-    }
-    walk(sig.id)
+  if (constants.length) {
+    algebra.finish()
+    if (!library && !preludeBodies) checkPrelude()
+    checkInitializers(bodies,algebra,constants,preludeBodies)
   }
   function requireClaim(d) {
     if (!d.body.steps.some(step => step.kind === 'expect')) error(d,'expected a top-level expect')

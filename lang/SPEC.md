@@ -271,7 +271,13 @@ Two mistakes are common enough that the parser must name them.
 
 ### 3.1 Checking a definition
 
-Each ordinary top-level function or constant has one signature immediately followed by all its equations. Implementations and providers inherit their method signatures. Signatures allow mutually recursive functions. Constants must have pure initializers, and the checker rejects possible initialization cycles even through calls.
+Each ordinary top-level function or constant has one signature immediately followed by all its equations. Implementations and providers inherit their method signatures. Signatures allow mutually recursive functions. Constants must have pure initializers.
+
+The checker rejects a possible initialization cycle when a reference from a constant’s initializer can lead back to that constant. Follow references in all equations and branches through constants and functions across the import graph. For an interface operation, including an operator or a call through a generic helper, follow the implementation selected by the call’s evidence (§4.1). For a service call, follow the selected provider method with its dependencies bound at installation (§6.2). Include the state initializer of each supplied provider even if no method is called. Unselected implementations and unused method bodies introduce no dependency.
+
+Instantiate each call with its own type arguments, evidence and provider bindings. Passing evidence alone invokes no method. An inherited operation uses the selected parent implementation. Structural generation follows the generators of the fields, including user implementations reached through transparent wrappers. A cycle diagnostic gives a closed path through the constants and calls involved.
+
+Recursive calls can build ever larger type arguments, evidence or provider installations, and no algorithm can decide every such case. The checker follows at least the first call of each definition and every reference that does not depend on those arguments. It can stop instantiating further calls after an allowance proportional to the program. Stopping never rejects a program. A cycle reachable only beyond that point is not reported and exhausts the frame limit (§9.1) when read.
 
 Lowercase type variables in a signature stand for all types of the appropriate kind. Each use gets a fresh instantiation. The checker infers local types by unifying them with their context, subject to the union constraints in §6.1. A local binding keeps one type throughout its scope.
 
