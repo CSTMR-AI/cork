@@ -805,6 +805,11 @@ to the same question and would not follow simulated time. Map an exception
 or invalid data from the callback to a fixed reason, since a host message
 can quote a URL or a credential.
 
+The Node adapter requires a list of origins and checks it on every redirect.
+It drops unfamiliar headers when the origin changes, since any of them could
+hold a credential. The test fake replaces only `fetch`, so the same contract
+tests cover both.
+
 ## 68. Give asynchronous databases a separate contract
 
 PostgreSQL drivers return promises, while the adapter in §58 completes within
@@ -816,7 +821,6 @@ Observe a commit once it has been sent. Reporting cancellation at that point
 could hide stored changes. Report a defect to the scheduler before waiting for
 rollback, so a sibling cannot write in the meantime. The general problem in
 [#23](https://github.com/CSTMR-AI/cork/issues/23) is unchanged.
-
 
 ## 69. Cancel one application call through a signal view
 
