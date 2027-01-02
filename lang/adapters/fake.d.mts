@@ -12,4 +12,10 @@ export interface FakeStore extends AsyncDatabaseAdapter {
   /** Lose the connection during the next commit, before or after it applies. */
   loseCommit(options: { readonly applied: boolean }): void
 }
+/** What the fake throws for the failures that a table can list. */
+export declare class DatabaseError extends Error {
+  constructor(databaseFailure: DatabaseError['databaseFailure'], message: string, fields?: { readonly constraint?: string })
+  readonly databaseFailure: 'conflict' | 'unique' | 'unavailable' | 'unknown'
+  readonly constraint?: string
+}
 export declare function asyncStore(options?: { readonly size?: number; readonly offline?: boolean }): FakeStore

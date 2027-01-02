@@ -264,6 +264,10 @@ export function databaseConformance(test,name,open,{async}) {
       await app.note(1,text)
       assert.deepEqual(await app.noted(1),ok(some(text)))
     }
+    // Each key keeps its own row, also where a Number would merge two keys.
+    const keys = [1n,2n,9007199254740992n,9007199254740993n]
+    for (const [row,id] of keys.entries()) assert.equal((await app.put(id,row)).tag,'Ok')
+    for (const [row,id] of keys.entries()) assert.deepEqual(await app.get(id),ok(some(BigInt(row))))
     for (const flag of [true,false]) {
       await app.save(2,1,flag,'')
       assert.deepEqual(await app.flagged(2),ok(some(flag)))
@@ -467,6 +471,23 @@ export function databaseConformance(test,name,open,{async}) {
     assert.deepEqual(await app.bump(1),ok(1n))
     await stopped
     assert.deepEqual(await (await start()).get(1),ok(some(1n)))
+  })
+
+  asynchronous('rejects the later of two overlapping transactions',async ({store,start}) => {
+    const rival = await start()
+    await rival.put(1,1)
+    let competed = false
+    const app = await start(intercept(store.adapter,{transaction:{async read(next) {
+      const value = await next()
+      if (!competed) {
+        competed = true
+        assert.deepEqual(await rival.bump(1),ok(2n))
+      }
+      return value
+    }}}))
+    assert.deepEqual(await app.bump(1),failed('WriteConflict'))
+    assert.deepEqual(await rival.get(1),ok(some(2n)))
+    assert.deepEqual(await app.bump(1),ok(3n))
   })
 
   asynchronous('applies concurrent migrations once',async ({store,start}) => {
