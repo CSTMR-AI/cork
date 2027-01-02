@@ -84,13 +84,17 @@ main() = Coin(1)
 })
 
 test('an exported constraint whose type the host chooses may take any implementation',()=>{
-  has(`type Coin = { n: Int }
+  const found = has(`module Main export (join, Coin)
+type Coin = { n: Int }
 implement Semigroup(Coin) do
   concat(a, b) = a
 end
 join : (a, a) -> a given Semigroup(a)
 join(x, y) = x <> y
+inner : (a, a) -> a given Semigroup(a)
+inner(x, y) = x <> y
 `,'Semigroup(Coin) -> join dispatch?')
+  assert.ok(!found.some(line=>line.includes('inner')),found.join(', '))
 })
 
 test('what verify takes for the values of a law',()=>{

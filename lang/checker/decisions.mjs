@@ -48,8 +48,8 @@ export function recorder(graph,items,algebra,list) {
   }
   function exports(definitions) {
     const own = new Set(items)
-    // A file without a header exports everything it declares.
-    const exported = new Set(graph.root.header ? [...graph.root.exports.values()].map(e=>e.d) : graph.root.decls)
+    // A host reaches only what a header lists.
+    const exported = new Set(graph.root.header ? [...graph.root.exports.values()].map(e=>e.d) : [])
     for (const sig of definitions.keys()) {
       if (!own.has(sig) || sig.kind !== 'sig') continue
       // The dictionaries the checker resolves for a caller outside the language.
@@ -59,7 +59,7 @@ export function recorder(graph,items,algebra,list) {
         for (const d of written) if (d.id === r.id) add(d,sig,'dispatch',true)
     }
     // `cork run` prints the result of main.
-    const main = [...exported].find(d=>d.kind === 'sig' && d.id === graph.root.key('main'))
+    const main = items.find(d=>d.kind === 'sig' && d.id === graph.root.key('main'))
     if (main?.type.name === 'Fn' && main.type.args.length === 1)
       dictionary('Show',main.type.args[0],main,false)
   }
