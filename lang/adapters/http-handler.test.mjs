@@ -1,5 +1,6 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
+import { validateHeaderName, validateHeaderValue } from 'node:http'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -102,6 +103,9 @@ test('passes unusual path segments through unchanged',async () => {
   const handler = pure(incoming => { path = incoming.path; return program.echo(incoming) })
   await handler(new Request('http://shop.test/files/..%2Fx/%00/a%5Cb//c'))
   assert.deepEqual(path,['files','../x','\0','a\\b','','c'])
+  // The URL parser resolves a whole dot segment, encoded or not, before this.
+  await handler(new Request('http://shop.test/files/a/../%2E%2E/b/./c'))
+  assert.deepEqual(path,['b','c'])
 })
 
 test('rejects unreadable requests before calling Cork',async () => {
@@ -210,6 +214,58 @@ test('an invalid reply sends none of its headers',async () => {
   }
   const head = await pure(program.echo)(new Request('http://shop.test',{method:'HEAD'}))
   assert.deepEqual([head.body,head.headers.get('content-type')],[null,'text/plain;charset=UTF-8'])
+})
+
+// Response and Headers accept more than HTTP does, so the adapter must not
+// leave it to them to judge what the program returned.
+async function replied(reply) {
+  const reports = []
+  const response = await pure(() => reply,{report:problem => { reports.push(problem.kind) }})(post('x'))
+  return {response,reports}
+}
+async function refused(reply,label) {
+  const {response,reports} = await replied(reply)
+  assert.deepEqual([...response.headers.keys()],['content-type'],label)
+  assert.deepEqual([...await answer(response),reports],[...generic,['defect']],label)
+}
+const cookie = ['set-cookie','session=secret']
+
+test('only a status from 200 to 599 is sent',async () => {
+  for (const status of [200n,204n,299n,304n,404n,599n]) {
+    const {response,reports} = await replied({status,headers:[cookie],body:''})
+    assert.deepEqual([response.status,reports],[Number(status),[]])
+  }
+  // A Response keeps only the low bits of a large number.
+  for (const status of [-65336n,-1n,0n,99n,101n,199n,600n,999n,65736n,2n**32n+200n,2n**64n+200n,200,200.5,'200'])
+    await refused({status,headers:[cookie],body:''},'status '+status)
+})
+
+test('every header sent is one that Node can send',async () => {
+  const characters = [...Array(0x180).keys(),0x2028,0xd800,0xfeff,0x1f600].map(n => String.fromCodePoint(n))
+  for (const c of characters) for (const pair of [['x-a','a'+c+'b'],['x-a',c+'a'],['x-a','a'+c],['x'+c+'y','v']]) {
+    const {response,reports} = await replied({status:200n,headers:[cookie,pair],body:''})
+    const label = JSON.stringify(pair)
+    if (response.status === 200) {
+      assert.deepEqual(reports,[],label)
+      for (const [name,value] of response.headers) { validateHeaderName(name); validateHeaderValue(name,value) }
+    } else await refused({status:200n,headers:[cookie,pair],body:''},label)
+    // Only what HTTP allows inside a value or a name gets through.
+    if (pair[1] === 'a'+c+'b') assert.equal(response.status === 200,/^[\t\x20-\x7e\x80-\xff]$/.test(c),label)
+    if (pair[1] === 'v') assert.equal(response.status === 200,/^[!#$%&'*+.^_`|~0-9a-z-]$/i.test(c),label)
+  }
+})
+
+test('a HEAD request gets no body, whatever the answer',async () => {
+  const head = (path,init) => new Request('http://shop.test/'+path,{method:'HEAD',...init})
+  const broken = pure(() => { throw new Error('defect') },{report() {}})
+  const stopped = requestHandler({handle:async () => { throw Object.assign(new Error(),{name:'CrkStopped'}) },report:assert.fail})
+  for (const [response,status] of [
+    [await broken(head('')),500],
+    [await stopped(head('')),503],
+    [await broken(head('%ff')),400],
+    [await broken(head('',{headers:{'content-length':'17'}})),413],
+    [await broken(head('',{signal:AbortSignal.abort()})),499]
+  ]) assert.deepEqual([response.status,response.body],[status,null])
 })
 
 test('a failing report does not change the response',async t => {
