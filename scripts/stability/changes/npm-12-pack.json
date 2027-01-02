@@ -1,0 +1,13 @@
+[
+  {
+    "class": "B",
+    "decision_sections": [],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "Contributors can build the site, the release and the package test with npm 12 as well as npm 10 and 11. The packed files are unchanged.",
+    "evidence": "npm 12.2.3 prints an object from npm pack --json where npm 10.9.11 and 11.21.3 print an array. The package test failed with object is not iterable.",
+    "migration": "No action.",
+    "rollback": "Revert the change and use npm 11.",
+    "regression": "scripts/package-test.mjs"
+  }
+]
