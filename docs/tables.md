@@ -142,7 +142,7 @@ end
 
 Handle these errors outside the transaction. A listed failure inside the block ends the transaction, even within `attempt`. Cork never retries by itself. A `retry` around a transaction repeats it after **any** typed failure, including `CommitUnknown`, so handle that error first if the change must not happen twice.
 
-The simulated store never raises these errors. To test a handler, wrap an adapter and throw an `Error` whose `databaseFailure` field is `"conflict"`, `"unique"`, `"unavailable"` or `"unknown"`. The [adapter contract](../lang/compiler/README.md#database-adapter) has the details.
+The simulated store never raises these errors. To test a handler, supply [`asyncStore`](../lang/adapters/fake.mjs), which can block operations, go offline or lose a commit. You can also wrap an adapter and throw an `Error` whose `databaseFailure` field is `"conflict"`, `"unique"`, `"unavailable"` or `"unknown"`. The [adapter contract](../lang/compiler/README.md#database-adapter) has the details.
 
 ## Supply an asynchronous adapter
 

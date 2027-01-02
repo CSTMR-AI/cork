@@ -1,5 +1,5 @@
 // An in-memory store behind the asynchronous contract, for tests without a
-// server. Like a database, it has a bounded pool of connections.
+// server. It has a bounded pool and can block, disconnect or lose a commit.
 export class DatabaseError extends Error {
   constructor(databaseFailure,message,fields) {
     super(message)
@@ -8,9 +8,10 @@ export class DatabaseError extends Error {
   }
 }
 
-export function asyncStore({size = 10} = {}) {
-  const tables = new Map(), waiting = []
-  let active = 0, migrating = Promise.resolve()
+export function asyncStore({size = 10,offline = false} = {}) {
+  const tables = new Map(), constraints = new Map(), waiting = []
+  let active = 0, gate = null, held = 0, lost = null, migrating = Promise.resolve()
+  const watchers = []
   function table(key) {
     if (!tables.has(key)) tables.set(key,{rows:new Map(),version:0,revision:0})
     return tables.get(key)
@@ -25,6 +26,7 @@ export function asyncStore({size = 10} = {}) {
   }
   async function acquire(signal) {
     await interrupted(Promise.resolve(),signal)
+    if (offline) throw new DatabaseError('unavailable','database unavailable')
     if (active >= size) {
       const turn = {}
       const ready = new Promise(resolve => { turn.resolve = resolve })
@@ -46,6 +48,17 @@ export function asyncStore({size = 10} = {}) {
   }
   async function pass(signal) {
     await interrupted(Promise.resolve(),signal)
+    if (!gate) return
+    held++
+    for (const notify of watchers.splice(0)) notify()
+    try { await interrupted(gate.promise,signal) }
+    finally { held-- }
+  }
+  function checkUnique(key,rows,id,value) {
+    const constraint = constraints.get(key)
+    if (constraint === undefined) return
+    for (const [other,existing] of rows) if (other !== id && existing === value)
+      throw new DatabaseError('unique','unique constraint violation',{constraint})
   }
   async function single(signal,work) {
     await acquire(signal)
@@ -91,7 +104,9 @@ export function asyncStore({size = 10} = {}) {
       async read(key,id,signal) { await pass(signal); return get(key).rows.get(id) },
       async write(key,id,value,signal) {
         await pass(signal)
-        get(key).rows.set(id,value)
+        const {rows} = get(key)
+        checkUnique(key,rows,id,value)
+        rows.set(id,value)
       },
       async version(key,signal) { await pass(signal); return get(key).version },
       async setVersion(key,version,signal) { await pass(signal); get(key).version = version },
@@ -100,7 +115,11 @@ export function asyncStore({size = 10} = {}) {
         if (!open) throw new Error('database transaction has ended')
         for (const [key,value] of staged)
           if (table(key).revision !== value.revision) throw new DatabaseError('conflict','transaction conflict')
-        for (const [key,value] of staged) tables.set(key,{...value,revision:value.revision+1})
+        const loss = lost
+        lost = null
+        if (!loss || loss.applied)
+          for (const [key,value] of staged) tables.set(key,{...value,revision:value.revision+1})
+        if (loss) throw new DatabaseError('unknown','connection lost during commit')
         finish()
       },
       async rollback() {
@@ -114,11 +133,23 @@ export function asyncStore({size = 10} = {}) {
     read:(key,id,signal) => single(signal,() => table(key).rows.get(id)),
     write:(key,id,value,signal) => single(signal,() => {
       const current = table(key)
+      checkUnique(key,current.rows,id,value)
       current.rows.set(id,value)
       current.revision++
     }),
     version:(key,signal) => single(signal,() => table(key).version),
     begin,
-    stats:() => ({size,active,waiting:waiting.length})
+    stats:() => ({size,active,waiting:waiting.length}),
+    // Make operations wait until the returned function is called.
+    block() {
+      const current = {}
+      current.promise = new Promise(resolve => { current.resolve = resolve })
+      gate = current
+      return () => { if (gate === current) gate = null; current.resolve() }
+    },
+    blocked:() => held ? Promise.resolve() : new Promise(resolve => watchers.push(resolve)),
+    unique(key,constraint) { constraints.set(key,constraint) },
+    // Lose the connection during the next commit, before or after it applies.
+    loseCommit({applied}) { lost = {applied} }
   }
 }

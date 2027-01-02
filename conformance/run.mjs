@@ -27,6 +27,8 @@ export function parseArgs(argv) {
 export function cleanEnv(source = process.env) {
   const env = { ...source }
   delete env.CORK_FEEDBACK_SESSION
+  // A nested test runner would otherwise report to this one and run nothing.
+  delete env.NODE_TEST_CONTEXT
   for (const key of Object.keys(env)) {
     if (key.startsWith('GIT_')) delete env[key]
   }
@@ -87,6 +89,19 @@ function createContext(dir) {
     },
     runCork(args, options = {}) {
       return runProcess(process.execPath, [corkPath, ...args], options.cwd ?? root, 'cork')
+    },
+    // Report selected behavioural tests in the shape of a compiler command.
+    // A run that selects no tests is a failure, never an empty pass.
+    runTests(file, name) {
+      const path = fileURLToPath(new URL('../' + file, import.meta.url))
+      const { status, stdout, stderr } = runProcess(process.execPath, ['--test', '--test-isolation=none',
+        '--test-reporter=tap', '--test-name-pattern=^' + name, path], root, 'tests')
+      const count = field => Number(stdout.match(new RegExp('^# ' + field + ' (\\d+)$', 'm'))?.[1] ?? 0)
+      const ok = status === 0 && count('pass') > 0 && count('skipped') === 0
+      const failed = [...stdout.matchAll(/^not ok \d+ - (.*)$/gm)].map(([, message]) => ({ code: 'TEST_FAILED', message }))
+      const code = ok ? 0 : 1
+      const diagnostics = ok || failed.length ? failed : [{ code: 'NO_TESTS', message: 'no tests ran for ' + name }]
+      return { status: code, stderr, stdout: JSON.stringify({ status: code, ok, command: 'test', diagnostics }) }
     },
     runGit(args, options = {}) {
       return runProcess('git', args, options.cwd ?? root, 'git')

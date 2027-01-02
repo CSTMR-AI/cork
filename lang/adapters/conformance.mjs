@@ -1,5 +1,5 @@
 // One contract for every Database store. A harness describes how to open a
-// fresh store.
+// fresh store and, for asynchronous ones, how to provoke real failures.
 import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -9,7 +9,7 @@ import { build } from '../compiler/build.mjs'
 
 const failures = 'WriteConflict, UniqueViolation, DatabaseUnavailable, CommitUnknown'
 export const ledger = `module Ledger export (counts_view, flags_view, notes_view, get, flagged, noted, setup, put, note,
-  save, refuse, recover, overflow, bump, Refused)
+  save, refuse, recover, persist, overflow, bump, bounded, contest, Refused)
 import DatabaseErrors (${failures})
 
 owns table counts : Int fails ${failures}
@@ -74,6 +74,22 @@ recover(k) = transaction change do
   end
 end
 
+# A database failure must leave the transaction, past this handler and retry.
+persist : (Int, Text) -> Unit needs Database fails Refused, ${failures}
+persist(k, text) = transaction change do
+  counts.write(k, 1)
+  result = attempt do
+    retry(attempts(3)) do
+      notes.write(k, text)
+      if k < 0 then fail Refused else ()
+    end
+  end
+  match result do
+    Ok(_) -> counts.write(k, 2)
+    Err(Refused) -> fail Refused
+  end
+end
+
 depth : Int -> Int
 depth(n) = if n == 0 then 0 else 1 + depth(n - 1)
 overflow : Int -> Unit needs Database fails ${failures}
@@ -92,6 +108,23 @@ bump(k) = transaction change do
   n
 end
 
+bounded : Int -> Int needs Database, Clock fails Timeout, ${failures}
+bounded(k) = Clock.timeout(milliseconds(50)) do
+  bump(k)
+end
+
+# The read wins while the transaction has finished its last write.
+contest : Int -> Int needs Database fails ${failures}
+contest(k) = race do
+  do
+    _ = flags.read(k)
+    0
+  end
+  transaction change do
+    counts.write(k, 7)
+    7
+  end
+end
 end
 `
 
@@ -120,16 +153,29 @@ export async function loadLedger(dir) {
   return {runtime:await load('crk_runtime'),program:await load('Ledger')}
 }
 
+export function deferred() {
+  let resolve
+  const promise = new Promise(done => { resolve = done })
+  return {promise,resolve}
+}
+
 const key = name => 'Ledger.'+name
 const some = value => ({tag:'Some',args:[value]}), none = {tag:'None',args:[]}
 const ok = value => ({tag:'Ok',args:[value]})
 const failed = (tag,...args) => ({tag:'Err',args:[{tag,args}]})
+const cancelled = {name:'CrkCancelled'}
 
 /**
  * Register the suite with node:test. open(runtime) returns a harness:
  *   adapter, close()
  * and, when the async option is true:
- *   idle()   reject unless every connection is released
+ *   idle()              reject unless every connection is released
+ *   occupy()            hold every connection, resolve to a release function
+ *   block()             make the next row operation wait, resolve to a release function
+ *   blocked()           resolve once an operation is waiting for block()
+ *   unique(table,name)  add a unique constraint on the values of a table
+ *   unreachable()       an adapter that cannot connect
+ *   losing(applied)     an adapter that loses its connection during commit
  */
 export function databaseConformance(test,name,open,{async}) {
   let dir, runtime, program
@@ -149,7 +195,7 @@ export function databaseConformance(test,name,open,{async}) {
     })
     return {store,async start(adapter = store.adapter,options) {
       const Database = (async ? runtime.asyncDatabase : runtime.database)(adapter)
-      const app = await program.start({Database},options)
+      const app = await program.start({Database,Clock:runtime.real_clock},options)
       apps.push(app)
       return app
     }}
@@ -237,6 +283,112 @@ export function databaseConformance(test,name,open,{async}) {
     assert.deepEqual(await app.bump(1),failed('WriteConflict'))
     assert.deepEqual(await rival.get(1),ok(some(2n)))
     assert.deepEqual(await app.bump(1),ok(3n))
+  })
+
+  asynchronous('ends the transaction on a unique violation despite a handler',async ({store,start}) => {
+    await store.unique(key('notes'),'one_note')
+    let writes = 0
+    const app = await start(intercept(store.adapter,{transaction:{write(next,table) {
+      if (table === key('notes')) writes++
+      return next()
+    }}}))
+    assert.equal((await app.note(1,'taken')).tag,'Ok')
+    assert.deepEqual(await app.note(2,'taken'),failed('UniqueViolation','one_note'))
+    writes = 0
+    assert.deepEqual(await app.persist(3,'taken'),failed('UniqueViolation','one_note'))
+    assert.equal(writes,1)
+    assert.deepEqual(await app.get(3),ok(none))
+    assert.equal((await app.persist(4,'free')).tag,'Ok')
+  })
+
+  asynchronous('reports an unavailable database from every operation',async ({store,start}) => {
+    const app = await start(await store.unreachable())
+    for (const call of [app.get(1),app.put(1,1),app.bump(1),app.setup()])
+      assert.deepEqual(await call,failed('DatabaseUnavailable'))
+  })
+
+  for (const applied of [true,false])
+    asynchronous('reports an unknown commit that was '+(applied ? '' : 'not ')+'applied, without a retry',async ({store,start}) => {
+      let begins = 0
+      const losing = await store.losing(applied)
+      const app = await start({...losing,begin(...args) { begins++; return losing.begin(...args) }})
+      assert.deepEqual(await app.bump(1),failed('CommitUnknown'))
+      assert.equal(begins,1)
+      assert.deepEqual(await (await start()).get(1),ok(applied ? some(1n) : none))
+    })
+
+  asynchronous('cancels while waiting for a connection',async ({store,start}) => {
+    for (const method of ['bump','get','setup']) {
+      const release = await store.occupy()
+      const app = await start()
+      const call = app[method](...(method === 'setup' ? [] : [1]))
+      const rejected = assert.rejects(call,cancelled)
+      await new Promise(resolve => setTimeout(resolve,20))
+      await app.stop()
+      await rejected
+      await release()
+      await store.idle()
+    }
+    assert.deepEqual(await (await start()).get(1),ok(none))
+  })
+
+  asynchronous('cancels reads and writes in progress',async ({store,start}) => {
+    for (const [method,...args] of [['get',1],['put',1,1],['bump',1],['save',1,1,true,'']]) {
+      const release = await store.block()
+      try {
+        const app = await start()
+        const rejected = assert.rejects(app[method](...args),cancelled)
+        await store.blocked()
+        await app.stop()
+        await rejected
+        // A write must end on the server too, not wait for its lock. A single
+        // read holds nothing, so its statement may finish later.
+        if (method !== 'get') await store.idle()
+      } finally { await release() }
+      await store.idle()
+    }
+    const app = await start()
+    assert.deepEqual(await app.get(1),ok(none))
+    const release = await store.block()
+    assert.deepEqual(await app.bounded(1),failed('Timeout'))
+    await release()
+    assert.deepEqual(await app.get(1),ok(none))
+  })
+
+  asynchronous('cancels after the last write and before commit',async ({store,start}) => {
+    // Settle both operations in one turn. The race then cancels a branch
+    // that has no operation in progress, so only the commit check can stop it.
+    const read = deferred(), write = deferred(), calls = []
+    let writing
+    const app = await start(intercept(store.adapter,{
+      async read(next) { const value = await next(); read.resolve(); await write.promise; return value },
+      transaction:{
+        async write(next,table,id,value,signal) {
+          writing = signal
+          await next()
+          await read.promise
+          write.resolve()
+          await null
+        },
+        commit(next) { calls.push('commit'); return next() },
+        rollback(next) { calls.push('rollback'); return next() }
+      }
+    }))
+    assert.deepEqual(await app.contest(1),ok(0n))
+    assert.equal(writing.aborted,false)
+    assert.deepEqual(calls,['rollback'])
+    assert.deepEqual(await (await start()).get(1),ok(none))
+  })
+
+  asynchronous('observes a commit that is cancelled after it was sent',async ({store,start}) => {
+    let app, stopped
+    app = await start(intercept(store.adapter,{transaction:{async commit(next) {
+      stopped = app.stop()
+      await next()
+    }}}))
+    assert.deepEqual(await app.bump(1),ok(1n))
+    await stopped
+    assert.deepEqual(await (await start()).get(1),ok(some(1n)))
   })
 
   asynchronous('applies concurrent migrations once',async ({store,start}) => {
