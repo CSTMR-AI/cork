@@ -85,7 +85,8 @@ end`)
   assert.equal((await run({seed:17})).cache.hits,0)
 })
 
-test('checks against real Random and Log are never reused',async t => {
+// Integration runs use the seeded stream and the recorded log, not the real ones.
+test('integration checks that use Random and Log are never reused',async t => {
   const {write,run,cache} = project(t)
   write(services+`integration test "real" do expect text_length(place()) == 36 end`)
   for (let i = 0; i < 2; i++) {
