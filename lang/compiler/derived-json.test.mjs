@@ -1,0 +1,148 @@
+// M10 done-when 1 to 3: decoders derived from declared types for ordinary JSON.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const cork = fileURLToPath(new URL('../cork',import.meta.url))
+
+function run(t,command,files) {
+  const dir = mkdtempSync(join(tmpdir(),'cork-derived-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  for (const [name,source] of Object.entries(files)) writeFileSync(join(dir,name),source)
+  return spawnSync(process.execPath,[cork,command,'App.crk',...command==='verify'?['--all','--fresh']:[]],
+    {cwd:dir,encoding:'utf8',timeout:120000})
+}
+const passes = (t,source,files={})=>{
+  const result = run(t,'verify',{'App.crk':source,...files})
+  assert.equal(result.status,0,result.stdout+result.stderr)
+}
+const rejects = (t,source,message,files={})=>{
+  const result = run(t,'check',{'App.crk':source,...files})
+  assert.notEqual(result.status,0,'expected a check error')
+  assert.match(result.stdout+result.stderr,message)
+}
+const head = 'module App export ()\nimport Json\n'
+const quoted = value=>JSON.stringify(JSON.stringify(value))
+
+test('one call decodes nested and recursive records, lists, Maybe, sums and numbers',t=>passes(t,head+`
+type Shipping do
+  Pickup
+  Courier(Text)
+end
+type Part = { name: Text, parts: List(Part) }
+type Order = { id: Int, price: Decimal, weight: Float, paid: Bool, note: Maybe(Text), shipping: List(Shipping), part: Part }
+
+read : Text -> Result(Order, Json.Problem)
+read(text) = Json.read(text)
+
+test "a whole order" do
+  part = { name: "a", parts: [{ name: "b", parts: [] }] }
+  expect read(${quoted({id:7,price:1.5,weight:2.5,paid:true,note:'x',shipping:['Pickup',{Courier:'AB'}],
+    part:{name:'a',parts:[{name:'b',parts:[]}]}})}) == Ok({ id: 7, price: 1.5d, weight: 2.5, paid: true, note: Some("x"), shipping: [Pickup, Courier("AB")], part: part })
+end
+`))
+
+test('integers stay exact and problems carry the full path',t=>passes(t,head+`
+type Line = { id: Int }
+type Order = { lines: List(Line) }
+
+read : Text -> Result(Order, Json.Problem)
+read(text) = Json.read(text)
+
+test "exact and located" do
+  expect read("{\\"lines\\":[{\\"id\\":9007199254740993}]}") == Ok({ lines: [{ id: 9007199254740993 }] })
+  expect read("{\\"lines\\":[{}]}") == Err(Json.Missing([Json.Key("lines"), Json.Index(0), Json.Key("id")]))
+  expect read("{\\"lines\\":[{\\"id\\":\\"1\\"}]}") == Err(Json.Expected([Json.Key("lines"), Json.Index(0), Json.Key("id")], "integer"))
+end
+`))
+
+test('omitted and null Maybe fields are None, unknown fields are ignored and the last key wins',t=>passes(t,head+`
+type Note = { note: Maybe(Text) }
+
+read : Text -> Result(Note, Json.Problem)
+read(text) = Json.read(text)
+
+test "one rule" do
+  expect read("{}") == Ok({ note: None })
+  expect read("{\\"note\\":null,\\"more\\":1}") == Ok({ note: None })
+  expect read("{\\"note\\":\\"a\\",\\"note\\":\\"b\\"}") == Ok({ note: Some("b") })
+end
+`))
+
+test('a field can be renamed or given a decoder, and strict mode rejects unknown fields',{ skip:'derive block: next slice' },t=>passes(t,head+`
+type Order = { id: Int, cents: Int }
+
+dollars : Json.Value -> Result(Int, Json.Problem)
+dollars(value) = map(Json.as_int(value), n -> n * 100)
+
+implement Json.FromJson(Order) derive do
+  field id from "orderId"
+  field cents using dollars
+  strict
+end
+
+read : Text -> Result(Order, Json.Problem)
+read(text) = Json.read(text)
+
+test "declared once" do
+  expect read("{\\"orderId\\":1,\\"cents\\":2}") == Ok({ id: 1, cents: 200 })
+  expect read("{\\"id\\":1,\\"cents\\":2}") == Err(Json.Missing([Json.Key("orderId")]))
+  expect read("{\\"orderId\\":1,\\"cents\\":2,\\"x\\":0}") == Err(Json.Expected([Json.Key("x")], "no such field"))
+end
+`))
+
+const vault = `module Vault export (Pin, value, make)
+import Json
+opaque type Pin = { n: Int }
+make : Int -> Maybe(Pin)
+make(n) = if n > 999 then Some({ n: n }) else None
+value : Pin -> Int
+value(p) = p.n
+`
+const validated = `implement Json.FromJson(Pin) do
+  from_json(json) = match Json.as_int(json) do
+    Err(problem) -> Err(problem)
+    Ok(n) -> match make(n) do
+      Some(pin) -> Ok(pin)
+      None -> Err(Json.Expected([], "four digit pin"))
+    end
+  end
+end
+`
+const login = `module App export ()
+import Json
+import Vault
+type Login = { pin: Vault.Pin }
+read : Text -> Result(Int, Json.Problem)
+read(text) = do
+  result: Result(Login, Json.Problem) = Json.read(text)
+  map(result, login -> Vault.value(login.pin))
+end
+`
+
+test('an opaque type decodes only through the decoder its module writes',t=>{
+  passes(t,login+`test "validated" do
+  expect read("{\\"pin\\":1234}") == Ok(1234)
+  expect read("{\\"pin\\":1}") == Err(Json.Expected([Json.Key("pin")], "four digit pin"))
+end
+`,{'Vault.crk':vault+validated})
+  rejects(t,login,/FromJson\(.*Pin/,{'Vault.crk':vault})
+})
+
+test('an opaque type cannot be derived, outside or inside its module',{ skip:'derive block: next slice' },t=>{
+  rejects(t,login,/[Oo]paque.*Pin|Pin.*[Oo]paque/,{'Vault.crk':vault+validated,
+    'App.crk':login+'implement Json.FromJson(Vault.Pin) derive do end\n'})
+  rejects(t,login,/[Oo]paque.*Pin|Pin.*[Oo]paque/,{'Vault.crk':vault+'implement Json.FromJson(Pin) derive do end\n'})
+})
+
+test('types that ordinary JSON cannot express are rejected',t=>{
+  for (const type of ['Maybe(Maybe(Int))','Int -> Int'])
+    rejects(t,head+`type Box = { value: ${type} }
+read : Text -> Result(Box, Json.Problem)
+read(text) = Json.read(text)
+`,/FromJson/)
+})

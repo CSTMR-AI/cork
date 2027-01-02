@@ -18,7 +18,9 @@ module Json export (
   as_array,
   as_object,
   int,
-  decimal
+  decimal,
+  FromJson,
+  read
 )
 import List
 import Result
@@ -42,6 +44,11 @@ type Problem do
   Invalid(Int, Text)
   Missing(List(Step))
   Expected(List(Step), Text)
+end
+
+# The compiler derives this for transparent types from their declarations.
+interface FromJson(a) do
+  from_json : Value -> Result(a, Problem)
 end
 
 # Numbers follow the JSON grammar even when too large for a Float.
@@ -152,7 +159,7 @@ end))
 
 items : (Cursor, Int, Stack(Value)) -> (Value, Cursor) fails Malformed
 items(c, depth, values) = do
-  item = read(c, depth)
+  item = value_at(c, depth)
   next = Push(left(item), values)
   after = skip(right(item))
   match first(after.rest) do
@@ -168,7 +175,7 @@ members(c, depth, pairs) = do
   key = string_at(c)
   colon = skip(right(key))
   if first(colon.rest) != Some(":") then fail Malformed(Invalid(colon.offset, "expected :")) else ()
-  value = read(skip(advance(colon, 1)), depth)
+  value = value_at(skip(advance(colon, 1)), depth)
   next = Push((left(key), left(value)), pairs)
   after = skip(right(value))
   match first(after.rest) do
@@ -178,8 +185,8 @@ members(c, depth, pairs) = do
   end
 end
 
-read : (Cursor, Int) -> (Value, Cursor) fails Malformed
-read(c, depth) = match first(c.rest) do
+value_at : (Cursor, Int) -> (Value, Cursor) fails Malformed
+value_at(c, depth) = match first(c.rest) do
   Some("n") -> literal(c, "null", Null)
   Some("f") -> literal(c, "false", Boolean(false))
   Some("t") -> literal(c, "true", Boolean(true))
@@ -211,7 +218,7 @@ end
 
 parse : Text -> Result(Value, Problem)
 parse(s) = match attempt do
-  pair = read(skip({ rest: split(s, on: ""), offset: 0 }), 256)
+  pair = value_at(skip({ rest: split(s, on: ""), offset: 0 }), 256)
   after = skip(right(pair))
   if is_empty(
     after.rest
@@ -336,6 +343,11 @@ end
 
 stringify : Value -> Result(Text, Problem)
 stringify(value) = render(value, 256)
+
+# Read ordinary JSON text into the type the caller expects.
+read : Text -> Result(a, Problem)
+  given FromJson(a)
+read(text) = chain(parse(text), value -> from_json(value))
 
 test "an external order number stays exact even above the JavaScript safe range" do
   raw = " {\"items\":[{\"id\":9007199254740993,\"notes\":null}],\"extra\":true} "

@@ -21,6 +21,12 @@ function linkage(root,source,needed) {
   return linkedAnyway || !root.omitRandom && shadows(preludeNames)
 }
 
+// Only the bundled Json module's interface gets derived instances.
+function markExternal(path,items) {
+  if (path !== resolve(standardDirectory,'Json.crk')) return
+  for (const d of items) if (d.kind === 'interface' && d.id === 'FromJson') d.externalJson = true
+}
+
 // Load once per physical file. Resolve imports relative to the importer, even
 // when that importer was itself found via a search directory.
 export const standardDirectory = fileURLToPath(new URL('../stdlib/',import.meta.url))
@@ -110,6 +116,7 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
     const items = parseTokens(tokens)
     scanSource?.(path,file,tokens)
     const header = items[0]?.kind === 'module' ? items.shift() : null
+    markExternal(path,items)
     const entry = {root:null,modules:new Map(),records:[],body:items}
     files.set(path,entry)
     entry.root = makeRecord(entry,header,null,file,text,expected)

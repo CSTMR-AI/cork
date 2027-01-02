@@ -552,4 +552,26 @@ end
   signInCase('m11-identity-error-payload', 'An error payload cannot carry a verified identity.', 'SOURCE_ERROR',
     'error payload requires transparent data with Eq', `error Leaked(SignIn.Identity)
 `),
+  ...[
+    ['m10-opaque-not-derived', 'check rejects a decoder for an opaque type that its module did not write.',
+      'Vault.Pin', 'module Vault export (Pin)\n  opaque type Pin = { digits: Text }\nend',
+      { exitCode: 1, ok: false, diagnosticCodes: ['SOURCE_ERROR'],
+        diagnosticMessages: ['no evidence for Json.FromJson(App.Vault.Pin)'] }],
+  ].map(([id, description, name, declaration, outcome]) => ({
+    id,
+    milestone: 'M10',
+    description,
+    expected: { ...outcome, command: 'check', stderr: '' },
+    execute(ctx) {
+      ctx.writeFiles({ 'App.crk': `module App export (main)
+import Json
+${declaration}
+load : Text -> Result(List(${name}), Json.Problem)
+load(text) = Json.read(text)
+main : () -> Int
+main() = 0
+` })
+      return ctx.runCork(['check', '--json', 'App.crk'])
+    },
+  })),
 ]

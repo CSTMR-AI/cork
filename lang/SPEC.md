@@ -518,6 +518,8 @@ Four more prelude interfaces serve printing, interchange and law checking. Each 
 * `generate` must be total. A nonnegative `size` bounds the amount of structure. For a function component of a transparent type, the derived generator uses the finite tables of §8.2. An opaque type writes its own generator and may build functions from generated data.
 * `same` lets a type without Eq take part in laws. It derives probes from the seed, applies both values to them and compares the results, which must have Eq.
 
+The bundled `Json` module declares `FromJson(a)`, with `from_json : Value -> Result(a, Problem)`, for ordinary external JSON. `Json.read` parses text and calls it. The compiler derives it for transparent types whose components have it, among Int, Float, Decimal, Text, Bool, Maybe, List, pairs and declared records and sums. A record is read from an object by field name. In a sum with no payloads, a case is its name as a string. In other sums a case with a payload is a one-member object named after it, with an array for several payloads, and a case without is its name as a string. An omitted or null Maybe field is None, other unknown members are ignored and the last duplicate member wins. A problem carries the path to the value. Result, error unions, functions and `Maybe(Maybe(a))` have no derived instance. An explicit implementation replaces the derived one for its type, and an opaque type has only that. This does not change `decode`.
+
 A parser is the usual example of a type that holds a function.
 
 **Fragment · not checked as a standalone program.** Parser without its generator.

@@ -886,3 +886,18 @@ that wants a replaceable clock or output declares its own service.
 
 The [built-in provider decision](../scripts/stability/decisions/builtin-providers.json)
 covers the rejection of previously accepted programs.
+
+## 80. Derive decoders for ordinary JSON from the expected type (class C)
+
+Every API payload needed a hand-written decoder that repeated the type.
+`Json.read` derives one from the declaration. `Json.FromJson` reads a
+`Json.Value`, the shape manual decoders already have, so a hand-written
+implementation replaces the derived one for its type and the two mix. Only the
+bundled `Json` module's interface is derived.
+
+The compiler never derives a decoder for an opaque type, since that would let
+any caller build a value its module is meant to check. `Maybe(Maybe(a))` is
+rejected because null would mean two things.
+
+`Problem` gains no case, which keeps exhaustive matches valid. Derivation needs
+an import of `Json`, and the typed wire form of `decode` is unchanged (§32).

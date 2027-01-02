@@ -1,0 +1,13 @@
+[
+  {
+    "class": "C",
+    "decision_sections": [80],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "The bundled Json module adds FromJson and read, and the compiler derives FromJson for transparent types. See lang/DECISIONS.md §80.",
+    "evidence": "Both names are new and reached only through an import of Json. A program with its own read function and FromJson interface beside that import still checks.",
+    "migration": "None. Replace a hand-written field decoder with Json.read when ready, and compare results on the payloads you accept.",
+    "rollback": "Restore the previous compiler pin and the hand-written decoders together.",
+    "regression": "lang/compiler/derived-json.test.mjs, conformance/cases.mjs"
+  }
+]

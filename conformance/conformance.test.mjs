@@ -45,6 +45,7 @@ const expectedCases = [
   ['m11-identity-json-impl', 'M11', false],
   ['m11-identity-foreign', 'M11', false],
   ['m11-identity-error-payload', 'M11', false],
+  ['m10-opaque-not-derived', 'M10', false],
 ]
 
 function sink() {
@@ -307,7 +308,7 @@ test('strict mode accepts all active milestones', async () => {
   const { status, report } = await runInjectedCases(cases, matching)
   assert.equal(status, 0)
   assert.equal(report.ok, true)
-  assert.deepEqual(report.summary, { total: 32, passed: 32, failed: 0, pending: 0, knownGaps: 0, runnerErrors: 0 })
+  assert.deepEqual(report.summary, { total: 33, passed: 33, failed: 0, pending: 0, knownGaps: 0, runnerErrors: 0 })
   const text = formatReport(report)
   assert.doesNotMatch(text, /Pending|Known gaps/)
   assert.match(text, /^PASS \[M5\] m5-module-cards/m)

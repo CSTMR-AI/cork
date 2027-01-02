@@ -417,6 +417,9 @@ export function select(defs,env,name,keys,variables,operation,types = []) {
   if (checked) return checked
   const target = resolved[0].split('/')[1]
   if (name === 'encode') return builtin(x=>jsonEncode(x,concrete(0),defs.$types))
+  const iface = resolved[0].split('/')[0]
+  if (name === iface.replace('FromJson','from_json') && name !== iface)
+    return (caller,value)=>fromJson(defs,caller,iface,concrete(0),value)
   if (name === 'decode') return builtin(text=>{
     try { return some(jsonDecode(text,concrete(0),defs.$types)) }
     catch (e) {
