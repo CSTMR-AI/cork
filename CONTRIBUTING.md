@@ -84,3 +84,7 @@ with a sanitised before-and-after case in `scripts/stability/changes/` for each
 user-facing pull request. Record migration and rollback even when the action is
 to retain the current pin. Run `npm run test:compat` and `npm run test:all`.
 Preserve historical contracts. A passing snapshot is one input to review.
+
+## Planned waves and work packets
+
+Contributors and agents carrying out planned work follow the [contributor process](docs/BUILDER-RULES.md).
