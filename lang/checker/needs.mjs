@@ -41,7 +41,7 @@ export function inferNeeds(bodies,algebra,bounds,complete = false) {
     for (const [body,supplies] of work) {
       for (const service of body.needs) if (!supplies.has(service)) needs.add(service)
       for (const {callee,service,supplies:local} of body.calls) {
-        const scope = local ? new Map([...supplies,...local]) : supplies
+        const scope = local ? new Map([...supplies,...local.active]) : supplies
         if (ops.has(callee)) for (const target of implementations.get(callee) || []) reach(target,scope)
         else reach(bodies.get(service ? methods.get(scope.get(service))?.get(callee) : callee),scope)
       }
