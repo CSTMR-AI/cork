@@ -139,6 +139,137 @@ test('an opaque type cannot be derived, outside or inside its module',{ skip:'de
   rejects(t,login,/[Oo]paque.*Pin|Pin.*[Oo]paque/,{'Vault.crk':vault+'implement Json.FromJson(Pin) derive do end\n'})
 })
 
+const boxDecoder = `implement Json.FromJson(Box(a)) given Json.FromJson(a) do
+  from_json(json) = map(Json.from_json(json), x -> { inner: x })
+end
+`
+
+test('a generic decoder reads its argument at the top, in records, in lists and in itself',t=>passes(t,head+`
+type Box(a) = { inner: a }
+type Line = { id: Int }
+type Holder = { box: Box(Int), boxes: List(Box(Line)), deep: Box(Box(Text)) }
+`+boxDecoder+`
+number : Text -> Result(Box(Int), Json.Problem)
+number(text) = Json.read(text)
+
+listed : Text -> Result(Box(List(Int)), Json.Problem)
+listed(text) = Json.read(text)
+
+held : Text -> Result(Holder, Json.Problem)
+held(text) = Json.read(text)
+
+test "every position" do
+  expect number("1") == Ok({ inner: 1 })
+  expect listed("[2]") == Ok({ inner: [2] })
+  expect held(${quoted({box:3,boxes:[{id:4}],deep:'x'})}) == Ok({ box: { inner: 3 }, boxes: [{ inner: { id: 4 } }], deep: { inner: { inner: "x" } } })
+  expect held(${quoted({box:'3',boxes:[],deep:'x'})}) == Err(Json.Expected([Json.Key("box")], "integer"))
+end
+`))
+
+test('a generic decoder may have two parameters, further constraints, a helper or no requirement',t=>passes(t,head+`
+interface Named(a) do
+  name : a -> Text
+end
+implement Named(Int) do
+  name(_) = "int"
+end
+type Both(a, b) = { left: a, right: b }
+type Tagged(a) = { tag: Text, value: a }
+type Marker(a) do Marker end
+type Tree(a) do
+  Leaf(a)
+  Node(List(Tree(a)))
+end
+
+element : Json.Value -> Result(a, Json.Problem)
+  given Json.FromJson(a)
+element(json) = Json.from_json(json)
+
+implement Json.FromJson(Both(a, b)) given Json.FromJson(a), Json.FromJson(b) do
+  from_json(json) = match Json.as_list(json) do
+    Ok([x, y]) -> chain(element(x), left -> map(element(y), right -> { left: left, right: right }))
+    _ -> Err(Json.Expected([], "two items"))
+  end
+end
+implement Json.FromJson(Tagged(a)) given Json.FromJson(a), Named(a) do
+  from_json(json) = map(element(json), value -> { tag: name(value), value: value })
+end
+implement Json.FromJson(Marker(a)) do
+  from_json(_) = Ok(Marker)
+end
+implement Json.FromJson(Tree(a)) given Json.FromJson(a) do
+  from_json(json) = match Json.as_list(json) do
+    Ok(_) -> map(Json.from_json(json), Node)
+    Err(_) -> map(Json.from_json(json), Leaf)
+  end
+end
+
+both : Text -> Result(Both(Int, Text), Json.Problem)
+both(text) = Json.read(text)
+
+tagged : Text -> Result(Tagged(Int), Json.Problem)
+tagged(text) = Json.read(text)
+
+marked : Text -> Result(Marker(Int), Json.Problem)
+marked(text) = Json.read(text)
+
+tree : Text -> Result(Tree(Int), Json.Problem)
+tree(text) = Json.read(text)
+
+test "shapes" do
+  expect both("[1,\\"b\\"]") == Ok({ left: 1, right: "b" })
+  expect tagged("5") == Ok({ tag: "int", value: 5 })
+  expect marked("null") == Ok(Marker)
+  expect tree("[1,[2]]") == Ok(Node([Leaf(1), Node([Leaf(2)])]))
+end
+`))
+
+const shelf = `module Shelf export (Box, Sealed, open)
+import Json
+type Box(a) = { inner: a }
+opaque type Sealed(a) = { held: a }
+open : Sealed(a) -> a
+open(s) = s.held
+` + boxDecoder + `implement Json.FromJson(Sealed(a)) given Json.FromJson(a) do
+  from_json(json) = map(Json.from_json(json), x -> { held: x })
+end
+`
+
+test('imported and opaque generic decoders work, and their requirement is still checked',t=>{
+  const source = head+`import Shelf
+type Holder = { box: Shelf.Box(Int), sealed: Shelf.Sealed(Text) }
+
+read : Text -> Result((Int, Text), Json.Problem)
+read(text) = do
+  result: Result(Holder, Json.Problem) = Json.read(text)
+  map(result, h -> (h.box.inner, Shelf.open(h.sealed)))
+end
+`
+  passes(t,source+`
+test "imported" do
+  expect read(${quoted({box:1,sealed:'s'})}) == Ok((1, "s"))
+end
+`,{'Shelf.crk':shelf})
+  rejects(t,head+`import Shelf
+read : Text -> Result(Shelf.Box(Int -> Int), Json.Problem)
+read(text) = Json.read(text)
+`,/FromJson/,{'Shelf.crk':shelf})
+})
+
+test('another generic implementation may require a decoder',t=>passes(t,head+`
+interface Loads(a) do
+  load : (a, Text) -> Result(a, Json.Problem)
+end
+type Box(a) = { inner: a }
+implement Loads(Box(a)) given Json.FromJson(a) do
+  load(_, text) = map(Json.read(text), x -> { inner: x })
+end
+
+test "through the requirement" do
+  expect load({ inner: 0 }, "7") == Ok({ inner: 7 })
+end
+`))
+
 test('types that ordinary JSON cannot express are rejected',t=>{
   for (const type of ['Maybe(Maybe(Int))','Int -> Int'])
     rejects(t,head+`type Box = { value: ${type} }
