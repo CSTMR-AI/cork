@@ -16,14 +16,14 @@ Preview 2 and `0.1.0-preview.3` accepted all seven cases. Read [Upgrade Cork](do
 
 ### Other changes
 
-- [Answer web requests](lang/stdlib/README.md#answer-a-web-request) with a Cork function through `requestHandler`, which works on standard `Request` and `Response` objects ([#61](https://github.com/CSTMR-AI/cork/issues/61)).
+- [Answer web requests](lang/stdlib/README.md#answer-a-web-request) with a Cork function through `requestHandler`, which works on standard `Request` and `Response` objects. `nodeListener` connects it to a plain Node server ([#61](https://github.com/CSTMR-AI/cork/issues/61)).
 - The [`HttpServer`](lang/stdlib/README.md) library module describes web requests and replies and decodes JSON bodies with a typed failure ([#61](https://github.com/CSTMR-AI/cork/issues/61)).
 - Hosts can [cancel one application call](lang/compiler/README.md#application-supplied-callbacks) with an `AbortSignal` through `withSignal`. `app.stop()` still cancels every call ([#61](https://github.com/CSTMR-AI/cork/issues/61)).
 - A [React sample](https://github.com/CSTMR-AI/cork/blob/develop/examples/react/README.md) calls Cork from a component, shows loading, success and a typed failure, and cancels pending work on unmount ([#64](https://github.com/CSTMR-AI/cork/issues/64)).
 - Supply a database adapter that returns promises through the new [`asyncDatabase`](docs/tables.md#supply-an-asynchronous-adapter) provider. Synchronous adapters work as before. An in-memory [`asyncStore`](lang/adapters/fake.mjs) is included for tests.
 - An owned table can [list database failures](docs/tables.md#handle-database-failures) after `fails` and handle write conflicts, unique violations, lost connections and unknown commits as typed errors from the new `DatabaseErrors` module.
 - The [`HttpClient` and `HttpFetch`](lang/stdlib/README.md) library modules describe HTTP calls with typed failures and pass them to a host callback ([#60](https://github.com/CSTMR-AI/cork/issues/60)).
-- [Call HTTP services from Node](lang/stdlib/README.md#call-an-http-service) with an adapter over the built-in `fetch`. The host lists the allowed origins, and a test fake answers without a network ([#60](https://github.com/CSTMR-AI/cork/issues/60)).
+- [Call HTTP services from Node](docs/http.md) with an adapter over the built-in `fetch`. The host lists the allowed origins, and a test fake answers without a network ([#60](https://github.com/CSTMR-AI/cork/issues/60)).
 - Playground lesson titles and new Edit links omit guide section numbers. Existing numbered bookmarks still open the same examples.
 - The [`TimeZone` and `TimeZoneHost`](lang/stdlib/README.md) library modules convert instants to named zones, report skipped and repeated local times and format for a locale through a host callback ([#65](https://github.com/CSTMR-AI/cork/issues/65)).
 - An optional [time zone adapter](lang/adapters/time-zone.mjs) answers those callbacks with `date-fns` and `@date-fns/tz`, and a fake uses fixed zone rules. A host already written against the `format` callback on develop now answers `Done(Formatted(text))` instead of `Done(text)`, and `Done(NoLocale)` instead of `NoLocale`.

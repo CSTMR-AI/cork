@@ -1,0 +1,13 @@
+[
+  {
+    "class": "B",
+    "decision_sections": [],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "Let the asynchronous fake block operations, go offline, enforce a unique constraint and lose a commit. Extend the shared suite to failures and cancellation, and activate the m7a-async-transactions conformance case.",
+    "evidence": "Before, the fake could only succeed or conflict. An application can now test every typed database failure and cancellation point without a server. The compiler and generated files are unchanged.",
+    "migration": "None. The controls are optional and off by default.",
+    "rollback": "Stop using the controls. No application data or generated output depends on them.",
+    "regression": "lang/adapters/adapters.test.mjs"
+  }
+]
