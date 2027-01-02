@@ -1,0 +1,21 @@
+module HttpServerExamples export ()
+import HttpClient
+import HttpServer
+import Json
+
+# Decode the JSON body of an incoming HTTP request with your own decoder.
+test "HttpServer.decode_body" do
+  incoming = {
+    method: HttpClient.Post,
+    path: ["orders"],
+    query: [],
+    headers: [("content-type", "application/json")],
+    body: "{\"id\":9007199254740993}"
+  }
+  order_id = body -> Json.decode_at(body, [Json.Key("id")], Json.as_int)
+  expect HttpServer.decode_body(incoming, order_id) == 9007199254740993
+  expect HttpServer.decode_body(
+    { incoming | body: "{}" },
+    order_id
+  ) fails HttpServer.InvalidBody(Json.Missing([Json.Key("id")]))
+end

@@ -1,0 +1,13 @@
+[
+  {
+    "class": "B",
+    "decision_sections": [],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "Add the HttpServer library module with two record types and a JSON body helper. Programs that do not import it are unaffected, and a local module with that name still takes precedence.",
+    "evidence": "Before this change, import HttpServer failed with an unknown module. Its example decodes an id above 2^53 exactly and reports a missing field as a typed failure.",
+    "migration": "No migration. Import HttpServer to use it.",
+    "rollback": "Remove the import and restore the previous compiler pin with its generated files.",
+    "regression": "lang/checker/reference.test.mjs"
+  }
+]

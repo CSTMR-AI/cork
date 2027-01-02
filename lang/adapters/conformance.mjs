@@ -9,7 +9,7 @@ import { build } from '../compiler/build.mjs'
 
 const failures = 'WriteConflict, UniqueViolation, DatabaseUnavailable, CommitUnknown'
 export const ledger = `module Ledger export (counts_view, flags_view, notes_view, get, flagged, noted, setup, put, note,
-  save, refuse, recover, persist, overflow, bump, bounded, contest, Refused)
+  save, refuse, recover, persist, overflow, bump, contend, bounded, contest, Refused)
 import DatabaseErrors (${failures})
 
 owns table counts : Int fails ${failures}
@@ -125,6 +125,16 @@ contest(k) = race do
     7
   end
 end
+
+contend : Int -> Maybe(Text) needs Database fails ${failures}
+contend(k) = transaction change do
+  before = notes.read(k)
+  counts.write(k, 100)
+  flags.write(k, true)
+  notes.write(k, "mine")
+  before
+end
+
 end
 `
 
@@ -250,7 +260,7 @@ export function databaseConformance(test,name,open,{async}) {
       assert.equal((await app.put(n,n)).tag,'Ok')
       assert.deepEqual(await app.get(n),ok(some(n)))
     }
-    for (const text of ['','true','42',"'; DROP TABLE rows; --",'é\n\u{1f9ea}']) {
+    for (const text of ['','true','42',"'; DROP TABLE rows; --",'é\n\u{1f9ea}','e\u0301',' padded\t']) {
       await app.note(1,text)
       assert.deepEqual(await app.noted(1),ok(some(text)))
     }
@@ -287,10 +297,10 @@ export function databaseConformance(test,name,open,{async}) {
 
   shared('migrates once and rejects a newer stored version',async ({store,start}) => {
     const app = await start()
-    await app.setup()
+    assert.equal((await app.setup()).tag,'Ok')
     assert.deepEqual(await app.get(0),ok(some(11n)))
     await app.put(0,50)
-    await (await start()).setup()
+    assert.equal((await (await start()).setup()).tag,'Ok')
     assert.deepEqual(await app.get(0),ok(some(50n)))
     const signal = new AbortController().signal
     const transaction = await store.adapter.begin([key('counts')],{migration:true},signal)
@@ -304,6 +314,8 @@ export function databaseConformance(test,name,open,{async}) {
   if (!async) return
   const asynchronous = shared
 
+  // The other write is to the last table of the transaction, so a store that
+  // publishes any table before it finds the conflict leaves a change behind.
   asynchronous('rejects a competing transaction without partial writes',async ({store,start}) => {
     const rival = await start()
     await rival.put(1,1)
@@ -312,13 +324,16 @@ export function databaseConformance(test,name,open,{async}) {
       const value = await next()
       if (!competed) {
         competed = true
-        assert.deepEqual(await rival.bump(1),ok(2n))
+        assert.equal((await rival.note(1,'theirs')).tag,'Ok')
       }
       return value
     }}}))
-    assert.deepEqual(await app.bump(1),failed('WriteConflict'))
-    assert.deepEqual(await rival.get(1),ok(some(2n)))
-    assert.deepEqual(await app.bump(1),ok(3n))
+    assert.deepEqual(await app.contend(1),failed('WriteConflict'))
+    assert.deepEqual(await rival.noted(1),ok(some('theirs')))
+    assert.deepEqual(await rival.get(1),ok(some(1n)))
+    assert.deepEqual(await rival.flagged(1),ok(none))
+    assert.deepEqual(await app.contend(1),ok(some('theirs')))
+    assert.deepEqual(await rival.get(1),ok(some(100n)))
   })
 
   asynchronous('ends the transaction on a unique violation despite a handler',async ({store,start}) => {
