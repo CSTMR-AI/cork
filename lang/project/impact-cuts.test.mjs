@@ -72,6 +72,16 @@ end
   assert.ok(!reach('Main.elsewhere').has('Main.far'))
 })
 
+// A thousand distinct small types stop the walk as one deep type does. The
+// walk takes the last one first, so the token is still unread when it stops.
+test('where type collection meets a thousand types, each possible target is conservative',t=>{
+  const count = 1100
+  const types = Array.from({length:count},(_,i)=>'type W'+i+' = { n: Int }\n').join('')
+  const params = ['last: Token',...Array.from({length:count},(_,i)=>'n'+i+': W'+i)].join(', ')
+  const reach = main(t,token+types+'law "wide" for '+params+' do\n  expect true\nend\n')
+  assert.equal(reach('Main.seed').get('Main.wide').conservative,true)
+})
+
 test('a generator that needs another implementation carries the law to it',t=>{
   const reach = main(t,`opaque type Box(a) do
   Box(a)
