@@ -119,6 +119,8 @@ export function* transaction(env,keys,body,failures) {
     request(inner,failures,() => completedWrite(adapter.commit()))
     return value
   } catch (cause) {
+    // Rollback can throw too, so report a defect before calling it.
+    yield {op:'crash',error:cause}
     completedWrite(adapter.rollback())
     if (scope.failures && endsTransaction(cause)) delete cause.boundary
     throw cause

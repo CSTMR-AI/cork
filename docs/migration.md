@@ -19,12 +19,13 @@ Cork now has its own distribution. The compiler still reads the same source file
 ## Upgrade to 0.2.0-preview.3
 
 This is a breaking preview. The earlier preview 3 pin was `0.1.0-preview.3`.
-Both that pin and preview 2 accepted the five cases below. Check your
+Both that pin and preview 2 accepted the six cases below. Check your
 [record access](#move-hidden-record-access-into-the-defining-module),
 [service keys](#qualify-colliding-service-keys),
 [handling of host defects](#handle-rejected-application-calls),
-[error payloads](#use-transparent-error-payloads) and
-[stops requested by callbacks](#stop-an-application-from-its-own-callback).
+[error payloads](#use-transparent-error-payloads),
+[stops requested by callbacks](#stop-an-application-from-its-own-callback) and
+[defects inside `ensure`](#stop-relying-on-sibling-work-after-a-defect).
 Keep the previous compiler, lockfile and output available while testing.
 
 ## Rename a preview module called Prelude
@@ -74,6 +75,28 @@ with both full keys, check that each provider receives the expected calls
 and await `app.stop()`. On the new pin, both mixed supplies must reject
 with `ambiguous service key Charge. Use A.Charge and B.Charge`.
 To roll back, restore the previous host, lockfile, compiler and generated tree.
+
+## Stop relying on sibling work after a defect
+
+Before, a commit that threw inside `ensure` let a racing sibling keep running
+while the cleanup waited, and a cleanup that threw became the reported error.
+Now the sibling is cancelled first and the call reports the commit's exception.
+
+~~~text
+save() = race do
+  ensure do
+    transaction update do rows.write(1, 7) end
+  cleanup status do
+    Clock.wait(milliseconds(1))
+  end
+  rows.write(2, 8)
+end
+~~~
+
+If the commit throws, row 2 used to be written and now is not. Move work that
+must happen into the cleanup, or run it after the call rejects. Hosts that
+match on the reported error should expect the first one.
+A rollback that throws no longer replaces the exception that caused it.
 
 ## Handle rejected application calls
 

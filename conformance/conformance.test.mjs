@@ -61,6 +61,7 @@ async function runInjectedCases(definitions, resultFor, args = []) {
       if (!args.includes('--json')) return normalizeProcessResult({ status: 0 })
       return resultFor(definition)
     },
+    runNode() { return resultFor(definition) },
     runGit() { return normalizeProcessResult({ status: 0, stdout: 'deadbeef' }) },
   })
   const stdout = sink(), stderr = sink()

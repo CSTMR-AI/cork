@@ -59,6 +59,8 @@ export function* ensure(acquire, body, cleanup) {
     pending = e
     recover = e instanceof FrameLimit
     status = e instanceof Failure ? 'Failed' : e instanceof Cancelled ? 'Cancelled' : 'Crashed'
+    // Cleanup can wait or throw, so report a defect before it starts.
+    if (status === 'Crashed') yield { op:'crash', error:e }
     throw e
   } finally {
     yield { op:'mask', delta:1, recover }
@@ -234,6 +236,7 @@ function* operation(fn, args, options) {
       if (step.done) { task.stack.pop(); continue }
       const r = value
       value = undefined
+      if (r.op === 'crash') { crash(task,r.error); continue }
       if (r.op === 'call') {
         try { enter(task,r,maxFrames) } catch (e) { crash(task,e); error = e }
         continue

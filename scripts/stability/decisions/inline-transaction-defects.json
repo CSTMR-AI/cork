@@ -1,0 +1,11 @@
+{
+  "class": "E",
+  "assessment": "inline-transaction-defects.json#1",
+  "section": 84,
+  "affected_consumers": "Applications where a defect can arise inside ensure while sibling work is running, or where a cleanup can throw after a defect. The number affected is unknown.",
+  "deprecation": "The breaking preview applies the new behaviour immediately, since the old one allowed writes after a failed commit and hid its cause.",
+  "migration": "Before, a sibling could write while cleanup waited after a failed commit. After, it is cancelled first. Move required work into a cleanup or run it after the call rejects, and expect the first defect as the cause. See docs/migration.md.",
+  "verification": "With isolated test data, make commit throw inside ensure with a waiting cleanup and a racing sibling. Confirm the old build writes the sibling's row and the new build does not, and that the rejection carries the commit's cause.",
+  "isolation": "Keep the old compiler, lockfile, generated modules and runtime in the pinned application. Build the new preview in a separate directory and run it in a separate process with its own test database. Never share live writes.",
+  "rollback": "Stop and drain the new application, then restore the previous compiler pin, lockfile and generated runtime together. No stored data changes format."
+}
