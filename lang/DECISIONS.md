@@ -753,21 +753,28 @@ changes with the host, so `TimeZone` is a service and `TimeZoneHost` connects
 it to host callbacks. A local time can be skipped or repeated. `resolve`
 returns both instants, because only the program knows which one it means.
 
-Formats never print a zone name. The work is synchronous, so there is nothing
-to cancel.
+Formats never print a zone name. The adapter answers synchronously by design,
+so it has nothing to cancel. A callback may also return a promise, which the
+provider awaits.
 
-The provider does not trust a host answer. A refusal becomes a fixed phrase,
-because a host message can quote its input. An answer must also be possible for
-its request, or it is a `ZoneFailure`:
+The provider checks a request before it calls the host. An instant, and a
+reading to resolve taken as UTC, must lie at least one full day inside years 1
+to 9999, that is from -62135510400000 to 253402214399999 milliseconds. A
+reading must also be a calendar date. Any other request is an `InvalidTime`,
+and the host is not called. Every offset under a day then gives a
+representable reading.
+
+The provider does not trust a host answer. The host cannot call a checked
+request invalid, and its message is not passed on. An answer must be possible
+for its request, or it is a `ZoneFailure`:
 
 - A converted reading is a calendar date whose value as UTC is the instant plus
   its offset, which is under a day.
 - Each resolved instant is a whole number of seconds, under a day, from the
-  requested reading, and a pair is in order. The reading must exist.
-- A formatted text is not blank, and its instant is in the supported years.
-- A refusal is possible only for a reading that does not exist, or an instant
-  that is unsupported or within a day of either end of the supported years.
+  requested reading, and a pair is in order.
+- A formatted text is not blank by `Text.is_blank`. Nothing more is promised
+  about what it says.
 
-Calendar arithmetic cannot check the rest. Whether the offset is the zone's,
-whether a time was unique, skipped or repeated, and what a formatted text says
-need the zone rules and locale data that only the host has.
+Calendar arithmetic cannot check the rest. Whether the offset is the zone's and
+whether a time was unique, skipped or repeated need the zone rules that only the
+host has.

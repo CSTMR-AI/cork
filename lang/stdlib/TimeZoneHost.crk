@@ -1,4 +1,5 @@
 module TimeZoneHost export (host_zones)
+import Text (is_blank)
 import TimeZone (
   Zones,
   LocalTime(..),
@@ -24,9 +25,9 @@ foreign "host:time_zone" do
   format : (Int, Text, Text, Shape) -> Answer(Text) needs Js fails JsError, BadData
 end
 
-# An answer must be possible for its request. Each check here needs only the
-# calendar. Which offset a zone had, and so whether a local time was skipped or
-# repeated, is the host's to say.
+# A request is checked before the host sees it, and an answer must be possible
+# for its request. Each check needs only the calendar. Which offset a zone had,
+# and so whether a local time was skipped or repeated, is the host's to say.
 month_days : (Int, Int) -> Int
 month_days(year, 2) = if year % 4 == 0 and (year % 100 != 0 or year % 400 == 0) then 29 else 28
 month_days(_, month) = if contains([4, 6, 9, 11], month) then 30 else 31
@@ -50,6 +51,11 @@ wall(t) = do
   (((days * 24 + t.hour) * 60 + t.minute) * 60 + t.second) * 1000 + t.millisecond
 end
 
+# Instants, and readings to resolve taken as UTC, lie a full day inside years 1
+# to 9999, so that every offset gives a representable reading.
+supported : Int -> Bool
+supported(instant) = instant >= -62135510400000 and instant <= 253402214399999
+
 real_zoned : (Zoned, Int) -> Bool
 real_zoned(
   zoned,
@@ -67,29 +73,16 @@ near(
   reading
 ) = (reading - at) % 1000 == 0 and reading - at > -86400000 and reading - at < 86400000
 
-real_resolution : (Resolution, LocalTime) -> Bool
-real_resolution(resolution, local) = real_reading(local) and fits(resolution, wall(local))
-
 fits : (Resolution, Int) -> Bool
 fits(Unique(at), reading) = near(at, reading)
 fits(Skipped(a, b), reading) = a < b and near(a, reading) and near(b, reading)
 fits(Repeated(a, b), reading) = a < b and near(a, reading) and near(b, reading)
 
-# A host may refuse an instant that is not supported, or within a day of either
-# end, where the offset decides.
-edge : Int -> Bool
-edge(instant) = instant < -62135510400000 or instant > 253402214399999
-
-# Only a supported instant can be formatted, and no format is blank. The words
-# depend on zone rules and locale data, so nothing else can be checked.
-real_text : (Text, Int) -> Bool
-real_text(
-  text,
-  instant
-) = trim(text) != "" and instant >= -62135683200000 and instant <= 253402387199999
-
 provider host_zones : Zones needs Js do
-  to_zone(instant, zone) = do
+  to_zone(
+    instant,
+    zone
+  ) = if not supported(instant) then fail InvalidTime("instant out of range") else do
     result = attempt do
       to_zone(instant, zone)
     end
@@ -101,56 +94,44 @@ provider host_zones : Zones needs Js do
         instant
       ) then zoned else fail ZoneFailure("time zone adapter failed")
       Ok(NoZone) -> fail UnknownZone(zone)
-      # A host message can quote its input, so use a fixed phrase.
-      Ok(
-        Invalid(_)
-      ) -> if edge(
-        instant
-      ) then fail InvalidTime(
-        "instant out of range"
-      ) else fail ZoneFailure("time zone adapter failed")
       _ -> fail ZoneFailure("time zone adapter failed")
     end
   end
-  resolve(local, zone) = do
+  resolve(
+    local,
+    zone
+  ) = if not (
+    real_reading(local) and supported(wall(local))
+  ) then fail InvalidTime("no such date or time") else do
     result = attempt do
       resolve(local, zone)
     end
     match result do
       Ok(
         Done(resolution)
-      ) -> if real_resolution(
+      ) -> if fits(
         resolution,
-        local
+        wall(local)
       ) then resolution else fail ZoneFailure("time zone adapter failed")
       Ok(NoZone) -> fail UnknownZone(zone)
-      Ok(
-        Invalid(_)
-      ) -> if real_reading(
-        local
-      ) then fail ZoneFailure(
-        "time zone adapter failed"
-      ) else fail InvalidTime("no such date or time")
       _ -> fail ZoneFailure("time zone adapter failed")
     end
   end
-  format(instant, zone, locale, shape) = do
+  format(
+    instant,
+    zone,
+    locale,
+    shape
+  ) = if not supported(instant) then fail InvalidTime("instant out of range") else do
     result = attempt do
       format(instant, zone, locale, shape)
     end
     match result do
       Ok(
         Done(text)
-      ) -> if real_text(text, instant) then text else fail ZoneFailure("time zone adapter failed")
+      ) -> if not is_blank(text) then text else fail ZoneFailure("time zone adapter failed")
       Ok(NoZone) -> fail UnknownZone(zone)
       Ok(NoLocale) -> fail UnknownLocale(locale)
-      Ok(
-        Invalid(_)
-      ) -> if edge(
-        instant
-      ) then fail InvalidTime(
-        "instant out of range"
-      ) else fail ZoneFailure("time zone adapter failed")
       _ -> fail ZoneFailure("time zone adapter failed")
     end
   end
