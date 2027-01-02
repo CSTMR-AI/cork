@@ -7,6 +7,7 @@ import { type, appliedType, fn, fresh, union, resolve, solve, accept, instantiat
 import { resolved } from './resolved.mjs'
 import { inferNeeds } from './needs.mjs'
 import { instances } from './interfaces.mjs'
+import { recorder } from './decisions.mjs'
 import { coverage } from './patterns.mjs'
 
 // These operations cross the boundary of the language (scheduler, text,
@@ -28,6 +29,8 @@ export function check(source, options = {}) {
   const collector = options.textWarnings ?? textWarnings()
   const graph = load(source,{...options,scanSource:collector.scan})
   if (options.holes) graph.holes = []
+  // Every build asks for a graph. Only impact queries ask for the records too.
+  if (options.graph && options.decisions) graph.decisions = []
   if (options.localTypes) graph.localTypes = new Map()
   let report
   try {
@@ -143,8 +146,10 @@ function checkFile(source,tree,library,runnable = false,graph) {
   const providers = new Map()
   services.add('Js')
   if (graph?.hasTables || graph?.bounds.size) services.add('Database')
-  const simulated = id => ['Console','Clock'].includes(id) || (id === 'Random' && !graph?.root.omitRandom) || (graph?.hasTables && id === 'Database')
+  const simulated = id => ['Console','Clock'].includes(id) || (id === 'Random' && !graph?.root.omitRandom) || !!serviceDefs.get(id)?.hostLog || (graph?.hasTables && id === 'Database')
   const serviceDefs = new Map()
+  // Kept out of the inference functions, whose stack frames limit nesting depth.
+  const recordedLog = ref => !!serviceDefs.get(ref.id)?.hostLog && (ref.hostLog = true)
   function define(id, t, sig = {}) {
     if (globals.has(id)) error(sig, 'duplicate declaration ' + id)
     globals.set(id, { type:t, needs:[], fails:[], ...sig })
@@ -434,7 +439,7 @@ function checkFile(source,tree,library,runnable = false,graph) {
     if (x.callee.kind === 'ref' && x.callee.id === 'snapshot' && ctx.test &&
         x.args.length === 1 && x.args[0].kind === 'ref') {
       const id = x.args[0].id
-      if (id === 'Console') return type('List',type('Text'))
+      if (id === 'Console' || !ctx.supplies?.get(id) && recordedLog(x.args[0])) return type('List',type('Text'))
       const state = ctx.supplies?.get(id)?.state
       if (!state) error(x,'snapshot requires a supplied stateful provider')
       return state.type
@@ -838,18 +843,27 @@ function checkFile(source,tree,library,runnable = false,graph) {
   }
   // No constraint may disappear when its result is discarded or returned.
   for (const [t,pos] of pending) solve(t,pos)
-  if (runnable) {
-    const entry = lookupBinding(graph.root.exports,'value','main')
-    const key = entry?.key ?? graph.root.key('main')
-    const main = items.find(d => d.kind === 'sig' && d.id === key)
-    if (main?.type.name === 'Fn' && main.type.args.length === 1)
-      algebra.request(main,{},'Show',main.type.args[0],'show')
-  }
+  // The signature `cork run` starts at, which another module may declare.
+  const entry = graph && (lookupBinding(graph.root.exports,'value','main')?.key ?? graph.root.key('main'))
+  const main = items.find(d => d.kind === 'sig' && d.id === entry)
+  const shown = main?.type.name === 'Fn' && main.type.args.length === 1 ? main.type.args[0] : null
+  if (runnable && shown) algebra.request(main,{},'Show',shown,'show')
   algebra.finish()
   if (library) preludeBodies = bodies
   const report = { definitions:checked, tests, evidence:algebra.evidence }
+  const record = graph?.decisions && recorder(graph,items,algebra,graph.decisions)
+  if (record) {
+    record.tables()
+    record.bounds()
+    record.exports(definitions)
+    record.prerequisites()
+    if (shown) record.show(main,shown)
+  }
   if (tree) report.tree = resolved(items)
-  if (!library && items.some(d=>['impl','contract','law'].includes(d.kind)))
-    checkLaws(report.tree || resolved(items),items)
+  if (!library && items.some(d=>['impl','contract','law'].includes(d.kind))) {
+    const checked = report.tree || resolved(items)
+    const [used,instance] = record?.laws(checked) ?? []
+    checkLaws(checked,items,used,instance)
+  }
   return report
 }

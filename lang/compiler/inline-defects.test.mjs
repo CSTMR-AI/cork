@@ -83,14 +83,15 @@ test('an asynchronous commit that rejects with a revoked proxy',async t => {
 
 // A new export can collide with a program's own name where a host re-exports both. Adding one is
 // a change to the public runtime, whatever it is for.
-const exportedNames = `Bool CrkCancelled CrkDefect CrkFailure CrkStopped FailedClaim Failure FrameLimit Int T Text
-Unsupported adapterLoader application asyncDatabase attempt binary call cell claim codecs
-constant database decimalFromString decimalToString ensure equal err errorTags fn fork
-fromNullable hostBindings inputs jsonDecode jsonEncode label library list listValues match
-migrate negate none ok operator pair primitives product program provided provider random
-readRow real_clock real_console real_js real_random record retry run runReal secureBytes
-seededBytes seeded_random select show simulatedStore sleep some substitute suite tag tagNames
-toNullable toSafeNumber transaction unwrap withApp withSignal wrapper writeRow`
+const exportedNames = `$logger Bool CrkCancelled CrkDefect CrkFailure CrkStopped FailedClaim Failure FrameLimit
+Int T Text Unsupported adapterLoader application asyncDatabase attempt binary call cell
+claim codecs constant database decimalFromString decimalToString ensure equal err
+errorTags fn fork fromNullable hostBindings inputs jsonDecode jsonEncode label library
+list listValues log_sink match migrate negate none ok operator pair primitives product
+program provided provider random readRow real_clock real_console real_js real_log
+real_random record retry run runReal secureBytes seededBytes seeded_random select show
+simulatedStore sleep some substitute suite tag tagNames toNullable toSafeNumber
+transaction unwrap withApp withSignal wrapper writeRow`
 
 test('the runtime exports the same names as before',async t => {
   const [,runtime] = await ledger(t)
