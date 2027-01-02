@@ -315,7 +315,7 @@ const derivedInto = [
 
 for (const [name,types,type,text] of derivedInto)
   test(`a constant cannot reach itself through a decoder derived for ${name}`,t=>{
-    rejects(t,constant(item(readsFirst)+types,type,text),/constant initialization cycle through first/)
+    rejects(t,constant(item(readsFirst)+types,type,text),/constant initialization cycle through App\.first /)
     passes(t,constant(item(readsOther)+types,type,text))
   })
 
@@ -327,7 +327,7 @@ ${box}type Order(a) = { item: a }
   for (const type of ['Shelf.Box(Item)','Shelf.Order(Item)']) {
     const text = type.includes('Box') ? 0 : {item:0}
     const source = body=>constant('import Shelf\n'+item(body)+`type Holder = { held: ${type} }\n`,'Holder',{held:text})
-    rejects(t,source(readsFirst),/constant initialization cycle through first/,{'Shelf.crk':shelf})
+    rejects(t,source(readsFirst),/constant initialization cycle through App\.first /,{'Shelf.crk':shelf})
     passes(t,source(readsOther),{'Shelf.crk':shelf})
   }
   // The decoder and the constant it reads are both in the imported module.

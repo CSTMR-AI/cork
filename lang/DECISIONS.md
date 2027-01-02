@@ -988,7 +988,8 @@ bundled `Json` module's interface is derived.
 
 The compiler never derives a decoder for an opaque type, since that would let
 any caller build a value its module is meant to check. `Maybe(Maybe(a))` is
-rejected because null would mean two things.
+rejected because null would mean two things. Constant initialization analysis
+follows derived decoders into the hand-written ones they call (§65).
 
 `Problem` gains no case, which keeps exhaustive matches valid. Derivation needs
 an import of `Json`, and the typed wire form of `decode` is unchanged (§32).

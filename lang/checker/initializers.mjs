@@ -143,8 +143,8 @@ export function checkInitializers(bodies,algebra,constants,prelude) {
         head.slots.forEach((s,i)=>actual.set(s.name,type.args[i]))
         const required = dependencies.slice(0,head.requirements.length)
         visit(bodies.get(sig),scope,[...required,...args],actual)
-      } else if (operation==='generate') {
-        // A derived generator shares one node for each dictionary.
+      } else if (operation==='generate' || algebra.externalReads.has(operation)) {
+        // A derived generator or JSON reader shares one node per dictionary.
         if (head.fields) visit(head,scope,dependencies,unknown)
         else visit(operations.get(operation),scope,dependencies,unknown)
       }
@@ -155,7 +155,7 @@ export function checkInitializers(bodies,algebra,constants,prelude) {
     }
     if (body.fields) {
       const slots = new Map(body.vars.map((name,i)=>[name,given[i]?.type]))
-      for (const field of body.fields) invoke('generate',scope,[bind(field,given,slots)],unknown)
+      for (const field of body.fields) invoke(body.method,scope,[bind(field,given,slots)],unknown)
       return
     }
     const installed = new Map()
