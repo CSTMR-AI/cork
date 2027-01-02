@@ -31,11 +31,12 @@ function result(id) {
   return row
 }
 function fail(id,page,issue) {
-  const {message:detail,signature} = typeof issue==='string'?{message:issue}:issue
+  const {message:detail,signature,page:source} = typeof issue==='string'?{message:issue}:issue
   const message = stripVTControlCharacters(detail)
-  const url = new URL(page.url())
-  console.log(id,url.pathname,page.viewportSize().width,message.split('\n')[0].slice(0,150))
-  result(id).failures.push({page:url.pathname,width:page.viewportSize().width,message,signature})
+  // A probe made without loading a page names the page that links to it.
+  const path = source ?? new URL(page.url()).pathname
+  console.log(id,path,page.viewportSize().width,message.split('\n')[0].slice(0,150))
+  result(id).failures.push({page:path,width:page.viewportSize().width,message,signature})
 }
 function note(id,message) {
   const notes = result(id).notes
@@ -81,7 +82,7 @@ async function check(id,page,task,capture=true) {
     for (const issue of errors || []) { failed = true; fail(id,page,issue) }
   } catch (e) { failed = true; fail(id,page,e.message) }
   if (capture) await shot(id,page,typeof capture==='string'?capture:'')
-  else if (failed) await shot(id,page,'failure')
+  else if (failed && capture!==null) await shot(id,page,'failure')
 }
 
 async function writeReport() {

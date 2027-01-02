@@ -32,11 +32,12 @@ async function navigation(page,base,menus) {
     href:a.href,current:a.getAttribute('aria-current')==='page',visible:!!a.innerText.trim() && !!a.getClientRects().length
   })))
   assert.ok(chapters.length>1 && chapters.every(c=>c.visible),'Missing or hidden chapters')
-  const current = chapters.filter(c=>c.current).map(c=>c.href)
-  const url = page.url().replace(/[?#].*/,'')
+  const current = chapters.filter(c=>c.current).map(c=>plain(c.href))
+  const plain = href=>href.replace(/[?#].*/,'')
+  const url = plain(page.url())
   assert.deepEqual(current,url.endsWith('/docs/starter-guide.html')?[]:[url],'Wrong active chapter')
   const section = url.startsWith(new URL('library/',base).href)?'library':'docs'
-  const links = chapters.map(c=>c.href)
+  const links = chapters.map(c=>plain(c.href))
   const paths = section==='docs'?chapterPaths(base,url,links):links
   if (!menus.has(section)) menus.set(section,paths)
   assert.deepEqual(paths,menus.get(section),'Chapter links differ from the '+section+' menu')
@@ -66,16 +67,17 @@ export async function english(page) {
   if (phrase) throw new Error('Spanish on an English page near “'+phrase+'”')
 }
 
-// The compact top menu and the playground drawer are hidden at rest, so text
-// they reveal needs its own scan. Leave a failing panel open for the screenshot.
-async function englishStates(page) {
-  await english(page)
+// The compact top menu and the playground drawer are hidden at rest. Inspect the
+// page as loaded, then again with each of them open, since opening one can reveal
+// or create content. Leave a failing panel open for the screenshot.
+export async function eachState(page,inspect) {
+  await inspect()
   for (const [button,panel] of [['.toggle','#navigation'],['#browse','#catalog']]) {
     const open = page.locator(button)
     if (!await open.isVisible()) continue
     await open.click()
     await page.locator(panel).waitFor()
-    await english(page)
+    await inspect()
     await page.keyboard.press('Escape')
     await page.locator(panel).waitFor({state:'hidden'})
   }
@@ -96,6 +98,15 @@ export async function sweep(pages,{base,local,check,report}) {
     const url = new URL(href,base)
     url.hash = ''
     if (url.origin===base.origin && !pending.has(url.href)) pending.set(url.href,from)
+  }
+  const collect = async page=>{
+    const from = new URL(page.url()).pathname
+    const links = await page.evaluate(async ()=>{
+      await document.fonts.ready
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+      return [...document.querySelectorAll('a[href],link[rel=alternate][href]')].map(el=>el.href)
+    })
+    for (const link of links) add(link,from)
   }
   for (const path of ['','docs/getting-started.html','library/index.html','playground.html','downloads.html'])
     add(path,'site root')
@@ -124,7 +135,7 @@ export async function sweep(pages,{base,local,check,report}) {
     const source = from+' → '+url.pathname
     // The known 404 covers the direct probe only. A page linking there is broken.
     if (href===recipes && recipesMissing) {
-      await check(linkId,desktop,()=>[source+' is missing'],false)
+      await check(linkId,desktop,()=>[{message:source+' is missing',page:from}],null)
       continue
     }
     const html = /(?:\/|\.html?|\/[^/.]+)$/i.test(url.pathname)
@@ -132,8 +143,8 @@ export async function sweep(pages,{base,local,check,report}) {
       await check(linkId,desktop,async ()=>{
         const response = await desktop.request.get(href,{maxRedirects:0,timeout:20000})
         await response.dispose()
-        if (response.status()!==200) return [source+' HTTP '+response.status()]
-      },false)
+        if (response.status()!==200) return [{message:source+' HTTP '+response.status(),page:from}]
+      },null)
       continue
     }
 
@@ -151,18 +162,16 @@ export async function sweep(pages,{base,local,check,report}) {
         if (response.status()!==200) return [source+' HTTP '+response.status()]
         await page.locator('#abhide').waitFor({state:'detached'})
         loaded = true
-        const links = await page.evaluate(async ()=>{
-          await document.fonts.ready
-          await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
-          return [...document.querySelectorAll('a[href],link[rel=alternate][href]')].map(el=>el.href)
-        })
-        for (const link of links) add(link,url.pathname)
+        await collect(page)
       },home)
       if (!loaded) return false
       await check('UAT-LAYOUT-01',page,()=>layout(page,width),home)
       if (docs) await check('UAT-NAV-01',page,()=>navigation(page,base,menus),sample)
-      if (!url.pathname.endsWith('/docs/getting-started-es.html'))
-        await check('UAT-LANG-01',page,()=>englishStates(page),home)
+      const translated = url.pathname.endsWith('/docs/getting-started-es.html')
+      await check(translated?linkId:'UAT-LANG-01',page,()=>eachState(page,async ()=>{
+        await collect(page)
+        if (!translated) await english(page)
+      }),home)
       return true
     }))
     if (!inspected.some(Boolean)) continue

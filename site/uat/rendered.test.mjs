@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test, { after, before } from 'node:test'
 import { chromium } from 'playwright-core'
-import { headlineIssue } from './rules.mjs'
+import { headlineIssue, releaseContent } from './rules.mjs'
 import { headlineBox, phone } from './heroes.mjs'
 import { contentWidths, english, sweep } from './sweep.mjs'
 
@@ -109,6 +109,19 @@ test('the phone context applies styles for touch screens',async ()=>{
   } finally { await context.close() }
 })
 
+test('release checks count only badges and cards a reader can see',async ()=>{
+  for (const [style,badges,cards] of [['',2,1],['display:none',1,1],['visibility:hidden',1,1],['opacity:0',1,1]]) {
+    await page.setContent(`<style>.status-note .status { ${style} }</style>
+      <p class="status-note">Developer preview 1 · <span class="status available">Available today</span></p>
+      <section class="status-band"><p class="eyebrow">Developer preview 1</p><p class="measure">M0 to M0 are available</p>
+        <div class="status-card"><h3>M0 · A</h3><span class="status available">Available today</span></div></section>`)
+    const data = await page.evaluate(releaseContent)
+    assert.equal(data.badges.length,badges,style)
+    assert.equal(data.cards.length,cards,style)
+    assert.equal(data.badges.filter(([owner])=>owner==='preview').length,badges-1,style)
+  }
+})
+
 test('a one-pixel layout width also fails',async ()=>{
   assert.match((await hero('h1 { width:1px }','Hi')).message,/collapsed h1 width/)
 })
@@ -141,9 +154,10 @@ test('the sweep catches Spanish in every mobile menu, new links to a missing pag
   try {
     await context.route('**/*',route=>{
       const path = new URL(route.request().url()).pathname
+      if (path==='/menu-only.html') return route.fulfill({status:404,contentType:'text/html',body:'Missing'})
       if (path==='/examples/recipes/') return route.fulfill({status:404,body:'Missing'})
       const chapters = ['/docs/getting-started.html','/docs/language.html','/docs/prompts.html','/library/index.html']
-        .map(url=>`<a href="${url}" ${path===url?'aria-current="page"':''}>Chapter</a>`).join('')
+        .map(url=>`<a href="${url}?from=menu" ${path===url?'aria-current="page"':''}>Chapter</a>`).join('')
       const label = path==='/docs/language.html'?'Primeros pasos':'Documentation menu'
       // Visible only while the compact top menu or the playground drawer is open.
       const note = path==='/docs/prompts.html'?'<span class="compact">Primeros pasos</span>':''
@@ -167,7 +181,11 @@ test('the sweep catches Spanish in every mobile menu, new links to a missing pag
         <main><p id="intro">Try</p><p id="results">Run</p><div id="next"><button>Next</button></div></main>
         <script>
           const head = document.querySelector('header')
-          document.querySelector('.toggle').onclick = ()=>head.classList.toggle('open')
+          document.querySelector('.toggle').onclick = ()=>{
+            head.classList.toggle('open')
+            if (location.pathname==='/library/index.html')
+              document.querySelector('#navigation').insertAdjacentHTML('beforeend','<a href="/menu-only.html">New</a>')
+          }
           const browse = document.querySelector('#browse')
           if (browse) browse.onclick = ()=>document.body.classList.add('open')
           onkeydown = e=>{ if (e.key==='Escape') for (const el of [head,document.body]) el.classList.remove('open') }
@@ -188,16 +206,19 @@ test('the sweep catches Spanish in every mobile menu, new links to a missing pag
     const check = async (id,tab,task)=>{
       const width = tab.viewportSize().width
       try {
-        for (const error of await task() || []) failures.push([id,width,error,new URL(tab.url()).pathname])
+        for (const error of await task() || [])
+          failures.push([id,width,error.message ?? error,error.page ?? new URL(tab.url()).pathname])
       } catch (e) { failures.push([id,width,e.message,new URL(tab.url()).pathname]) }
       visits.push([id,width,new URL(tab.url()).pathname])
     }
     await sweep(pages,{base,check,report:{}})
     const issue = 'Spanish on an English page near “primeros pasos”'
     const links = failures.filter(([id])=>id.startsWith('UAT-LINKS'))
-    assert.deepEqual(links.map(([id,width,message])=>[id,width,message]),[
-      ['UAT-LINKS-02',1440,'examples/recipes/ returned HTTP 404'],
-      ['UAT-LINKS-01',1440,'/downloads.html → /examples/recipes/ is missing']])
+    // Only the phone menu adds the new link. Every width then loads it.
+    assert.deepEqual([...new Set(links.map(([id,,message,path])=>[id,message,path].join(' · ')))].sort(),[
+      'UAT-LINKS-01 · /downloads.html → /examples/recipes/ is missing · /downloads.html',
+      'UAT-LINKS-01 · /library/index.html → /menu-only.html HTTP 404 · /menu-only.html',
+      'UAT-LINKS-02 · examples/recipes/ returned HTTP 404 · /examples/recipes/'])
     // The prompts page is also visited through a link with a query.
     assert.deepEqual(failures.filter(failure=>!links.includes(failure)).map(([id,width,message,path])=>[id,width,message,path]).sort(),
       ['/docs/language.html','/docs/prompts.html','/docs/prompts.html','/playground.html']

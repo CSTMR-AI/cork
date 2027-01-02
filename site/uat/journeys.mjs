@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
-import { english } from './sweep.mjs'
-import { articleContent, guideLessons, normalize, releaseIssues, translation } from './rules.mjs'
+import { eachState, english } from './sweep.mjs'
+import { articleContent, guideLessons, normalize, releaseContent, releaseIssues, translation } from './rules.mjs'
 
 export async function journeys(page,{base,check,shot,report}) {
   const $ = selector=>page.locator(selector)
@@ -24,10 +24,10 @@ export async function journeys(page,{base,check,shot,report}) {
     await shot('UAT-HOME-01',page,'hero')
     await $('#detect').click()
     await $('#fix').waitFor()
-    assert.match(await $('#verdict').textContent(),/preview omits needs Printer/)
+    assert.match(await $('#verdict').innerText(),/preview omits needs Printer/)
     await $('#fix').click()
     await $('#retry').waitFor()
-    assert.match(await $('#verdict').textContent(),/Passed.*a preview stays on screen/)
+    assert.match(await $('#verdict').innerText(),/Passed.*a preview stays on screen/)
   })
 
   await test('UAT-SEARCH-01',async ()=>{
@@ -37,7 +37,7 @@ export async function journeys(page,{base,check,shot,report}) {
     const result = $('#matches a').first()
     await result.waitFor()
     assert.match(await result.textContent(),/Number\.to_cents/)
-    assert.match(await result.getAttribute('href'),/library\/Number\.html#numberto_cents$/)
+    assert.equal(await result.evaluate(a=>a.href),new URL('library/Number.html#numberto_cents',base).href)
     await shot('UAT-SEARCH-01',page,'results')
     await page.keyboard.press('Escape')
     const finder = $('#finder')
@@ -65,8 +65,8 @@ export async function journeys(page,{base,check,shot,report}) {
 
   const choice = name=>$('#choices button[data-name="'+name+'"]')
   const selectedLesson = async name=>{
-    assert.equal(await $('#title').textContent(),name)
-    await english(page)
+    assert.equal(await $('#title').innerText(),name)
+    await eachState(page,()=>english(page))
   }
   const source = ()=>$('#code').inputValue()
   await test('UAT-PLAY-01',async ()=>{
@@ -198,21 +198,7 @@ export async function journeys(page,{base,check,shot,report}) {
     report.build = build
     const headings = await $('main :is(h2,h3)').filter({hasText:/^M\d+\b/}).allTextContents()
     await go()
-    const data = await page.evaluate(()=>{
-      const id = card=>card.querySelector('h3').textContent.split(' ')[0]
-      return {
-        preview:document.querySelector('.status-note').innerText,
-        band:document.querySelector('.status-band .eyebrow').textContent.trim(),
-        summary:document.querySelector('.status-band .measure').innerText,
-        cards:[...document.querySelectorAll('.status-card')].map(id),
-        badges:[...document.querySelectorAll('.status')].map(el=>{
-          const card = el.closest('.status-card')
-          const owner = card?id(card):el.closest('.status-note')?'preview':'feature'
-          const state = ['planned','available'].filter(c=>el.classList.contains(c)).join(' ')
-          return [owner,el.innerText.trim(),state]
-        })
-      }
-    })
+    const data = await page.evaluate(releaseContent)
     await $('.status-note').scrollIntoViewIfNeeded()
     await shot('UAT-STATUS-01',page,'preview')
     await $('.status-band').scrollIntoViewIfNeeded()

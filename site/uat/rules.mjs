@@ -87,6 +87,25 @@ export function guideLessons(names) {
   return errors
 }
 
+// Runs inside the page. Count only the cards and badges a reader can see.
+export function releaseContent() {
+  const shown = selector=>[...document.querySelectorAll(selector)]
+    .filter(el=>el.checkVisibility({opacityProperty:true,visibilityProperty:true}) && el.innerText.trim())
+  const id = card=>card.querySelector('h3').innerText.split(' ')[0]
+  return {
+    preview:document.querySelector('.status-note').innerText,
+    band:document.querySelector('.status-band .eyebrow').textContent.trim(),
+    summary:document.querySelector('.status-band .measure').innerText,
+    cards:shown('.status-card').map(id),
+    badges:shown('.status').map(el=>{
+      const card = el.closest('.status-card')
+      const owner = card?id(card):el.closest('.status-note')?'preview':'feature'
+      const state = ['planned','available'].filter(c=>el.classList.contains(c)).join(' ')
+      return [owner,el.innerText.trim(),state]
+    })
+  }
+}
+
 export function releaseIssues({version,build,preview,band,summary,headings,cards,badges}) {
   const errors = []
   const fail = (message,signature)=>errors.push({message,signature})

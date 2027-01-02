@@ -8,6 +8,8 @@ install the pinned browser with `npx playwright-core install --only-shell chromi
   `BASE_URL` the runner serves only `dist/` on a temporary loopback port.
   Local interactions and the general sweep use an empty experiment script.
   UAT-HERO-02 always runs the published script, including on loopback.
+- For a packed release, `npm run release:pack` has already built `dist/` with the
+  release files. Run `npm run uat` on it without building again.
 - For a deployed site, run `BASE_URL=https://corklang.dev npm run uat`.
   Use a public HTTP(S) site root, including any path prefix, without
   credentials, query or fragment. Clipboard tests need HTTPS or loopback.
@@ -31,7 +33,7 @@ that the checks do not measure.
 
 Before any corklang.dev publish, a reviewer must look at the UAT run’s
 screenshots at both desktop and mobile widths. Check wrapping, clipped
-controls, overlays and legibility. Attach the UAT report to the publish
+controls, overlays and legibility. Scroll a page at each width. Attach the UAT report to the publish
 request. Code review alone is not enough.
 
 ## Journeys
@@ -46,7 +48,8 @@ Start at home and follow internal links recursively, including docs,
 library, source viewers and the standalone playground. Include every
 HTML file in a local build, even an unlinked one. Load each HTML destination
 in five monitored pages in parallel so startup scripts see the correct
-viewport. Collect links from every width into one queue. Probe non-HTML
+viewport. Collect links from every width into one queue, again after the top
+menu or the playground catalog opens. Probe non-HTML
 destinations and the direct recipes status once at 1440px. Keep collecting
 failures after an individual check fails.
 
@@ -143,7 +146,8 @@ must show that version and one available badge. It cannot also say planned.
 release on main. Read milestone IDs and states from the target roadmap
 headings. Every milestone card must match its heading, including planned
 work, and the stated available range must match the available milestones.
-A summary without a readable range, such as “M0 through M5 are available”, fails.
+The summary must state that range, for example “M0 through M5 are available”.
+A summary without one fails. Count only the cards and badges a reader can see.
 Check badge styling against its text. Present-tense feature claims such
 as “Opaque types today” are available features. A roadmap proposal marked
 planned does not turn the preview itself into a planned release.
