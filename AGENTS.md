@@ -1,5 +1,7 @@
 # Working on Cork
 
+For work on Cork's planned waves and work packets, read and follow the [contributor process](CONTRIBUTING.md#planned-waves-and-work-packets).
+
 Use Node.js 24. Start with the [human guides](docs/README.md) and [language guide](lang/SKILL.md). For a user project, see [the starter instructions](lang/project/agent.md). This repository implements the compiler.
 
 Read [ARCHITECTURE-OWNER.md](ARCHITECTURE-OWNER.md) for the architecture owner,
