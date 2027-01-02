@@ -46,7 +46,7 @@ This checkout includes the [Money library](services.md#convert-currencies-explic
 
 This checkout checks [constant initialization](syntax.md#constants-and-equations) through interface implementations and providers. The [migration guide](upgrading.md#constant-initialization-cycles) explains how to break a cycle on the previous pin.
 
-### M7a · Asynchronous PostgreSQL — In progress
+### M7a · Asynchronous PostgreSQL — Available today
 
 [Keep Cork-managed tables in PostgreSQL](tables.md#use-postgresql) through the `pg` or `postgres` package and [handle conflicts and lost connections](tables.md#handle-database-failures) as typed failures. Ownership of tables that another tool migrates is planned next.
 
