@@ -1,0 +1,13 @@
+[
+  {
+    "class": "C",
+    "decision_sections": [69],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "The generated runtime exports withSignal, which cancels the calls made through one view of an application. Generated module files, existing calls and their signatures are unchanged.",
+    "evidence": "Previously only app.stop() could cancel, and it cancelled every call. The same scripts now run with stop and with a signal and observe the same cleanup, stored rows and outcomes. A signal keeps no listeners after its calls end.",
+    "migration": "No migration. Call withSignal from the generated runtime to use it.",
+    "rollback": "Remove the withSignal calls, then restore the previous compiler pin together with its generated files.",
+    "regression": "lang/compiler/signals.test.mjs"
+  }
+]

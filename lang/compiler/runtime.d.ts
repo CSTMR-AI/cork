@@ -44,6 +44,11 @@ export declare class CrkFailure<E = unknown> extends Error {
 export declare function withApp<A extends { stop(): Promise<void> }, T>(
   application: A | Promise<A>, work: (app: A) => T | Promise<T>
 ): Promise<T>;
+// AbortSignal where DOM or Node types declare it. Other consumers still compile.
+export type CallSignal = typeof globalThis extends { AbortSignal: { prototype: infer S } } ? S :
+  { readonly aborted: boolean };
+/** A view of the application whose calls are cancelled when the signal aborts. Other calls keep running. */
+export declare function withSignal<A extends object>(application: A, signal: CallSignal): Omit<A, "stop" | "withHost">;
 export type HostSlice<H> = { readonly [K in keyof H]?: Partial<H[K]> };
 export type HostFrom<T> = T[keyof T] extends infer V ? V extends Provider<string, string, infer H> ? H : never : never;
 export type HostOf<T> = (HostFrom<T> extends infer U ? U extends unknown ? (v: U) => void : never : never) extends
