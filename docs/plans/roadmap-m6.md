@@ -19,7 +19,7 @@ The plan runs from M6 to M14, with M7 split into M7a, M7a2 and M7b, and M12 spli
 | M11 | Authentication, React and time-zone adapters (#63, #64, #65) | B | M5; integrated example uses M7a2, M8 | M |
 | M12 | Impact queries | B | M5 | L |
 | M12a | Searchable policy and type index | B | M5, M12; indexes M6–M11 | M |
-| M13 | Typed background jobs | C | M7a, M9, M10, M12, M12a | L |
+| M13 | Typed background jobs | C | M7a, M7a2, M9, M10, M12, M12a | L |
 | M14 | Refund proof programme and production acceptance | A, with B for test harnesses | M5–M13 | L |
 
 Sizes count focused PRs: **S** is one PR, **M** is two or three, **L** is three or four stacked PRs. If a stack grows beyond four, split the milestone before continuing.
@@ -250,7 +250,7 @@ Every adapter below is generic, self-contained and independent of any one applic
 7. The example queues a notification after an order is stored, restarts the worker and completes it. CI runs the PostgreSQL and fake versions.
 
 **Compatibility:** C. Existing applications have no workers unless the host starts one.
-**Dependencies:** M7a, M9 and M10. M12 and M12a are needed only to add jobs to the impact and search tools.
+**Dependencies:** M7a, M7a2, M9 and M10. M12 and M12a are needed only to add jobs to the impact and search tools.
 **Size:** L, in three or four PRs: job declarations and checking; PostgreSQL queue and leases; worker lifecycle and fake; example and tooling.
 **Out of scope:** cron-scheduled jobs, event streams and exactly-once external effects.
 
