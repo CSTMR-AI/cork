@@ -418,3 +418,12 @@ put(k) = rows.write(k, 1)
   execFileSync(process.env.CRK_TSC,['--strict','--noEmit','--target','ES2022','--module','NodeNext','--lib','ES2022',
     '--typeRoots',join(p.dir,'none'),'index.mts'],{cwd:p.dir,stdio:'inherit'})
 })
+
+test('a listed failure stays typed on a host without Error.isError',async t => {
+  const native = Error.isError
+  delete Error.isError
+  t.after(() => { Error.isError = native })
+  const {app,fail} = await open(t)
+  fail(['write',problem('conflict')])
+  assert.deepEqual(await app.put(1,2),failed('WriteConflict'))
+})
