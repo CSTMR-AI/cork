@@ -180,6 +180,8 @@ Each run prints the next number. `setup()` creates a `cork` schema with two tabl
 
 [Other work can run between operations](#supply-an-asynchronous-adapter) outside a transaction. Transactions are serializable. When two change the same rows, one commits and the other fails with a conflict. Cancelling a call before commit rolls its transaction back. Set `connectionTimeoutMillis` so that a full pool fails rather than waiting forever.
 
+**A cancelled read can stay blocked on the server.** This concerns a read outside a transaction that waits for a table lock, for example during `ALTER TABLE`. Cancelling it drops the connection from the pool at once, but the server process may remain until the lock clears. It changes nothing. Writes and transactions ask the server to stop when the connection drops.
+
 Cork checks ownership in Cork source only. Host code that holds the pool or the adapter can write to any table its database role can reach. Use PostgreSQL roles to restrict it.
 
 See [§6.4](../lang/SPEC.md#64-owned-tables) and the [known limitations](guarantees.md).
