@@ -18,7 +18,12 @@ who(token) = subject(Tokens.verify(token))
   const load = name => import(pathToFileURL(join(dir,'out',name)))
   const [{start},{host_tokens},{real_js}] = await Promise.all(['Client.js','SignIn.js','crk_runtime.js'].map(load))
   let answer
-  const verify_token = (...args) => { assert.ok(args.at(-1) instanceof AbortSignal); return answer() }
+  const tokens = []
+  const verify_token = (...args) => {
+    assert.ok(args.at(-1) instanceof AbortSignal)
+    tokens.push(args[0])
+    return answer()
+  }
   const app = await start({Tokens:host_tokens,Js:real_js},{host:{sign_in:{verify_token}}})
   t.after(() => app.stop())
   const variant = (tag,...args) => ({tag,args})
@@ -40,5 +45,6 @@ who(token) = subject(Tokens.verify(token))
   ]) {
     answer = reply
     assert.deepEqual(await app.who('token'),result)
+    assert.equal(tokens.pop(),'token')
   }
 })
