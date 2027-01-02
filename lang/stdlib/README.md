@@ -36,7 +36,7 @@ Save as `Tags.crk` and run `cork verify Tags.crk`. Inspect `cork show Dict.frequ
 | [Json](Json.crk) | Ordinary JSON with exact numbers and typed field readers | Scalars, arrays and ordered object entries. Explicit errors for syntax, missing data and type mismatches. |
 | [Url](Url.crk) | UTF-8 component escaping, paths, ordered query parameters and fragments | `parse_query` consumes a query string, treats plus as space, keeps duplicates and rejects malformed escapes. `path` escapes individual segments. A browser can still normalize dot segments. |
 | [HttpClient](HttpClient.crk) | HTTP requests with a status and body text in return | Every status is a response. `NetworkFailure`, `BadResponse` and `RequestRefused` are typed failures. Use `Clock.timeout` to limit a call. |
-| [HttpFetch](HttpFetch.crk) | The `network` provider for `HttpClient.Http` | Import it so the build includes the provider. The host supplies an `http_client.exchange` callback that performs each request. |
+| [HttpFetch](HttpFetch.crk) | The `network` provider for `HttpClient.Http` | Import it so the build includes the provider. The host supplies an `http_client.exchange` callback, such as the [Node adapter](#call-an-http-service). |
 | [HttpServer](HttpServer.crk) | Requests and replies for a function that answers web requests | The program chooses every status. `decode_body` takes your JSON decoder and fails with `InvalidBody`. Path segments are decoded and are not safe file paths. |
 | [TimeZone](TimeZone.crk) | Instants in named zones, local times across daylight-saving changes, locale formatting | `resolve` returns `Unique`, `Skipped` or `Repeated` and chooses nothing. Instants are Unix milliseconds. Instants, and readings to resolve, lie at least one full day inside years 0001–9999. |
 | [TimeZoneHost](TimeZoneHost.crk) | The `host_zones` provider for `TimeZone.Zones` | The host supplies `time_zone` callbacks. [The adapter](../adapters/time-zone.mjs) uses `date-fns` 4.4.0 and `@date-fns/tz` 1.5.0, which the application installs with the locales it allows: `timeZones({ locales: { 'en-AU': enAU } })`. Each answers `{tag,args}` with `Done(value)`, `NoZone` or `Invalid(text)`. For `format` the value is `Formatted(text)` or `NoLocale`, each in the same shape. A zone that does not start with an ASCII letter, such as `+10:00`, is an `UnknownZone`, and a request outside that range is an `InvalidTime`. Neither reaches a callback. `Invalid` for a checked request, or an answer that cannot fit it, is a `ZoneFailure`. Formatted text is only checked with `Text.is_blank`. The adapter is synchronous by design, and a callback may also return a promise. |
@@ -75,6 +75,17 @@ The client prints `9007199254740993 12.340000`.
 * An explicit null is `Json.Null`. Use `Json.nullable(value, Json.as_text)` to accept null as `Ok(None)`. A missing field is still an error. `Json.field` selects the last duplicate key. `Json.as_object` preserves all entries in input order.
 * `Json.Number` carries the original spelling. `as_int` accepts a plain integer, `as_decimal` a plain number with at most six fractional digits and `as_float` a number with a finite binary approximation. Choose Float only when rounding is acceptable. `Json.int` and `Json.decimal` construct numbers. `Json.stringify` validates number spellings, escapes text and writes compact JSON.
 * For a round trip of a known transparent Cork type, the prelude's `encode` and `decode` use the [typed representation](../SPEC.md#9-javascript-target). Integers are decimal strings. Convert opaque dictionaries, sets and dates to entries, lists or ISO text before crossing that boundary.
+
+## Call an HTTP service
+
+Import `HttpClient` to call `Http.send`. Import `HttpFetch` too, so that the build writes its `network` provider to `HttpFetch.js`. In the host, import `httpClient` from `@cstmr-ai/cork/lang/adapters/http.mjs`. Start the application with `{ Http: network, Js: real_js }` and pass `httpClient({ origins: ['https://api.example.com'] })` as the `http_client` host group. The list holds every origin that the program may contact. Leave out a default port: the adapter refuses `https://api.example.com:443` at startup.
+
+* The origin list also applies to redirects. Only `accept`, `accept-language`, `content-language` and `content-type` headers follow a redirect to another origin.
+* `Clock.timeout` and `app.stop()` abort the request. Nothing is retried, and a server may have acted on a request that failed or timed out.
+* A body over `maxBytes` (10 MiB by default, after decompression) or one that is not UTF-8 is a `BadResponse`.
+* In a JavaScript test, pass `fetch: fakeFetch(respond)` from `lang/adapters/http-fake.mjs`, where `respond` takes a standard `Request` and returns a `Response`. In a Cork test, supply your own `Http` provider.
+
+The adapter is tested on Node.js 24 and does not support browsers.
 
 ## Answer a web request
 
