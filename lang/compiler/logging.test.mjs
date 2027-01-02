@@ -174,3 +174,96 @@ test('the Logging reference example passes under any module name',async t => {
   const report = await verify(write(t,example.replace('module LoggingExamples','module Main'),'Main').filename,{fresh:true})
   assert.deepEqual(report.checks.filter(c => c.origin === 'example').map(c => c.status),['Passed'])
 })
+
+// The host token is for the bundled module. A program's own module of the same
+// name declares a different service under the same supply key.
+test('a local Logging module does not take the host log',async t => {
+  const dir = mkdtempSync(join(tmpdir(),'cork-own-log-'))
+  t.after(() => rmSync(dir,{recursive:true,force:true}))
+  writeFileSync(join(dir,'Logging.crk'),`module Logging export (Log, quiet)
+service Log do
+  write : Text -> Unit
+end
+provider quiet : Log do
+  write(_) = ()
+end
+`)
+  writeFileSync(join(dir,'App.crk'),`module App export (f)
+import Logging (Log)
+f : () -> Unit needs Log
+f() = Log.write("x")
+`)
+  build(join(dir,'App.crk'),{out:join(dir,'out')})
+  const from = name => import(pathToFileURL(join(dir,'out',name)))
+  const [{start},{quiet},runtime] = await Promise.all(['App.js','Logging.js','crk_runtime.js'].map(from))
+  for (const token of [runtime.real_log,runtime.log_sink(() => {})])
+    await assert.rejects(start({Log:token}),{name:'TypeError',message:'invalid provider for Logging.Log'})
+  const app = await start({'Logging.Log':quiet})
+  t.after(() => app.stop())
+  assert.equal((await app.f()).tag,'Ok')
+  if (!process.env.CRK_TSC) return
+  writeFileSync(join(dir,'out','client.mts'),`import { start } from './App.js'
+import { quiet } from './Logging.js'
+import { real_log } from './crk_runtime.js'
+await start({ Log: quiet })
+// @ts-expect-error The host log is the bundled module's.
+await start({ Log: real_log })
+`)
+  execFileSync(process.env.CRK_TSC,['--strict','--noEmit','--target','ES2022','--module','NodeNext',join(dir,'out','client.mts')],
+    {encoding:'utf8'})
+})
+
+test('the bundled Log takes the host or a Cork provider under either key',async t => {
+  const {out,module,runtime} = await load(t,`module Billing export (f, seen)
+import Logging (Log, Level(..), Field(..))
+provider seen : Log do
+  write(_, _, _) = ()
+end
+f : () -> Unit needs Log
+f() = Log.write(Info, "x", [])
+`)
+  for (const supply of [{Log:runtime.real_log},{'Logging.Log':module.seen}])
+    await (await module.start(supply)).stop()
+  await assert.rejects(module.start({}),{message:'missing Logging.Log'})
+  if (!process.env.CRK_TSC) return
+  writeFileSync(join(out,'client.mts'),`import { start, seen } from './Billing.js'
+import { real_log, log_sink } from './crk_runtime.js'
+await start({ Log: real_log })
+await start({ 'Logging.Log': log_sink(() => {}) })
+await start({ Log: seen })
+// @ts-expect-error Log is needed.
+await start({})
+`)
+  execFileSync(process.env.CRK_TSC,['--strict','--noEmit','--target','ES2022','--module','NodeNext',join(out,'client.mts')],
+    {encoding:'utf8'})
+})
+
+// Escaping a few characters is not enough. A reader may break a line at, or act
+// on, any control character or line or paragraph separator.
+const unsafe = /[\p{Cc}\p{Zl}\p{Zp}]/u
+const every = Array.from({length:0x10000},(_,n) => String.fromCharCode(n)).filter(c => unsafe.test(c)).join('')
+function entry({run,logger,tag},options,text) {
+  return run(function* (env) {
+    yield* logger(env,'Log.write','M')(env,tag('Info'),text,[tag('TextField',text,text)])
+  },[],options)
+}
+
+test('no line of the log has a control or separator character',async t => {
+  const {runtime} = await load(t)
+  assert.equal(every.length,67)
+  const report = {seed:1}
+  entry(runtime,{report},every)
+  assert.ok(!unsafe.test(report.log[0]),JSON.stringify(report.log[0]))
+  const written = []
+  t.mock.method(console,'error',line => written.push(line))
+  entry(runtime,{},every)
+  assert.ok(!unsafe.test(written[0]),JSON.stringify(written[0]))
+  assert.deepEqual(JSON.parse(written[0]).fields,[{name:every,value:every}])
+})
+
+test('a sink that returns a promise is a defect, and its rejection is handled',async t => {
+  const {module,runtime} = await load(t)
+  const app = await module.start({Log:runtime.log_sink(async () => { throw new Error('later') })})
+  t.after(() => app.stop())
+  await assert.rejects(app.note('x'),{name:'CrkDefect',message:'the log sink must not return a promise'})
+})

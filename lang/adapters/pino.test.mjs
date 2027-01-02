@@ -40,3 +40,11 @@ test('pino receives levels and fields, and redacted values stay out of its outpu
 test('a value that is not a logger is refused',() => {
   assert.throws(() => pino_sink({}),TypeError)
 })
+
+test('a repeated field name keeps every value in order',() => {
+  const seen = []
+  const take = entry => seen.push(entry)
+  pino_sink({debug:take,info:take,warn:take,error:take})({level:'info',module:'M',message:'m',
+    fields:[{name:'id',value:1n},{name:'one',value:'a'},{name:'id',value:'two'},{name:'id',value:true}]})
+  assert.deepEqual(seen[0].fields,{id:['1','two',true],one:'a'})
+})
