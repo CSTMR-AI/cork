@@ -414,7 +414,9 @@ test('syntax hints need no stack beyond the plain error at the depth limit',()=>
 })
 
 // Compare with the compiler before hints moved out of the parser. CI checks out
-// full history. These shapes stop at the same depth on every run of one machine.
+// full history. The same input can overflow in one process and fit in another
+// at its limit. Use a depth where develop succeeds every time, and let this
+// compiler retry there. Losing a level fails every attempt.
 test('nested programs and errors keep the depth of develop on the default stack',async t=>{
   const dir = mkdtempSync(join(tmpdir(),'cork-885bcdf-'))
   t.after(()=>rmSync(dir,{recursive:true,force:true}))
@@ -436,7 +438,7 @@ test('nested programs and errors keep the depth of develop on the default stack'
   }
   const overflowed = issues=>issues.some(issue=>issue.code === 'COMMAND_ERROR')
   const nest = (open,value,close = '')=>depth=>open.repeat(depth)+value+close.repeat(depth)
-  await Promise.all(Object.entries({
+  const results = await Promise.allSettled(Object.entries({
     lambdas:nest('x -> ','1'),bindings:nest('do\n_ = ','1','\n1\nend'),parentheses:nest('(','1',')'),
     negation:nest('(','- - 1',')'),calls:nest('g(','1',')'),
     'missing name':nest('x -> ','((@))'),'missing delimiter':nest('x -> ','map(xs, x y)')
@@ -447,8 +449,21 @@ test('nested programs and errors keep the depth of develop on the default stack'
       if (overflowed(await check(dir,source(middle)))) high = middle
       else low = middle
     }
-    assert.deepEqual(await check(root,source(low)),await check(dir,source(low)),name+' at depth '+low)
+    let expected, depth = low+1
+    do {
+      depth--
+      expected = await Promise.all(Array.from({length:5},()=>check(dir,source(depth))))
+    } while (expected.some(overflowed))
+    let actual
+    for (let attempt=0;attempt<8;attempt++) {
+      actual = await check(root,source(depth))
+      if (!overflowed(actual)) break
+    }
+    assert.deepEqual(actual,expected[0],name+' at depth '+depth)
   }))
+  // Let every process finish before the directory is removed.
+  const failed = results.filter(result=>result.status === 'rejected').map(result=>result.reason)
+  if (failed.length) throw failed[0]
 })
 
 test('record braces survive the repair for a missing delimiter',()=>{

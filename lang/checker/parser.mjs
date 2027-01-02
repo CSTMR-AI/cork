@@ -28,7 +28,13 @@ function explained(e) {
 }
 
 export function parseTokens(tokens) {
-  try { return read(layout(tokens)) } catch (e) { throw explained(e) }
+  try {
+    // Reuse the parameter. Another local would take stack from the parser.
+    tokens = read(layout(tokens))
+    // A pattern the parser tried and abandoned can leave a record behind.
+    failure = undefined
+    return tokens
+  } catch (e) { throw explained(e) }
 }
 
 export function sourceTree(source, {recover = true} = {}) {
