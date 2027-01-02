@@ -95,6 +95,8 @@ export function plan(bundle,options,gen) {
         if (!sources.has(label(t))) sources.set(label(t),new Set())
         sources.get(label(t)).add(part)
       }
+  // A JSON decoder has no laws, so its implementations need no substitution.
+  const external = new Set(tree.filter(d => d.kind === 'interface' && d.externalJson).map(d => d.id))
   function substitutions(d) {
     const vars = d.head.args.filter(a => a.name !== '_')
     const selected = new Set(), fixed = new Set(suite.map(label))
@@ -304,7 +306,7 @@ export function plan(bundle,options,gen) {
       }
     }
   }
-  for (const d of tree.filter(d => d.kind === 'impl')) {
+  for (const d of tree.filter(d => d.kind === 'impl' && !external.has(d.id))) {
     const targets = substitutions(d)
     for (const target of targets) schedule(d.id,target,false,d,targets.selected)
   }

@@ -180,6 +180,7 @@ Generated from the library reference, command help, parser, lexer and diagnostic
 - [`Dict.frequencies`](../lang/examples/reference/DictExamples.crk#L106) · Count occurrences of each distinct item to build a frequency table.
 - [`Number.from_cents`](../lang/examples/reference/NumberExamples.crk#L65) · Convert integer cents to an exact decimal currency amount.
 - [`Date.from_epoch_days`](../lang/examples/reference/DateExamples.crk#L50) · Turn a signed Unix day number into a date if it lies in the supported range.
+- [`Json.from_json`](../lang/examples/reference/JsonExamples.crk#L112) · Decode a parsed JSON value with the decoder of the expected type.
 - [`Dict.from_list`](../lang/examples/reference/DictExamples.crk#L60) · Build a dictionary from key-value pairs. The last duplicate wins.
 - [`Set.from_list`](../lang/examples/reference/SetExamples.crk#L16) · Build an ordered set from a list, removing duplicates.
 
@@ -352,6 +353,7 @@ Generated from the library reference, command help, parser, lexer and diagnostic
 - [`Prelude.Random.uuid`](../lang/examples/reference/PreludeExamples.crk#L481) · Draw a version 4 UUID. Tests get a sequence fixed by their seed.
 - [`List.range`](../lang/examples/reference/ListExamples.crk#L5) · Generate ascending integers from the start up to the exclusive end.
 - [`Money.rate`](../lang/examples/reference/MoneyExamples.crk#L49) · Reject an exchange rate with a zero denominator.
+- [`Json.read`](../lang/examples/reference/JsonExamples.crk#L103) · Read JSON text into the type the caller expects, with a decoder derived from that type.
 - [`READ_ONLY_VIEW`](diagnostics.md#read_only_view) · Diagnostic. A published view permits reads only.
 - [`Result.recover`](../lang/examples/reference/ResultExamples.crk#L34) · Try a fallible fallback for an error. A success passes through untouched.
 - [`List.reduce`](../lang/examples/reference/ListExamples.crk#L120) · Fold with the first element as the seed, returning None for an empty list.

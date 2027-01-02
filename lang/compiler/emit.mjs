@@ -55,6 +55,19 @@ export function emitDefinitions(items, library = false, verify = false, scope = 
   const requirements = new Map(declarations.map(d => [d.id,d.requirements.map(r => r.type.name)]))
   const operations = new Set([...prelude,...scope].filter(d => d.kind === 'interface')
     .flatMap(d => d.methods.filter(m => m.kind === 'sig').map(m => m.id)))
+  const interfaces = [...prelude,...scope].filter(d => d.kind === 'interface')
+  const decoders = new Set(interfaces.filter(d => d.externalJson).map(d => d.id))
+  // Interfaces that inherit a decoder, so their requirement carries one too.
+  const children = new Map()
+  for (const d of interfaces) for (const p of d.parents) {
+    if (!children.has(p.id)) children.set(p.id,[])
+    children.get(p.id).push(d.id)
+  }
+  const decoding = new Set(decoders)
+  for (const id of decoding) for (const child of children.get(id) || []) decoding.add(child)
+  const typed = new Set(declarations.filter(d => d.requirements.some(r => decoding.has(r.id))).map(d => d.id))
+  // Whether the definition being written has type arguments its closures keep.
+  let keepsTypes = false
   let serial = 0
 
   function reference(x) {
@@ -140,7 +153,13 @@ export function emitDefinitions(items, library = false, verify = false, scope = 
         const positions = x.callee.kind === 'ref' && x.callee.slot === undefined ? blocks.get(x.callee.id) : []
         return '(yield R.call('+e(x.callee)+',['+x.args.map(e).join(',')+'],$env,'+q(tail)+','+q(positions || [])+'))'
       }
-      case 'lambda': return gen('return '+expr(x.body,true),['$env',...x.params.map(n => n === '_' ? '$unused'+serial++ : local(n))].join(','))
+      case 'lambda': {
+        const params = ['$env',...x.params.map(n => n === '_' ? '$unused'+serial++ : local(n))].join(',')
+        if (!keepsTypes) return gen('return '+expr(x.body,true),params)
+        // A closure reads its types where it was written, whoever calls it.
+        const body = '$env={...$env,dictionary:$at.dictionary,typeArguments:$at.typeArguments};return '+expr(x.body,true)
+        return '(($at)=>'+gen(body,params)+')($env)'
+      }
       case 'unary': return x.op === 'not' ? '(!'+e(x.value)+')' : 'R.negate('+e(x.value)+')'
       case 'binary': {
         const a = e(x.left), b = e(x.right)
@@ -201,7 +220,16 @@ export function emitDefinitions(items, library = false, verify = false, scope = 
       lines.push(mark(d)+'($g['+name+']??=[]).push('+gen('return '+expr(d.body),'$env')+');')
     }
     if (d.kind === 'impl') for (const [name,eqs] of group(d.methods))
-      lines.push(global+'['+q(d.id+'/'+d.target+'/'+name)+']='+definition(eqs)+';')
+    {
+      const key = global+'['+q(d.id+'/'+d.target+'/'+name)+']'
+      // A decoder needs the type arguments of the implementation it runs in.
+      const slots = decoders.has(d.id) ? d.head.args.filter(a => a.name !== '_').map(a => a.name) : []
+      keepsTypes = slots.length > 0
+      lines.push(key+'='+definition(eqs)+';')
+      keepsTypes = false
+      if (slots.length)
+        lines.push(key+'.slots='+JSON.stringify(slots)+';')
+    }
     if (d.kind === 'provider') {
       const body = ['const $cell=R.cell('+(d.state ? expr(d.state.value) : 'null')+');']
       if (verify) body.push('$env.providers.set('+q(d.service+'.#state')+',$cell);')
@@ -214,7 +242,11 @@ export function emitDefinitions(items, library = false, verify = false, scope = 
     if (library && primitiveLoops.has(id)) continue
     const name = mark(eqs[0])+global+'['+q(id)+']'
     if (constants.has(id)) lines.push(name+'=R.constant('+gen('return '+expr(eqs[0].body),'$env')+');')
-    else lines.push(name+'='+definition(eqs)+';')
+    else {
+      keepsTypes = typed.has(id)
+      lines.push(name+'='+definition(eqs)+';')
+      keepsTypes = false
+    }
   }
   if (verify) {
     const add = (d,bindings = [],target = '',key = '') => {
@@ -228,8 +260,10 @@ export function emitDefinitions(items, library = false, verify = false, scope = 
       if (d.kind === 'test' || d.kind === 'law') add(d,d.bindings,'',String(d.checkIndex))
       if (d.kind === 'contract' || d.kind === 'impl') {
         const owner = scope.find(i => i.kind === (d.kind === 'impl' ? 'interface' : 'service') && i.id === d.id)
+        keepsTypes = d.kind === 'impl' && decoding.has(d.id)
         for (const [lawIndex,law] of (owner?.methods || []).entries())
           if (law.kind === 'law') add(law,d.bindings,d.target || d.id,String(d.checkIndex)+':'+lawIndex)
+        keepsTypes = false
       }
     }
   }

@@ -224,6 +224,8 @@ function checkFile(source,tree,library,runnable = false,graph) {
     algebra.validate(d)
     for (const id of d.needs) if (!services.has(id)) error(d,'unknown service ' + id)
     for (const id of d.fails) if (!errors.has(id)) error(d,'unknown error ' + id)
+    if (service && d.requirements.some(r=>algebra.decodes(r.id,r)))
+      error(d,'cannot pass the type a decoder needs to a service method')
     if (service && (d.type.name !== 'Fn' || d.type.params.some(p => p.block) || d.needs.length))
       error(d,'service methods require ordinary parameters and implicit needs')
     define(service ? service + '.' + d.id : d.id,d.type,service ? { ...d, service, needs:[service] } : d)
@@ -315,6 +317,10 @@ function checkFile(source,tree,library,runnable = false,graph) {
       definitions.set({ ...m, needs:d.needs, provider:d },d.methods.filter(eq => eq.id === m.id))
     }
   }
+  // A constant is read without a call, so nothing passes it a type.
+  for (const [sig,eqs] of definitions)
+    if (eqs[0] && !eqs[0].params && sig.requirements?.some(r=>algebra.decodes(r.id,r)))
+      error(sig,'cannot pass the type a decoder needs to a constant. Give it a parameter')
   for (const [sig,eqs] of algebra.methods) definitions.set(sig,eqs)
   function bind(ctx,id,t,pos,block = false) {
     if (id === '_') return

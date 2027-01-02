@@ -978,6 +978,29 @@ that wants a replaceable clock or output declares its own service.
 The [built-in provider decision](../scripts/stability/decisions/builtin-providers.json)
 covers the rejection of previously accepted programs.
 
+## 80. Derive decoders for ordinary JSON from the expected type (class C)
+
+Every API payload needed a hand-written decoder that repeated the type.
+`Json.read` derives one from the declaration. `Json.FromJson` reads a
+`Json.Value`, the shape manual decoders already have, so a hand-written
+implementation replaces the derived one for its type and the two mix. Only the
+bundled `Json` module's interface is derived.
+
+The compiler never derives a decoder for an opaque type, since that would let
+any caller build a value its module is meant to check. `Maybe(Maybe(a))` is
+rejected because null would mean two things. Constant initialization analysis
+follows derived decoders into the hand-written ones they call (§65).
+
+A decoder needs the type at run time, which no value carries. Only a call of a
+function given the decoder, or of a generic `FromJson` implementation, passes
+it. Every other generic code that would need it is rejected, since it would
+decode the wrong type or stop with an internal error. Passing types through
+operators and other implementations can be added later without breaking a
+program.
+
+`Problem` gains no case, which keeps exhaustive matches valid. Derivation needs
+an import of `Json`, and the typed wire form of `decode` is unchanged (§32).
+
 ## 87. Record what a check decided, for impact queries
 
 A list of dependencies made from syntax alone misses what the checker and the

@@ -95,3 +95,20 @@ end
 test "Json.stringify" do
   expect Json.stringify(Json.Object([("id", Json.int(7))])) == Ok("{\"id\":7}")
 end
+
+# Read JSON text into the type the caller expects, with a decoder derived from that type.
+ids : Result(List(Int), Json.Problem) -> Result(List(Int), Json.Problem)
+ids(result) = result
+
+test "Json.read" do
+  expect ids(Json.read("[9007199254740993]")) == Ok([9007199254740993])
+  expect ids(Json.read("[1,\"2\"]")) == Err(Json.Expected([Json.Index(1)], "integer"))
+end
+
+# Decode a parsed JSON value with the decoder of the expected type.
+number : Result(Int, Json.Problem) -> Result(Int, Json.Problem)
+number(result) = result
+
+test "Json.from_json" do
+  expect number(Json.from_json(Json.int(42))) == Ok(42)
+end

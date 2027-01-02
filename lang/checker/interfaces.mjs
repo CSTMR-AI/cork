@@ -38,6 +38,7 @@ export function dictionary(proof,given,retain) {
 }
 
 const derived = new Set(['Eq','Show','Generate','Json'])
+const jsonTypes = new Set(['Int','Float','Decimal','Text','Bool','Maybe','List','Pair'])
 const standard = ['List','Maybe','Result']
 const value = t => /^[a-z]/.test(t.name)
 const keyOf = (id,t) => id + '/' + t.name
@@ -60,16 +61,23 @@ function specialize(root,variable,head) {
 }
 
 export function instances(items, arities, data, errors) {
-  const interfaces = new Map(), explicit = new Map(), methods = [], operations = []
+  const interfaces = new Map(), explicit = new Map(), methods = [], operations = [], externalReads = new Set()
   const evidence = [], requests = []
   for (const d of items.filter(d => d.kind === 'interface')) {
     if (interfaces.has(d.id)) error(d,'duplicate interface ' + d.id)
     interfaces.set(d.id,d)
   }
+  // Only the bundled Json module's FromJson is derived.
+  const external = id=>interfaces.get(id)?.externalJson
   function get(id,pos) {
     if (!interfaces.has(id)) error(pos,'unknown interface ' + id)
     return interfaces.get(id)
   }
+  // Deriving a decoder, here or in a parent, means generic code needs a type.
+  // kind() records it, so a deep chain of parents is walked once.
+  const decodes = (id,pos)=>get(id,pos).decodes
+  const uncarried = (pos,what)=>error(pos,'cannot pass the type a decoder needs to '+what+
+    '. Use a function with `given Json.FromJson(a)` or a Json.FromJson implementation')
   function* kind(d,path) {
     if (path.has(d.id)) error(d,'cyclic interface inheritance')
     if (d.arity !== undefined) return d.arity
@@ -83,6 +91,7 @@ export function instances(items, arities, data, errors) {
     for (const m of signatures(d)) for (const t of parts(m.type))
       if (t.name === d.variable) kinds.add(t.args.length)
     if (kinds.size > 1 || [...kinds].some(k => k > 1)) error(d,'inconsistent interface kind')
+    d.decodes = !!d.externalJson || d.parents.some(p=>get(p.id,p).decodes)
     return d.arity = [...kinds][0] || 0
   }
   for (const d of interfaces.values()) {
@@ -90,9 +99,12 @@ export function instances(items, arities, data, errors) {
     for (const m of signatures(d)) {
       if (m.type.name !== 'Fn' || m.type.params.some(p => p.block) || m.needs.length || m.fails.length)
         error(m,'interface operations require pure ordinary functions')
+      if (d.externalJson) externalReads.add(m.id)
       operations.push({ ...m, requirements:[{ id:d.id,type:type(d.variable) },...m.requirements] })
     }
   }
+  for (const d of interfaces.values()) for (const m of signatures(d))
+    if (m.requirements.some(r=>decodes(r.id,r))) uncarried(m,'an operation with its own requirement')
   function validate(sig) {
     const seen = new Map()
     function record(name,n) {
@@ -104,6 +116,8 @@ export function instances(items, arities, data, errors) {
     }
     visit(sig.type)
     for (const r of sig.requirements || []) {
+      if (decodes(r.id,r) && (!value(r.type) || r.type.args.length) && [...parts(r.type)].some(value))
+        uncarried(r,'a requirement that does not name a type variable')
       const k = get(r.id,sig).arity
       if (value(r.type) && !r.type.args.length) record(r.type.name,k)
       else {
@@ -118,6 +132,8 @@ export function instances(items, arities, data, errors) {
     if (get(id,t).arity) return standard.includes(t.name) &&
       ['Functor','Apply','Applicative','Chain','Monad','Foldable','Traversable'].includes(id)
     if (derived.has(id)) return !value(t) && !['Fn','?','@'].includes(t.name) && !data.get(t.name)?.opaque
+    if (external(id)) return !data.get(t.name)?.opaque &&
+      (jsonTypes.has(t.name) || data.has(t.name) && !['Result','Exit'].includes(t.name))
     if (id === 'Ord') return ['Int','Float','Decimal','Text','Bool'].includes(t.name)
     if (['Semigroup','Monoid'].includes(id)) return ['Text','List','Maybe'].includes(t.name)
     return false
@@ -135,11 +151,16 @@ export function instances(items, arities, data, errors) {
       error(d,'invalid implementation head ' + show(head))
     if (!data.has(head.name) && !items.some(x => x.kind === 'interface' && x.id === d.id && x === iface && !x.builtin) && !builtin(d.id,head))
       error(d,'implementation must own interface or outer constructor')
-    if (explicit.has(key) || builtin(d.id,head)) error(d,'duplicate implementation ' + key)
+    // A hand-written external JSON reader replaces the derived one.
+    if (external(d.id) && !data.has(head.name)) error(d,'duplicate implementation ' + key)
+    if (explicit.has(key) || !external(d.id) && builtin(d.id,head)) error(d,'duplicate implementation ' + key)
     for (const r of d.requirements) {
       get(r.id,r)
       if (!slots.some(s => s.name === r.type.name) || r.type.args.length) error(r,'expected smaller implementation parameter')
     }
+    // Only a decoder receives type arguments when an operation selects it.
+    if (slots.length && !external(d.id) && (decodes(d.id,d) || d.requirements.some(r=>decodes(r.id,r))))
+      uncarried(d,'this generic implementation')
     explicit.set(key,{...d,slots,written:d})
   }
   const required = []
@@ -236,7 +257,7 @@ export function instances(items, arities, data, errors) {
       walk.dependsOn(index)
       return path[index].marker ??= {key,recursive:true}
     }
-    const structural = derived.has(id) && !explicit.has(key)
+    const structural = (derived.has(id) || external(id)) && !explicit.has(key)
     const cached = walk.enter(goal,id,t,{key,structural})
     if (cached) return cached
     const proof = yield* prerequisites(id,t,key,goal,context,pos,print)
@@ -268,7 +289,10 @@ export function instances(items, arities, data, errors) {
         const [root,...children] = parts
         if (root) dependencies.push({...root,dependencies:children})
       }
-    } else if (derived.has(id) && t.name !== 'Errors') {
+    } else if (external(id) && t.name === 'Maybe' && solve(t.args[0],pos).name === 'Maybe') {
+      // null would mean both None and Some(None).
+      error(pos,'no evidence for '+goal+': ordinary JSON cannot nest Maybe')
+    } else if ((derived.has(id) || external(id)) && t.name !== 'Errors') {
       const d = data.get(t.name)
       if (d) {
         const fields = d.fields ? d.fields.map(f => f.value) : d.constructors.flatMap(c => c.args)
@@ -281,7 +305,7 @@ export function instances(items, arities, data, errors) {
           if (path.slice(start).some(p=>!p.structural)) error(pos,'cyclic evidence for '+goal)
           let rule = rules.get(key)
           if (!rule) {
-            rule = {vars:d.vars,fields:[]}
+            rule = {vars:d.vars,fields:[],method:external(id) ? get(id,pos).methods[0].id : 'generate'}
             const general = new Map(rules).set(key,rule)
             const given = d.vars.map(n=>({id,type:type(n)}))
             const local = context.scope(given,general)
@@ -358,5 +382,5 @@ export function instances(items, arities, data, errors) {
   // The dictionary this checker would pass for a concrete type, with its
   // parents, derived parts and requirements.
   const dictionary = (id,t,pos)=>prove(id,t,[],pos)
-  return { methods, operations, request, finish, evidence, validate, exportProofs, dictionary, prerequisites:required }
+  return { methods, operations, externalReads, decodes, request, finish, evidence, validate, exportProofs, dictionary, prerequisites:required }
 }
