@@ -33,8 +33,9 @@ export function denyTable(pos,entry) {
     {code:'TABLE_OWNERSHIP',owner:owner.name,table:id,view})
 }
 
-export function linkTables(m,findValue,findType,bundled) {
-  // Owners link before their consumers, so views already see these entries.
+// A view shares its table's storage, and a parent can link before its nested
+// owner. Resolve every clause before any module links a table operation.
+export function linkTableFailures(m,findType,bundled) {
   for (const d of m.decls) {
     if (d.kind !== 'table' || !d.fails) continue
     const failures = {}
@@ -47,6 +48,9 @@ export function linkTables(m,findValue,findType,bundled) {
     }
     d.storage.failures = failures
   }
+}
+
+export function linkTables(m,findValue) {
   const transactions = new Map(), versions = new Map()
   function owned(id,d) {
     const item = findValue(id,d)

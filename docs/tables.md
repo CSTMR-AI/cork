@@ -140,7 +140,7 @@ end
 | `DatabaseUnavailable` | There was no connection, or it was lost before commit. Nothing was written. | Try later. |
 | `CommitUnknown` | The connection was lost during commit. The change may or may not be stored. | Read the data before deciding. |
 
-Handle these errors outside the transaction. A listed failure inside the block ends the transaction, even within `attempt`. Cork never retries by itself. A `retry` around a transaction repeats it after **any** typed failure, including `CommitUnknown`, so handle that error first if the change must not happen twice.
+Handle these errors outside the transaction. A listed failure inside the block ends the transaction, even within `attempt` or `retry`. Cork never retries by itself. A `retry` around a transaction repeats it after **any** typed failure, including `CommitUnknown`, so handle that error first if the change must not happen twice.
 
 The simulated store never raises these errors. To test a handler, wrap an adapter and throw an `Error` whose `databaseFailure` field is `"conflict"`, `"unique"`, `"unavailable"` or `"unknown"`. The [adapter contract](../lang/compiler/README.md#database-adapter) has the details.
 
