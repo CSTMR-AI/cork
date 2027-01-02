@@ -150,4 +150,36 @@ Most database drivers return promises. Pass such an adapter to `asyncDatabase` f
 
 **Operations can now interleave.** Other work can run between two operations outside a transaction. Put a read and the write that depends on it in the same transaction. Cancelling a call before commit rolls its transaction back.
 
+## Use PostgreSQL
+
+On `develop`, `pgStore` keeps Cork-managed tables in PostgreSQL 14 or later through the [pg](https://node-postgres.com) package. It is tested with pg 8.23.1 on PostgreSQL 17. Install pg in your application. You create the pool, so Cork never sees your credentials.
+
+**Not checked by the docs tests.** This needs a PostgreSQL server and the `Counter` build above.
+
+~~~js
+import pg from 'pg'
+import { pgStore } from '@cstmr-ai/cork/lang/adapters/pg.mjs'
+import { start } from './out/Counter.js'
+import { asyncDatabase, unwrap } from './out/crk_runtime.js'
+
+const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, connectionTimeoutMillis: 5000 })
+pool.on('error', error => console.error('Idle connection lost', error.code))
+
+const store = pgStore(pool)
+await store.setup()
+const app = await start({ Database: asyncDatabase(store) })
+try {
+  console.log(unwrap(await app.next()))
+} finally {
+  await app.stop()
+  await pool.end()
+}
+~~~
+
+Each run prints the next number. `setup()` creates a `cork` schema with two tables and is safe to repeat. Run it at deployment with a role that may create a schema. The application role then needs only to read, insert and update those tables. Pass `{ schema: 'name' }` to choose another schema.
+
+[Other work can run between operations](#supply-an-asynchronous-adapter) outside a transaction. Transactions are serializable. When two change the same rows, one commits and the other fails with a conflict. Cancelling a call before commit rolls its transaction back. Set `connectionTimeoutMillis` so that a full pool fails rather than waiting forever.
+
+Cork checks ownership in Cork source only. Host code that holds the pool or the adapter can write to any table its database role can reach. Use PostgreSQL roles to restrict it.
+
 See [§6.4](../lang/SPEC.md#64-owned-tables) and the [known limitations](guarantees.md).

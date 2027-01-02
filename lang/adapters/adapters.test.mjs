@@ -1,5 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 import { databaseConformance } from './conformance.mjs'
 import { asyncStore } from './fake.mjs'
 
@@ -22,3 +24,17 @@ databaseConformance(test,'asynchronous fake',() => {
     async losing(applied) { store.loseCommit({applied}); return store }
   }
 },{async:true})
+
+test('the database tests fail without a database',() => {
+  const file = fileURLToPath(new URL('./postgres.integration.mjs',import.meta.url))
+  for (const [url,reason] of [[undefined,/set CORK_POSTGRES_URL/],
+    ['postgres://nobody:hidden-password@127.0.0.1:1/none',/cannot reach PostgreSQL/]]) {
+    const env = {...process.env,CORK_POSTGRES_URL:url}
+    if (!url) delete env.CORK_POSTGRES_URL
+    delete env.NODE_TEST_CONTEXT
+    const result = spawnSync(process.execPath,['--test','--test-isolation=none',file],{env,encoding:'utf8',timeout:60000})
+    assert.equal(result.status,1)
+    assert.match(result.stdout+result.stderr,reason)
+    assert.doesNotMatch(result.stdout+result.stderr,/hidden-password/)
+  }
+})

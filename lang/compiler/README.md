@@ -190,8 +190,8 @@ responsible for its own access controls.
 
 `asyncDatabase(adapter)` supplies the same `Database` service from a store that
 returns promises. It is a separate contract. Neither provider accepts the other
-kind of adapter. [`asyncStore`](../adapters/fake.mjs) is an in-memory one for
-tests. The generated `AsyncDatabaseAdapter` and
+kind of adapter. [`pgStore`](../adapters/pg.mjs) implements it for PostgreSQL
+and [`asyncStore`](../adapters/fake.mjs) in memory for tests. The generated `AsyncDatabaseAdapter` and
 `AsyncDatabaseTransaction` types describe it.
 
 - Every method returns a native promise. Each one except `commit` and
@@ -208,4 +208,4 @@ tests. The generated `AsyncDatabaseAdapter` and
 - Report a known failure by rejecting with the same `databaseFailure` field.
 
 The [shared suite](../adapters/conformance.mjs) runs against the synchronous
-store and the fake.
+store, the fake and PostgreSQL. Run the last with `npm run test:postgres`.

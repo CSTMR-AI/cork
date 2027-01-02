@@ -79,5 +79,6 @@ the comparison.
 The active `m7a-async-transactions` case runs the [shared database suite](../lang/adapters/conformance.mjs)
 on the asynchronous fake, without a server. It covers commits across several
 tables, rollback after failures, cancellation and defects, and released
-connections. A run that selects no tests fails.
+connections. A run that selects no tests fails. The same suite runs on
+PostgreSQL with `npm run test:postgres`, as a step of the same required CI job.
 There are no pending cases or known gaps.

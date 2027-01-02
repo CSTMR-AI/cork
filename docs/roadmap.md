@@ -42,6 +42,10 @@ This checkout includes the [Money library](services.md#convert-currencies-explic
 
 [Read a module card](modules.md#read-a-module-card) for a public module or a whole project with `cork card`. Inspect checked interfaces, data, dependencies and capabilities separately from declared checks and commentary. The Billing conformance case pins the entire card.
 
+### M7a · Asynchronous PostgreSQL — In progress
+
+[Keep Cork-managed tables in PostgreSQL](tables.md#use-postgresql) through the `pg` package and [handle conflicts and lost connections](tables.md#handle-database-failures) as typed failures. A second driver and ownership of tables that another tool migrates are planned next.
+
 ## Later
 
 Other directions include impact queries, a searchable index of policies and types, and typed background jobs. There is no release date for these proposals.
