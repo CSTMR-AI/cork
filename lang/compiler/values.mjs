@@ -208,7 +208,8 @@ function parseDecimal(s) {
 }
 // A provider in the program takes the call. Otherwise the entry goes to the
 // host, and this is where sensitive values stop.
-export const logger = (env,id,module) => env.providers.get(id) ?? function* (env,level,message,fields) {
+// Generated code calls this. No Cork name has a $, so no export can clash with it.
+export const $logger = (env,id,module) => env.providers.get(id) ?? function* (env,level,message,fields) {
   // A linked name has a suffix. These constructor names have no underscore.
   const kind = value => value.tag.split('_')[0]
   const entry = {level:kind(level).toLowerCase(),module,message,fields:array(fields).map(field => {

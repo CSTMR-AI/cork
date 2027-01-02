@@ -242,9 +242,9 @@ await start({})
 // on, any control character or line or paragraph separator.
 const unsafe = /[\p{Cc}\p{Zl}\p{Zp}]/u
 const every = Array.from({length:0x10000},(_,n) => String.fromCharCode(n)).filter(c => unsafe.test(c)).join('')
-function entry({run,logger,tag},options,text) {
+function entry({run,$logger,tag},options,text) {
   return run(function* (env) {
-    yield* logger(env,'Log.write','M')(env,tag('Info'),text,[tag('TextField',text,text)])
+    yield* $logger(env,'Log.write','M')(env,tag('Info'),text,[tag('TextField',text,text)])
   },[],options)
 }
 

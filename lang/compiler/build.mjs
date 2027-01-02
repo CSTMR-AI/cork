@@ -282,9 +282,10 @@ function emitModule(m,tree,items,imports,options,graph,mapping) {
     if (required.some(name => name.includes('.'))) {
       types.push(
         'type $ServiceName<K extends string> = K extends `${string}.${infer N}` ? $ServiceName<N> : K;',
-        'type $Key<S extends string, K extends S, Keys> = K extends Keys ? K :',
+        'type $Pick<S extends string, K extends S, Keys> = K extends Keys ? K :',
         '  $ServiceName<K> extends $ServiceName<Exclude<S, K>> ? K : $ServiceName<K>;',
-        'type $Bindings<S extends string, Keys> = { [K in S as $Key<$Public<S>, $Public<K> & $Public<S>, Keys>]: '+runtimeType+'Provider<K, string> };',
+        'type $Key<S extends string, K extends S, Keys> = $Pick<$Public<S>, $Public<K> & $Public<S>, Keys>;',
+        'type $Bindings<S extends string, Keys> = { [K in S as $Key<S, K, Keys>]: '+runtimeType+'Provider<K, string> };',
         'type $Supply<S extends string, Keys extends PropertyKey> = $Bindings<S, Keys> &',
         '  Record<Exclude<Keys, keyof $Bindings<S, Keys>>, never>;',
         'type $Needs<T> = string extends '+dependencies+' ? never : '+dependencies+';')
