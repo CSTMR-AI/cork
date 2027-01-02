@@ -203,7 +203,7 @@ end
 
 > **Warning.** `Sensitive` hides a value from the host sink, from pino and from `snapshot(Log)`. A provider that you write in Cork for `Log` receives the value itself, so treat such a provider as code that handles the secret.
 
-The levels are `Debug`, `Info`, `Warning` and `Error`. The fields are `TextField`, `IntField`, `BoolField`, `DecimalField` and `Sensitive`. An opaque value has no field, so pass a value that its module chose to show. A test reads one line for each entry with `snapshot(Log)`.
+The levels are `Debug`, `Info`, `Warning` and `Error`. The fields are `TextField`, `IntField`, `BoolField`, `DecimalField` and `Sensitive`. An opaque value has no field, so pass a value that its module chose to show. A test reads one line for each entry with `snapshot(Log)`. Control and separator characters appear as `\u` escapes, so one entry is one line. A `TextField` that holds the text `[redacted]` reads the same as a `Sensitive` field.
 
 Each entry names the module that wrote it. The host receives `"[redacted]"` for a `Sensitive` value. The message and the other fields arrive as written, so keep secrets and personal data out of them.
 
@@ -217,7 +217,7 @@ import { log_sink } from './generated/crk_runtime.js'
 const supply = {Log: log_sink(pino_sink(pino()))}
 ```
 
-`pino_sink` is tested with pino 10.4.0. It writes the module as `module` and the fields under `fields`, with integers as text. The sink runs while the program waits, and an error that it throws is a defect of that call.
+`pino_sink` is tested with pino 10.4.0. It writes the module as `module` and the fields under `fields`, with integers as text. A repeated field name holds a list of its values. The sink runs while the program waits. An error that it throws, or a promise that it returns, is a defect of that call.
 
 ## Convert currencies explicitly
 

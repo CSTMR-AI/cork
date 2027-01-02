@@ -24,8 +24,8 @@ export interface LogEntry {
   /** A sensitive value arrives as "[redacted]". A decimal arrives as text. */
   readonly fields: readonly {readonly name: string; readonly value: string | bigint | boolean}[];
 }
-export declare function log_sink(write: (entry: LogEntry) => void): Provider<"Logging.Log">;
-export declare const real_log: Provider<"Logging.Log">;
+export declare function log_sink(write: (entry: LogEntry) => void): Provider<"Logging.Log#host">;
+export declare const real_log: Provider<"Logging.Log#host">;
 /** For tests only. The values can be predicted from the seed. */
 export declare function seeded_random(seed: number): Provider<"Random">;
 export declare const real_js: Provider<"Js">;

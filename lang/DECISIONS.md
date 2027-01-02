@@ -880,7 +880,13 @@ it, so an implicit `Log` could change the meaning of existing programs. One
 logged and redaction needs no type information at run time. The compiler
 records the calling module, because a value that a program passes itself could
 name any module. The runtime replaces `Sensitive` values before the host sink.
-A Cork provider is part of the program and receives them. See §5.
+A Cork provider is part of the program and receives them.
+
+A program can declare its own `Logging.Log`, so the runtime marks the service
+it implements and the host providers satisfy that one alone. An entry becomes
+one line of text. Escaping the characters that JSON escapes is not enough,
+since a reader can break a line at others. Escape every control and separator
+character in the finished line. See §5.
 
 ## 86. Refuse providers for built-in services (class D)
 
