@@ -260,17 +260,19 @@ function* operation(fn, args, options) {
         }
         continue
       }
+      // Report a defect before waiting to clean up after it.
+      if (r.op === 'crash') { crash(task,r.error); continue }
       if (task.cancelled && !task.mask) { error = new Cancelled(); continue }
       if (r.op === 'checkpoint') continue
       if (r.op === 'foreign') {
         if (!real) { error = new Error('foreign call requires a real host'); continue }
-        const controller = new AbortController()
+        const controller = new AbortController(), failure = r.failure ?? foreignFailure
         task.wait = {controller}
         foreignWaits++
         const finish = (value,failed) => {
           foreignWaits--
           if (controller.signal.aborted) enqueue(task,undefined,new Cancelled())
-          else if (failed) enqueue(task,undefined,foreignFailure(value))
+          else if (failed) enqueue(task,undefined,failure(value))
           else enqueue(task,value,noError)
           options.control.wake?.()
         }
@@ -279,7 +281,7 @@ function* operation(fn, args, options) {
         catch (e) {
           task.wait = null
           foreignWaits--
-          error = foreignFailure(e)
+          error = failure(e)
           continue
         }
         // A synchronous adapter has no wait. Avoid assimilating arbitrary

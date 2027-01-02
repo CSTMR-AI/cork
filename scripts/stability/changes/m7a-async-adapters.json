@@ -1,0 +1,15 @@
+[
+  {
+    "class": "C",
+    "decision_sections": [
+      68
+    ],
+    "rejects_previously_accepted_programs": false,
+    "changes_runtime_behaviour_of_accepted_programs": false,
+    "impact": "Add the asyncDatabase provider and its adapter contract. The generated runtime gains the exports asyncDatabase, AsyncDatabaseAdapter, AsyncDatabaseRows, AsyncDatabaseTransaction and DatabaseSignal. A TypeScript barrel that uses export * on both a generated module and the runtime fails with TS2308 if the module exports one of these names. Generated table operations now resume through the scheduler, which lets an asynchronous store wait. Synchronous stores never wait and keep their call order, results and defects.",
+    "evidence": "Before, a table program could only use a synchronous adapter: start({Database: database(store)}). It still can, and the existing table tests pass unmodified. A strict TypeScript consumer without DOM or Node types still compiles, because the signal type does not require an ambient AbortSignal. The same program now also runs with start({Database: asyncDatabase(adapter)}).",
+    "migration": "A barrel affected by TS2308 adds an explicit re-export of the module name, for example export { asyncDatabase } from './out/Data.js' after both export * lines. Otherwise none for existing programs. Rebuild the modules and runtime together. To opt in, move dependent operations into a transaction because other work can run between separate operations.",
+    "rollback": "Supply the previous synchronous adapter or restore the earlier compiler pin with its generated files.",
+    "regression": "lang/compiler/async-tables.test.mjs"
+  }
+]

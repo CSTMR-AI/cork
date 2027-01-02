@@ -805,18 +805,18 @@ to the same question and would not follow simulated time. Map an exception
 or invalid data from the callback to a fixed reason, since a host message
 can quote a URL or a credential.
 
-## 76. Make randomness a built-in service
+## 68. Give asynchronous databases a separate contract
 
-A function that draws a value says `needs Random`, so signatures and export
-bounds show it (§3.2 already names the service). It sits in the prelude like
-`Clock`, so no import is needed and a program's own `Random` service or
-`InvalidRange` error takes precedence. A program that had one of these names
-first, and does not use `Random`, is checked without the service, so its
-generated files do not change. The host generator is cryptographic.
-Checks draw from their seed, which makes failures replayable. One stream per
-check is the simplest rule under the deterministic scheduler, although a new
-draw in one task changes what later draws return. `seeded_random` gives
-JavaScript tests the same property and is predictable by design. See §5.
+PostgreSQL drivers return promises, while the adapter in §58 completes within
+one step. Widening that contract would let existing programs interleave where
+they could not before. Supply an asynchronous adapter through its own provider
+instead. Synchronous adapters keep their order, results and failures.
+
+Observe a commit once it has been sent. Reporting cancellation at that point
+could hide stored changes. Report a defect to the scheduler before waiting for
+rollback, so a sibling cannot write in the meantime. The general problem in
+[#23](https://github.com/CSTMR-AI/cork/issues/23) is unchanged.
+
 
 ## 71. Count a call as in flight before it runs host code (class E)
 
@@ -829,6 +829,19 @@ cancellation rules of §7.1 alone, so calls that are never stopped are unchanged
 The [early stop decision](../scripts/stability/decisions/early-stop.json)
 covers the changed result. Before upgrading,
 [stop an application without awaiting it in a callback](../docs/migration.md#stop-an-application-from-its-own-callback).
+
+## 76. Make randomness a built-in service
+
+A function that draws a value says `needs Random`, so signatures and export
+bounds show it (§3.2 already names the service). It sits in the prelude like
+`Clock`, so no import is needed and a program's own `Random` service or
+`InvalidRange` error takes precedence. A program that had one of these names
+first, and does not use `Random`, is checked without the service, so its
+generated files do not change. The host generator is cryptographic.
+Checks draw from their seed, which makes failures replayable. One stream per
+check is the simplest rule under the deterministic scheduler, although a new
+draw in one task changes what later draws return. `seeded_random` gives
+JavaScript tests the same property and is predictable by design. See §5.
 
 ## 77. Give verified identities one maker
 

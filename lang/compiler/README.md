@@ -181,9 +181,31 @@ bigint, boolean or string according to the table declaration.
   applied. `rollback()` still follows and must then only release resources,
   because the changes may already be stored. Add `constraint` to a unique
   violation. Tables that do not list the failure still report a defect with the
-  original error as its cause.
+  original error as its cause. If reading that error's `message` throws, the
+  call rejects with what the getter threw, and the original error is lost.
 
 The simulation rejects a commit when a listed table has changed since
 `begin`. Data lasts only as long as the in-memory store. The compiler checks
 ownership in Cork source. Host code with direct access to an adapter is
 responsible for its own access controls.
+
+### Asynchronous adapters
+
+`asyncDatabase(adapter)` supplies the same `Database` service from a store that
+returns promises. It is a separate contract. Neither provider accepts the other
+kind of adapter. The generated `AsyncDatabaseAdapter` and
+`AsyncDatabaseTransaction` types describe it.
+
+- Every method returns a native promise. Each one except `commit` and
+  `rollback` receives an `AbortSignal` last and should settle promptly when it
+  aborts.
+- `read`, `write` and `version` work outside a transaction. A `write` applies
+  completely or not at all.
+- `write` and `setVersion` resolve to `undefined`.
+- `begin(tables, { migration }, signal)` opens a transaction on one connection.
+  With `migration` set, wait for any other migration to finish and then read
+  the latest versions.
+- The runtime calls `rollback()` once unless `commit()` fulfilled, including for
+  a transaction that opens after cancellation. Fulfil it only when the
+  connection has been released.
+- Report a known failure by rejecting with the same `databaseFailure` field.

@@ -61,3 +61,21 @@ for (const [name,make] of Object.entries(thrown)) test('a commit that throws '+n
   broken = false
   assert.equal((await app.save()).tag,'Ok')
 })
+
+test('an asynchronous commit that rejects with a revoked proxy',async t => {
+  const [program,runtime] = await ledger(t)
+  const cause = revoked(), seen = []
+  let broken = true
+  const open = () => ({
+    read:async () => undefined,write:async () => {},version:async () => 0,setVersion:async () => {},
+    commit:async () => { if (broken) throw cause },
+    rollback:async () => { seen.push('rollback'); throw new Error('rollback') }})
+  const adapter = {...open(),begin:async () => open()}
+  const app = await program.start({Database:runtime.asyncDatabase(adapter),Console:runtime.real_console},
+    {print:line => seen.push(line)})
+  t.after(() => app.stop())
+  await assert.rejects(app.save(),error => error.name === 'CrkDefect' && Object.is(error.cause,cause))
+  assert.deepEqual(seen,['rollback','inner','outer'])
+  broken = false
+  assert.equal((await app.save()).tag,'Ok')
+})

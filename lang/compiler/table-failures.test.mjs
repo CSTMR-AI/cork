@@ -59,9 +59,10 @@ function project(t,files) {
 const problem = (databaseFailure,fields) => Object.assign(new Error('database '+databaseFailure),{databaseFailure},fields)
 const failed = (tag,...args) => ({tag:'Err',args:[{tag,args}]})
 
-// Record every call to the synchronous store. A fault names an operation and
-// optionally its table and key. It throws its cause, or calls a function.
-async function open(t,source = stock) {
+const providers = ['database','asyncDatabase']
+// Record every call to the store. A fault names an operation and optionally
+// its table and key. It throws its cause, or calls a function.
+async function open(t,source = stock,provider = 'database') {
   const p = project(t,{Stock:source})
   build(p.file('Stock'))
   // Observe a pure helper. It counts the runs of a block and fails on zero.
@@ -85,7 +86,13 @@ async function open(t,source = stock) {
   }
   const wrap = target => Object.fromEntries(Object.entries(target).map(([name,run]) => [name,step(name,run)]))
   const adapter = {...wrap(store),begin:step('begin',keys => wrap(store.begin(keys)))}
-  const app = await (await p.load('Stock')).start({Database:R.database(adapter),...(source.includes('Clock') && {Clock:R.real_clock})})
+  const promised = target => Object.fromEntries(Object.entries(target).map(([name,run]) => [name,async (...args) => {
+    const result = run(...args)
+    return name === 'begin' ? promised(result) : result
+  }]))
+  const supplied = provider === 'database' ? adapter :
+    promised({...adapter,version:step('version',key => store.begin([key]).version(key))})
+  const app = await (await p.load('Stock')).start({Database:R[provider](supplied),...(source.includes('Clock') && {Clock:R.real_clock})})
   t.after(() => app.stop())
   return {app,store,calls,entered:() => entered,fail(...next) { calls.length = entered = 0; faults = next }}
 }
@@ -155,8 +162,8 @@ test('listed failures from an adapter reach the caller as typed errors',async t 
   assert.equal(store.read('Stock.stock',0n),undefined)
 })
 
-test('a database failure leaves the transaction past attempt and retry, then rolls back',async t => {
-  const {app,store,calls,fail} = await open(t)
+for (const provider of providers) test('a database failure leaves the transaction past attempt and retry, then rolls back with '+provider,async t => {
+  const {app,store,calls,fail} = await open(t,stock,provider)
   fail(['write',problem('conflict'),'Stock.stock'])
   assert.deepEqual(await app.move(1),failed('WriteConflict'))
   assert.deepEqual(calls,['begin','write','write','rollback'])
@@ -266,8 +273,8 @@ end
     assert.deepEqual(await app[name](1),failed('WriteConflict'),name)
 })
 
-test('each operation handles the failures of its own table and begin and commit those of all',async t => {
-  const {app,calls,fail} = await open(t,mixed)
+for (const provider of providers) test('each operation handles the failures of its own table and begin and commit those of all with '+provider,async t => {
+  const {app,calls,fail} = await open(t,mixed,provider)
   const causes = {conflict:failed('WriteConflict'),unavailable:failed('DatabaseUnavailable'),
     unknown:failed('CommitUnknown'),unique:failed('UniqueViolation','')}
   const all = Object.keys(causes)
@@ -283,8 +290,8 @@ test('each operation handles the failures of its own table and begin and commit 
   }
 })
 
-test('the first error that ends a transaction decides its outcome during cleanup',async t => {
-  const {app,calls,fail,entered} = await open(t,mixed)
+for (const provider of providers) test('the first error that ends a transaction decides its outcome during cleanup with '+provider,async t => {
+  const {app,calls,fail,entered} = await open(t,mixed,provider)
   const at = (id,cause) => ['write',cause,id === 3n ? 'Stock.plain' : 'Stock.rows',id]
   const disk = new Error('disk'), later = new Error('later')
   const defect = cause => call => assert.rejects(call,{name:'CrkDefect',cause})
@@ -312,15 +319,23 @@ test('the first error that ends a transaction decides its outcome during cleanup
   fail(['write',problem('conflict')],['rollback',problem('conflict')])
   await assert.rejects(app.unwind(1),{name:'CrkDefect'})
   // Stopping the application cancels the block. Cleanup cannot undo that.
-  const held = await open(t,mixed)
+  const held = await open(t,mixed,provider)
   let stopped
   held.fail(['write',() => { stopped = held.app.stop() },'Stock.rows',1n],['write',problem('conflict'),'Stock.rows',3n])
   await assert.rejects(held.app.acquire(),{name:'CrkCancelled'})
   assert.deepEqual(held.calls,['begin','write','write','rollback'])
   await stopped
+  if (provider === 'database') return
+  // Cancelling a pending write ends the transaction. Its late error and the
+  // later cleanup writes cannot replace that outcome.
+  const pending = await open(t,mixed,provider)
+  pending.fail(['write',() => { stopped = pending.app.stop(); throw problem('conflict') }])
+  await assert.rejects(pending.app.unwind(1),{name:'CrkCancelled'})
+  assert.deepEqual(pending.calls,['begin','write','rollback'])
+  await stopped
 })
 
-test('a malformed read ends the transaction like any other database error',async t => {
+for (const provider of providers) test('a malformed read ends the transaction like any other database error with '+provider,async t => {
   const source = `module Stock export (copy)
 import DatabaseErrors (WriteConflict)
 owns table rows : Int fails WriteConflict
@@ -338,7 +353,7 @@ copy() = transaction all do
 end
 end
 `
-  const {app,calls,fail} = await open(t,source)
+  const {app,calls,fail} = await open(t,source,provider)
   for (const cleanup of [[],[['write',new Error('cleanup'),'Stock.audit']]]) {
     fail(['read',() => 7],...cleanup)
     await assert.rejects(app.copy(),{name:'CrkDefect',message:/expected Int/})
@@ -346,8 +361,8 @@ end
   }
 })
 
-test('an ending failure passes every retry without running the block again',async t => {
-  const {app,calls,fail,entered} = await open(t,mixed)
+for (const provider of providers) test('an ending failure passes every retry without running the block again with '+provider,async t => {
+  const {app,calls,fail,entered} = await open(t,mixed,provider)
   fail(['write',problem('conflict')])
   assert.deepEqual(await app.again(1),failed('WriteConflict'))
   assert.equal(entered(),1)
@@ -357,9 +372,9 @@ test('an ending failure passes every retry without running the block again',asyn
   assert.equal(entered(),9)
 })
 
-test('an adapter error keeps its identity when its fields cannot be read',async t => {
-  const {app,fail} = await open(t)
-  const plain = await open(t,stock.replace('Int fails '+both,'Int'))
+for (const provider of providers) test('an adapter error keeps its identity when its fields cannot be read with '+provider,async t => {
+  const {app,fail} = await open(t,stock,provider)
+  const plain = await open(t,stock.replace('Int fails '+both,'Int'),provider)
   let reads = 0
   const trap = (name,fields) => Object.defineProperty(Object.assign(new Error('disk'),fields),name,
     {get() { reads++; throw new Error('getter') }})
@@ -378,8 +393,8 @@ test('an adapter error keeps its identity when its fields cannot be read',async 
   }
 })
 
-test('errors from another realm count and objects that imitate them do not',async t => {
-  const {app,fail} = await open(t)
+for (const provider of providers) test('errors from another realm count and objects that imitate them do not with '+provider,async t => {
+  const {app,fail} = await open(t,stock,provider)
   fail(['write',runInNewContext("Object.assign(new Error('x'),{databaseFailure:'conflict'})")])
   assert.deepEqual(await app.put(1,1),failed('WriteConflict'))
   const fields = {databaseFailure:'conflict',message:'x',stack:''}
@@ -402,4 +417,13 @@ put(k) = rows.write(k, 1)
   writeFileSync(join(p.dir,'index.mts'),"export * from './out/Data.js'\nexport * from './out/crk_runtime.js'\n")
   execFileSync(process.env.CRK_TSC,['--strict','--noEmit','--target','ES2022','--module','NodeNext','--lib','ES2022',
     '--typeRoots',join(p.dir,'none'),'index.mts'],{cwd:p.dir,stdio:'inherit'})
+})
+
+test('a listed failure stays typed on a host without Error.isError',async t => {
+  const native = Error.isError
+  delete Error.isError
+  t.after(() => { Error.isError = native })
+  const {app,fail} = await open(t)
+  fail(['write',problem('conflict')])
+  assert.deepEqual(await app.put(1,2),failed('WriteConflict'))
 })

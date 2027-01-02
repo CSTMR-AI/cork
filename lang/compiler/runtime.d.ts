@@ -68,4 +68,22 @@ export interface DatabaseAdapter extends DatabaseRows {
   begin(tables: readonly string[]): DatabaseTransaction;
 }
 export declare function database(adapter?: DatabaseAdapter): Provider<"Database">;
+// AbortSignal where DOM or Node types declare it. Other consumers still compile.
+export type DatabaseSignal = typeof globalThis extends { AbortSignal: { prototype: infer S } } ? S :
+  { readonly aborted: boolean };
+export interface AsyncDatabaseRows {
+  read(table: string, id: bigint, signal: DatabaseSignal): Promise<DatabaseValue | undefined>;
+  write(table: string, id: bigint, value: DatabaseValue, signal: DatabaseSignal): Promise<void>;
+  version(table: string, signal: DatabaseSignal): Promise<number>;
+}
+export interface AsyncDatabaseTransaction extends AsyncDatabaseRows {
+  setVersion(table: string, version: number, signal: DatabaseSignal): Promise<void>;
+  commit(): Promise<void>;
+  rollback(): Promise<void>;
+}
+export interface AsyncDatabaseAdapter extends AsyncDatabaseRows {
+  begin(tables: readonly string[], options: { readonly migration: boolean },
+    signal: DatabaseSignal): Promise<AsyncDatabaseTransaction>;
+}
+export declare function asyncDatabase(adapter: AsyncDatabaseAdapter): Provider<"Database">;
 export declare function simulatedStore(): DatabaseAdapter;
