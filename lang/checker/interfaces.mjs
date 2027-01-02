@@ -352,5 +352,8 @@ export function instances(items, arities, data, errors) {
     }
     requests.length = 0
   }
-  return { methods, operations, request, finish, evidence, validate, exportProofs }
+  // The dictionary this checker would pass for a concrete type, with its
+  // parents, derived parts and requirements.
+  const dictionary = (id,t,pos)=>prove(id,t,[],pos)
+  return { methods, operations, request, finish, evidence, validate, exportProofs, dictionary }
 }

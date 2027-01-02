@@ -837,6 +837,8 @@ function checkFile(source,tree,library,runnable = false,graph) {
   algebra.finish()
   if (library) preludeBodies = bodies
   const report = { definitions:checked, tests, evidence:algebra.evidence }
+  // For impact queries, which ask what a law's substitutions rest on.
+  if (graph) graph.dictionary = algebra.dictionary
   if (tree) report.tree = resolved(items)
   if (!library && items.some(d=>['impl','contract','law'].includes(d.kind)))
     checkLaws(report.tree || resolved(items),items)

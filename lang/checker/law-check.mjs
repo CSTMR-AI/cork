@@ -9,7 +9,9 @@ import { error } from './source.mjs'
 // executes a callback, or draws from a user generator.
 // `used` hears each written implementation an authored law's values can reach,
 // and whether that is only possible, because collection stopped early.
-export function checkLaws(tree,positions,used) {
+// `instance` hears each substitution an implementation runs a law over, and
+// the declarations that put its types into the program.
+export function checkLaws(tree,positions,used,instance) {
   const data = tree.filter(d=>d.kind === 'data' || d.kind === 'error')
   const types = new Map(data.map(d=>[d.id,d]))
   const implementations = new Set(tree.filter(d=>d.kind === 'impl').map(d=>d.id+'/'+d.target))
@@ -107,7 +109,7 @@ export function checkLaws(tree,positions,used) {
     for (const d of written) if (heads.has(d.target)) used(law,d.id,d.target,true)
   }
 
-  function validate(owner,name,binders,comparisons,law) {
+  function validate(owner,name,binders,comparisons,law,target,selected) {
     const walk = goalMemo({transparent})
     function* visit(t,id) {
       while (t.args.length === 1 && transparent(id,t.name)) t = t.args[0]
@@ -123,6 +125,7 @@ export function checkLaws(tree,positions,used) {
     for (const t of binders) evaluateGoals(visit,t,'generate')
     for (const t of comparisons) evaluateGoals(visit,t,'compare')
     if (used && law) collect(law,binders,comparisons)
+    if (instance && target) instance(law,owner,target,selected)
   }
-  plan(bundle,{validate},gen)
+  plan(bundle,{validate,sources:!!instance},gen)
 }

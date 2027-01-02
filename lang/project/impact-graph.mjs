@@ -25,7 +25,6 @@ export function impactGraph(checked) {
   // entry is found again by what refers to it, never by its report name.
   const entries = [], index = new Map(), ids = new Map(), declared = new Map()
   const views = new Map(), migrations = new Map(), operations = new Map(), serviceLaws = new Map()
-  const signatures = new Map()
   const listAt = (map,key)=>{
     if (!map.has(key)) map.set(key,[])
     return map.get(key)
@@ -129,7 +128,7 @@ export function impactGraph(checked) {
     return !!from
   }
 
-  function proofs(roots,to,name) {
+  function proofs(roots,to,name,conservative) {
     const visited = new Set(), work = [...roots]
     while (work.length) {
       const proof = work.pop()
@@ -137,7 +136,7 @@ export function impactGraph(checked) {
       visited.add(proof)
       // A `given` proof is chosen by a caller, which carries the edge.
       const [id,target] = proof.key?.split('/') ?? []
-      if (target) link('impl '+name(id)+'/'+name(target),to,'dispatch')
+      if (target) link('impl '+name(id)+'/'+name(target),to,'dispatch',conservative)
       for (const child of proof.dependencies || []) work.push(child)
     }
   }
@@ -260,10 +259,7 @@ export function impactGraph(checked) {
     if (entry.kind === 'contract')
       for (const law of serviceLaws.get(entry.info.service) || []) edge(law.id,id,'law')
   }
-  for (const {graph} of checked) {
-    lawEvidence(graph,ids,link)
-    inheritedEvidence(graph,operations,link)
-  }
+  for (const {graph} of checked) lawEvidence(graph,ids,proofs,link,edge)
   indirectWrites(nodes,edges,writers,edge)
   return {nodes,edges}
 }
@@ -284,44 +280,10 @@ function indirectWrites(nodes,edges,writers,edge) {
   }
 }
 
-// An interface law runs with more implementations than its own: those of the
-// parent interfaces, and those the implementation is instantiated over.
-// Its body names none of them, since a caller of the law chooses them.
-function inheritedEvidence(graph,laws,link) {
-  const name = key=>graph.origins.get(key) ?? key
-  const parents = new Map(), implementations = new Map()
-  for (const d of graph.items) {
-    if (d.kind === 'interface') parents.set(name(d.id),(d.parents || []).map(p=>name(p.id)))
-    if (d.kind !== 'impl') continue
-    const id = name(d.id)
-    if (!implementations.has(id)) implementations.set(id,[])
-    implementations.get(id).push(d)
-  }
-  for (const [iface,own] of implementations) for (const d of own) {
-    if (!laws.has(iface)) continue
-    // A parent is needed for the same type. A requirement is needed for
-    // whatever types the suite chooses, so any implementation may be it.
-    const sameType = new Set(), anyType = new Set(), work = [[iface,false]]
-    for (const [id,any] of work) {
-      const seen = any ? anyType : sameType
-      if (seen.has(id)) continue
-      seen.add(id)
-      for (const parent of parents.get(id) || []) work.push([parent,any])
-      for (const impl of implementations.get(id) || [])
-        if (any || name(impl.target) === name(d.target))
-          for (const r of impl.requirements) work.push([name(r.id),true])
-    }
-    for (const id of new Set([...sameType,...anyType]))
-      for (const impl of implementations.get(id) || [])
-        if (anyType.has(id) || name(impl.target) === name(d.target))
-          for (const law of laws.get(iface))
-            if (impl !== d) link('impl '+id+'/'+name(impl.target),law.id,'dispatch',true)
-  }
-}
-
 // An authored law also depends on the generators and comparisons that verify
-// picks for its values. No expression in the law names them.
-function lawEvidence(graph,ids,link) {
+// picks for its values, and on what an implementation's law is run over. No
+// expression in the law names them, so the checker and verifier are asked.
+function lawEvidence(graph,ids,proofs,link,edge) {
   const {items} = graph, name = key=>graph.origins.get(key) ?? key
   if (!items.some(d=>['impl','contract','law'].includes(d.kind))) return
   const copy = resolved(items), original = new Map()
@@ -329,9 +291,26 @@ function lawEvidence(graph,ids,link) {
     original.set(d,items[i])
     d.methods?.forEach((method,j)=>original.set(method,items[i].methods[j]))
   })
+  const node = d=>ids.get(original.get(d))
   checkLaws(copy,items,(law,id,head,conservative)=>{
-    const to = ids.get(original.get(law))
+    const to = node(law)
     if (to) link('impl '+name(id)+'/'+name(head),to,'dispatch',conservative)
+  },(law,impl,target,selected)=>{
+    const to = node(law)
+    if (!to) return
+    // Which of these parts the law's body exercises is not known.
+    try { proofs([graph.dictionary(impl.id,target,original.get(impl))],to,name,true) }
+    catch (e) {
+      if (!(e instanceof SyntaxError)) throw e
+      // The suite can choose a type the checker has no dictionary for. Then
+      // any implementation may be part of what runs.
+      for (const d of items) if (d.kind === 'impl')
+        link('impl '+name(d.id)+'/'+name(d.target),to,'dispatch',true)
+    }
+    for (const source of selected) {
+      if (source.kind === 'eq') link('value '+name(source.id),to,'substitution',true)
+      else if (node(source)) edge(node(source),to,'substitution',true)
+    }
   })
 }
 

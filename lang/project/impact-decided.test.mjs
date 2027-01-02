@@ -134,3 +134,91 @@ test('a type the fixed suite already has brings no declaration with it',t=>{
   const {reach} = load(t,{'Main.crk':head+ranked+'held : Int\nheld = unwrap(Box(1))\n'})
   assert.ok(!reach('Main.held').has('Main.Ranked self'))
 })
+
+// The suite runs a law over any type in use when a requirement is one the
+// checker can usually derive, whether or not it can for this type.
+test('a substitution the checker has no dictionary for does not stop the query',t=>{
+  const {reach} = load(t,{'Main.crk':`opaque type Coin do
+  Coin(Int)
+end
+implement Generate(Coin) do
+  generate(size, n) = Coin(n)
+end
+fee : Int
+fee = 1
+type Box(a) do
+  Box(a)
+end
+interface Ranked(a) do
+  rank : a -> Int
+  law "positive" for x: a do
+    expect rank(x) > 0
+  end
+end
+implement Ranked(Box(a)) given Eq(a) do
+  rank(Box(x)) = fee
+end
+coin : Int -> Coin
+coin(n) = Coin(n)
+unwrap : Box(a) -> Int
+unwrap(Box(x)) = 1
+held : Int
+held = unwrap(Box(coin(1)))
+`})
+  assert.ok(reach('Main.fee').has('Main.Ranked positive'))
+  assert.equal(reach('Main.held').get('Main.Ranked positive').conservative,true)
+})
+
+test('a type used in one module reaches a law written in another',t=>{
+  const {reach} = load(t,{
+    'Lib.crk':`module Lib export (Box(..), Ranked, unwrap)
+  type Box(a) do
+    Box(a)
+  end
+  interface Ranked(a) do
+    rank : a -> Int
+    law "self" for x: a do
+      expect x == x
+    end
+  end
+  implement Ranked(Box(a)) given Eq(a) do
+    rank(Box(x)) = 1
+  end
+  unwrap : Box(a) -> Int
+  unwrap(Box(x)) = 1
+end
+`,
+    'Main.crk':'import Lib\n'+head+`implement Eq(Coin) do
+  equal(x, y) = false
+end
+held : Int
+held = Lib.unwrap(Lib.Box(Coin(1)))
+`})
+  assert.ok(reach('Main.held').has('Lib.Ranked self'))
+})
+
+test('a parent of a constructor interface reaches a law through a generic helper',t=>{
+  reaches(t,`step : Int
+step = 1
+type Box(a) do
+  Box(a)
+end
+implement Functor(Box) do
+  map(Box(x), f) = Box(f(x))
+end
+bump : f(Int) -> f(Int) given Functor(f)
+bump(x) = map(x, n -> n + step)
+interface Lifted(f) given Functor(f) do
+  lift : f(a) -> f(a)
+  law "same" for n: Int do
+    x = lift(Box(n))
+    expect match bump(x) do
+      Box(y) -> y > n
+    end
+  end
+end
+implement Lifted(Box) do
+  lift(x) = x
+end
+`,['Main.step','Main.Functor(Box)'],'Main.Lifted same')
+})
