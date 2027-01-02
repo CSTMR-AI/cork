@@ -16,6 +16,7 @@ Preview 2 and `0.1.0-preview.3` accepted all five cases. Read [Upgrade Cork](doc
 
 - Supply a database adapter that returns promises through the new [`asyncDatabase`](docs/tables.md#supply-an-asynchronous-adapter) provider. Synchronous adapters work as before.
 - An owned table can [list database failures](docs/tables.md#handle-database-failures) after `fails` and handle write conflicts, unique violations, lost connections and unknown commits as typed errors from the new `DatabaseErrors` module.
+- The [`HttpClient` and `HttpFetch`](lang/stdlib/README.md) library modules describe HTTP calls with typed failures and pass them to a host callback ([#60](https://github.com/CSTMR-AI/cork/issues/60)).
 - Playground lesson titles and new Edit links omit guide section numbers. Existing numbered bookmarks still open the same examples.
 - Syntax errors caused by `let`, `const`, `return`, braces around code or `=>` now name the Cork form to write instead.
 - The home page wraps long headlines and shows one availability badge for the developer preview. Planned milestones keep their own badges.
