@@ -755,3 +755,7 @@ returns both instants, because only the program knows which one it means.
 
 Formats never print a zone name. The work is synchronous, so there is nothing
 to cancel.
+
+The provider does not trust a host answer. A refusal becomes a fixed phrase,
+because a host message can quote its input. A reading that no calendar has, an
+offset of a day or more, or a pair of instants out of order is a `ZoneFailure`.

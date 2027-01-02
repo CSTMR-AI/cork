@@ -22,7 +22,7 @@ end
 # A skipped local time returns both readings for the program to choose from.
 provider spring : TimeZone.Zones do
   to_zone(instant, zone) = fail TimeZone.ZoneFailure("unused")
-  resolve(local, zone) = TimeZone.Skipped(1, 2)
+  resolve(local, zone) = TimeZone.Skipped(1822491000000, 1822494600000)
   format(instant, zone, locale, shape) = fail TimeZone.ZoneFailure("unused")
 end
 
@@ -31,7 +31,7 @@ test "TimeZone.Zones.resolve" do
   found = with TimeZone.Zones = spring do
     TimeZone.Zones.resolve(at_two, "Australia/Melbourne")
   end
-  expect found == TimeZone.Skipped(1, 2)
+  expect found == TimeZone.Skipped(1822491000000, 1822494600000)
 end
 
 # Format a date for a locale the host supplies.

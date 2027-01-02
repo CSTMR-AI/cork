@@ -24,16 +24,45 @@ foreign "host:time_zone" do
   format : (Int, Text, Text, Shape) -> Answer(Text) needs Js fails JsError, BadData
 end
 
+# A broken host must not hand a program a date or instant that cannot exist.
+month_days : (Int, Int) -> Int
+month_days(year, 2) = if year % 4 == 0 and (year % 100 != 0 or year % 400 == 0) then 29 else 28
+month_days(_, month) = if contains([4, 6, 9, 11], month) then 30 else 31
+
+real_reading : LocalTime -> Bool
+real_reading(
+  t
+) = t.year >= 1 and t.year <= 9999 and t.month >= 1 and t.month <= 12 and t.day >= 1 and t.day <= month_days(
+  t.year,
+  t.month
+) and t.hour >= 0 and t.hour <= 23 and t.minute >= 0 and t.minute <= 59 and t.second >= 0 and t.second <= 59 and t.millisecond >= 0 and t.millisecond <= 999
+
+real_zoned : Zoned -> Bool
+real_zoned(
+  zoned
+) = real_reading(zoned.local) and zoned.offset_seconds > -86400 and zoned.offset_seconds < 86400
+
+# Years 0001 to 9999 in Unix milliseconds, with a day either side for offsets.
+real_instant : Int -> Bool
+real_instant(at) = at >= -62135683200000 and at <= 253402387199999
+
+real_resolution : Resolution -> Bool
+real_resolution(Unique(at)) = real_instant(at)
+real_resolution(Skipped(a, b)) = real_instant(a) and real_instant(b) and a < b
+real_resolution(Repeated(a, b)) = real_instant(a) and real_instant(b) and a < b
+
 provider host_zones : Zones needs Js do
   to_zone(instant, zone) = do
     result = attempt do
       to_zone(instant, zone)
     end
     match result do
-      Ok(Done(zoned)) -> zoned
+      Ok(
+        Done(zoned)
+      ) -> if real_zoned(zoned) then zoned else fail ZoneFailure("time zone adapter failed")
       Ok(NoZone) -> fail UnknownZone(zone)
-      Ok(Invalid(reason)) -> fail InvalidTime(reason)
-      # A host message can quote its input, so replace it with a fixed phrase.
+      # A host message can quote its input, so use a fixed phrase.
+      Ok(Invalid(_)) -> fail InvalidTime("instant out of range")
       _ -> fail ZoneFailure("time zone adapter failed")
     end
   end
@@ -42,9 +71,13 @@ provider host_zones : Zones needs Js do
       resolve(local, zone)
     end
     match result do
-      Ok(Done(resolution)) -> resolution
+      Ok(
+        Done(resolution)
+      ) -> if real_resolution(
+        resolution
+      ) then resolution else fail ZoneFailure("time zone adapter failed")
       Ok(NoZone) -> fail UnknownZone(zone)
-      Ok(Invalid(reason)) -> fail InvalidTime(reason)
+      Ok(Invalid(_)) -> fail InvalidTime("no such date or time")
       _ -> fail ZoneFailure("time zone adapter failed")
     end
   end
@@ -56,7 +89,7 @@ provider host_zones : Zones needs Js do
       Ok(Done(text)) -> text
       Ok(NoZone) -> fail UnknownZone(zone)
       Ok(NoLocale) -> fail UnknownLocale(locale)
-      Ok(Invalid(reason)) -> fail InvalidTime(reason)
+      Ok(Invalid(_)) -> fail InvalidTime("instant out of range")
       _ -> fail ZoneFailure("time zone adapter failed")
     end
   end
