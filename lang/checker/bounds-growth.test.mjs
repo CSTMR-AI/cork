@@ -98,3 +98,33 @@ test('a service elsewhere in the module does not bring the hang back',t => {
   const source = wraps+'other : () -> Unit needs Console\nother() = Console.print("x")\n'
   assert.equal(check(t,source).ok,true)
 })
+
+// A provider that needs Console exists, but nothing installs it (#89).
+const idle = pairs.replace('c0 : Int\n',`service Log do ping : () -> Unit end
+provider quiet : Log do ping() = () end
+provider loud : Log needs Console do ping() = Console.print("never") end
+note : () -> Int needs Log
+note() = do
+  Log.ping()
+  0
+end
+c0 : Int
+`).replace('main() = c0 + c1','main() = with Log = quiet do c0 + c1 + note() end')
+
+test('a provider that is never installed does not bring the hang back',t => {
+  assert.equal(check(t,idle).ok,true)
+})
+
+test('the installed provider along growing recursion is still reported',t => {
+  const report = check(t,idle.replace('with Log = quiet do','with Log = loud do'))
+  assert.deepEqual(report.diagnostics.map(d => d.code),['CAPABILITY_EXCEEDED'])
+  assert.match(report.diagnostics[0].message,/requires Console/)
+})
+
+// Installing it needs Console, even around calls that never reach it.
+test('a provider installed only around other work is still reported',t => {
+  const source = idle.replace('c0 : Int\n','one : () -> Int\none() = 1\nother : () -> Int needs Console\nother() = with Log = loud do one() end\nc0 : Int\n')
+    .replace('+ note() end','+ note() end + other()')
+    .replace('main : () -> Int\nmain','main : () -> Int needs Console\nmain')
+  assert.deepEqual(check(t,source).diagnostics.map(d => d.code),['CAPABILITY_EXCEEDED'])
+})
