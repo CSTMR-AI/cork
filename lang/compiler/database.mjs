@@ -74,6 +74,12 @@ function completedWrite(result) {
   return null
 }
 
+function checkRow(value,row,key) {
+  if (value !== undefined && typeof value !== {Int:'bigint',Bool:'boolean',Text:'string'}[row])
+    throw new TypeError('database adapter expected '+row+' in '+key)
+  return value
+}
+
 // A table lists the failures it handles. Turn a matching adapter error into
 // that typed error. Leave every other error untouched, including one whose
 // fields cannot be read. It keeps its identity and is a defect.
@@ -119,10 +125,10 @@ function settle(target,method,inputs) {
 }
 // The adapter may have dropped the connection after any error or cancellation.
 // Unlike a synchronous transaction, nothing in the block can use it again.
-function* wait(env,failures,method,inputs) {
+function* wait(env,failures,method,inputs,check = value => value) {
   const {adapter:{adapter},scope} = env.database
   if (scope && Object.hasOwn(scope,'ended')) throw scope.ended
-  try { return yield settle(adapter,method,inputs) }
+  try { return check(yield settle(adapter,method,inputs)) }
   catch (cause) { throw endWith(scope,cause,failures) }
 }
 const asynchronous = env => storeFor(env) instanceof AsyncStore
@@ -133,12 +139,11 @@ export function* writeRow(env,key,id,value,failures) {
   return null
 }
 export function* readRow(env,key,row,id,failures) {
-  const value = asynchronous(env) ? yield* wait(env,failures,'read',[key,id]) :
-    request(env,failures,store => store.read(key,id))
-  if (value === undefined) return none
-  if (typeof value !== {Int:'bigint',Bool:'boolean',Text:'string'}[row])
-    throw new TypeError('database adapter expected '+row+' in '+key)
-  return some(value)
+  // Check the row inside the request, so a wrong type also ends the transaction.
+  const checked = value => checkRow(value,row,key)
+  const value = asynchronous(env) ? yield* wait(env,failures,'read',[key,id],checked) :
+    request(env,failures,store => checked(store.read(key,id)))
+  return value === undefined ? none : some(value)
 }
 
 // Transaction bodies retain their frame until the last call returns. A typed
