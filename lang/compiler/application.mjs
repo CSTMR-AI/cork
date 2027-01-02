@@ -57,6 +57,20 @@ function supplies(supply,required) {
   return [...entries.values()]
 }
 
+// A view cancels its calls when any of its signals aborts. Keep this outside the
+// application object, where a new method could hide an exported function.
+const signalViews = new WeakMap()
+export function withSignal(app,signal) {
+  const view = signalViews.get(app)
+  if (!view) throw new TypeError('expected an application started by this runtime')
+  // Listen on a private copy. A listener on the caller's signal can stop its
+  // event before it reaches the ones added after it.
+  let own
+  try { own = AbortSignal.any([signal]) }
+  catch { throw new TypeError('expected an AbortSignal') }
+  return view(own)
+}
+
 export function application(functions,methods,declarations,limit,load,hostKeys = []) {
   const defs = new Map(declarations.map(d => [d.id,d]))
   return async function start(supply,options = {}) {
@@ -102,19 +116,23 @@ export function application(functions,methods,declarations,limit,load,hostKeys =
       }
       return stopping
     }
-    function expose(target,host) {
-      for (const m of methods) target[m.name] = (...args) => invoke(m,args,host)
+    function expose(target,host,signals = []) {
+      for (const m of methods) target[m.name] = (...args) => invoke(m,args,host,signals)
+      signalViews.set(target,signal => expose(Object.create(null),host,[...signals,signal]))
       return Object.freeze(target)
     }
     app.withHost = groups => {
       if (stopping) throw new CrkStopped('application stopped')
       return expose(Object.create(null),snapshotHost(groups,allowed,defaults))
     }
-    async function invoke(m,args,host) {
+    async function invoke(m,args,host,signals) {
       if (stopping) throw new CrkStopped('application stopped')
       if (args.length !== m.params.length) throw new TypeError('wrong number of arguments')
       const inputs = args.map((v,i) => transfer(v,m.params[i],defs,true,false,'argument '+(i+1)))
+      if (signals.some(signal => signal.aborted)) throw new CrkCancelled('call cancelled')
       const controller = new AbortController()
+      const abort = () => controller.abort()
+      for (const signal of signals) signal.addEventListener('abort',abort,{once:true})
       const call = runReal(functions[m.name],inputs,{...settings,host,signal:controller.signal})
       active.add(call)
       try {
@@ -128,7 +146,10 @@ export function application(functions,methods,declarations,limit,load,hostKeys =
           return tag('Err',value)
         }
         throw new CrkDefect(cause?.message,{cause})
-      } finally { active.delete(call) }
+      } finally {
+        active.delete(call)
+        for (const signal of signals) signal.removeEventListener('abort',abort)
+      }
     }
     return expose(app,defaults)
   }
