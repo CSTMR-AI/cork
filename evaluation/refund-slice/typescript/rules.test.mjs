@@ -17,12 +17,14 @@ function typecheck(source,message) {
     assert.match(result.stdout,message)
   } finally { rmSync(here+'src/zz_probe.ts') }
 }
-// Lints each source as if it were that file.
+// Lints each source as if it were that file. Another restriction may refuse the same source, so
+// give the message where it shows that this one did.
 const eslint = new ESLint({cwd:here})
-async function refuses(file,sources,rule = 'refund/boundaries') {
+async function refuses(file,sources,rule = 'refund/boundaries',said) {
   for (const source of sources) {
     const [{messages}] = await eslint.lintText(source+'\n',{filePath:here+file})
-    assert.ok(messages.some(message => rule === 'restricted' ? message.ruleId?.startsWith('no-restricted') : message.ruleId === rule),
+    assert.ok(messages.some(({ruleId,message}) => (!said || message.includes(said)) &&
+      (rule === 'restricted' ? ruleId?.startsWith('no-restricted') : ruleId === rule)),
       file+' accepted: '+source.slice(-100))
   }
 }
@@ -102,14 +104,11 @@ test('lint and types refuse the ways to lie about a type',async () => {
 
 test('lint refuses assertions',() => refuses('src/refund.ts',["export const amount = 5 as number"],
   '@typescript-eslint/consistent-type-assertions'))
-// Each protected module and one it may not reach, however the path is written.
+// The same modules, however the path is written.
 const boundaries = {
-  'src/values.ts':['./policy.ts'],'src/ports.ts':['./memory/orders.ts'],
-  'src/policy.ts':['./ports.ts','./memory/orders.ts','../src/memory/orders.ts'],
-  'src/refund.ts':['./memory/orders.ts','../src/./memory/orders.ts','./memory/orders.js',
-    '../eslint.config.mjs'],
-  'src/memory/orders.ts':['./refunds.ts'],'src/memory/provider.ts':['../memory/orders.ts'],
-  'src/memory/refunds.ts':['../refund.ts']
+  'src/values.ts':['./policy.ts'],'src/policy.ts':['../src/memory/orders.ts'],
+  'src/refund.ts':['../src/./memory/orders.ts','./memory/orders.js','../eslint.config.mjs'],
+  'src/memory/provider.ts':['../memory/orders.ts']
 }
 test('lint refuses each import across a boundary',async () => {
   for (const [file,paths] of Object.entries(boundaries))
@@ -118,6 +117,53 @@ test('lint refuses each import across a boundary',async () => {
         "export type T = typeof import('"+path+"')"])
   await refuses('src/refund.ts',["export const load = (path: string): unknown => import(path)"])
 })
+// What each protected file may import, stated again here so that a change to the config shows.
+const store = ['values','policy','ports']
+const may = {values:[],policy:['values'],ports:['values','policy','refund'],refund:store,
+  'memory/orders':store,'memory/provider':store,'memory/refunds':store}
+test('lint refuses every module a protected file may not import',async () => {
+  for (const [file,allowed] of Object.entries(may))
+    for (const module of Object.keys(may).filter(m => m !== file && !allowed.includes(m)))
+      await refuses('src/'+file+'.ts',["import type {} from '"+(file.includes('/') ? '../' : './')+module+".ts'"],
+        'refund/boundaries',file+'.ts may not import '+module+'.ts.')
+})
+// Changes one thing in a real file, so that no other restriction has a reason to refuse it.
+const changed = (file,old,text,said) => {
+  const real = readFileSync(here+file,'utf8')
+  assert.ok(real.includes(old),file+' lacks: '+old)
+  return refuses(file,[real.replace(old,text)],'refund/boundaries',said)
+}
+const onlyOperation = 'Only the operation confirms a refund.', listed = 'The policy may not export this.'
+test('each restriction on confirm and the policy holds by itself',async () => {
+  const call = 'refunds.markMoved(confirm(decision.approval))'
+  for (const other of ['orders.add(confirm(decision.approval))','refunds.reserve(confirm(decision.approval))',
+    'refunds.markMoved(apply(confirm, decision.approval))'])
+    await changed('src/refund.ts',call,other,onlyOperation)
+  await refuses('src/memory/refunds.ts',["import { confirm } from '../policy.ts'",
+    "export type T = typeof import('../policy.ts')"],'refund/boundaries',onlyOperation)
+  const types = 'export type { ApprovedRefund, MovedRefund }'
+  await changed('src/policy.ts',types,types+" from './values.ts'",listed)
+  await changed('src/policy.ts','export const confirm','export let confirm',listed)
+  await changed('src/policy.ts','new MovedRefund(approval.key, approval.amount)',
+    'new MovedRefund(approval.key, approval.amount), other = ApprovedRefund',listed)
+  await extended('src/policy.ts',['export {}'])
+})
+test('each remaining restriction holds by itself',async () => {
+  await refuses('src/refund.ts',['export const a = (x: any): void => x'],'@typescript-eslint/no-explicit-any')
+  await refuses('src/refund.ts',['// @ts-ignore\nexport const a = 1','// @ts-nocheck\nexport const a = 1'],
+    '@typescript-eslint/ban-ts-comment')
+  await refuses('src/refund.ts',['export const f = Function'],'restricted',"'Function'")
+  await refuses('src/refund.ts',['export namespace N { export const a = 1 }'],'restricted',
+    "'TSModuleDeclaration'")
+})
+// The type checker's options, which the probes above rely on.
+test('the compiler options stay as strict as they are',() => {
+  const {compilerOptions,include} = JSON.parse(readFileSync(here+'tsconfig.json','utf8'))
+  assert.deepEqual({...compilerOptions,include},{target:'ES2023',module:'NodeNext',noEmit:true,types:[],
+    lib:['ES2023'],strict:true,noUncheckedIndexedAccess:true,exactOptionalPropertyTypes:true,
+    verbatimModuleSyntax:true,allowImportingTsExtensions:true,erasableSyntaxOnly:true,include:['src/**/*.ts']})
+})
+
 test('lint refuses an import cycle',async () => {
   add('src/zz_other.ts',"import { a } from './zz_probe.ts'\nexport const b = (): unknown => a\n")
   add('src/zz_probe.ts',"import { b } from './zz_other.ts'\nexport const a = (): unknown => b\n")
