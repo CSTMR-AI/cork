@@ -8,7 +8,7 @@
   "scripts": {
     "typecheck": "tsc -p .",
     "lint": "eslint --max-warnings 0 src",
-    "test": "npm run typecheck && npm run lint && node --test rules.test.mjs"
+    "test": "npm run typecheck && npm run lint && node --test scenarios.test.mjs rules.test.mjs"
   },
   "devDependencies": {
     "eslint": "10.17.0",
