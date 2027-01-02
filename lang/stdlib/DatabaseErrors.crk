@@ -1,0 +1,19 @@
+module DatabaseErrors export (WriteConflict, UniqueViolation, DatabaseUnavailable, CommitUnknown)
+
+# List these after fails on an owned table to handle failures reported by the database adapter.
+
+# A competing transaction changed the same data. Nothing was written.
+error WriteConflict
+
+# A write broke the named unique constraint. Nothing was written.
+error UniqueViolation(Text)
+
+# No connection, or the connection was lost before commit. Nothing was written.
+error DatabaseUnavailable
+
+# The connection was lost during commit. The writes may or may not be stored.
+error CommitUnknown
+
+test "a violation names its constraint" do
+  expect UniqueViolation("stock_sku_key") != UniqueViolation("orders_pkey")
+end

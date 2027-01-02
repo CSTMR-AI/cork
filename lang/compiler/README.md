@@ -172,9 +172,16 @@ bigint, boolean or string according to the table declaration.
   listed tables. Reads see staged writes. `version(table)` starts at zero and
   `setVersion(table, n)` stages an integer migration version.
 - `commit()` publishes all staged rows and versions atomically. If it throws,
-  the adapter must still allow `rollback()` to discard the changes. Writes,
-  version updates, commit and rollback return `undefined`. Adapter errors
-  propagate as defects.
+  the adapter must still allow `rollback()`, which discards any changes that
+  were not committed. Writes, version updates, commit and rollback return
+  `undefined`. Adapter errors propagate as defects.
+- To report a failure that a table can [list](../SPEC.md#64-owned-tables), throw
+  an `Error` whose `databaseFailure` is `"conflict"`, `"unique"`,
+  `"unavailable"` or `"unknown"`. Use `unknown` only when a commit may have been
+  applied. `rollback()` still follows and must then only release resources,
+  because the changes may already be stored. Add `constraint` to a unique
+  violation. Tables that do not list the failure still report a defect with the
+  original error as its cause.
 
 The simulation rejects a commit when a listed table has changed since
 `begin`. Data lasts only as long as the in-memory store. The compiler checks
