@@ -81,8 +81,8 @@ The client prints `9007199254740993 12.340000`.
 Write a handler from `HttpServer.Incoming` to `HttpServer.Reply`. Leave out `fails`, so the checker rejects any failure you forgot to turn into a status. In the host, `requestHandler` from `@cstmr-ai/cork/lang/adapters/http-handler.mjs` turns it into a function from a standard `Request` to a `Response`. Pass `handle: (incoming, signal) => withSignal(app, signal).handle(incoming)`, so that a client that leaves cancels its own call.
 
 * Unreadable requests never reach Cork. The client gets 400 for a broken path, query or UTF-8, 413 for a body over `maxBytes` (1 MiB by default), 415 for a compressed body or another charset, and 501 for a method outside `Method`. A stopping application answers 503.
-* A defect, an invalid reply or a failure that `handle` still declares becomes a plain 500 with no details. The required `report` callback receives the cause, which can contain private data.
-* Path segments are decoded after splitting. One can contain `/`, `..` or a null character, for example from `..%2Fx`, so never use a segment as a file path without checking it.
+* A reply is invalid when its status is outside 200 to 599 or HTTP cannot carry one of its headers. A defect, an invalid reply or a failure that `handle` still declares becomes a plain 500 with no details. The required `report` callback receives the cause, which can contain private data.
+* Path segments are decoded after splitting. The URL parser first resolves whole `.` and `..` segments, also when written `%2E`. A decoded segment can still contain `/`, `..` or a null character, for example from `..%2Fx`, so never use a segment as a file path without checking it.
 * `decode_body` does not check `content-type`. An application that signs users in with cookies needs its own CSRF defence.
 * To test without a server, call the handler with `new Request(...)`. In a Cork test, call `handle` with a record.
 

@@ -1,6 +1,6 @@
 // Serve a Cork function from Incoming to Reply as a function from a standard
 // Request to a Response. Answers made here carry only a status phrase.
-import { STATUS_CODES } from 'node:http'
+import { STATUS_CODES, validateHeaderValue } from 'node:http'
 import { readText, reservedHeaders } from './http-shared.mjs'
 
 const methods = new Map(['Get','Head','Post','Put','Patch','Delete','Options'].map(tag => [tag.toUpperCase(),tag]))
@@ -24,7 +24,7 @@ export function requestHandler({handle,report,maxBytes = 1024*1024} = {}) {
     return plain(500)
   }
 
-  return async request => {
+  async function respond(request) {
     const {signal} = request
     try {
       const incoming = await decode(request,maxBytes).catch(error => {
@@ -33,7 +33,7 @@ export function requestHandler({handle,report,maxBytes = 1024*1024} = {}) {
       // Nobody receives this answer. It only ends the exchange for the server.
       if (signal.aborted) return plain(499)
       const {tag,args:[value]} = await handle(incoming,signal)
-      return tag === 'Ok' ? encode(value,request.method) : serverError('failure',value)
+      return tag === 'Ok' ? encode(value) : serverError('failure',value)
     } catch (error) {
       if (error instanceof Rejected) return plain(error.status)
       // Names work across separately generated runtimes, where instanceof does not.
@@ -41,6 +41,12 @@ export function requestHandler({handle,report,maxBytes = 1024*1024} = {}) {
       if (error?.name === 'CrkStopped') return plain(503)
       return serverError('defect',error)
     }
+  }
+
+  // A HEAD request gets the status and headers alone, also for an error.
+  return async request => {
+    const response = await respond(request)
+    return request.method === 'HEAD' ? new Response(null,response) : response
   }
 }
 
@@ -67,12 +73,15 @@ function unescape(text) {
 }
 
 // Build the whole Response before returning it, so an invalid reply sends nothing.
-function encode(reply,method) {
+// Response and Headers accept more than HTTP can carry, so check what they get.
+function encode(reply) {
+  // A Response would keep only the low bits of a large number.
+  if (typeof reply.status !== 'bigint' || reply.status < 200n || reply.status > 599n)
+    throw new TypeError('reply status is not from 200 to 599')
+  const status = Number(reply.status)
   const headers = new Headers(reply.headers)
+  for (const [name,value] of headers) validateHeaderValue(name,value)
   const reserved = reservedHeaders.find(name => headers.has(name))
   if (reserved) throw new TypeError('reply sets the reserved header '+reserved)
-  const status = Number(reply.status)
-  if (bodyless.has(status)) return new Response(null,{status,headers})
-  const response = new Response(reply.body,{status,headers})
-  return method === 'HEAD' ? new Response(null,response) : response
+  return new Response(bodyless.has(status) ? null : reply.body,{status,headers})
 }
