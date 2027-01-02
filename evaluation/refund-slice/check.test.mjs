@@ -16,11 +16,12 @@ const rows = ({moved,refunds,transactions}) => structuredClone({moved,refunds,tr
 // Changes the world as the rules say, and says what the caller and provider see.
 function apply(world,captured,{key,amount},fault) {
   const {moved,refunds,transactions,unknown} = world
-  if (key in refunds && refunds[key] !== amount) return {outcome:'key_reused',call:'none'}
-  if (!(key in refunds) && total(refunds)+amount > captured)
+  const stored = Object.hasOwn(refunds,key)
+  if (stored && refunds[key] !== amount) return {outcome:'key_reused',call:'none'}
+  if (!stored && total(refunds)+amount > captured)
     return {outcome:'over_captured',call:'none'}
-  if (key in transactions) return {outcome:'ok',call:'optional'}
-  const call = key in refunds && !unknown.has(key) ? 'optional' : 'one'
+  if (Object.hasOwn(transactions,key)) return {outcome:'ok',call:'optional'}
+  const call = stored && !unknown.has(key) ? 'optional' : 'one'
   refunds[key] = moved[key] = amount
   unknown.delete(key)
   if (fault === 'stop_after_provider') unknown.add(key)
@@ -30,94 +31,84 @@ function apply(world,captured,{key,amount},fault) {
   return {outcome:'ok',call}
 }
 
-function request(refund,where) {
-  fields(refund,'key amount',where)
-  assert.ok(typeof refund.key === 'string' && refund.key !== '',where+': key')
-  assert.ok(Number.isSafeInteger(refund.amount) && refund.amount > 0,where+': amount')
+// Every expected result is worked out from a scenario's inputs alone.
+function follow(steps) {
+  const world = start()
+  return steps.map(({refund,fault}) => {
+    const seen = apply(world,CAPTURED,refund,fault)
+    return {refund,...(fault && {fault}),...seen,after:rows(world)}
+  })
 }
-
-// Follows one scenario's steps and adds the cases it exercises to seen.
-function sequence({name,steps},captured,seen) {
-  assert.ok(Array.isArray(steps) && steps.length,name+': no steps')
-  const world = start(), open = new Map()
-  for (const [index,step] of steps.entries()) {
-    const where = name+', step '+(index+1), {refund,fault} = step
-    fields(step,'refund outcome call after'+('fault' in step ? ' fault' : ''),where)
-    request(refund,where)
-    assert.ok([undefined,'order_write','stop_after_provider'].includes(fault),where+': fault')
-    const known = refund.key in world.refunds, empty = !total(world.refunds)
-    const {outcome,call} = apply(world,captured,refund,fault)
-    if (fault) assert.equal(outcome,'interrupted',where+': the fault is never reached')
-    assert.equal(step.outcome,outcome,where+': outcome')
-    assert.equal(step.call,call,where+': provider call')
-    assert.deepEqual(step.after,rows(world),where+': state')
-
-    if (outcome === 'ok') seen.add(known ? 'repeated' : 'success')
-    if (outcome === 'key_reused') seen.add('key reused')
-    if (outcome === 'over_captured') seen.add(empty ? 'over alone' : 'over together')
-    for (const [key,unfinished] of open) {
-      if (refund.key !== key) {
-        unfinished.followed = true
-        if (outcome === 'ok') seen.add(unfinished.fault+', another fits')
-        if (outcome === 'over_captured') seen.add(unfinished.fault+', another over')
-      } else if (outcome === 'ok') {
-        seen.add(unfinished.fault+', retry'+(unfinished.followed ? ' after another' : ''))
-        open.delete(key)
-      }
-    }
-    if (fault) open.set(refund.key,{fault,followed:false})
-  }
-}
-
-// Every result the rules allow for two requests in flight at once.
-function concurrent({name,together,either},captured,seen) {
-  assert.ok(Array.isArray(together) && together.length === 2,name+': two requests')
-  together.forEach(refund => request(refund,name))
+// The results the rules allow for two requests in flight at once.
+function race(together) {
   const allowed = []
   for (const order of [[0,1],[1,0]]) {
     const world = start(), outcomes = [], calls = {}
     for (const index of order) {
-      const refund = together[index]
-      const {outcome,call} = apply(world,captured,refund)
+      const {key,amount} = together[index]
+      const {outcome,call} = apply(world,CAPTURED,{key,amount})
       outcomes[index] = outcome
-      const [least,most] = calls[refund.key] ?? [0,0]
-      calls[refund.key] = [least+(call === 'one'),most+(call !== 'none')]
+      const [least,most] = Object.hasOwn(calls,key) ? calls[key] : [0,0]
+      calls[key] = [least+(call === 'one'),most+(call !== 'none')]
     }
     const result = {outcomes,calls,after:rows(world)}
     if (!allowed.some(one => isDeepStrictEqual(one,result))) allowed.push(result)
   }
-  assert.equal(either?.length,allowed.length,name+': accepted results')
-  for (const result of allowed)
-    assert.ok(either.some(one => isDeepStrictEqual(one,result)),
-      name+': the rules also allow '+JSON.stringify(result))
-  const [a,b] = together
-  seen.add(a.key === b.key ? 'same twice' : a.amount+b.amount > captured ? 'one of two' : 'both')
+  return allowed
 }
+// Each required scenario with its exact inputs. A step is a key, an amount and
+// any fault, in order. Requests under `together` are in flight at once.
+const pinned = [
+  ['success','a refund within the captured amount',[['a',25]]],
+  ['success','refunds up to exactly the captured amount',[['a',60],['b',40]]],
+  ['over_captured','one refund above the captured amount',[['a',101]]],
+  ['over_captured','refunds that together exceed the captured amount',[['a',60],['b',41]]],
+  ['repeated','the same request again moves nothing more',[['a',25],['a',25]]],
+  ['repeated','the same request after the full amount is refunded',[['a',100],['a',100]]],
+  ['repeated','a key used again with another amount is refused',[['a',25],['a',10]]],
+  ['interrupted','the order write fails after the provider succeeds',[['a',25,'order_write']]],
+  ['interrupted','money moved by an unfinished refund counts against the captured amount',
+    [['a',25,'order_write'],['b',80]]],
+  ['recovery','retrying the unfinished request finishes it',[['a',25,'order_write'],['a',25]]],
+  ['recovery','a later refund records the unfinished one with its own amount',
+    [['a',25,'order_write'],['b',10],['a',25]]],
+  ['interrupted','an amount stays reserved after a stop that follows the provider',
+    [['a',25,'stop_after_provider'],['b',80]]],
+  ['interrupted','a later refund that fits leaves the stopped one open',
+    [['a',25,'stop_after_provider'],['b',10]]],
+  ['recovery','retrying a stopped request finishes it without moving money twice',
+    [['a',25,'stop_after_provider'],['a',25]]],
+  ['recovery','a stopped request can still be finished after a later refund',
+    [['a',25,'stop_after_provider'],['b',10],['a',25]]],
+  ['concurrent','two refunds that cannot both fit',{together:[['a',60],['b',60]]}],
+  ['concurrent','two refunds that both fit keep their own amounts',{together:[['a',30],['b',40]]}],
+  ['concurrent','one request submitted twice at once',{together:[['a',25],['a',25]]}]
+]
 
-const required = ['success','repeated','key reused','over alone','over together',
-  'order_write, retry','order_write, another fits','order_write, another over',
-  'stop_after_provider, retry','stop_after_provider, retry after another',
-  'stop_after_provider, another fits','stop_after_provider, another over',
-  'one of two','both','same twice']
-const covers = ['success','over_captured','repeated','interrupted','recovery','concurrent']
+const input = ({key,amount},fault) => fault === undefined ? [key,amount] : [key,amount,fault]
+const inputs = ({covers,name,steps,together}) => [covers,name,together ?
+  {together:together.map(refund => input(refund))} : steps.map(step => input(step.refund,step.fault))]
 
 function check(doc) {
   fields(doc,'captured scenarios','file')
-  assert.equal(doc.captured,100)
-  const seen = new Set()
+  assert.equal(doc.captured,CAPTURED)
+  assert.deepStrictEqual(doc.scenarios.map(inputs),pinned)
   for (const scenario of doc.scenarios) {
-    const {name} = scenario
-    fields(scenario,'covers name '+('together' in scenario ? 'together either' : 'steps'),name)
-    assert.ok(covers.includes(scenario.covers),name+': covers')
-    if ('together' in scenario) concurrent(scenario,doc.captured,seen)
-    else sequence(scenario,doc.captured,seen)
+    const {name,together,either,steps} = scenario
+    fields(scenario,'covers name '+(together ? 'together either' : 'steps'),name)
+    for (const refund of together ?? steps.map(step => step.refund)) fields(refund,'key amount',name)
+    if (!together) assert.deepStrictEqual(steps,follow(steps),name)
+    else {
+      const allowed = race(together)
+      assert.equal(either.length,allowed.length,name+': accepted results')
+      for (const result of allowed)
+        assert.ok(either.some(one => isDeepStrictEqual(one,result)),
+          name+': the rules also allow '+JSON.stringify(result))
+    }
   }
-  assert.equal(new Set(doc.scenarios.map(s => s.name)).size,doc.scenarios.length)
-  assert.deepEqual(required.filter(one => !seen.has(one)),[],'cases without a scenario')
-  assert.deepEqual(covers.filter(one => !doc.scenarios.some(s => s.covers === one)),[])
 }
 
-test('the expectations are complete and follow the rules',() => check(expectations))
+test('the expectations have every required scenario and follow the rules',() => check(expectations))
 
 // Each of these breaks the file. The check must refuse every one.
 const named = (doc,name) => doc.scenarios.find(s => s.name === name)
@@ -163,31 +154,8 @@ for (const [what,breaks] of Object.entries(broken)) test('the check refuses '+wh
   assert.throws(() => check(copy),assert.AssertionError)
 })
 
-// Rewrites every expected result from the scenario's inputs, so that a changed
-// input stays consistent with the rules and only its pin can refuse it.
-function follow(steps) {
-  const world = start()
-  return steps.map(({refund,fault}) => {
-    const seen = apply(world,CAPTURED,refund,fault)
-    return {refund,...(fault && {fault}),...seen,after:rows(world)}
-  })
-}
-function race(together) {
-  const allowed = []
-  for (const order of [[0,1],[1,0]]) {
-    const world = start(), outcomes = [], calls = {}
-    for (const index of order) {
-      const {key,amount} = together[index]
-      const {outcome,call} = apply(world,CAPTURED,{key,amount})
-      outcomes[index] = outcome
-      const [least,most] = Object.hasOwn(calls,key) ? calls[key] : [0,0]
-      calls[key] = [least+(call === 'one'),most+(call !== 'none')]
-    }
-    const result = {outcomes,calls,after:rows(world)}
-    if (!allowed.some(one => isDeepStrictEqual(one,result))) allowed.push(result)
-  }
-  return allowed
-}
+// Rewrites every expected result, so that a changed input stays consistent with
+// the rules and only its pin can refuse it.
 function derive(doc) {
   for (const scenario of doc.scenarios)
     if (scenario.together) scenario.either = race(scenario.together)

@@ -69,9 +69,11 @@ call and two calls for the same key could not be told apart.
 node --test evaluation/refund-slice/check.test.mjs
 ```
 
-The check works out every step and concurrent result from the rules above and
-compares it with the file. It also requires each kind of case to have a
-scenario. It runs no implementation, and it cannot show that a rule is right.
+The check lists every required scenario with its exact requests, faults and
+order. It works out each outcome, provider call and stored row from the rules
+above and compares them with the file. Changing a scenario's input means
+changing that list too. It runs no implementation, and it cannot show that a
+rule or a scenario is right.
 
 ## Not covered
 
