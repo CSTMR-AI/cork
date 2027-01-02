@@ -745,3 +745,8 @@ Use `Clock.timeout` for time limits. A second setting would give two answers
 to the same question and would not follow simulated time. Map an exception
 or invalid data from the callback to a fixed reason, since a host message
 can quote a URL or a credential.
+
+The Node adapter requires a list of origins and checks it on every redirect.
+It drops unfamiliar headers when the origin changes, since any of them could
+hold a credential. The test fake replaces only `fetch`, so the same contract
+tests cover both.
