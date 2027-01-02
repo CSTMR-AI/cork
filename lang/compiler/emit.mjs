@@ -126,8 +126,8 @@ export function emitDefinitions(items, library = false, verify = false, scope = 
         if (x.storage) {
           const {op,key,row} = x.storage
           if (op === 'migrate') return '(yield* R.migrate($env,'+q(key)+',$g['+q('#migrations:'+key)+']'+failures(x.storage)+'))'
-          if (op === 'read') return 'R.readRow($env,'+q(key)+','+q(row)+','+e(x.args[0])+failures(x.storage)+')'
-          return 'R.writeRow($env,'+q(key)+','+x.args.map(e).join(',')+failures(x.storage)+')'
+          if (op === 'read') return '(yield* R.readRow($env,'+q(key)+','+q(row)+','+e(x.args[0])+failures(x.storage)+'))'
+          return '(yield* R.writeRow($env,'+q(key)+','+x.args.map(e).join(',')+failures(x.storage)+'))'
         }
         if (verify && x.callee.id === 'snapshot') {
           const id = x.args[0].id
