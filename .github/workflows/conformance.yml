@@ -25,6 +25,9 @@ jobs:
       - name: Run architecture conformance suite
         run: npm run test:conformance
 
+      - name: Check the refund expectations
+        run: node --test --test-isolation=none evaluation/refund-slice/check.test.mjs
+
       - name: Test packaged install
         run: npm run test:package
 
@@ -40,6 +43,11 @@ jobs:
 
       - name: Run full non-browser tests
         run: npm test
+
+      - name: Run the Medusa refund reproduction
+        run: |
+          npm ci --ignore-scripts --prefix evaluation/medusa-18437
+          npm test --prefix evaluation/medusa-18437
 
       - name: Check the built site and its browser interactions
         run: |

@@ -4,13 +4,14 @@
 
 ### Breaking changes
 
-Preview 2 and `0.1.0-preview.3` accepted all five cases. Read [Upgrade Cork](docs/upgrading.md) and keep your pin until you have tested the migration.
+Preview 2 and `0.1.0-preview.3` accepted all six cases. Read [Upgrade Cork](docs/upgrading.md) and keep your pin until you have tested the migration.
 
 - [Move hidden record access into the defining module](docs/migration.md#move-hidden-record-access-into-the-defining-module). A constructor with the same name no longer exposes another type’s fields.
 - [Qualify colliding service keys](docs/migration.md#qualify-colliding-service-keys). JavaScript startup rejects a short key shared by two services even when the other key is fully qualified. [Check both keys on each pin](docs/upgrading.md#ambiguous-service-keys).
 - [Handle rejected application calls](docs/migration.md#handle-rejected-application-calls). A falsy value thrown by a console callback or database adapter now triggers `CrkDefect`. A rolled-back commit could previously return `Ok`.
 - Error payloads containing opaque values now fail to compile, including values nested in records, containers or error unions. [Use transparent data or a safe projection from the owner](docs/migration.md#use-transparent-error-payloads).
 - [Stop an application from its own callback](docs/migration.md#stop-an-application-from-its-own-callback). `app.stop()` now requests cancellation of a call and joins it even when it runs before that call first waits. The call could previously return `Ok` after `stop()` had resolved.
+- A provider for the built-in `Clock` or `Console` now fails to compile. It was accepted and then ignored, so calls reached the host without appearing in `needs`. [Declare your own service](docs/migration.md#replace-a-provider-for-clock-or-console) and [check both pins](docs/upgrading.md#providers-for-built-in-services).
 
 ### Other changes
 
@@ -19,6 +20,7 @@ Preview 2 and `0.1.0-preview.3` accepted all five cases. Read [Upgrade Cork](doc
 - [Call HTTP services from Node](lang/stdlib/README.md#call-an-http-service) with an adapter over the built-in `fetch`. The host lists the allowed origins, and a test fake answers without a network ([#60](https://github.com/CSTMR-AI/cork/issues/60)).
 - Playground lesson titles and new Edit links omit guide section numbers. Existing numbered bookmarks still open the same examples.
 - The [`TimeZone` and `TimeZoneHost`](lang/stdlib/README.md) library modules convert instants to named zones, report skipped and repeated local times and format for a locale through a host callback ([#65](https://github.com/CSTMR-AI/cork/issues/65)).
+- An optional [time zone adapter](lang/adapters/time-zone.mjs) answers those callbacks with `date-fns` and `@date-fns/tz`, and a fake uses fixed zone rules. A host already written against the `format` callback on develop now answers `Done(Formatted(text))` instead of `Done(text)`, and `Done(NoLocale)` instead of `NoLocale`.
 - Syntax errors caused by `let`, `const`, `return`, braces around code or `=>` now name the Cork form to write instead.
 - The home page wraps long headlines and shows one availability badge for the developer preview. Planned milestones keep their own badges.
 - The [`SignIn`](lang/stdlib/README.md) library module turns a host-verified sign-in token into an opaque identity, with a typed failure for each rejection ([#63](https://github.com/CSTMR-AI/cork/issues/63)). The optional `lang/adapters/sign-in.mjs` adapter verifies tokens with `jose`, which your application installs, and `sign-in-fake.mjs` stands in for it in tests.
@@ -37,6 +39,7 @@ Preview 2 and `0.1.0-preview.3` accepted all five cases. Read [Upgrade Cork](doc
 - Transparent error payloads keep their previous JSON behaviour. Deep or shared error declarations no longer overflow the checker or expand once per path.
 - Checking a `Json` constraint containing a non-error union member no longer crashes the compiler.
 - [Money](docs/services.md#convert-currencies-explicitly) adds currency-indexed minor units, same-currency arithmetic and explicit conversion with ties to even.
+- [Draw random integers, UUIDs and short identifiers](docs/services.md#draw-random-values-and-identifiers) through the built-in `Random` service. Applications use the host's cryptographic generator and checks repeat from their seed ([#67](https://github.com/CSTMR-AI/cork/issues/67)).
 - The homepage and [roadmap](docs/roadmap.md) now show M0–M5 as available in the development build. The web build retains Mida analytics and A/B testing on the same pages as main. The portable documentation ZIP excludes Mida.
 - Browse the [A–Z index](docs/az.md), follow [Primeros pasos](docs/getting-started-es.md) in Spanish and explore the [design thesis](docs/design.md) and [case studies](docs/case-studies.md).
 - The website shows [implementation status](docs/implementation.md) from the architecture suite and runs [standalone samples](lang/SAMPLES.md) in the playground. Building the site now requires Git for the test fixtures. The package includes the conformance runner and its inputs.

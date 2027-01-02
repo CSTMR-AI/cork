@@ -131,7 +131,8 @@ function checkFile(source,tree,library,runnable = false,graph) {
     arities.set(d.id,d.vars.length)
     data.set(d.id,d)
   }
-  const builtins = library ? [] : parse(prelude).filter(d => d.kind !== 'eq' && d.id !== 'quotient_bits')
+  const omitted = graph?.root.omitRandom ? ['InvalidRange','Random'] : []
+  const builtins = library ? [] : parse(prelude).filter(d => d.kind !== 'eq' && d.id !== 'quotient_bits' && !omitted.includes(d.id))
   // A source declaration takes priority over its implicit prelude import.
   const shadows = new Set(items.filter(d => d.kind === 'sig').map(d => d.id))
   for (const d of builtins) d.builtin = true
@@ -142,8 +143,7 @@ function checkFile(source,tree,library,runnable = false,graph) {
   const providers = new Map()
   services.add('Js')
   if (graph?.hasTables || graph?.bounds.size) services.add('Database')
-  if (graph?.bounds.size) services.add('Random')
-  const simulated = id => ['Console','Clock'].includes(id) || (graph?.hasTables && id === 'Database')
+  const simulated = id => ['Console','Clock'].includes(id) || (id === 'Random' && !graph?.root.omitRandom) || (graph?.hasTables && id === 'Database')
   const serviceDefs = new Map()
   function define(id, t, sig = {}) {
     if (globals.has(id)) error(sig, 'duplicate declaration ' + id)
@@ -294,7 +294,12 @@ function checkFile(source,tree,library,runnable = false,graph) {
 
   for (const d of items.filter(d => d.kind === 'provider')) {
     const service = serviceDefs.get(d.service)
+    // Calls to a built-in service always reach the host, so a provider would
+    // satisfy `needs` and replace nothing.
+    if (service?.builtin) error(d,d.service + ' is built in and the host supplies it, so a program cannot provide it')
     if (!service || providers.has(d.id) || globals.has(d.id)) error(d,'invalid provider ' + d.id)
+    // The runtime would ignore it and draw real values. A program's own Random is another service.
+    if (d.service === 'Random' && builtins.includes(service)) error(d,'Random is built in. A Cork provider cannot supply it')
     for (const n of d.needs) if (!services.has(n) || n === d.service) error(d,'invalid dependency ' + n)
     providers.set(d.id,d)
     for (const method of d.methods) {

@@ -624,6 +624,9 @@ Clock.wait : Duration -> Unit needs Clock
 Clock.hold : Duration -> Unit needs Clock
 Clock.now : () -> Int needs Clock
 Console.print : Text -> Unit needs Console
+Random.int : (Int, Int) -> Int needs Random fails InvalidRange
+Random.uuid : () -> Text needs Random
+Random.short_id : () -> Text needs Random
 ~~~
 
 **Collections**
@@ -646,11 +649,12 @@ Console.print : Text -> Unit needs Console
 
 **Built-in services**
 
-Clock and Console are services that the host supplies. A program lists them in `needs` like any other service. Js is the third host service, and only `foreign` declarations introduce it (§9.3).
+Clock, Console and Random are services that the host supplies. A program lists them in `needs` like any other service. Js is also a host service, and only `foreign` declarations introduce it (§9.3). A program cannot declare a provider for a built-in service, so a need for the built-in Clock, Console or Random always means the host's, or the simulation of a test.
 
 * `Clock.wait` suspends for a duration and is a cancellation point. `Clock.hold` suspends for the same time but a cancellation request takes effect only when it has elapsed. Fakes use it to stand for foreign work that cannot be interrupted (§7.2).
 * `Clock.now` returns whole milliseconds. A real host counts from the Unix epoch. The simulated clock of a test counts from zero.
 * `Console.print` writes one line. `cork run` and application hosts supply the real console. An ordinary test supplies a recorder, and `snapshot(Console)` returns the lines printed so far as a `List(Text)`.
+* `Random.int(low, high)` returns an integer from `low` to `high`, both included, and fails with the built-in `InvalidRange(low, high)` when `low > high`. `Random.uuid` returns a version 4 UUID. `Random.short_id` returns 16 characters from `0123456789abcdefghjkmnpqrstvwxyz`. `cork run` and application hosts draw from the host's cryptographic generator. Tests, laws and replay draw a sequence fixed by the seed. All tasks of one check share that sequence and draw in the order the scheduler runs them (§7.2). A Cork provider cannot yet replace a built-in service.
 
 **Optional standard modules**
 
@@ -1193,7 +1197,7 @@ The compiler generates JavaScript wrappers for exported monomorphic functions ov
 | no `needs`, some `fails` | Synchronous. Returns a tagged Result, with a declared failure as `Err` |
 | some `needs` | Reached through an application scope. Returns a Promise of a tagged Result |
 
-Invalid arguments throw TypeError from a synchronous wrapper and reject the Promise of an asynchronous one. `cork run` supplies the real Clock, Console and Js to `main` when its signature needs them.
+Invalid arguments throw TypeError from a synchronous wrapper and reject the Promise of an asynchronous one. `cork run` supplies the real Clock, Console, Random and Js to `main` when its signature needs them.
 
 **Application scope**
 
@@ -1209,7 +1213,7 @@ const added = await app.add("Buy tea");   // { tag: "Ok", args: [ ... ] }
 await app.stop();
 ~~~
 
-1. **Supply.** `start(supply, options)` takes exactly one entry for each service the application needs. Those are the services in the `needs` of the wrapped functions, then those in the `needs` of each provider supplied, until nothing new is added. The canonical key is the fully qualified service name. A short key is valid only when unique across the application and its provider dependencies. An entry is a provider exported by a language module, or one of the host services `real_clock`, `real_console` and `real_js` exported by `crk_runtime.js`. For example, `checkout` in Sample 3 needs Payments and the `stripe` provider in Sample 6 needs Js, so the `start` of `Orders.js` takes `{ Payments: stripe, Js: real_js }`.
+1. **Supply.** `start(supply, options)` takes exactly one entry for each service the application needs. Those are the services in the `needs` of the wrapped functions, then those in the `needs` of each provider supplied, until nothing new is added. The canonical key is the fully qualified service name. A short key is valid only when unique across the application and its provider dependencies. An entry is a provider exported by a language module, or one of the host services `real_clock`, `real_console`, `real_random` and `real_js` exported by `crk_runtime.js`. A test can give `seeded_random(seed)` in place of `real_random` to repeat a sequence. For example, `checkout` in Sample 3 needs Payments and the `stripe` provider in Sample 6 needs Js, so the `start` of `Orders.js` takes `{ Payments: stripe, Js: real_js }`.
 2. **Starting.** `start` checks the supply as a `with` does (§6.2) and is stricter in one way. A `with` accepts a binding that its body does not use. `start` rejects an entry that the application does not need, because at run time it looks the same as a misspelt one. The Promise rejects with a TypeError naming every service that is missing, not needed or part of a cycle. Otherwise `start` loads the foreign modules, evaluates each provider's initial state once and resolves to the application object.
 3. **Calls.** The object has a `stop` and one wrapper per exported function that needs a service. Functions that need none are exported directly from the module. Each call runs as a child task of the scope and returns a Promise of a tagged Result. A declared failure becomes `Err` holding the error's tagged object. Cancellation and defects reject the Promise with the host error kinds `CrkCancelled` and `CrkDefect`.
 4. **Sharing.** Calls in flight are siblings under one scope, so §6.2 and §7 apply unchanged. They share provider state, do not interleave between waits, and each owns its own children. A defect ends only the call it arose in.
