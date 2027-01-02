@@ -40,6 +40,7 @@ These reports describe specific cases. Follow the links for current status and c
 
 - [#22](https://github.com/CSTMR-AI/cork/issues/22) · Passing a table as a value can report an unknown name. Use it as the receiver of a direct operation.
 - [#23](https://github.com/CSTMR-AI/cork/issues/23) · When an inline transaction’s commit throws inside `ensure`, a racing sibling can still write while cleanup waits. A second exception during cleanup can mask the first. Inspect persisted state before retrying.
+- An asynchronous adapter lets other work run between two operations outside a transaction. [Use a transaction](tables.md#supply-an-asynchronous-adapter) when they depend on each other.
 - [#24](https://github.com/CSTMR-AI/cork/issues/24) · A user service called `Database` alongside an owned table can produce a confusing private-service diagnostic. Rename the user service.
 
 ### Running the M3 example
