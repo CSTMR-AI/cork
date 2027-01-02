@@ -1,11 +1,11 @@
 # Cork milestones after M5
 
-**Status:** approved on 2 Jan 2027 at 6:37am AEDT, with the split of M7 into M7a and M7b and the move of #36 into M6. Later that day, ownership of existing tables moved out of M7a into M7a2 under the stack rule below, with the same scope and order. M5 has merged and M6 is in progress.
+**Status:** approved on 2 Jan 2027 at 6:37am AEDT, with the split of M7 into M7a and M7b and the move of #36 into M6. Later that day, ownership of existing tables moved out of M7a into M7a2, and M12 was split into M12 and M12a, under the stack rule below, with the same scope and order. M5 has merged and M6 is in progress.
 **Baseline:** `develop` at `b3f20b53a0b625cef69526055cceeb0d98a3c73b` (0.2.0-preview.3). This was the revision the plan was written against. M5 module cards (#52) have since merged in PR #54.
 
-Factory-ready means that agents and teams can build and maintain production applications in Cork reliably: store and migrate data, adopt an existing database, accept and validate external input, call external services, run background work, and review the effect of a change. After fixing the checker crashes in #48 and the initialisation cycles in #36, the first storage milestone puts Cork table ownership on PostgreSQL, including tables whose schema another tool already manages.
+Factory-ready means that agents and teams can build and maintain production applications in Cork reliably: store and migrate data, adopt an existing database, accept and validate external input, call external services, run background work, and review the effect of a change. After fixing the checker crashes in #48 and the initialisation cycles in #36, M7a connects Cork-managed tables to PostgreSQL, and M7a2 extends ownership to tables whose schema another tool already manages.
 
-The plan runs from M6 to M14, with M7 split into M7a, M7a2 and M7b. M8 runs in parallel with M6 and the three M7 milestones because it does not depend on the database work. Native query language support and a kysely adapter are held until a real application shows the need. **M14 marks factory-ready**, subject to its acceptance criteria.
+The plan runs from M6 to M14, with M7 split into M7a, M7a2 and M7b, and M12 split into M12 and M12a. M8 runs in parallel with M6 and the three M7 milestones because it does not depend on the database work. Native query language support and a kysely adapter are held until a real application shows the need. **M14 marks factory-ready**, subject to its acceptance criteria.
 
 | Milestone | Name | Compatibility | Depends on | Size |
 |---|---|---|---|---|
@@ -17,8 +17,9 @@ The plan runs from M6 to M14, with M7 split into M7a, M7a2 and M7b. M8 runs in p
 | M9 | Record-valued tables and text keys | C | M6, M7a, M7a2, M7b | M |
 | M10 | Derived JSON decoders and native application services (#62, #66, #67) | C for derivation and native services; B for adapters | M6; integrates with M8 | M |
 | M11 | Authentication, React and time-zone adapters (#63, #64, #65) | B | M5; integrated example uses M7a2, M8 | M |
-| M12 | Impact queries and a searchable policy and type index | B | M5; indexes M6–M11 | M |
-| M13 | Typed background jobs | C | M7a, M9, M10, M12 | L |
+| M12 | Impact queries | B | M5 | L |
+| M12a | Searchable policy and type index | B | M5, M12; indexes M6–M11 | M |
+| M13 | Typed background jobs | C | M7a, M9, M10, M12, M12a | L |
 | M14 | Refund proof programme and production acceptance | A, with B for test harnesses | M5–M13 | L |
 
 Sizes count focused PRs: **S** is one PR, **M** is two or three, **L** is three or four stacked PRs. If a stack grows beyond four, split the milestone before continuing.
@@ -110,20 +111,20 @@ Every adapter below is generic, self-contained and independent of any one applic
 **Compatibility:** C. Programs without claims are unchanged.
 **Dependencies:** M7a.
 **Size:** L, in four PRs: the language declaration; the fake and shared cases; the PostgreSQL check and column access; the example.
-**Out of scope:** automatic conversion of existing schemas, and everything out of scope for M7a.
+**Out of scope:** automatic conversion of existing schemas, and everything else that is out of scope for M7a.
 
 ## M7b · Owner-bound host writes and transaction defect handling
 
-**Goal:** Complete #59 by letting the owner of an existing table use its own host operations to read and write multi-column rows with text or UUID keys. In a separate PR, fix #23 so that an inline transaction defect cancels sibling work in time and preserves the original error. Filtering, joins, ordering and paging remain in these owner-bound host adapters.
+**Goal:** Complete #59 by letting the owner of an existing table use its own host operations to read and write multi-column rows with text or UUID keys. In a separate PR, fix #23 so that an inline transaction defect cancels sibling work as soon as the defect is observed and preserves the original error. Filtering, joins, ordering and paging remain in these owner-bound host adapters.
 
 **Done when:**
 
-1. `m7b-owner-host-writes`: the owning module can bind named host operations to its claimed tables, and those operations can read and write multi-column rows with text or UUID keys. Host operations use parameterised values.
+1. `m7b-owner-host-writes`: the owning module can bind named host operations to its claimed tables, and those operations can read and write multi-column rows with text or UUID keys. An M7a2 claim names one value column under an Int key, so M7b also lets an owner claim a table that only its host operations access, whatever its key type. Cork still does not migrate that table. Host operations use parameterised values.
 2. Only the owner receives the binding. A consumer importing the owner can call its exported functions but cannot invoke the host binding directly, and a write from another module fails to compile.
 3. A host operation called inside a transaction must be declared for that transaction and use its database connection; any other host operation is rejected inside the transaction. Rows written through host operations commit or roll back with the rest of that transaction.
 4. Extend the M7a and M7a2 shared suite with these cases and run them on the asynchronous fake and on real PostgreSQL with both `pg` and `postgres`. Unique violations and write conflicts remain typed failures.
 5. The example extends M7a2 by writing and reading a multi-column row of an externally migrated table under a UUID key, without adding a query language.
-6. **#23, separate PR:** reproduce the inline transaction defect case. Fix defect handling so the original defect is preserved and siblings are cancelled before they can write. Add the reproducer as a regression conformance case for the synchronous store and for the asynchronous fake and both PostgreSQL drivers. The fix changes the observable behaviour of existing programs, so record it as class E and obtain Daniel's approval with migration, verification, isolation and rollback notes before merging. The host-write PR can merge independently. M7b is complete only when both parts have merged; if approval is pending, #23 must still close before M14.
+6. **#23, separate PR:** reproduce the inline transaction defect case. Fix defect handling so that the original defect is preserved and sibling work is cancelled as soon as the defect is observed, even while cleanup waits. Keep the synchronous reproducer unchanged as a regression conformance case: the call reports the original defect and the sibling writes nothing. With an asynchronous adapter a sibling can run, and write, while an operation such as commit is still awaited (SPEC §7.2), before any defect exists to observe. Cases for the asynchronous fake and both PostgreSQL drivers therefore hold the sibling at a deterministic wait until the defect arrives. They require that wait to be cancelled promptly, including while cleanup runs, no later write from the sibling, and the original defect preserved. The fix changes the observable behaviour of existing programs, so record it as class E and obtain Daniel's approval with migration, verification, isolation and rollback notes before merging. The host-write PR can merge independently. M7b is complete only when both parts have merged; if approval is pending, #23 must still close before M14.
 
 **Compatibility:** C for owner-bound host operations. The separate #23 fix is **E**.
 **Dependencies:** M7a2. The #23 fix can be written independently after M6, and its acceptance on both PostgreSQL drivers needs M7a.
@@ -154,9 +155,9 @@ Every adapter below is generic, self-contained and independent of any one applic
 
 **Done when:**
 
-1. `m9-record-table` writes and reads records containing nested records, Maybe, lists, sum types, Decimal and Text, under both `owns table` and a published view. An Int larger than 2^53 round-trips exactly.
+1. In `m9-record-table` the owner writes records containing nested records, Maybe, lists, sum types, Decimal and Text, and both the owner, through `owns table`, and a published view read them. An Int larger than 2^53 round-trips exactly.
 2. `m9-text-keys` covers empty keys, Unicode keys that differ by normalisation, quotes and SQL-like text. Int key `1` and Text key `"1"` are distinct. Using the wrong key type is a type error. A PostgreSQL UUID key can be read and written as validated text.
-3. Negative cases reject functions, unconstrained polymorphic data and opaque values as stored data or keys. A module may store a transparent projection and reconstruct its own opaque value through its constructor. Direct writes from a parent, sibling or child, and writes through a view, still fail with the existing ownership diagnostic.
+3. Negative cases reject functions, unconstrained polymorphic data and opaque values as stored data or keys. A module may store a transparent projection and reconstruct its own opaque value through its constructor. Direct writes from a parent, sibling or child still fail with `TABLE_OWNERSHIP`, and writes through a view with `READ_ONLY_VIEW`.
 4. `m9-record-migration` commits rows and migration versions together and rolls both back on failure. Corrupt stored rows produce a diagnostic naming the table rather than a missing value. `cork arch diff` and `cork card` report changes to key and value types.
 5. An existing table claimed in M7a2 accepts native Cork reads and writes when its owner maps columns to a record and names its primary key. Cork still does not migrate that table.
 6. Existing Int, Bool and Text tables keep their default Int keys and work unchanged with existing synchronous adapters. The new encodings are a versioned extension of the adapter contract; an old adapter given a new table fails at startup with a clear diagnostic.
@@ -173,7 +174,7 @@ Every adapter below is generic, self-contained and independent of any one applic
 
 **Done when:**
 
-1. `m10-derived-json` decodes nested and recursive records, lists, Maybe, sum types and the existing numeric and date types from external JSON, using one derivation call instead of per-field code. A field can be renamed or given an explicit custom decoder, and manual decoders remain available.
+1. `m10-derived-json` decodes nested and recursive records, lists, Maybe, sum types and the existing numeric types from external JSON, using one derivation call instead of per-field code. A `Date` field, whose type is opaque, uses a decoder that the `Date` module supplies. A field can be renamed or given an explicit custom decoder, and manual decoders remain available.
 2. The derived decoder reads the JSON number `9007199254740993` exactly and reports the full path of missing or mistyped fields. An omitted Maybe field and a null field follow one documented rule. The default follows existing manual examples by ignoring unknown fields, with an opt-in strict mode. Duplicate keys follow the existing JSON parser rules.
 3. Deriving a decoder for an opaque type outside its defining module fails. Inside that module, decoding external data into the opaque type must go through its validating constructor. Round-trip laws pass for generated transparent values.
 4. `m10-random-ids` adds a `Random` service for bounded integers, UUIDs and short identifiers. Real values come from the host's cryptographic generator. An invalid range is a typed failure. Seeded tests and replay reproduce identical sequences, and separate tasks follow a documented deterministic rule. A function that omits `needs Random`, or whose export bound excludes it, fails to compile.
@@ -186,7 +187,7 @@ Every adapter below is generic, self-contained and independent of any one applic
 8. The example is a configured service that creates an order with a generated ID, decodes its input and logs the outcome. Its fakes reproduce the same output on every run. The M8 request handler accepts a derived decoder without breaking its existing manual-decoder API.
 
 **Compatibility:** C for compiler-derived decoders and native services; B for the adapters and library additions. Console output and existing JSON codecs are unchanged.
-**Dependencies:** M6 for scalable derivation. This milestone can start before M9 if capacity allows; M9 is only needed if its example stores records.
+**Dependencies:** M6 for scalable derivation. This milestone can start before M9 if capacity allows; M8 is needed for the request handler in the example. M9 is only needed if its example stores records.
 **Size:** M, in three PRs at most: derived decoders; native services; adapters.
 
 ## M11 · Authentication, React and time-zone adapters
@@ -198,28 +199,41 @@ Every adapter below is generic, self-contained and independent of any one applic
 1. **#63 jose:** the host verifies signatures with an explicit algorithm allowlist and checks issuer, audience and expiry. Expired, wrongly signed, unsigned, wrong-issuer and wrong-audience tokens are distinct typed failures. Because SPEC §9.2 does not pass opaque values across the boundary, verified claims enter through one trusted host binding to an authentication module, which constructs the opaque identity. Negative conformance cases show that another Cork module cannot construct that identity or obtain it by decoding JSON or an error payload. The identity fake is available only to tests.
 2. **#64 react:** a sample component calls a Cork function and displays loading, success and typed failure, and reads back copied state. Unmounting cancels pending work. Later responses from a cancelled request do not update the component. React owns rendering and event handlers; no callbacks cross into Cork. The browser bundle contains no Node-only adapter.
 3. **#65 date-fns and @date-fns/tz:** convert instants to named zones, resolve local times and format dates for a locale. Tests use Australia/Melbourne to cover a skipped local time and a repeated local time, both of which return typed results rather than a silent choice. An unknown zone is a typed failure. Existing UTC `Date` behaviour is unchanged.
-4. An integration example starts a server using the M8 request handler with PostgreSQL, verifies a token, stores a record and displays it in the React sample. CI runs it once with real local servers and database, and runs every adapter's contract tests with its fake.
+4. An integration example starts a server using the M8 request handler with PostgreSQL, verifies a token, stores a record as JSON text in a `Text` table value, so that it does not need M9, and displays it in the React sample. CI runs it once with real local servers and database, and runs every adapter's contract tests with its fake.
 
 **Compatibility:** B.
 **Dependencies:** M5 for the individual adapters; M7a2 and M8 for the integrated example only.
 **Size:** M, in three PRs at most.
 
-## M12 · Impact queries and a searchable policy and type index
+## M12 · Impact queries
 
-**Goal:** Let an agent or reviewer ask what a change affects and find the rules and types that already exist. Build `cork impact` and the index on resolved compiler references, the identity rules of SPEC §11.1 and M5 module cards. Existing commands already show callers and architecture differences; this milestone combines them into transitive answers (decisions §18, §22, §30).
+**Goal:** Let an agent or reviewer ask what a change affects. Build `cork impact` on resolved compiler references and the identity rules of SPEC §11.1. Existing commands already show callers and architecture differences; this milestone combines them into transitive answers (decisions §18, §22, §30).
 
 **Done when:**
 
 1. `m12-impact` takes a declaration or a change against a Git revision and reports, as text and deterministic JSON, direct and transitive callers, affected table owners and views, service capabilities, laws, tests and contracts. Each affected item includes one path explaining why it is affected. Deleted declarations are reported from the base revision.
 2. A fixture contains direct calls, interface dispatch, callbacks, providers, imported views and nested modules. Tests verify that every affected declaration is reported. Uncertain edges, such as foreign calls or unresolved dynamic dispatch, are marked conservative. Comment-only changes report no execution impact.
-3. `m12-index` searches the project's public types, services, tables and policies by name, type, module and service. Policies are the owner's exported operations together with the opaque types they construct, their export bounds, contracts and laws; authored documentation can tag additional declarations as policies. The index does not claim that a policy itself is correct.
-4. Results separate checked facts, declared checks and commentary, as M5 cards do, and report a verification result only when the check has run. Private declarations and opaque representations are omitted, and the output says what was omitted. A stale saved index, detected by source revision or content hash, produces a diagnostic or is rebuilt; it never returns stale results as current.
-5. The CLI and the read-only MCP server return equivalent results, with byte limits and explicit truncation. Neither writes files nor loads foreign code.
-6. An example changes a refund limit policy and uses `cork impact` to list the callers and tests to rerun. CI compares that list with a fresh full verification. If #49 is still open after M5, close it here after its two diagnostic cases pass.
+3. Results separate checked facts, declared checks and commentary, as M5 cards do, and report a verification result only when the check has run. Affected private declarations are named, as done-when 1 and 2 require. Opaque representations are omitted, and the output says what was omitted.
+4. The CLI and the read-only MCP server return equivalent impact results, with byte limits and explicit truncation. Neither writes files nor loads foreign code.
+5. An example changes a refund limit policy and uses `cork impact` to list the callers and tests to rerun. CI compares that list with a fresh full verification. If #49 is still open after M5, close it here after its two diagnostic cases pass.
 
 **Compatibility:** B.
-**Dependencies:** M5. It can proceed in parallel with later milestones. It indexes features added in M6–M11; add job entries to the index in M13.
-**Size:** M, in two PRs.
+**Dependencies:** M5. It can proceed in parallel with later milestones.
+**Size:** L, in three or four PRs.
+
+## M12a · Searchable policy and type index
+
+**Goal:** Let an agent or reviewer find the rules and types that already exist. Build the index on resolved compiler references, the identity rules of SPEC §11.1 and M5 module cards.
+
+**Done when:**
+
+1. `m12-index` searches the project's public types, services and policies, and the owned tables and published views that M5 cards list, by name, type, module and service. Policies are the owner's exported operations together with the opaque types they construct, their export bounds, contracts and laws; authored documentation can tag additional declarations as policies. The index does not claim that a policy itself is correct.
+2. Results separate checked facts, declared checks and commentary, as M5 cards do, and report a verification result only when the check has run. Apart from owned table names, private declarations are omitted, as are opaque representations, and the output says what was omitted. A stale saved index, detected by source revision or content hash, produces a diagnostic or is rebuilt in memory; it never returns stale results as current.
+3. The CLI and the read-only MCP server return equivalent search results, with byte limits and explicit truncation. Neither writes files nor loads foreign code.
+
+**Compatibility:** B.
+**Dependencies:** M5 and M12. It indexes features added in M6–M11; add job entries to the index in M13.
+**Size:** M, in two or three PRs.
 
 ## M13 · Typed background jobs
 
@@ -230,15 +244,15 @@ Every adapter below is generic, self-contained and independent of any one applic
 1. `m13-job-types` declares a job with a transparent payload type, handler, version and retry policy. Enqueueing the wrong payload fails to compile. The handler's `needs` and `fails` are visible to callers of the worker registration and obey export bounds. Only the module that owns a job can declare its handler.
 2. `m13-job-outbox` lets the owning module enqueue its own job in the same transaction as writes to its tables, including an existing table claimed in M7a2. The transaction declares the job queue as well as its tables. Committing stores both; rolling back stores neither. This does not permit transactions across different owners.
 3. Two workers claiming jobs never both hold a valid lease for the same job. A worker that stops or loses its lease can be replaced after expiry, and a stale worker cannot mark the replacement's job complete. CI kills a worker after the external side effect and before acknowledgement, then shows that the retry receives the same idempotency key.
-4. Delayed jobs use `Clock`. Retries are bounded, use a declared backoff, and move exhausted jobs or undecodable payloads to a failed state that can be inspected and requeued by the owner. Cancellation and defects follow SPEC §7. Shutdown stops claiming jobs and waits for active jobs or cancels them within a declared bound.
+4. Delayed jobs use `Clock`. Retries are bounded, use a declared backoff, and move exhausted jobs, or payloads of a known version that cannot be decoded, to a failed state that can be inspected and requeued by the owner. Cancellation and defects follow SPEC §7. Shutdown stops claiming jobs, waits for active jobs up to a declared bound and then requests their cancellation. Work that ignores cancellation still delays shutdown (SPEC §7.2 and §9.3).
 5. A worker refuses or leaves queued any job with an unknown payload version; it never drops such a job silently.
-6. A deterministic in-memory fake runs the same contract tests as real PostgreSQL with both `pg` and `postgres`. An application can create the queue schema with Cork migrations or with its external migration tool. `cork card`, `cork impact` and the M12 index include job declarations.
+6. A deterministic in-memory fake runs the same contract tests as real PostgreSQL with both `pg` and `postgres`. An application can create the queue schema with Cork migrations or with its external migration tool. `cork card`, `cork impact` and the M12a index include job declarations.
 7. The example queues a notification after an order is stored, restarts the worker and completes it. CI runs the PostgreSQL and fake versions.
 
 **Compatibility:** C. Existing applications have no workers unless the host starts one.
-**Dependencies:** M7a, M9 and M10. M12 is needed only to add jobs to the impact and search tools.
+**Dependencies:** M7a, M9 and M10. M12 and M12a are needed only to add jobs to the impact and search tools.
 **Size:** L, in three or four PRs: job declarations and checking; PostgreSQL queue and leases; worker lifecycle and fake; example and tooling.
-**Out of scope:** cron schedules, event streams and exactly-once external effects.
+**Out of scope:** cron-scheduled jobs, event streams and exactly-once external effects.
 
 ## M14 · Refund proof programme and production acceptance
 
@@ -271,7 +285,7 @@ This is a technical readiness claim for the application patterns tested. It does
 
 **Other adapter variants.** The fetch service uses built-in `fetch` (#60); a separate undici adapter is not planned. An Express layer over #61, a nanoid adapter over #67 and a dotenv wrapper over #66 are added only if an application needs them.
 
-**Later features.** These are not required for the acceptance test in M14: joins and transactions across owners; event streams and scheduled jobs; pattern guards, loops, string interpolation, type aliases and nested record updates; atomic updates for provider state; and a package manager. Reconcile the spec and compiler differences noted in #35 (recursive `not not` and literal patterns) as a separate small change.
+**Later features.** These are not required for the acceptance test in M14: joins and transactions across owners; event streams and cron-scheduled jobs; pattern guards, loops, string interpolation, type aliases and nested record updates; atomic updates for provider state; and a package manager. Reconcile the spec and compiler differences noted in #35 (recursive `not not` and literal patterns) as a separate small change.
 
 ## Coverage of other issues
 
