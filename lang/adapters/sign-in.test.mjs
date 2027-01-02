@@ -25,14 +25,19 @@ function signed(claims = {},{key = ours.privateKey,header = {alg:'ES256'}} = {})
 const adapter = (options = {}) => signIn({algorithms:['ES256'],issuer,audience,key:ours.publicKey,now:() => now,...options})
 
 // The adapter and the fake answer the same contract.
-const real = () => ({host:adapter(),valid:() => signed(),expired:() => signed({exp:seconds-1}),
+const keys = async ({kid}) => {
+  if (kid === 'down') throw new TypeError('fetch failed')
+  return ours.publicKey
+}
+const real = () => ({host:adapter({key:keys}),blank:() => signed({sub:' '}),
+  noKeys:() => signed({},{header:{alg:'ES256',kid:'down'}}),valid:() => signed(),expired:() => signed({exp:seconds-1}),
   forged:() => signed({},{key:theirs.privateKey}),
   unsigned:() => new UnsecuredJWT({iss:issuer,aud:audience,sub:'ada',exp:seconds+60}).encode(),
   otherIssuer:() => signed({iss:'https://other.example'}),otherAudience:() => signed({aud:'other'}),
   otherAlgorithm:() => signed({},{key:rsa.privateKey,header:{alg:'RS256'}}),malformed:() => 'not a token'})
 const fake = () => {
   const made = signInFake()
-  return {host:made.host,valid:() => made.issue('ada'),expired:() => made.refuse('Stale'),
+  return {host:made.host,blank:() => made.issue(' '),noKeys:() => made.refuse('NoKeys'),valid:() => made.issue('ada'),expired:() => made.refuse('Stale'),
     forged:() => made.refuse('Forged'),unsigned:() => made.refuse('NoSignature'),
     otherIssuer:() => made.refuse('OtherIssuer'),otherAudience:() => made.refuse('OtherAudience'),
     otherAlgorithm:() => made.refuse('OtherAlgorithm'),malformed:() => 'not a token'}
@@ -46,7 +51,9 @@ for (const [title,name,expected] of [
   ['rejects a token from another issuer','otherIssuer',answer('OtherIssuer')],
   ['rejects a token for another audience','otherAudience',answer('OtherAudience')],
   ['rejects an algorithm outside the allowlist','otherAlgorithm',answer('OtherAlgorithm')],
-  ['rejects a malformed token','malformed',answer('Unacceptable')]
+  ['rejects a malformed token','malformed',answer('Unacceptable')],
+  ['rejects a blank subject','blank',answer('Unacceptable')],
+  ['reports an unavailable key service','noKeys',answer('NoKeys')]
 ]) for (const [kind,make] of [['jose',real],['fake',fake]]) {
   test(kind+' '+title,async () => {
     const fixture = make()
@@ -124,6 +131,11 @@ test('the fake issues identities for tests',async () => {
   assert.deepEqual(await made.host.verify_token(made.issue('grace'),signal),answer('Verified','grace'))
   assert.deepEqual(await made.host.verify_token(await signed(),signal),answer('Forged'))
   assert.deepEqual(await signInFake().host.verify_token(made.issue('ada'),signal),answer('Forged'))
+})
+
+test('the fake refuses only with an outcome of the contract',() => {
+  for (const outcome of ['Verified','stale','',undefined])
+    assert.throws(() => signInFake().refuse(outcome),TypeError,String(outcome))
 })
 
 test('a Cork program receives the subject or a typed failure',async t => {
