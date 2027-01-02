@@ -6,9 +6,12 @@ import { check } from './check.mjs'
 import { textValue } from './source.mjs'
 
 // "dependency -> dependant kind", with a ? when it only may be so.
-function recorded(source) {
-  const {graph} = check(source,{graph:true,tree:true})
-  const named = d=>d.kind === 'impl' ? d.id+'('+d.target+')' :
+function recorded(source,files = {}) {
+  const found = path=>files[path.split('/').at(-1)]
+  const modules = Object.keys(files).length ?
+    {filename:'/cork/App.crk',hasSource:path=>found(path) !== undefined,readSource:found} : {}
+  const {graph} = check(source,{graph:true,tree:true,...modules})
+  const named = d=>d.kind === 'impl' ? graph.display(d.id)+'('+graph.display(d.target)+')' :
     d.kind === 'migration' ? d.table+' migration '+d.version :
     ['law','test'].includes(d.kind) ? textValue(d.title) : graph.display(d.id)
   return graph.decisions.map(x=>named(x.dependency)+' -> '+named(x.dependant)+' '+x.kind+(x.conservative ? '?' : '')).sort()
@@ -97,4 +100,105 @@ law "any coin" for c: Coin do
   expect eq_one(c)
 end
 `,'Generate(Coin) -> any coin dispatch')
+})
+
+// The same records, over the other shapes a declaration can take.
+const also = (source,files,...wanted)=>{
+  const found = recorded(source,files)
+  for (const line of wanted) assert.ok(found.includes(line),line+' missing from '+found.join(', '))
+  return found
+}
+const app = (names,body = '')=>'module App export (main needs ())\nimport Wallet ('+names+')\n'+body
+const wallet = (names,body)=>({'Wallet.crk':'module Wallet export ('+names+')\n'+coin+body})
+
+test('a re-exported main',()=>{
+  also(app('main'),wallet('main, Coin',`implement Show(Coin) do
+  show(c) = "c"
+end
+main : () -> Coin
+main() = Coin(1)
+`),'Show(Wallet.Coin) -> Wallet.main dispatch')
+})
+
+test('an imported export bound, table and parent',()=>{
+  also(app('f','main : () -> Int\nmain() = 1\n'),wallet('f needs (Gate), Gate',`service Gate do permit : Int -> Bool end
+f : () -> Int
+f() = 1
+owns table counts
+migration counts 1 do
+  ()
+end
+interface Priced(a) do
+  price : a -> Int
+end
+interface Ranked(a) given Priced(a) do
+  rank : a -> Int
+end
+implement Priced(Int) do
+  price(c) = 1
+end
+implement Ranked(Int) do
+  rank(c) = 1
+end
+`),'Wallet.Gate -> Wallet.f type','Wallet.counts -> counts migration 1 declaration',
+  'Wallet.Priced(Int) -> Wallet.Ranked(Int) prerequisite')
+})
+
+test('a built-in law of a generic implementation, over the types the program uses',()=>{
+  also(coin+`opaque type Pot(a) do
+  Pot(a)
+end
+implement Generate(Pot(a)) given Generate(a) do
+  generate(s, n) = Pot(generate(seed: s, size: n))
+end
+implement Eq(Pot(a)) given Eq(a) do
+  equal(x, y) = true
+end
+make : Int -> Coin
+make(n) = Coin(n)
+used : Pot(Coin)
+used = Pot(make(1))
+`,{},'used -> Eq(Pot) substitution?')
+})
+
+test('a contract law',()=>{
+  also(coin+`service Till do
+  charge : Coin -> Int
+  law "taken" for c: Coin do
+    expect Till.charge(c) > 0
+  end
+end
+provider till : Till do
+  charge(c) = 1
+end
+contract Till with Till = till
+`,{},'Generate(Coin) -> taken dispatch')
+})
+
+test('the types inside an error payload, where collection is cut short',()=>{
+  const chain = Array.from({length:7},(_,i)=>'type V'+i+'(a) = { next: '+(i < 6 ? 'V'+(i+1) : 'W')+'(Pair(a, a)) }\n').join('')
+  also(`type Coin = { n: Int }
+implement Observe(Coin) do
+  same(a, b, s, n) = true
+end
+error Bad(Coin)
+type W(a) = { err: Errors(Bad) }
+${chain}law "same" for x: V0(Int) do
+  expect x == x
+end
+`,{},'Observe(Coin) -> same dispatch?')
+})
+
+test('one record for each pair, and the certain one where there is a choice',()=>{
+  const found = recorded(coin+`interface Held(a) do
+  held : a -> Int
+  law "held" for x: a do
+    expect held(x) > 0
+  end
+end
+implement Held(Coin) do
+  held(c) = 1
+end
+`)
+  assert.equal(new Set(found.map(line=>line.replace(/\?$/,''))).size,found.length,found.join(', '))
 })
