@@ -2,7 +2,7 @@
 import type { RefundRow } from '../policy.ts'
 import type { RefundRows } from '../ports.ts'
 
-export function memoryRefunds(): RefundRows & { snapshot(): Record<string, number> } {
+export function memoryRefunds(): RefundRows & { snapshot: () => Record<string, number> } {
   const rows = new Map<string, RefundRow>()
   return {
     list: () => Promise.resolve([...rows.values()]),

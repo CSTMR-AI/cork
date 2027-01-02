@@ -2,8 +2,8 @@
 import type { OrderTransactions } from '../ports.ts'
 
 export function memoryOrders(): OrderTransactions & {
-  snapshot(): Record<string, number>
-  failNextWrite(): void
+  snapshot: () => Record<string, number>
+  failNextWrite: () => void
 } {
   const rows = new Map<string, number>()
   let failing = false

@@ -59,6 +59,13 @@ test('only the operation confirms a refund, and only to mark its row',async () =
       "import * as p from "+policy,"import p from "+policy,"import p = require("+policy+")",
       "export * from "+policy,"export * as p from "+policy,"export { confirm } from "+policy,
       "export { 'confirm' as c } from "+policy,"export const p = (): unknown => import("+policy+")"])
+  // Nor may another module run the operation with a provider of its own.
+  await refuses('src/ports.ts',["import { refundOperation } from './refund.ts'",
+    "export { refundOperation } from './refund.ts'","export * from './refund.ts'"])
+  await extended('src/refund.ts',['export const again = (a: ApprovedRefund, r: RefundRows) =>'+
+    ' r.markMoved(confirm(a))'])
+  await extended('src/policy.ts',['export const f = (a: ApprovedRefund): MovedRefund => {'+
+    ' const confirm = () => new MovedRefund(a.key, a.amount); return confirm() }'])
   await refuses('src/ports.ts',["import { confirm } from "+policy,
     "// eslint-disable-next-line\nexport * from "+policy])
 })
@@ -71,14 +78,17 @@ test('a file without a boundary entry is refused',async () => {
 
 test('lint and types refuse the ways to lie about a type',async () => {
   await extended('src/refund.ts',['export const is = (a: unknown): a is never => true',
-    'declare const made: never','export function f(): void\nexport function f(): void {}',
+    'declare const made: never','export type Loose = { add(r: never): void }',
+    'export class Loose { add(): void {} }','export function f(): void\nexport function f(): void {}',
     "declare module './policy.ts' {}",'export const merge = Object.assign','export const read = JSON.parse',
     "export const make = Object['create']",'export const r = Reflect',
-    'export const g = globalThis'],'restricted')
+    'export const g = globalThis',
+    'export const e = eval','export const o = Object','export const p = Object.getPrototypeOf'],
+    'restricted')
   await extended('src/refund.ts',['// @ts-expect-error: reason\nexport const n: number = null'],
     '@typescript-eslint/ban-ts-comment')
   typecheck(approval+"export const loose = (o: OrderTransactions): "+
-    "{ add(r: Pick<ApprovedRefund, 'key' | 'amount'>): Promise<void> } => o\n",/not assignable/)
+    "{ add: (r: Pick<ApprovedRefund, 'key' | 'amount'>) => Promise<void> } => o\n",/not assignable/)
 })
 
 test('lint refuses assertions',() => refuses('src/refund.ts',["export const amount = 5 as number"],

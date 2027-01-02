@@ -3,9 +3,9 @@ import type { Provider } from '../ports.ts'
 
 export function memoryProvider(pause: () => Promise<void>): Provider & {
   readonly calls: readonly { readonly key: string; readonly amount: number }[]
-  snapshot(): Record<string, number>
+  snapshot: () => Record<string, number>
   // The money moves and the caller never learns it.
-  stopAfterNextMove(): void
+  stopAfterNextMove: () => void
 } {
   const moved = new Map<string, number>()
   const calls: { key: string; amount: number }[] = []

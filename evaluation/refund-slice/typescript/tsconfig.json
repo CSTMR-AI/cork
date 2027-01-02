@@ -1,6 +1,6 @@
 {
   "compilerOptions": {
-    "target": "ES2023", "module": "NodeNext", "noEmit": true, "types": [],
+    "target": "ES2023", "module": "NodeNext", "noEmit": true, "types": [], "lib": ["ES2023"],
     "strict": true, "noUncheckedIndexedAccess": true, "exactOptionalPropertyTypes": true,
     "verbatimModuleSyntax": true, "allowImportingTsExtensions": true, "erasableSyntaxOnly": true
   },
